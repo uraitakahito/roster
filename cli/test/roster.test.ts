@@ -475,12 +475,11 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
     expect(config(w)).toEqual([
       '設定（この folder と直下の folder を合わせた物）:',
       '- この folder  道具の欄は無い',
-      '- skills  課題管理: jira・infra: store',
+      '- skills  課題管理: jira・infra: store（読まない。守りは組織の設定とこの folder の設定で決まる。差は roster infra diff）',
       '- web  課題管理: github・skill-sets: dependabot・メンバーの既定: software-engineer・連携: herdr（読まない。連携はこの folder の設定で決まる）',
       '- x  食い違い: 直す',
       '課題管理: Jira の Key（AI-12 の形）→ jira（skills）／gh- の Key → github（web）／local- の Key → local（local-issues。記録は書かない）／t- の Key → 記録しない',
       '連携: file',
-      'infra: store（skills）（手続きは roster infra list）',
       '文書の食い違い: 直す＝x（x の設定）。ほかの repo（この folder を含む）は挙げるだけ（既定）',
     ]);
   });

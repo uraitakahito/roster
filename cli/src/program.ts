@@ -51,7 +51,7 @@ import { type AddOptions, type ListOptions, type PairOptions, taskAdd, taskLink,
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
-import { orgWarnings } from './org-infra.ts';
+import { composeFolderWithOrg, orgWarnings } from './org-infra.ts';
 import { infraAdopt, infraDiff, infraDiffHead, infraHistoryDiff, infraLog, orgFileDenies } from './org-adopt.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
@@ -127,7 +127,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
         for (const line of explain({ given: folder, dir, root, configFiles: sources.map(s => s.file), skillSets })) process.stderr.write(`roster: ${line}\n`);
       }
       // 写す元（roster の repo の上の folder で、castlist の宛先と共有の物の宣言を持つ物。shared-config.ts）。
-      const lookup = findCopySource(dirname(root), homedir());
+      const lookup = findCopySource(dirname(root), homedir(), d => composeFolderWithOrg(d, process.env));
       if (options.verbose && lookup.kind === 'found') {
         const extra = extraSharedNames(lookup.source);
         if (extra.length > 0) process.stderr.write(`roster: 写す元にあって、共有の物の一覧（shared-config.ts の SHARED_INFRA）に無い名（共有の物の repo の設定から）: ${extra.join('・')}\n`);

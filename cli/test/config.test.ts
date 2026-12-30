@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { composeRolesConfig, composeSkillSets, describeTrackers, envLabel, readConfigSources, readRolesConfig, rolesConfigFile, skippedWarnings } from '../src/config.ts';
+import { composeRolesConfig, composeSkillSets, describeTrackers, envLabel, readConfigSources, readRolesConfig, rolesConfigFile, skippedWarnings, trackerNote, type OrgLayer } from '../src/config.ts';
 import { TpmError } from '../src/skill-sets.ts';
 
 let dir: string;
@@ -209,6 +209,17 @@ const tree = (configs: Record<string, object | null>): string => {
   return project;
 };
 
+/**
+ * 直下の folder の設定を、組織の守りの層として重ねる（local-13 の段 5 から、直下の folder の infra は読まないので、合わせ方は層と project の folder 自身の間で試す）。
+ * 層の頭は空の控え（tree の 'good'。org-infra.ts の readOrgLayer の控え → 今の組織の設定の順と同じ形）。
+ */
+const layered = (project: string, names: string[]): OrgLayer => {
+  const sources = readConfigSources(project);
+  return { project, notes: [], sources: ['good', ...names].map(name => sources.find(s => s.name === name)!) };
+};
+/** 層を重ねて合わせる（tree に 'good': {} と、層の folder を書いておく）。 */
+const composeLayered = (project: string, names: string[]): ReturnType<typeof composeRolesConfig> => composeRolesConfig(project, undefined, layered(project, names));
+
 describe('readConfigSources', () => {
   test('直下に設定のある folder が無ければ、project の folder の設定だけ', () => {
     const project = tree({ '': { tracker: 'jira' }, 'src': null });
@@ -281,66 +292,94 @@ describe('composeRolesConfig', () => {
     expect(describeTrackers(config.sources)).toBe('この folder＝none・api＝jira・skills＝jira・web＝github・x＝none');
   });
 
-  test('infra は環境の名前ごとに合わせる。同じ名前は match を足し、厳しい方の手続きにする', () => {
-    const { infra } = composeRolesConfig(tree({
-      '': { infra: { store: { guard: 'free', match: ['container stop store'] }, own: { guard: 'ceo', match: ['aws '] } } },
-      'a': { infra: { store: { guard: 'tpm', match: ['container stop store', '--name store'] } } },
-      'b': { infra: { 'store': { guard: 'free', match: ['container rm store'] }, 'b-only': { guard: 'free', match: ['b '] } } },
-    }));
-    expect(infra).toEqual({
-      'store': { guard: 'tpm', match: ['container stop store', '--name store', 'container rm store'], from: ['この folder', 'a', 'b'] },
-      'own': { guard: 'ceo', match: ['aws '], from: ['この folder'] },
-      'b-only': { guard: 'free', match: ['b '], from: ['b'] },
-    });
-    expect(Object.entries(infra).map(([name, env]) => envLabel(name, env))).toEqual(['store（この folder・a・b の設定）', 'own', 'b-only（b の設定）']);
+  test('folders を書き、課題管理を宣言した設定が 1 つも無い時だけ、⚠ の 1 行を出す（Jira の clone をみな外した班。local-13 の段 5）', () => {
+    const none = composeRolesConfig(tree({ '': { folders: ['web'] }, 'web': { tracker: 'none' } }));
+    expect(trackerNote(none)).toEqual([`⚠ 課題管理を宣言した設定がありません（読んだ設定: この folder＝none・web＝none）。Jira の形の Key（ABC-12）の課題には記録を書きません。Jira に書くなら ${none.sources[0]!.file} に "tracker": "jira" を足してください`]);
+    expect(trackerNote(composeRolesConfig(tree({ '': { folders: ['api'] }, 'api': { tracker: 'jira' } })))).toEqual([]);
+    expect(trackerNote(composeRolesConfig(tree({ '': { folders: [], tracker: 'github' } })))).toEqual([]);
+    // folders を書かない形（新しく使う 1 班）では出さない。
+    expect(trackerNote(composeRolesConfig(tree({ '': {} })))).toEqual([]);
   });
 
-  test('start は集めた順に足して重ねを除き、healthz は先に書いた物にする（t-cqm7）', () => {
-    const { infra } = composeRolesConfig(tree({
-      '': { infra: { app: { guard: 'tpm', match: ['container start app-db', 'container start app'], start: ['app-db', 'app'] } } },
-      'a': { infra: { app: { guard: 'tpm', match: ['container start app', 'container start app-cache'], start: ['app', 'app-cache'], healthz: 'http://127.0.0.1:8804/healthz' } } },
-      'b': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], healthz: 'http://127.0.0.1:9999/healthz' }, plain: { guard: 'free', match: ['p '] } } },
-    }));
+  test('直下の folder の infra は読まない。読むのは組織の守りの層と project の folder 自身の設定だけ（local-13 の段 5）', () => {
+    const project = tree({
+      '': { infra: { mine: { guard: 'tpm', match: ['container stop mine'] } } },
+      'a': { infra: { store: { guard: 'ceo-only', match: ['container rm store'] }, mine: { guard: 'ceo', match: ['container rm mine'] } } },
+    });
+    expect(composeRolesConfig(project).infra).toEqual({ mine: { guard: 'tpm', match: ['container stop mine'], from: ['この folder'] } });
+    // 直下の folder は今までどおり集める（課題管理・skill-sets・mcp の server を読むため）。infra だけを読まない。
+    expect(composeRolesConfig(project).sources.map(s => s.name)).toEqual(['', 'a']);
+  });
+
+  test('infra は環境の名前ごとに合わせる。同じ名前は match を足し、厳しい方の手続きにする', () => {
+    const { infra } = composeLayered(tree({
+      'good': {},
+      'a': { infra: { store: { guard: 'free', match: ['container stop store'] }, org: { guard: 'ceo', match: ['aws '] } } },
+      'b': { infra: { store: { guard: 'tpm', match: ['container stop store', '--name store'] } } },
+      '': { infra: { store: { guard: 'free', match: ['container rm store'] }, mine: { guard: 'free', match: ['b '] } } },
+    }), ['a', 'b']);
+    expect(infra).toEqual({
+      store: { guard: 'tpm', match: ['container stop store', '--name store', 'container rm store'], from: ['a', 'b', 'この folder'] },
+      org: { guard: 'ceo', match: ['aws '], from: ['a'] },
+      mine: { guard: 'free', match: ['b '], from: ['この folder'] },
+    });
+    expect(Object.entries(infra).map(([name, env]) => envLabel(name, env))).toEqual(['store（a・b・この folder の設定）', 'org（a の設定）', 'mine']);
+  });
+
+  test('start は読んだ順に足して重ねを除き、healthz は先に書いた物にする（t-cqm7）', () => {
+    const { infra } = composeLayered(tree({
+      'good': {},
+      'a': { infra: { app: { guard: 'tpm', match: ['container start app-db', 'container start app'], start: ['app-db', 'app'] } } },
+      'b': { infra: { app: { guard: 'tpm', match: ['container start app', 'container start app-cache'], start: ['app', 'app-cache'], healthz: 'http://127.0.0.1:8804/healthz' } } },
+      '': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], healthz: 'http://127.0.0.1:9999/healthz' }, plain: { guard: 'free', match: ['p '] } } },
+    }), ['a', 'b']);
     expect(infra.app?.start).toEqual(['app-db', 'app', 'app-cache']);
     expect(infra.app?.healthz).toBe('http://127.0.0.1:8804/healthz');
-    expect(infra.plain).toEqual({ guard: 'free', match: ['p '], from: ['b'] });
+    expect(infra.plain).toEqual({ guard: 'free', match: ['p '], from: ['この folder'] });
   });
 
   test('ready は名ごとに先に書いた物、healthzSeconds は採った healthz と同じ設定の物にする（t-gc23）', () => {
     const base = { guard: 'tpm', match: ['container start app'] };
-    const { infra } = composeRolesConfig(tree({
-      '': { infra: { app: { ...base, start: ['db', 'app'], ready: { db: { port: 1 } }, healthz: 'http://127.0.0.1:1/' }, late: { ...base, start: ['db', 'app'] } } },
-      'a': { infra: { app: { ...base, start: ['db', 'es', 'app'], ready: { db: { port: 2 }, es: { port: 3 } }, healthz: 'http://127.0.0.1:2/', healthzSeconds: 5 }, late: { ...base, start: ['app'], healthz: 'http://127.0.0.1:2/', healthzSeconds: 5 } } },
-    }));
+    const { infra } = composeLayered(tree({
+      'good': {},
+      'a': { infra: { app: { ...base, start: ['db', 'app'], ready: { db: { port: 1 } }, healthz: 'http://127.0.0.1:1/' }, late: { ...base, start: ['db', 'app'] } } },
+      '': { infra: { app: { ...base, start: ['db', 'es', 'app'], ready: { db: { port: 2 }, es: { port: 3 } }, healthz: 'http://127.0.0.1:2/', healthzSeconds: 5 }, late: { ...base, start: ['app'], healthz: 'http://127.0.0.1:2/', healthzSeconds: 5 } } },
+    }), ['a']);
     expect(infra.app?.ready).toEqual({ db: { port: 1, seconds: 60 }, es: { port: 3, seconds: 60 } });
     expect(infra.app?.healthz).toBe('http://127.0.0.1:1/');
     expect(infra.app?.healthzSeconds).toBeUndefined();
     expect(infra.late?.healthzSeconds).toBe(5);
   });
 
-  test('version は先に書いた物にし、宣言した設定の folder を repo に持たせる（t-cqm7）', () => {
+  test('version は先に書いた物にし、project の folder 自身の設定の version は、その folder を repo に持たせる（t-cqm7）', () => {
+    const app = { guard: 'tpm', match: ['container start app'], start: ['app'] };
     const project = tree({
-      '': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'] } } },
-      'a': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], version: { container: 'app', docs: 'https://a.test/' } } } },
-      'b': { infra: { app: { guard: 'tpm', match: ['container start app'], start: ['app'], version: { container: 'app', docs: 'https://b.test/' } } } },
+      'good': {},
+      'a': { infra: { app: { ...app, version: { container: 'app', docs: 'https://a.test/' } } } },
+      'b': { infra: { app: { ...app, version: { container: 'app', docs: 'https://b.test/' } } } },
+      '': { infra: { app, own: { ...app, version: { container: 'own', docs: 'https://own.test/' } } } },
     });
-    const { infra } = composeRolesConfig(project);
-    expect(infra.app?.version).toEqual({ container: 'app', docs: 'https://a.test/', repo: join(project, 'a') });
+    const { infra } = composeLayered(project, ['a', 'b']);
+    // 組織の層の version は git の repo の folder でないので repo を持たない。後で読む project の folder 自身が同じ環境の version を書けば、その folder を補う（下の org-adopt の試験）。
+    expect(infra.app?.version).toEqual({ container: 'app', docs: 'https://a.test/' });
+    expect(infra.own?.version).toEqual({ container: 'own', docs: 'https://own.test/', repo: project });
   });
 
   test('手続きの前の名 pm・pm-only は、新しい名 ceo・ceo-only と同じに読む（C2 より前の設定も読む。t-pdu8）', () => {
-    const { infra } = composeRolesConfig(tree({
+    const { infra } = composeLayered(tree({
       '': { infra: { a: { guard: 'pm', match: ['container stop a'] }, b: { guard: 'pm-only', match: ['container rm b'] }, castlist: { guard: 'tpm', match: ['container stop castlist'] } } },
+      'good': {},
       'castlist': { infra: { castlist: { guard: 'pm-only', match: ['container rm castlist'] } } },
-    }));
+    }), ['castlist']);
     expect([infra.a?.guard, infra.b?.guard, infra.castlist?.guard]).toEqual(['ceo', 'ceo-only', 'ceo-only']);
   });
 
   test('CEO だけ（pm-only）は、いちばん厳しい手続きとして合わせる', () => {
-    const { infra } = composeRolesConfig(tree({
+    const { infra } = composeLayered(tree({
       '': { infra: { castlist: { guard: 'ceo', match: ['container stop castlist'] } } },
+      'good': {},
       'castlist': { infra: { castlist: { guard: 'ceo-only', match: ['container rm castlist'] } } },
-    }));
+    }), ['castlist']);
     expect(infra.castlist?.guard).toBe('ceo-only');
   });
 

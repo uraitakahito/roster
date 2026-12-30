@@ -701,8 +701,9 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
       const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
       const { healthz, healthzSeconds } = had?.healthz === undefined ? env : had;
       const ready = { ...env.ready, ...had?.ready };
-      // 組織の守りの設定は git の repo の folder でないので、tag を読む folder を持たせない。後で読む repo の設定が同じ環境の version を書いていれば、
-      // その folder を補う（組織の version が勝っても、clone の tag で版を比べ続ける。local-13 の review-6 の提案 5）。
+      // 組織の守りの設定は git の repo の folder でないので、tag を読む folder を持たせない。後で読む project の folder 自身の設定が同じ環境の version を
+      // 書いていれば、その folder を補う（組織の version が勝っても、その folder の tag で版を比べ続ける。local-13 の review-6 の提案 5。
+      // 段 5 から clone の設定は読まないので、補うのは project の folder 自身だけ。clone が無ければ roster setup は version.repo の GitHub の tag を読む）。
       const mine = env.version === undefined ? undefined : { ...env.version, ...(layered.includes(s) ? {} : { repo: s.dir }) };
       const version = had?.version === undefined ? mine : had.version.repo === undefined && mine?.repo !== undefined ? { ...had.version, repo: mine.repo } : had.version;
       infra[name] = had === undefined

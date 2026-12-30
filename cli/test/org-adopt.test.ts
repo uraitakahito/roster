@@ -256,11 +256,11 @@ describe('組織の守りの file への書き込みの止め', () => {
 });
 
 describe('version.repo と replaceNamed', () => {
-  test('version.repo（owner/repo）を読む。組織の version に、後で読む repo の folder を補う', () => {
+  test('version.repo（owner/repo）を読む。clone（直下の folder）の宣言は読まないので、tag を読む folder は補わない（local-13 の段 5。setup は GitHub の tag を読む）', () => {
     put(eng(), { org: true, infra: { builder: { guard: 'tpm', match: ['b'], start: ['buildkit'], version: { container: 'buildkit', docs: 'https://example.com/b', repo: 'owner/builder' } } } });
     infraAdopt(ownerDevops(), [], { from: clone(), note: 'x', mcp: ['openmetadata'] });
     const v = as('software-engineer', ai()).config.infra.builder?.version;
-    expect(v).toMatchObject({ github: 'owner/builder', repo: clone() });
+    expect(v).toEqual({ container: 'buildkit', docs: 'https://example.com/b', github: 'owner/builder' });
     expect(githubOf('git@github.com:owner/repo.git')).toBe('owner/repo');
     expect(githubOf('https://github.com/owner/repo')).toBe('owner/repo');
     expect(githubOf('https://example.com/x/y')).toBeUndefined();

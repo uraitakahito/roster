@@ -119,7 +119,8 @@ function sourceSummary(ctx: Context, source: ConfigSource): string {
   const skillSets = readSkillSets(source.file, ctx.root);
   const parts = [
     ...(source.written.includes('tracker') ? [`課題管理: ${source.config.tracker}`] : []),
-    ...(Object.keys(source.config.infra).length === 0 ? [] : [`infra: ${Object.keys(source.config.infra).join('・')}`]),
+    // 直下の folder の infra は守りに読まない（守りの宣言の正は組織の設定。local-13 の段 5）。
+    ...(Object.keys(source.config.infra).length === 0 ? [] : [`infra: ${Object.keys(source.config.infra).join('・')}${source.name === '' ? '' : '（読まない。守りは組織の設定とこの folder の設定で決まる。差は roster infra diff）'}`]),
     ...(skillSets.length === 0 ? [] : [`skill-sets: ${skillSets.join('・')}`]),
     ...(source.config.onDocMismatch === undefined ? [] : [`食い違い: ${DOC_MISMATCH_LABEL[source.config.onDocMismatch]}`]),
     // TPM メンバーの居場所の題は project の folder の設定で 1 つ。直下の folder の値は読まない。

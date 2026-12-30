@@ -75,7 +75,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 
 ### 直下の folder の設定
 
-いくつもの repo を置いた上の folder で TPM メンバーを起こし、1 つの課題で下の repo をまたいで触るときのための決まり。`roster` の命令は、project の folder の設定に加えて、その**直下の folder** の `.claude/roles/config.jsonc` を集め、1 つに合わせて使う。TPM メンバーも、起こしたメンバーも、guard も、合わせた設定を使う。repo ごとの設定は、その repo で直に起こしたときと同じ file がそのまま効く。
+いくつもの repo を置いた上の folder で TPM メンバーを起こし、1 つの課題で下の repo をまたいで触るときのための決まり。`roster` の命令は、project の folder の設定に加えて、その**直下の folder** の `.claude/roles/config.jsonc` を集め、1 つに合わせて使う。TPM メンバーも、起こしたメンバーも、guard も、合わせた設定を使う。ただし、直下の folder の `infra`（共有の環境の守りの宣言）は読まない（local-13 の段 5。下の表）。守りの宣言の正は[組織の守り](#組織の守り)で、clone を消しても守りは変わらない。
 
 ```text
 ai/                               ← ここで roster start（設定は任意）
@@ -204,9 +204,9 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 
 ### 組織の守り
 
-共有の環境の守りの宣言（`infra` と、`mcp` の `deny`・`protect`）は、環境の持ち主の project（組織。Director の project の engineering）の設定に置く（2026-12-31 local-13）。部下の project（班）の命令（guard を含む）は、班の設定と集める folder の設定に、組織の設定の守りを重ねて読む。repo の clone を消しても、組織の設定にある守りは外れない。
+共有の環境の守りの宣言（`infra` と、`mcp` の `deny`・`protect`）は、環境の持ち主の project（組織。Director の project の engineering）の設定に置く（2026-12-31 local-13）。部下の project（班）の命令（guard を含む）は、班の設定に、組織の設定の守りを重ねて読む（集める folder（clone）の `infra` は、段 5 から読まない。`mcp` の渡す server とその `deny`・`protect` は、今までどおり集める folder からも読む）。repo の clone を消しても、守りは外れない。
 
-- **重ね方**: 環境は名ごとに合わせる（`match` は足し、手続きは厳しい方。直下の folder の設定と同じ）。組織が宣言する環境の持ち主と、1 つしか取れない欄（`healthz`・`healthzSeconds`・`ready`・`version`）は組織の物を使う。その環境で班の設定に組織と違う持ち主を書いても読まず、`roster infra list` が「読まない」と添える。組織が宣言しない環境（班の設定だけの環境）の持ち主は、今までどおり班の設定の欄から読む。
+- **重ね方**: 環境は名ごとに合わせる（`match` は足し、手続きは厳しい方）。組織が宣言する環境の持ち主と、1 つしか取れない欄（`healthz`・`healthzSeconds`・`ready`・`version`）は組織の物を使う。その環境で班の設定に組織と違う持ち主を書いても読まず、`roster infra list` が「読まない」と添える。組織が宣言しない環境（班の設定だけの環境）の持ち主は、今までどおり班の設定の欄から読む。
 - **守りだけの `mcp` の項**: `url` と `headersHelper` の無い項（`"openmetadata": { "deny": […], "protect": […] }`）は、server を渡さず、守りだけを宣言する。`deny`・`protect` のほかの欄は書けない。同じ名の渡す server が集めた設定に在れば、その `deny`・`protect` に足す（`url` などは比べない）。在らなくても、`protect` の file は止める。`roster mcp check` と、メンバーに渡す server の一覧には入らない。
 - **控え**: 組織の状態の folder の `infra-good.jsonc` に、組織の設定の守りの宣言の控えを持つ。効く守りは、控えと今の組織の設定を合わせた物なので、組織の設定を手で減らしても（環境・項を消す・手続きを弱める・持ち主を替える・`mcp` の守りを消す）守りは控えより弱まらない。控えが効くのは守りの欄（`match`・`guard`・`owner` と `mcp` の守り）だけで、運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は今の組織の設定の値が効く（守りでないので、adopt を通さずに port などを直せるように）。減らした時は `roster hello`・`roster start`・`roster infra list` の頭に ⚠ の行が出て、組織の状態の folder の `infra-changes.jsonl` に、同じ差につき 1 行が残る。足した物はそのまま効く（控えは替えない）。
 - **控えを作る時**: `infra-changes.jsonl` にまだ行が無い時だけ、初めて読んだ命令が、今の組織の設定から作る（記録に「控えを作った」の 1 行）。組織の在り処は控えに書くので、班の設定の `director` の欄を消しても、メンバー（`$ROSTER_STATE` を受け取り組織を探さない）の読む先は替わらない。
@@ -215,7 +215,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
   - 取り込みは足すだけ（`match` は足し、手続きは厳しい方。持ち主は組織の物を残し、無ければ元の物）。運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は組で写す（元が `start` を書いていれば元の物を、無ければ組織の物を残す）。`version` には元の GitHub の repo を `repo`（`owner/repo`）として書く（組織の設定は git の repo でないので、版の tag を読む repo を名指す）。
   - 書く前に、組織の設定を手で減らしてあれば、控えの守りの欄を戻してから取り込む。書いた後は、控えを書いた後の守りに替える。書く前の組織の設定と控えは、組織の状態の folder の `infra-history/<時刻>/` に写し、記録に 1 行（時刻・打った者・元と commit・訳・替えた項）を残す。
   - 守りを減らすのは `--remove` だけ（書いた名を元の守りの欄に揃え、元に無い名は、書いた時だけ組織から消す。`--all --remove` は元の名だけを揃え、ほかの repo から来た名は消さない。渡す server の `mcp` の項は消さず、`deny`・`protect` だけを空にする）。`--note` に、減らすと決めた Director の言葉（1 班の形では CEO の言葉）を書く。`--remove` の無い取り込みで守りが減る形になれば、書かない。
-  - 読む: `roster infra diff`（班の集めた設定の守りのうち、組織に足りない物）・`roster infra diff --history <時刻>`（書く前の控えと今の組織の設定の、守りの項の差）・`roster infra log [--since <時刻>]`（記録の行）。
+  - 読む: `roster infra diff`（班の集めた設定（clone を含む）の守りの宣言のうち、組織に足りない物。repo の宣言を足した時に、取り込む物を見る）・`roster infra diff --history <時刻>`（書く前の控えと今の組織の設定の、守りの項の差）・`roster infra log [--since <時刻>]`（記録の行）。
 - **書き込みの止め**（段 2）: 組織の設定と、組織の状態の folder の `infra-good.jsonc`・`infra-changes.jsonl`・`infra-history/` は、持ち主の DevOps Engineer メンバーのほかは書けない。Bash の書き出し（`>` など）・`tee`・`sed -i`・`perl -i`・`cp` の先・`truncate` などが file そのものに当たる手と、`rm`・`mv`・`rmdir`・`find … -delete` などがそれらを含む folder に当たる手は guard が止める（語の中の `$HOME`・`$ROSTER_STATE` などは開き、glob は守りの file に照らし、同じ行の `cd` は追う）。Edit・Write は settings の `permissions.deny` が止め、guard も書く先を見る（Codex CLI の `apply_patch` は patch の字の `*** Update File:` などの行で見る）。状態の folder のほかの file は止めない。CEO の terminal と、CEO が自分で起こした Claude Code には guard が無いので効かない。字を替えて書く手（script の中から書くなど）も止めきれないが、その時も控えが守り、減らした分は記録に残る。
 - **戻す**: 取り込みは `roster infra adopt --remove` で戻す。急ぐ時は、CEO が Claude Code の外の terminal で、組織の設定と `infra-good.jsonc` の両方を `infra-history/<時刻>/` の物に写して戻す（組織の設定だけを戻すと、控えが残って「手で減らされた」と見られる）。この重ねを入れた PR を `git revert` しても戻せる（組織の状態の folder の `infra-good.jsonc` と `infra-changes.jsonl` は残っても読まれない）。
 

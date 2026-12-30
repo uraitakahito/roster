@@ -13,7 +13,7 @@ import { composeRolesConfig, declarationsConfig, GUARDS, rawConfig, rolesConfigF
 import { actor } from './evidence.ts';
 import { envOf } from './env.ts';
 import { findOrg, orgStateDir } from './org.ts';
-import type { State } from './state.ts';
+import { State } from './state.ts';
 import { TpmError } from './skill-sets.ts';
 
 /** 組織の状態の folder の中の、守りの控え（最後に adopt の道を通った組織の守りの宣言）。 */
@@ -318,6 +318,15 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
  */
 export function composeWithOrg(project: string, state: State, env: NodeJS.ProcessEnv, hint?: string, now: Date = new Date()): RolesConfig {
   return composeRolesConfig(project, undefined, readOrgLayer(state, project, env, hint, now));
+}
+
+/**
+ * folder を、その folder の組織の守りを重ねて合わせる（状態の folder は、その folder から探した組織の物）。roster start が写す元を探す時に使う
+ * （段 5 から clone の infra を読まないので、写す元の共有の物の宣言は、組織の守りと写す元の folder 自身の設定から来る。local-13）。
+ */
+export function composeFolderWithOrg(dir: string, env: NodeJS.ProcessEnv): RolesConfig {
+  const org = findOrg(dir);
+  return composeWithOrg(dir, new State(orgStateDir(org, env)), env, org);
 }
 
 /** 組織の守りの ⚠ の行（roster hello・roster start・roster infra list の頭に出す）。 */
