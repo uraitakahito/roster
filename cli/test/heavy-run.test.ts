@@ -451,6 +451,17 @@ describe('roster heavy run の判じ', () => {
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => building } }).deps)).toBe(RUN_BUSY);
   });
 
+  test('始まりから 30 秒の内の cargo run は、組み始める前でも数える（review-12 の提案 2）', async () => {
+    // 偽の sleep は いちばん新しい setup の時計を進めるので、この試験は setup を 1 つだけ使う（2 つ使うと前の ctx の待ちが終わらない）。
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    seed(base, [startRow(worktree, { id: 'srv', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', shape: 'cargo run -p server', at: NOW })]);
+    const idle = [{ pid: 7000, ppid: 1, args: 'node roster heavy run -- cargo run -p server' }, { pid: 7001, ppid: 7000, args: 'cargo run -p server' }];
+    const early = fake(worktree, { procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => idle } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], early.deps)).toBe(0);
+    expect(early.lines.filter(l => l.includes('数え直して待つ'))).toHaveLength(1);
+  });
+
   test('cargo run は組み終えた秒を built に残し、長さの覚えはその秒を使う（server を signal で止めても組めた回と見る）', async () => {
     const { ctx, base, worktree } = setup();
     permit(ctx);
@@ -465,6 +476,8 @@ describe('roster heavy run の判じ', () => {
     expect(typeof end.built).toBe('number');
     expect(lengthOf(end)).toEqual({ seconds: end.built, ok: true });
     expect(lengthOf({ type: 'end', id: 'x', end: NOW, seconds: 3, status: 1 })).toEqual({ seconds: 3, ok: false });
+    // 組む誤りで落ちた cargo run は、built が付いても ok にしない（review-12 の提案 1）。
+    expect(lengthOf({ type: 'end', id: 'x', end: NOW, seconds: 3, status: 101, built: 2 })).toEqual({ seconds: 2, ok: false });
   });
 
   test('頭の代入は子の env に移して受ける（guard の止めの訳を写して打っても落ちない。review-11 の指摘 2）', async () => {

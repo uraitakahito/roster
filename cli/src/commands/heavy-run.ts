@@ -33,6 +33,8 @@ const RETRY_MINUTES = 10;
 export const BUSY_RECHECK_MS = 30_000;
 /** ほかの同じ種が流れている時に、断るまで待つ長さ（ms。DevOps の答えの (b)）。 */
 export const BUSY_WAIT_MS = 10 * 60_000;
+/** 記録の cargo run を、組んでいなくても数える始まりからの間（ms。組み始める前の隙を閉じる）。 */
+export const IDLE_GRACE_MS = 30_000;
 /** cargo run の組み終えを見る間（ms）。 */
 export const BUILT_POLL_MS = 2_000;
 /** 本物の眠り。 */
@@ -125,7 +127,9 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps): { cou
   const rows = kind === 'cargo' || kind === 'vitest' ? deps.procs.list() : undefined;
   // 記録の cargo run は、ps の数えと同じく、組んでいる間（heavy run の子孫に rustc・build script が居る間）だけ数える
   // （heavy run で起こしたままの server で、ほかの手の cargo を待たせない。review-11 の指摘 1）。
-  const idle = (s: RunStart): boolean => s.kind === 'cargo' && cargoRuns(s.shape) && s.pid !== undefined && rows !== undefined && !compilingUnder(rows, s.pid);
+  // 始まりから IDLE_GRACE_MS の内は、組み始める前（依存の読み・build の folder の鍵の待ち）なので数える（review-12 の提案 2）。
+  const idle = (s: RunStart): boolean => s.kind === 'cargo' && cargoRuns(s.shape) && s.pid !== undefined && rows !== undefined
+    && now.getTime() - Date.parse(s.at) >= IDLE_GRACE_MS && !compilingUnder(rows, s.pid);
   const recorded = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs) && !idle(s));
   const ps = rows === undefined || (kind !== 'cargo' && kind !== 'vitest') ? [] : countHeavy(rows, deps.procs.self)[kind];
   const count = Math.max(recorded.length, ps.length);
