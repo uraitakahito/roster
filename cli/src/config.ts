@@ -97,6 +97,8 @@ export interface DeclaredVersion {
   docs: string
   /** 新しい版の tag を読む repo の folder（宣言した設定の folder。composeRolesConfig が入れる）。 */
   repo?: string
+  /** 新しい版の tag を読む GitHub の repo（設定の欄 version.repo に書いた owner/repo。git の repo でない組織の設定のため。local-13）。 */
+  github?: string
 }
 
 /**
@@ -561,16 +563,20 @@ function readyField(value: unknown, start: string[], name: string, configFile: s
   }));
 }
 
+/** GitHub の repo の名（owner/repo）。 */
+export const GITHUB_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
 /** infra の環境の version の欄を読む（t-cqm7）。 */
 function versionField(value: unknown, start: string[], name: string, configFile: string): DeclaredVersion {
   const v = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-  const { container, docs } = v ?? {};
-  if (v === undefined || typeof container !== 'string' || typeof docs !== 'string' || Object.keys(v).some(k => k !== 'container' && k !== 'docs')) {
-    throw new TpmError(`${configFile} の infra.${name}.version は { "container": "<start の名>", "docs": "<版を上げる頁の URL>" } の形にしてください`);
+  const { container, docs, repo } = v ?? {};
+  if (v === undefined || typeof container !== 'string' || typeof docs !== 'string' || Object.keys(v).some(k => k !== 'container' && k !== 'docs' && k !== 'repo')) {
+    throw new TpmError(`${configFile} の infra.${name}.version は { "container": "<start の名>", "docs": "<版を上げる頁の URL>", "repo": "<owner/repo。任意>" } の形にしてください`);
   }
   if (!start.includes(container)) throw new TpmError(`${configFile} の infra.${name}.version.container の ${container} は、同じ環境の start にありません`);
   if (!/^https:\/\/\S+$/.test(docs)) throw new TpmError(`${configFile} の infra.${name}.version.docs は https:// で始まる URL にしてください`);
-  return { container, docs };
+  if (repo !== undefined && (typeof repo !== 'string' || !GITHUB_REPO.test(repo))) throw new TpmError(`${configFile} の infra.${name}.version.repo は、tag を読む GitHub の repo（owner/repo）にしてください`);
+  return { container, docs, ...(repo === undefined ? {} : { github: repo }) };
 }
 
 /** project の folder 自身の設定の呼び名。 */
@@ -691,8 +697,10 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
       const start = [...new Set([...had?.start ?? [], ...env.start ?? []])];
       const { healthz, healthzSeconds } = had?.healthz === undefined ? env : had;
       const ready = { ...env.ready, ...had?.ready };
-      // 組織の守りの設定は git の repo の folder でないので、tag を読む repo を持たせない（段 2 で version.repo の欄を足す。local-13）。
-      const version = had?.version ?? (env.version === undefined ? undefined : { ...env.version, ...(layered.includes(s) ? {} : { repo: s.dir }) });
+      // 組織の守りの設定は git の repo の folder でないので、tag を読む folder を持たせない。後で読む repo の設定が同じ環境の version を書いていれば、
+      // その folder を補う（組織の version が勝っても、clone の tag で版を比べ続ける。local-13 の review-6 の提案 5）。
+      const mine = env.version === undefined ? undefined : { ...env.version, ...(layered.includes(s) ? {} : { repo: s.dir }) };
+      const version = had?.version === undefined ? mine : had.version.repo === undefined && mine?.repo !== undefined ? { ...had.version, repo: mine.repo } : had.version;
       infra[name] = had === undefined
         ? { ...env, ...(version === undefined ? {} : { version }), ...ownerParts, from: [sourceLabel(s)] }
         : {

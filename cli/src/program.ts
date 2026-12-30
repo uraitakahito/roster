@@ -52,15 +52,16 @@ import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { orgWarnings } from './org-infra.ts';
+import { infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies } from './org-adopt.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
 import { exec } from './exec.ts';
 import { commandOf, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
-import { ASSIGNABLE_ROLES, CLIS, type Cli, type RoleName } from './protocol.ts';
+import { ASSIGNABLE_ROLES, CLIS, isTpmRole, type Cli, type RoleName } from './protocol.ts';
 import { requireRole } from './roster.ts';
-import { runRole, memberMcp } from './run-role.ts';
+import { runRole, memberMcp, withOrgDenies } from './run-role.ts';
 import { ledgerDir } from './incidents.ts';
 import { pagesDir } from './commands/store.ts';
 import { resolveSettings } from './settings.ts';
@@ -426,6 +427,22 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
+  infra.command('diff').description('班の集めた設定の守りの宣言のうち、組織の守りに足りない物を出す（読むだけ。local-13）')
+    .option('--history <時刻>', '書く前の控え（roster infra log の「書く前の控え」の名）と今の組織の設定の、守りの項の差を出す')
+    .action((options: { history?: string }) => {
+      const ctx = createContext();
+      print(options.history === undefined ? infraDiff(ctx) : infraHistoryDiff(ctx, options.history));
+    });
+  infra.command('adopt [env...]').description('持ち主の DevOps Engineer メンバーが、repo の宣言を組織の設定に取り込む（書く前の控えと記録を残す。local-13）')
+    .requiredOption('--from <repo>', '取り込みの元（clone の本体の checkout の folder か、GitHub の owner/repo）')
+    .requiredOption('--note <訳>', '取り込む訳（--remove なら、減らすと決めた Director の言葉。組織の無い 1 班の形では CEO の言葉）')
+    .option('--all', '元の環境と mcp の守りを、みな取り込む')
+    .option('--remove', '守りを元の宣言に揃える（項を消す・手続きを弱める・元に無い名を消すのも通す）')
+    .option('--mcp <名...>', '取り込む mcp の守り（deny・protect）の名')
+    .action((env: string[], options: { from: string, note: string, all?: boolean, remove?: boolean, mcp?: string[] }) => print(infraAdopt(createContext(), env, options)));
+  infra.command('log').description('組織の守りの変更の記録を出す（読むだけ。local-13）')
+    .option('--since <時刻>', 'この時刻から後の行だけ（ISO 8601）')
+    .action((options: { since?: string }) => print(infraLog(createContext(), options.since)));
   infra.command('approve <env>').description('TPM メンバーが、CEO の承認を時間付きで書く')
     .requiredOption('--minutes <分>', '承認が効く分')
     .option('--note <一言>', '何の承認か')
@@ -913,7 +930,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, memberMcp(ctx.config, ctx.state, record.key, record.mcp), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp), orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role)), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
     });
 
   return program;

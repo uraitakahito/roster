@@ -22,7 +22,7 @@ export const ORG_GOOD = 'infra-good.jsonc';
 export const ORG_CHANGES = 'infra-changes.jsonl';
 
 /** 控えの中身。infra と mcp は設定の file と同じ形（mcp は守りだけの項の形）。 */
-interface GoodFile {
+export interface GoodFile {
   /** 組織の project の folder（絶対の path）。 */
   org: string
   /** 控えを書いた時刻。 */
@@ -32,7 +32,7 @@ interface GoodFile {
 }
 
 /** 変更の記録の種類: 控えを作った・手で足された・手で減らされた（控えで守る）・読めない（控えだけで守る）。段 2 の adopt は 'adopt' を書く。 */
-export type InfraChangeKind = 'created' | 'manual-added' | 'manual-reduced' | 'unreadable';
+export type InfraChangeKind = 'created' | 'manual-added' | 'manual-reduced' | 'unreadable' | 'adopt';
 
 /** 変更の記録の 1 行。 */
 export interface InfraChange {
@@ -44,6 +44,11 @@ export interface InfraChange {
   org: string
   /** 何がどう違うか（環境・項ごとの 1 行）。 */
   detail: string[]
+  /** adopt の行だけ: 取り込みの元（folder か owner/repo）と、その commit・訳・書く前の控えの名（infra-history/ の下）。 */
+  from?: string
+  commit?: string
+  note?: string
+  history?: string
 }
 
 /** 控えと今の組織の設定の差。 */
@@ -55,7 +60,7 @@ export interface InfraDiff {
 }
 
 /** 設定の mcp の守り（渡す server の deny・protect と、守りだけの項）を、名ごとに守りだけの項の形にする。 */
-function mcpGuardRaw(config: FileConfig): Record<string, { deny: string[], protect?: string[] }> {
+export function mcpGuardRaw(config: FileConfig): Record<string, { deny: string[], protect?: string[] }> {
   const out: Record<string, { deny: string[], protect?: string[] }> = {};
   for (const [name, g] of [...Object.entries(config.mcp), ...Object.entries(config.mcpGuard)]) {
     const was = out[name];
@@ -66,7 +71,7 @@ function mcpGuardRaw(config: FileConfig): Record<string, { deny: string[], prote
 }
 
 /** 組織の設定の file から、守りの宣言（infra と mcp の守り）だけを、設定の file と同じ形で取り出す（形の誤りは投げる）。 */
-function guardDeclarations(file: string): { infra?: unknown, mcp?: unknown } {
+export function guardDeclarations(file: string): { infra?: unknown, mcp?: unknown } {
   const raw = rawConfig(file);
   const parsed = declarationsConfig(raw, file);
   const mcp = mcpGuardRaw(parsed);
@@ -152,7 +157,7 @@ function changes(state: State): InfraChange[] | 'unreadable' {
 }
 
 /** 変更の記録に 1 行足す。同じ種類のいちばん新しい行と同じ差なら書かない（読むたびに書かない）。書けなくても命令は止めない。 */
-function record(state: State, env: NodeJS.ProcessEnv, kind: InfraChangeKind, org: string, detail: string[], now: Date): void {
+export function record(state: State, env: NodeJS.ProcessEnv, kind: InfraChangeKind, org: string, detail: string[], now: Date): void {
   try {
     const all = changes(state);
     const last = all === 'unreadable' ? undefined : all.filter(c => c.kind === kind).at(-1);
