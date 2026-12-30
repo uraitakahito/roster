@@ -274,6 +274,12 @@ describe('cargo run の binary の起きの見分け（binaryUnder。review-13 �
     expect(binaryUnder([r(10, 1, 'cargo run -p server')], 1)).toBe(false);
     expect(binaryUnder([r(10, 1, 'cargo run'), r(11, 10, 'sccache /h/rustc --crate-name app'), r(12, 11, 'cc -o app'), r(13, 10, '/w/target/debug/build/x/build-script-build'), r(14, 13, 'cc -c x.c'), r(15, 10, 'git fetch')], 1)).toBe(false);
   });
+  test('fork する前置き（timeout・time）の下も辿る。前置きそのものは binary と見ない（review-16 の指摘 1）', () => {
+    expect(binaryUnder([r(10, 1, 'timeout 600 cargo run -p server')], 1)).toBe(false);
+    expect(binaryUnder([r(10, 1, 'timeout 600 cargo run -p server'), r(11, 10, 'cargo run -p server'), r(12, 11, 'rustc --crate-name server')], 1)).toBe(false);
+    expect(binaryUnder([r(10, 1, '/usr/bin/time cargo run'), r(11, 10, 'cargo run'), r(12, 11, '/w/target/debug/server')], 1)).toBe(true);
+    expect(binaryUnder([r(10, 1, 'timeout 600 cargo run'), r(11, 10, '/w/target/debug/server')], 1)).toBe(true);
+  });
   test('ほかの pid の下の binary は見ない', () => {
     expect(binaryUnder([r(10, 2, 'cargo run'), r(11, 10, '/w/target/debug/server')], 1)).toBe(false);
   });

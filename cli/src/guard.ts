@@ -270,7 +270,7 @@ const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly'
 const ENV_CLEARS = new Set(['-i', '--ignore-environment', '-']);
 
 /** 後ろの命令を動かす前置きの命令（walkPrefix が、その後ろの命令の名を読む）。 */
-const WRAPPERS = new Set(['env', 'sudo', 'nice', 'nohup', 'timeout', 'gtimeout', 'xargs', 'command', 'exec', 'builtin', 'time', 'caffeinate']);
+export const WRAPPERS = new Set(['env', 'sudo', 'nice', 'nohup', 'timeout', 'gtimeout', 'xargs', 'command', 'exec', 'builtin', 'time', 'caffeinate']);
 /** env の、値を次の語に取る旗（-u・--unset は WORKSPACE_ENV を見るので別に読む）。 */
 const ENV_VALUE_FLAGS = new Set(['-C', '--chdir', '-P', '-S', '--split-string']);
 /**
