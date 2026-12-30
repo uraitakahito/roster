@@ -1334,7 +1334,7 @@ export async function askCeo(ctx: Context, options: { url: string, items: string
   return [...recorded, sent, ...checked, ...marks, ...wait(ctx, 'ceo', options.waitingFor)];
 }
 
-/** `roster ask devops` の旗。what か heavy のどちらか 1 つ。heavy（CPU負荷が高い試しの許しの頼み）は minutes が要る。 */
+/** `roster ask devops` の旗。what か heavy のどちらか 1 つ。heavy（CPU負荷が高い試しの割り当ての頼み）は minutes が要る。 */
 export interface AskDevopsOptions {
   what?: string
   heavy?: string
@@ -1348,7 +1348,7 @@ export interface AskDevopsOptions {
 
 /**
  * 共有の環境で DevOps Engineer メンバーの手が要ることを、TPM メンバーに送る（【ask-devops】）。
- * --heavy は CPU負荷が高い試しの許しの頼み: 本文を決まった形（何を・長さ・待つ間に止まる物）で作り、状態を許し待ち（返事待ち）にする（t-9eh8）。
+ * --heavy は CPU負荷が高い試しの割り当ての頼み: 本文を決まった形（何を・長さ・待つ間に止まる物）で作り、状態を割り当て待ち（返事待ち）にする（t-9eh8）。
  */
 export async function askDevops(ctx: Context, options: AskDevopsOptions): Promise<string[]> {
   if ((options.what === undefined) === (options.heavy === undefined)) throw new TpmError('--what か --heavy のどちらか 1 つを書いてください（CPU の割り当てを頼むのは --heavy）');

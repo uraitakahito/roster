@@ -1,4 +1,4 @@
-// 軽い枠（local-5。CEO の決め「軽い枠は重ねてよい」・線の持ち主の共通の DevOps の線 (1)）の内で流す回の形の判じ。
+// 軽い割り当て（local-5。CEO の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線 (1)）の内で流す回の形の判じ。
 // 重ねる 2 つの枠が、それぞれ決めた並べの数と長さの内で流れ、同じ worktree・同じ cargo の出力先を使わないように、流してよい形を狭める:
 // cargo は test と nextest run の debug だけ（出力先を決められる形だけ）、vitest と playwright は直に起こす形で並べの数を書いた物だけ
 // （package の script を通す形は、引数が試験の道具に届くかを読めない。Director の答え B）。
@@ -8,11 +8,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { walkPrefix } from './guard.ts';
 import type { RunKind } from './heavy-kind.ts';
 
-/** 軽い枠の vitest の並べの数の上限（--maxWorkers）。 */
+/** 軽い割り当ての vitest の並べの数の上限（--maxWorkers）。 */
 export const LIGHT_VITEST_WORKERS = 4;
-/** 軽い枠の cargo の並べの数の上限（-j・--jobs。CARGO_BUILD_JOBS と同じ 4）。 */
+/** 軽い割り当ての cargo の並べの数の上限（-j・--jobs。CARGO_BUILD_JOBS と同じ 4）。 */
 export const LIGHT_CARGO_JOBS = 4;
-/** 軽い枠の playwright の並べの数の上限（--workers）。 */
+/** 軽い割り当ての playwright の並べの数の上限（--workers）。 */
 export const LIGHT_PLAYWRIGHT_WORKERS = 2;
 
 /** 語の名（path の最後の節）。 */
@@ -108,7 +108,7 @@ function directBin(words: string[], bins: Set<string>): string[] | undefined {
   return undefined;
 }
 
-/** cargo の、軽い枠で受けない旗（出力先・manifest・設定を替えうる物。review-4 の 1・review-5 の提案 1）。 */
+/** cargo の、軽い割り当てで受けない旗（出力先・manifest・設定を替えうる物。review-4 の 1・review-5 の提案 1）。 */
 const CARGO_REFUSED_FLAGS = ['--config', '--manifest-path', '-C', '-Z'];
 
 /** 打った folder から上の、cargo の設定の file（出力先を書きうる）。 */
@@ -126,7 +126,7 @@ function cargoConfigs(cwd: string, fs: LightFs): string[] {
 export interface LightShape { problem?: string, target?: string }
 
 /**
- * 軽い枠の内で流してよい形か（共通の DevOps の線 (1)・Director の答え B・review-3 の 1・5・review-4 の 1）。words は heavy run の読んだ語
+ * 軽い割り当ての内で流してよい形か（共通の DevOps の線 (1)・Director の答え B・review-3 の 1・5・review-4 の 1）。words は heavy run の読んだ語
  * （前置きを含む）、env は子に渡す env、cwd は打った folder。受けない時は訳を返す（heavy run が 76 で断る）。
  */
 export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEnv, cwd: string, fs: LightFs, script = false): LightShape {

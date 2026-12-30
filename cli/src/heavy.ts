@@ -1,5 +1,5 @@
-// CPU負荷が高い試し（前の名「重い試し」）の許しの記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
-// 許しは「同時に 1 人」（軽い枠だけは、別の Key の軽い枠 1 つと重ねてよい。local-5）。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
+// CPU負荷が高い試し（前の名「重い試し」）の割り当ての記録（roster を動かす環境に 1 つ: 状態の folder の親の load-permits.md。台帳の folder ledger/ の隣）。
+// 割り当ては「同時に 1 人」（軽い割り当てだけは、別の Key の軽い割り当て 1 つと重ねてよい。local-5）。前は DevOps Engineer メンバーが「読む → 空きを判じる → 行を書く」を手でしていて、読むのと書くのの間に鍵が無く、
 // project ごとに DevOps Engineer メンバーが居ると、2 人が同じ時に空きと読んで 2 人とも許しえた（t-u523）。
 // ここでは、鍵（隣の load-permits.lock）を取ってから読み・確かめ・書きを 1 手でする。file の名と行の形は、手で書いていた時のまま。
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import type { Context } from './context.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { TpmError } from './skill-sets.ts';
 
-/** 許しの記録の file の名。 */
+/** 割り当ての記録の file の名。 */
 export const PERMITS_FILE = 'load-permits.md';
 /** 読み書きの間だけ持つ鍵の名（記録の隣の folder。owned-lock.ts）。 */
 export const PERMITS_LOCK = 'load-permits.lock';
@@ -37,24 +37,24 @@ export const RUNNING_MAX_MINUTES = 90;
 /** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
 export const MAX_AHEAD_HOURS = 24;
 /**
- * 許しの枠の種の欄（kind=）に書ける種（t-mjns 段 2）。roster heavy run の型の表の種と同じ名（heavy-kind.ts の RunKind はこの並びから作る）。
+ * CPU の割り当ての種の欄（kind=）に書ける種（t-mjns 段 2）。roster heavy run の型の表の種と同じ名（heavy-kind.ts の RunKind はこの並びから作る）。
  * 撮り（shot）は入れない（撮りは枠の回数に数えず、今の短い物の数えのまま）。
  */
 export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script'] as const;
 /** 種の欄で、型の表の名と読み替えて受ける別の名（Director の指示の字 container は image）。 */
 export const KIND_ALIASES: Readonly<Record<string, (typeof PERMIT_KINDS)[number]>> = { container: 'image' };
 /**
- * 軽い枠（local-5。CEO の決め「軽い枠は重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。撮りは種に足さず、軽い枠の内の撮りとして数える
+ * 軽い割り当て（local-5。CEO の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。撮りは種に足さず、軽い割り当ての内の撮りとして数える
  * （Director の答え。前の版の roster が読めない行を作らないため）。
  */
 export const LIGHT_KINDS = ['cargo', 'vitest', 'playwright'] as const;
-/** 重ねてよい軽い枠の数（3 つ目は待たせる）。 */
+/** 重ねてよい軽い割り当ての数（3 つ目は待たせる）。 */
 export const LIGHT_MAX = 2;
-/** 軽い枠を重ねる時の load の線: 2 つ目の枠を許す時（鍵の中で読む）と、重なっている間の各回の前（これ以上なら待つ）。 */
+/** 軽い割り当てを重ねる時の load の線: 2 つ目の割り当てを置く時（鍵の中で読む）と、重なっている間の各回の前（これ以上なら待つ）。 */
 export const LIGHT_LOAD = 20;
 /** 重なっている間に、後から始まった枠の回を止める load の線（これを越えたら止める）。 */
 export const LIGHT_STOP_LOAD = 40;
-/** 軽い枠の内の 1 回の長さの上限（秒）。越えたら止める。 */
+/** 軽い割り当ての内の 1 回の長さの上限（秒）。越えたら止める。 */
 export const LIGHT_RUN_SECONDS = 300;
 /** 回数の欄（runs=・per30=）の上限。 */
 export const MAX_RUNS = 99;
@@ -90,7 +90,7 @@ export interface Permit {
    */
   raw?: true
   /**
-   * 軽い枠の印（local-5）。ほかの Key の軽い枠 1 つと時刻を重ねてよい（重なる間は LIGHT_LOAD・LIGHT_STOP_LOAD の線）。種の欄が要り、種は LIGHT_KINDS だけ。
+   * 軽い割り当ての印（local-5）。ほかの Key の軽い割り当て 1 つと時刻を重ねてよい（重なる間は LIGHT_LOAD・LIGHT_STOP_LOAD の線）。種の欄が要り、種は LIGHT_KINDS だけ。
    * 印を付けるのは DevOps Engineer メンバーで、`heavy permit --light` で付ける。
    */
   light?: true
@@ -122,9 +122,9 @@ export const HOLDS_PUSHES_MARK = ' | push を待たせる';
 export const RAW_MARK = ' | 素で打つ';
 
 /**
- * 軽い枠の印の字。「何を」と種の欄の間に置く（`… | 何を | 軽い | kind=cargo runs=10 | 素で打つ`）。前の版の読み手は終わりの段を欄と読むので、
+ * 軽い割り当ての印の字。「何を」と種の欄の間に置く（`… | 何を | 軽い | kind=cargo runs=10 | 素で打つ`）。前の版の読み手は終わりの段を欄と読むので、
  * 印を欄の後ろに置くと欄を「何を」の続きに読み落とし、種の無い枠と読んで緩む。間に置けば、前の版は印を「何を」の続きに読み、種と回数は読め、
- * 重い枠として重ねない（締まる側。plan-1 の 2 章 1）。
+ * 重い割り当てとして重ねない（締まる側。plan-1 の 2 章 1）。
  */
 export const LIGHT_MARK = ' | 軽い';
 
@@ -313,7 +313,7 @@ function requireReadable(dir: string, bad: string[]): void {
   if (bad.length > 0) throw new TpmError(`割り当ての記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
 }
 
-/** slot（軽い枠）と今重なっている相手: 別の Key の、始まって過ぎていない軽い枠（無ければ undefined。slot が軽くなければいつも undefined）。 */
+/** slot（軽い割り当て）と今重なっている相手: 別の Key の、始まって過ぎていない軽い割り当て（無ければ undefined。slot が軽くなければいつも undefined）。 */
 export const lightPartner = (permits: Permit[], slot: Permit, now: Date): Permit | undefined => slot.light !== true
   ? undefined
   : permits.find(p => p.light === true && p.key !== slot.key && permitStarted(p, now) && permitOpen(p, now));
@@ -322,7 +322,7 @@ export const lightPartner = (permits: Permit[], slot: Permit, now: Date): Permit
 export const startsLater = (slot: Permit, partner: Permit): boolean => Date.parse(slot.from) > Date.parse(partner.from);
 
 /**
- * 流している軽い枠の回を止めるか（local-5。共通の DevOps の線 (3)）: 記録を読み直して今の相手を引き、自分の枠が後から始まった枠で、load が
+ * 流している軽い割り当ての回を止めるか（local-5。共通の DevOps の線 (3)）: 記録を読み直して今の相手を引き、自分の割り当てが後から始まった割り当てで、load が
  * LIGHT_STOP_LOAD を越えていれば、その load と相手を返す（途中で相手の枠が始まった時も、ここで決め直す。review-3 の 4）。heavy run と撮りが使う。
  */
 export function lightStop(dir: string, slot: Permit, now: Date, load: () => number): { load: number, partner: Permit } | undefined {
@@ -334,7 +334,7 @@ export function lightStop(dir: string, slot: Permit, now: Date, load: () => numb
   return value > LIGHT_STOP_LOAD ? { load: value, partner } : undefined;
 }
 
-/** 始まった軽い枠が 2 つ重なっていれば、重なりが終わる時刻（早い方のいつまで）。重なっていなければ undefined（重なる間は枠の外の短い物を流さない）。 */
+/** 始まった軽い割り当てが 2 つ重なっていれば、重なりが終わる時刻（早い方のいつまで）。重なっていなければ undefined（重なる間は割り当ての外の短い物を流さない）。 */
 export function lightPairUntil(permits: Permit[], now: Date): string | undefined {
   const live = permits.filter(p => p.light === true && permitStarted(p, now) && permitOpen(p, now));
   if (live.length < LIGHT_MAX) return undefined;
@@ -346,15 +346,15 @@ const overlapping = (permits: Permit[], start: number, length: number): Permit[]
   permits.filter(p => Date.parse(p.from) < start + length && Date.parse(p.until) > start);
 
 /**
- * 軽い枠を、時刻の重なる許し（holding）と重ねてよいか（local-5。共通の DevOps の線 (2)・(4)）: 重なるのが 1 つだけ（2 つ目まで。2 つの枠のどちらとも
- * 重なる枠も 3 つ目に数える、締まる側）で、それが軽い枠で、別の Key で、始まりの秒が違う（後から始まった枠を 1 つに決めるため。review-3 の 2）。
+ * 軽い割り当てを、時刻の重なる割り当て（holding）と重ねてよいか（local-5。共通の DevOps の線 (2)・(4)）: 重なるのが 1 つだけ（2 つ目まで。2 つの割り当てのどちらとも
+ * 重なる割り当ても 3 つ目に数える、締まる側）で、それが軽い割り当てで、別の Key で、始まりの秒が違う（後から始まった割り当てを 1 つに決めるため。review-3 の 2）。
  */
 export const joinsLight = (holding: Permit[], key: string, start: number): boolean => holding.length === LIGHT_MAX - 1
   && holding.every(p => p.light === true && p.key !== key && Date.parse(p.from) !== start);
 
 /**
- * start（ms）から後で、length（ms）の枠が入れる、いちばん早い始まり（どの許しとも重ならないか、軽い枠なら joinsLight）。空くのは、どれかの許しが終わる時と、
- * 軽い枠なら重なる軽い枠の始まりの 1 秒後（同じ秒を断るため）なので、それを順に試す（review-4 の 4）。行に書く時刻は秒までなので、秒に切り上げる
+ * start（ms）から後で、length（ms）の割り当てが入れる、いちばん早い始まり（どの割り当てとも重ならないか、軽い割り当てなら joinsLight）。空くのは、どれかの割り当てが終わる時と、
+ * 軽い割り当てなら重なる軽い割り当ての始まりの 1 秒後（同じ秒を断るため）なので、それを順に試す（review-4 の 4）。行に書く時刻は秒までなので、秒に切り上げる
  * （手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
  */
 function nextFree(permits: Permit[], start: number, length: number, light?: { key: string }): number {
@@ -369,8 +369,8 @@ function nextFree(permits: Permit[], start: number, length: number, light?: { ke
 }
 
 /**
- * 許しを頼んだ結果。given は書いた許し、busy は時刻の重なる許しが在って書かなかった（holding がその行、free は同じ長さの枠が空く、いちばん早い始まり）、
- * load は軽い枠を重ねてよい形だが、鍵の中で読んだ load が LIGHT_LOAD 以上で書かなかった（local-5。時刻の重なりとは別の答え）。
+ * 割り当てを頼んだ結果。given は書いた割り当て、busy は時刻の重なる割り当てが在って書かなかった（holding がその行、free は同じ長さの割り当てが入る、いちばん早い始まり）、
+ * load は軽い割り当てを重ねてよい形だが、鍵の中で読んだ load が LIGHT_LOAD 以上で書かなかった（local-5。時刻の重なりとは別の答え）。
  */
 export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string } | { kind: 'load', holding: Permit[], load: number };
 

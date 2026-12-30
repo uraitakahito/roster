@@ -9,7 +9,7 @@ import { cargoBuilds } from './push-wait.ts';
 import { rawCommands, SHELLS } from './shell.ts';
 
 /** 型の種。本数と回数を数える単位（30 分の回数は種を合わせて数える）。 */
-/** 型の表の種（許しの枠の種の欄と同じ並び。heavy.ts の PERMIT_KINDS）。 */
+/** 型の表の種（CPU の割り当ての種の欄と同じ並び。heavy.ts の PERMIT_KINDS）。 */
 export type RunKind = (typeof PERMIT_KINDS)[number];
 
 /** 語の名（path の最後の節）。 */

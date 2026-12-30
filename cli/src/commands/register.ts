@@ -67,7 +67,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   askCeoCommand('pm', true);
   ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer メンバーの手が要る')
     .option('--what <何を>', '頼む事（CPU の割り当ては --heavy）')
-    .option('--heavy <何を>', 'CPU の割り当ての頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を許し待ち（返事待ち）にする')
+    .option('--heavy <何を>', 'CPU の割り当ての頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を割り当て待ち（返事待ち）にする')
     .option('--minutes <分>', '（--heavy）流す長さの見込み（1〜60 の分）')
     .option('--stops <止まる物>', '（--heavy）待つ間に止まる物（無ければ書かない。「無し」になる）')
     .requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)

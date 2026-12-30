@@ -1,5 +1,5 @@
-// 手で流した重い命令の記録（t-mjns の段 1。roster を動かす環境に 1 つ: 許しの記録 load-permits.md の隣の heavy-runs.jsonl）。
-// roster heavy run が 1 回に 2 行（始めと終わり）を書き、guard が素で打つ印の枠で素で打った物を 1 行書く。DevOps Engineer メンバーは、流した数を
+// 手で流した重い命令の記録（t-mjns の段 1。roster を動かす環境に 1 つ: 割り当ての記録 load-permits.md の隣の heavy-runs.jsonl）。
+// roster heavy run が 1 回に 2 行（始めと終わり）を書き、guard が素で打つ印の割り当てで素で打った物を 1 行書く。DevOps Engineer メンバーは、流した数を
 // メンバーの知らせに頼らずに roster heavy runs で読む（#2671 の「数を知らずに判じる」形を無くす）。短い物の判じ（30 分の数・前の回の長さ）と、
 // 流れている回の数え（鍵を放してから子が ps に出るまでの隙を埋める）も、この記録で引く。
 import { createHash } from 'node:crypto';
@@ -19,7 +19,7 @@ export const KEEP_DAYS = 7;
 /** 数える種: 型の種と、共有の口を開く撮り。 */
 export type RunGroup = RunKind | 'shot';
 
-/** 流し方。permit は自分の枠の内・short は枠の外の短い物・raw は素で打つ印の枠で素で打った物（guard が書く。終わりの行は無い）。 */
+/** 流し方。permit は自分の割り当ての内・short は割り当ての外の短い物・raw は素で打つ印の割り当てで素で打った物（guard が書く。終わりの行は無い）。 */
 export type RunMode = 'permit' | 'short' | 'raw';
 
 /** 始めの行。 */
@@ -57,9 +57,9 @@ export interface RunStart {
   mode: RunMode
   /** 枠の始まり（UTC。枠の内の回だけ）。 */
   slot?: string
-  /** 軽い枠の内の回（local-5）。 */
+  /** 軽い割り当ての内の回（local-5）。 */
   light?: true
-  /** 軽い枠の内の cargo の回の出力先（realpath）。重なる相手の枠の回と照らす（review-3 の 1）。 */
+  /** 軽い割り当ての内の cargo の回の出力先（realpath）。重なる相手の割り当ての回と照らす（review-3 の 1）。 */
   target?: string
 }
 
@@ -83,7 +83,7 @@ export interface RunEnd {
   /** 子を終わらせた signal の名。 */
   signal?: string
   /**
-   * 止めきれなかった process（local-5。軽い枠の内の回を 5 分・load 40 で止めた時、SIGKILL の後も group に残った物）。在る回は、どれかが居る間
+   * 止めきれなかった process（local-5。軽い割り当ての内の回を 5 分・load 40 で止めた時、SIGKILL の後も group に残った物）。在る回は、どれかが居る間
    * 流れている回と読む（heavy run の pid が消えても。review-4 の 3）。
    */
   stuck?: StuckProc[]

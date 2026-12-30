@@ -1,4 +1,4 @@
-// roster push の待ち（t-7pju）: 重い確かめを本で数える・push を待たせる枠を拾う・待つ輪。process の並びと許しの記録は作り物（本物の ps と ~/.local/state/roster を読まない）。
+// roster push の待ち（t-7pju）: 重い確かめを本で数える・push を待たせる割り当てを拾う・待つ輪。process の並びと割り当ての記録は作り物（本物の ps と ~/.local/state/roster を読まない）。
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -113,7 +113,7 @@ const at = (min: number): string => `${new Date(NOW + min * 60_000).toISOString(
 const slot = (over: Partial<Permit>): Permit => ({ from: at(-10), until: at(30), project: 'engineering', key: 't-e2e', what: 'browserhive の e2e 一式', holdsPushes: true, ...over });
 
 describe('push を待たせる枠', () => {
-  test('印の付いた・始まった・過ぎていない・他人の枠だけ', () => {
+  test('印の付いた・始まった・過ぎていない・他人の割り当てだけ', () => {
     const now = new Date(NOW);
     const hold = slot({});
     const permits = [
@@ -131,7 +131,7 @@ describe('push を待たせる枠', () => {
   });
 });
 
-/** 待ちの作り物: 時計・眠り・process の並び・許しの記録。眠るたびに時計を進め、onSleep で周りを替える。 */
+/** 待ちの作り物: 時計・眠り・process の並び・割り当ての記録。眠るたびに時計を進め、onSleep で周りを替える。 */
 function fake(rows: ProcRow[] = [], permits: Permit[] = []) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-push-wait-')));
   const state = { now: NOW, rows, printed: [] as string[], slept: [] as number[], onSleep: (): void => {} };
@@ -208,7 +208,7 @@ describe('待つ輪', () => {
     expect(state.printed.at(-1)).toMatch(/^待つ: /);
   });
 
-  test('印の付いた他人の枠の間は待ち、枠が消えたら流す。印の無い枠・自分の枠では待たない', () => {
+  test('印の付いた他人の割り当ての間は待ち、割り当てが消えたら流す。印の無い枠・自分の割り当てでは待たない', () => {
     const { gate, state, writeSlots } = fake([], [slot({ key: 't-plain', holdsPushes: undefined }), slot({ key: 't-me' })]);
     expect(gate.room('one').waitedMs).toBe(0);
     writeSlots([slot({})]);

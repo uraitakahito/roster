@@ -1,5 +1,5 @@
 // roster push の待ち（t-7pju）: 確かめを 1 つ流す直前ごとに、ほかの重い確かめ（vitest・cargo）の重なりを数え、
-// push を待たせる印の付いた他人の枠を見て、多ければ・在れば待つ。数えと push を同じ回に並べる人の手の誤り（台帳 #2571）を、命令で防ぐ。
+// push を待たせる印の付いた他人の割り当てを見て、多ければ・在れば待つ。数えと push を同じ回に並べる人の手の誤り（台帳 #2571）を、命令で防ぐ。
 // 数えるのは「本」: 当たった process のうち、親をたどって同じ種の当たりが無い物（根）だけ。vitest の worker・cargo-clippy の下の cargo check・
 // rustup の proxy の下の toolchain の cargo は、1 本に畳む。この roster push の先祖と子孫（自分の確かめ）は数えない。
 // load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
@@ -179,7 +179,7 @@ export function holdingSlots(permits: Permit[], key: string | undefined, now: Da
 /** 待ちに要る物（push.ts が ctx から作る。試験は時計と眠りを替える）。 */
 export interface PushWaitDeps {
   procs: Pick<Procs, 'self' | 'list'>
-  /** 許しの記録の folder（heavy.ts の permitsDir）。 */
+  /** 割り当ての記録の folder（heavy.ts の permitsDir）。 */
   permitsDir: string
   /** 自分の Key（無ければ TPM メンバー）。 */
   key: string | undefined
@@ -271,7 +271,7 @@ export class PushWait {
   /** 次の確かめ（名）を流してよくなるまで待つ。 */
   room(next: string, timedOutBefore?: string): WaitResult {
     // ps が読めない時は、待たずに流し、push 1 回に 1 度だけそう出す（黙って数えずに流すと、重なっても訳を追えない。review-3 の提案 3）。
-    // 待たない訳: ps が壊れたままだと、みなの push が止まる。許しの枠は見る。
+    // 待たない訳: ps が壊れたままだと、みなの push が止まる。CPU の割り当ては見る。
     const unread = (): void => {
       if (this.unreadSaid) return;
       this.unreadSaid = true;

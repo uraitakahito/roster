@@ -66,7 +66,7 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
   return { deps, lines, ran };
 }
 
-/** 許しの枠を 1 つ置く（DevOps Engineer メンバーの命令で）。 */
+/** CPU の割り当てを 1 つ置く（DevOps Engineer メンバーの命令で）。 */
 function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean, light?: boolean, start?: string, kind?: string[], runs?: string, per30?: string } = {}) {
   const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
   return heavyPermit(devops, key, { what: 'cargo test 2 回', minutes: 30, ...options }, () => 3);
@@ -644,7 +644,7 @@ describe('線の値と protocol.md の字（持ち主は DevOps。替える時�
   ])('protocol.md に「%s」がある', text => expect(protocol).toContain(text));
 });
 
-describe('許しの枠の種と回数（t-mjns 段 2）', () => {
+describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
   /** 枠の始まり（setup の時計の今。permit は今から）。 */
   const SLOT = `${NOW.slice(0, 19)}Z`;
   /** この枠の内の回の始めの行（minutesAgo 分前。枠の始まりより前の時刻でも、slot で枠の回と読む）。 */
@@ -739,10 +739,10 @@ describe('許しの枠の種と回数（t-mjns 段 2）', () => {
   });
 });
 
-describe('軽い枠の内の回（local-5）', () => {
+describe('軽い割り当ての内の回（local-5）', () => {
   const PARTNER = `${NOW.slice(0, 19)}Z`;
   const MINE = `${new Date(Date.parse(NOW) + 1000).toISOString().slice(0, 19)}Z`;
-  /** 相手（t-y）の軽い枠を今から、自分（t-x7k2）の軽い枠を 1 秒後から置き、時計を 2 秒進める（重なる。自分が後の枠）。 */
+  /** 相手（t-y）の軽い割り当てを今から、自分（t-x7k2）の軽い割り当てを 1 秒後から置き、時計を 2 秒進める（重なる。自分が後の割り当て）。 */
   function pair(ctx: Context, kind = ['cargo']) {
     permit(ctx, 't-y', { light: true, kind });
     permit(ctx, 't-x7k2', { light: true, kind, start: MINE });
@@ -766,7 +766,7 @@ describe('軽い枠の内の回（local-5）', () => {
   }
   const starts = (base: string): RunStart[] => readRuns(base).starts;
 
-  test('軽い枠の内の回は process group で流し、始めの行に light と cargo の出力先を残す（deps.run は使わない）', async () => {
+  test('軽い割り当ての内の回は process group で流し、始めの行に light と cargo の出力先を残す（deps.run は使わない）', async () => {
     const { ctx, base, worktree } = setup();
     pair(ctx);
     const f = lightFake(worktree);
@@ -776,7 +776,7 @@ describe('軽い枠の内の回（local-5）', () => {
     expect(starts(base)[0]).toMatchObject({ light: true, target: join(worktree, 'target'), slot: MINE, mode: 'permit' });
   });
 
-  test('軽い枠で受けない形（build・release・並べの数の無い vitest）は 76 で断り、重い枠の頼み方を出す', async () => {
+  test('軽い割り当てで受けない形（build・release・並べの数の無い vitest）は 76 で断り、重い割り当ての頼み方を出す', async () => {
     const { ctx, worktree } = setup();
     pair(ctx, ['cargo', 'vitest']);
     const f = lightFake(worktree);
@@ -860,7 +860,7 @@ describe('軽い枠の内の回（local-5）', () => {
     expect(slept).toBeGreaterThan(0);
   });
 
-  test('軽い枠が 2 つ重なっている間は、枠の外の短い物を 75 で断る', async () => {
+  test('軽い割り当てが 2 つ重なっている間は、割り当ての外の短い物を 75 で断る', async () => {
     const { ctx, base, worktree } = setup({ ROSTER_KEY: 't-z', ROSTER_ROLE: 'software-engineer' });
     pair(ctx);
     seed(base, [startRow(worktree, { key: 't-z' }), { type: 'end', id: 'x', end: at(9), seconds: 3, status: 0 }]);

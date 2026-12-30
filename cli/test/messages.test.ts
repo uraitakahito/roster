@@ -210,11 +210,11 @@ describe('ほかのメッセージ', () => {
     expect(texts(w, 'file:tpm')).toEqual(['【ask-devops】何を: windmill の worker を作り直す／なぜ: 設定を変えた／急ぎ: いいえ']);
   });
 
-  test('【ask-devops】--heavy は、CPU負荷が高い試しの頼みの本文を決まった形で作り、状態を許し待ち（返事待ち）にする（t-9eh8）', async () => {
+  test('【ask-devops】--heavy は、CPU負荷が高い試しの頼みの本文を決まった形で作り、状態を割り当て待ち（返事待ち）にする（t-9eh8）', async () => {
     const w = await started();
     const lines = await askDevops(w.se, { heavy: 'wasm の release build を 1 回', minutes: 10, why: '画面の写しを撮る', urgent: false });
     expect(texts(w, 'file:tpm')).toEqual(['【ask-devops】何を: CPU負荷が高い試し: wasm の release build を 1 回／長さ: 10 分ほど／待つ間に止まる物: 無し／なぜ: 画面の写しを撮る／急ぎ: いいえ']);
-    const text = '回答待ち(TPM): 許し待ち（返事待ち）: wasm の release build を 1 回。CEO の手: 要りません（判じるのは DevOps）';
+    const text = '回答待ち(TPM): 割り当て待ち（返事待ち）: wasm の release build を 1 回。CEO の手: 要りません（判じるのは DevOps）';
     expect(waitOf(w, 'file:1')).toBe(text);
     expect(lines.at(-1)).toBe(`状態: ${text}`);
     // 返事待ちは TPM メンバーの答え待ちなので、待ちの種類は TPM の答え待ちのまま。
@@ -240,12 +240,12 @@ describe('ほかのメッセージ', () => {
   test('roster wait heavy は、答えの後の待ちを、回答待ちの頭を付けずに決まった字で出す（種類は other。t-9eh8）', async () => {
     const w = await started();
     const queue = waitHeavy(w.se, 'wasm の release build', { reason: 'queue', until: '2026-11-20T12:30:37Z' });
-    const text = '許し待ち（順番待ち）: wasm の release build。2026-11-20T12:30:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）';
+    const text = '割り当て待ち（順番待ち）: wasm の release build。2026-11-20T12:30:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）';
     expect(queue).toEqual([`状態: ${text}`]);
     expect(waitOf(w, 'file:1')).toBe(text);
     expect(waitKindOf(text)).toBe('other');
     waitHeavy(w.se, 'e2e', { reason: 'load', until: '2026-11-20T13:00:00.000Z' });
-    expect(waitOf(w, 'file:1')).toBe('許し待ち（環境が混んでいる）: e2e。2026-11-20T13:00:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）');
+    expect(waitOf(w, 'file:1')).toBe('割り当て待ち（環境が混んでいる）: e2e。2026-11-20T13:00:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）');
     // 待ちの種類（WAIT の鍵）は増やさない（castlist の種類の決まりは 7 つ）。
     expect(Object.keys(WAIT)).toEqual(['work', 'ceo', 'tpm', 'review', 'lead']);
     expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '23:40' })).toThrow(/--until に、頼み直してよくなる時刻を/);

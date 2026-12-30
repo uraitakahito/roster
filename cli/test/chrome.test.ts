@@ -460,10 +460,10 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
   });
 });
 
-describe('軽い枠の内の撮り（local-5）', () => {
+describe('軽い割り当ての内の撮り（local-5）', () => {
   const shot = (load = 3) => ({ load: () => load, procs: { self: 4242, startedAt: () => 'T', list: () => [] }, ports: () => [8801], sleep: () => undefined });
   const URL = 'http://127.0.0.1:8801/x.html';
-  /** 相手（t-y）の軽い枠を今から、t-x の軽い枠を 1 秒後から置き、時計を 2 秒進める。 */
+  /** 相手（t-y）の軽い割り当てを今から、t-x の軽い割り当てを 1 秒後から置き、時計を 2 秒進める。 */
   function pair() {
     const w = world();
     const ctx = w.role('t-x', 'file:x');
@@ -500,7 +500,7 @@ describe('軽い枠の内の撮り（local-5）', () => {
     expect(r.stderr).toContain('受けた割り当ての始まり');
   });
 
-  test('2 つの枠を通じて Chrome は 1 つ: ほかの軽い枠の撮りが流れていれば待ち、10 分で断る', async () => {
+  test('2 つの割り当てを通じて Chrome は 1 つ: ほかの軽い割り当ての撮りが流れていれば待ち、10 分で断る', async () => {
     const { w, ctx } = pair();
     seedShot(ctx, {});
     let slept = 0;
@@ -521,7 +521,7 @@ describe('軽い枠の内の撮り（local-5）', () => {
     expect(ops.runs).toHaveLength(1);
   });
 
-  test('止めきれなかった撮りは終わりの行に残りを書き、残りが居る間は次の軽い枠の撮りを待たせる。消えれば撮る', async () => {
+  test('止めきれなかった撮りは終わりの行に残りを書き、残りが居る間は次の軽い割り当ての撮りを待たせる。消えれば撮る', async () => {
     const { w, ctx } = pair();
     let alive = true;
     const procs = { self: 4242, startedAt: (pid: number) => pid === 777 && alive ? 'S' : 'T', list: () => alive ? [{ pid: 777, ppid: 1, args: 'chrome_crashpad_handler' }] : [] };
@@ -542,7 +542,7 @@ describe('軽い枠の内の撮り（local-5）', () => {
     stderr.mockRestore();
   });
 
-  test('2 つの軽い枠が重なる間は、枠の外の撮りを断る', async () => {
+  test('2 つの軽い割り当てが重なる間は、割り当ての外の撮りを断る', async () => {
     const { w } = pair();
     const other = w.role('t-z', 'file:z');
     const ops = { ...fakeOps(), shot: shot() };

@@ -669,7 +669,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   const untrackedTests = untrackedFiles(ctx, root).filter(isTestFile).sort();
   const carried: { configDiff?: ConfigDiff, touched?: Touched } = diff === undefined ? {} : { configDiff: diff.result.diff };
   const results: CheckResult[] = [];
-  // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の枠を待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
+  // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の割り当てを待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
   const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), key, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
   const waited = (): { waited?: PushRecord['waited'] } => gate.lines.length === 0 ? {} : { waited: { seconds: Math.round(gate.waitedMs / 1000), lines: gate.lines } };
   if (checks !== undefined) {

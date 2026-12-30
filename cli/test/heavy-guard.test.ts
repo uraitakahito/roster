@@ -1,4 +1,4 @@
-// guard が素で打った重い命令を止める（heavy-guard.ts。t-mjns の段 1 の PR 3）。許しの記録と流した記録は、試験ごとの一時の folder に閉じる。
+// guard が素で打った重い命令を止める（heavy-guard.ts。t-mjns の段 1 の PR 3）。割り当ての記録と流した記録は、試験ごとの一時の folder に閉じる。
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,7 +85,7 @@ describe('heavyGuard', () => {
     expect(reason).not.toContain('roster heavy run -- trunk serve');
   });
 
-  test('素で打つ印の枠の内なら trunk serve も種 cargo で通し、mode raw の行を書く（serve の枠は DevOps が置く。local-5）', () => {
+  test('素で打つ印の割り当ての内なら trunk serve も種 cargo で通し、mode raw の行を書く（serve の割り当ては DevOps が置く。local-5）', () => {
     const { ctx, base, worktree } = setup();
     permit(ctx, true);
     expect(heavyGuard(ctx, 'trunk serve', worktree)).toBeUndefined();
@@ -138,7 +138,7 @@ describe('worktreeOf', () => {
   });
 });
 
-describe('素で打つ枠の種と回数（t-mjns 段 2。review-14 の指摘 2・review-17 の提案 2）', () => {
+describe('素で打つ割り当ての種と回数（t-mjns 段 2。review-14 の指摘 2・review-17 の提案 2）', () => {
   const rawPermit = (ctx: Context, limits: { kind?: string[], runs?: string, per30?: string }) => heavyPermit({ ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'cargo test', minutes: 30, raw: true, ...limits }, () => 3);
   const reason = (v: ReturnType<typeof heavyGuard>): string => (v !== undefined && !v.allow ? v.reason : '');
   const lines = (base: string): Record<string, unknown>[] => readFileSync(join(base, RUNS_FILE), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
@@ -176,7 +176,7 @@ describe('素で打つ枠の種と回数（t-mjns 段 2。review-14 の指摘 2�
     expect(heavyGuard(ctx, 'cargo build', worktree)).toBeUndefined();
   });
 
-  test('trunk serve は、種に cargo を持つ素で打つ枠でだけ通る（種 image の枠では止める。review-1 の指摘 4）', () => {
+  test('trunk serve は、種に cargo を持つ素で打つ割り当てでだけ通る（種 image の割り当てでは止める。review-1 の指摘 4）', () => {
     const image = setup();
     rawPermit(image.ctx, { kind: ['image'] });
     expect(reason(heavyGuard(image.ctx, 'trunk serve', image.worktree))).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し');
