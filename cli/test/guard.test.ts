@@ -18,6 +18,7 @@ import { PROCESS_TIMEOUT } from './limits.ts';
 import { deadUrl } from './next-fake.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
 import { infraDiff } from '../src/org-adopt.ts';
+import { orgWarnings } from '../src/org-infra.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
@@ -1515,8 +1516,8 @@ describe('直下の folder の設定', () => {
     const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
     expect(await guard(member, hook('cd web && container stop store'))).toEqual({ allow: true });
     // 層の無い形（前の「はじめる」の形）では、clone にだけ在る守りの数と直し方を頭に出す（review-13 の指摘 1）。
-    const lost = `⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、${w.tpm.config.sources[0]!.file} に無い 1 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`;
-    expect(infraList(w.tpm)).toEqual([lost, '環境の宣言は無い（設定の infra に書く）']);
+    const lost = (n: number) => `⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${w.tpm.config.sources[0]!.file} にも無い ${n} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`;
+    expect(infraList(w.tpm)).toEqual([lost(1), '環境の宣言は無い（設定の infra に書く）']);
     expect(infraDiff(w.tpm)).toEqual([
       `組織の守り（${w.tpm.config.sources[0]!.file}）に足りない宣言: 1 件`,
       `skills（${join(w.project, 'skills', '.claude', 'roles', 'config.jsonc')}）`,
@@ -1525,6 +1526,10 @@ describe('直下の folder の設定', () => {
     ]);
     const own = world({ infra: store }, {}, { skills: { infra: store }, web: {} });
     expect(infraList(own.tpm)[0]).toMatch(/^- store /);
+    // 自身の設定に宣言が在っても（1 班で roster setup の後）、clone にだけ在る環境が残れば ⚠ を出す（review-14 の指摘 1）。
+    const left = world({ infra: store }, {}, { skills: { infra: store }, hepta: { infra: { hepta: { guard: 'ceo', match: ['container stop hepta', '--name hepta'] } } } });
+    expect(orgWarnings(left.tpm.config)).toEqual([lost(2).replace(w.tpm.config.sources[0]!.file, left.tpm.config.sources[0]!.file)]);
+    expect(orgWarnings(own.tpm.config)).toEqual([]);
     const verdict = await guard({ ...own.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('cd web && container stop store'));
     expect(verdict).toEqual({ allow: false, reason: '環境 store を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。' });
   });

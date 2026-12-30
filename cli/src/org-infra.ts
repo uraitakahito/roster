@@ -370,27 +370,24 @@ export function guardGaps(config: Pick<FileConfig, 'infra' | 'mcp' | 'mcpGuard'>
 }
 
 /**
- * 組織の守りの層の無い形（1 班の形で、自身の設定が守りを宣言していない物）で、集めた folder（clone）の infra の宣言のうち、
- * project の folder 自身の設定に無い項の数（段 5 から clone の infra は読まないので、その分は効いていない。local-13 の review-13 の指摘 1）。
- * mcp の守りは、今までどおり clone から読むので数えない。層が在れば 0（clone との差は roster infra diff が出す）。
+ * 集めた folder（clone）の infra の宣言のうち、効いている守り（合わせた設定の infra。組織の守りと project の folder 自身）に無い項の数
+ * （段 5 から clone の infra は読まないので、その分は効いていない。層の有無に依らない: 1 班で roster setup を打って層ができた後も、
+ * 基盤でない clone の環境が残れば数える。local-13 の review-13・14 の指摘 1）。mcp の守りは、今までどおり clone から読むので数えない。
  */
-export function cloneOnlyGuards(config: Pick<RolesConfig, 'orgInfra' | 'sources'>): number {
-  if (config.orgInfra !== undefined) return 0;
-  const [own, ...rest] = config.sources;
-  if (own === undefined) return 0;
-  const target = { infra: own.config.infra, mcp: {} };
-  return rest.reduce((n, s) => n + guardGaps(s.config, target, { mcp: false }).count, 0);
+export function cloneOnlyGuards(config: Pick<RolesConfig, 'infra' | 'sources'>): number {
+  const target = { infra: config.infra, mcp: {} };
+  return config.sources.slice(1).reduce((n, s) => n + guardGaps(s.config, target, { mcp: false }).count, 0);
 }
 
 /**
- * 組織の守りの ⚠ の行（roster hello・roster start・roster infra list の頭に出す）。層の無い形で clone にだけ守りの宣言があれば、その数と直し方の 1 行も
- * （前の「はじめる」の形で clone を並べた install を上げた時。local-13 の段 5）。
+ * 組織の守りの ⚠ の行（roster hello・roster start・roster infra list の頭に出す）。clone にだけ守りの宣言があれば（効いていない）、その数と直し方の 1 行も
+ * （前の「はじめる」の形で clone を並べた install を上げた時・組織の設定への取り込みの漏れ。local-13 の段 5）。
  */
-export function orgWarnings(config: Pick<RolesConfig, 'orgInfra' | 'sources'>): string[] {
+export function orgWarnings(config: Pick<RolesConfig, 'orgInfra' | 'sources' | 'infra'>): string[] {
   const lost = cloneOnlyGuards(config);
   const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
   return [
     ...config.orgInfra?.notes ?? [],
-    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、${own} に無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
+    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${own} にも無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
   ];
 }
