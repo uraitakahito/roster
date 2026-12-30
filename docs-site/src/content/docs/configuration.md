@@ -149,7 +149,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 新しいメンバーを起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、メンバーを起こさずに止まる。続きの【brief】と、`--brief` 無しで起こすメンバー（Dependabot の PR・DevOps Engineer メンバー）では見ない。
 
-課題管理の課題が無い仕事には、どの `tracker` でも `roster key --title "<題>"` が [local-issues](/local-issues/) に作る個人の課題の Key（`local-12`）を付ける（`--parent <local-N>` で子の課題。打てるのは TPM 側だけ）。番号は local-issues が採り、名簿のメンバーか、控えの folder にページがある Key（前に使った Key）と重なれば止まる。個人の課題は設定の `tracker` に依らず課題管理の課題（道具 `local`）として扱い、`roster assign local-12` は名簿の課題管理の課題を `local-12` で埋める（写しのページ・名乗りの後の進行中・`roster report end` の済みが通る。local-issues はコメントを持たないので、記録は書かない）。Key は小文字にそろえる（`LOCAL-12` と打っても `local-12`。Jira の Key には回さない）。`roster assign` は、名簿にも置き場にも無い新しい `t-` の Key を断る（今動く `t-` の課題と、前に使った `t-` の課題は、そのまま振れる）。今動く `t-` の課題に `part_of` で結んだ個人の課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close` で閉じた時に済みにする。
+課題管理の課題が無い仕事には、どの `tracker` でも `roster key --title "<題>"` が [local-issues](/local-issues/) に作る個人の課題の Key（`local-12`）を付ける（`--parent <local-N>` で子の課題。打てるのは TPM 側だけ）。番号は local-issues が採り、名簿のメンバーか、控えの folder にページがある Key（前に使った Key）と重なれば止まる。個人の課題は設定の `tracker` に依らず課題管理の課題（道具 `local`）として扱い、`roster assign local-12` は名簿の課題管理の課題を `local-12` で埋める（写しのページ・名乗りの後の進行中・`roster report end` の済みが通る。local-issues はコメントを持たないので、記録は書かない）。Key は小文字にそろえる（`LOCAL-12` と打っても `local-12`。Jira の Key には回さない）。`roster key` はもう `t-` の Key を作らない。`roster assign` は、名簿に無い `t-` の Key の形（`t-` と英小文字・数字の 4 字）だけを見て、合えば今どおり受ける（今動く `t-` の課題と、merge の前の試し（`ci/try-launch.sh`）が使う）。今動く `t-` の課題に `part_of` で結んだ個人の課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close` で閉じた時に済みにする。
 
 ### 環境の手続き
 
