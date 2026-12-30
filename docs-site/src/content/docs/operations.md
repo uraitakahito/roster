@@ -624,14 +624,14 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 
 初めて起こす機械で、message-records が前の名 `pagetray.box` で動いていると、`roster setup` は段 7（lightboard）を作れずに止まる（lightboard は `message-records.box` の名でつなぐ）。roster が起きないので、DevOps Engineer メンバーに頼む道が無い。`roster infra run` は打った者の役を見て判じ（`cli/src/guard.ts` の `judgeEnv`）、役の無い CEO の terminal を断る。guard は Claude Code のメンバーの命令だけに効き、CEO が自分で開いた terminal の素の命令には効かないので、この時は CEO が素の命令で打つ（2026-12-31 に、初めて起こす機械で setup が止まった。Director の解説 finding-3〜5）。
 
-- 打つ行は、`roster setup --check`（か `roster setup`）の「版を上げる手順」の message-records の項に出る。打つ人が CEO になり、行の頭に `roster infra run` が付かず、版の file の版と digest まで入った短い行（どれも 72 字より短い。メールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<版>` の読み替えが要り、行が長い）。
+- 打つ行は、`roster setup --check`（か `roster setup`）の「版を上げる手順」の message-records の項に出る。打つ人が CEO になり、行の頭に `roster infra run` が付かず、版の file の版と digest まで入った短い行（出力の字下げ込みで、どれも 72 字より短い。出力を写してメールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<版>` の読み替えが要り、行が長い）。
 - 打つ所は Claude Code の外の terminal で、project の folder（`roster start` を打つ folder。ふつうは roster の clone の親）。PATH に `roster` が無い時は、`realpath "$(command -v roster)"` で出た `…/cli/bin/roster` の絶対の道で打つ（例 `roster/cli/bin/roster setup --check`）。
 - 短い行は、名・volume・image を短い名（`IMG`・`N`・`P`・`V` など）に入れて渡す。digest は `IMG=` の 3 行に分けて足す（`echo "$IMG"` の字が 1 行で、途中で切れていないかを見てから進む）。4 の写す script も `C=` の行に分けて足し、`sh -c "$C"` で渡す。行の終わりの `\` での続けは使わない（メールで後ろに空白が付くと崩れる）。名を変数で渡すので、メンバーの道（`roster infra run`）では guard が止める。CEO の terminal だけで打つ形。
 - 起こす 1 行の `-e` は、setup が作る 1 行と同じ（`MESSAGE_RECORDS_CASTLIST_URL` だけ）。`MESSAGE_RECORDS_DB`・`MESSAGE_RECORDS_LISTEN` は image の既定と同じなので渡さない。
-- 先に見ること（上の 3 つ）のうち、lightboard はまだ無いので、その項は要らない。four-keys を動かしている機械なら、image の名 `uraitakahito/message-records` が足してあるかを見る。
-- **記録**: CEO の素の手は、打った記録（`infra.jsonl`）に残らない。短い行の 3（止める前）と 5（起こした後）に `date -u` の行があるので、出た時刻を控え、roster が起きた後に TPM メンバーに伝える。
+- 先に見ること（上の 3 つ）は要らない（lightboard はまだ無い。切り替えの PR は merge 済み。素の手は four-keys に送られないので、four-keys の断りも無い）。
+- **記録**: CEO の素の手は、打った記録（`infra.jsonl`）に残らず、four-keys にも送られない（`roster four-keys backfill` も `infra.jsonl` から送るので拾わない）。短い行の 3（止める前）と 5（起こした後）に `date -u` の行があるので、出た時刻を控え、roster が起きた後に TPM メンバーに伝える。
 - 戻すのは、出た行の終わりの「戻す」（前の volume へ写し戻さず、前の container を起こす。上の「戻す」と同じ訳）。
-- 済んだら `roster setup` を打ち直す。lightboard が作られて通れば、`roster start` で起こす。castlist の版上げなどほかの「版を上げる手順」は、roster が起きた後に TPM メンバーから DevOps Engineer メンバーに頼む。
+- 済んだら `roster setup` を打ち直す。lightboard が作られて通れば、`roster start` で起こす。castlist の版上げなどほかの「版を上げる手順」は、打つ人が今のまま出る（DevOps Engineer メンバーの物は「roster が起きた後に頼む」と添えて出る）ので、roster が起きた後に TPM メンバーから頼む。
 
 ## 画面のサーバー（lightboard）
 

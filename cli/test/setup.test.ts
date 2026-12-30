@@ -915,9 +915,9 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       made.w.answers.set('container inspect lightboard', noContainer('lightboard'));
       return made;
     }
-    /** 手順の 1 番の塊（打つ人から次の番号の前まで）。 */
+    /** 手順の message-records の塊（打つ人から次の番号の前まで）。 */
     const block = (out: string[]): string[] => {
-      const from = out.indexOf('  1. message-records  v4.2.0 → v5.1.3');
+      const from = out.findIndex(l => /^ {2}\d+\. message-records {2}v4\.2\.0 → v5\.1\.3$/.test(l));
       const rest = out.slice(from + 1);
       const end = rest.findIndex(l => /^ {2}\d+\. /.test(l));
       return rest.slice(0, end < 0 ? undefined : end);
@@ -942,7 +942,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       const { w, ctx } = beforeRosterWorld();
       await setup(ctx, { check: true }, fakes());
       const lines = commands(block(w.printed));
-      for (const l of lines) expect(l.length, l).toBeLessThan(72);
+      // 出力の行そのまま（字下げ込み）で数える。setup の出力を写してメールで送ると、字下げも折り返しの幅に入る（review-3 の提案 2）。
+      for (const l of block(w.printed).filter(l => l.startsWith('       '))) expect(l.length, l).toBeLessThan(72);
       // 値の行を shell のように読んで、つないだ字を見る（$名・${名} を、前に入れた値に替える）。
       const vars = new Map<string, string>();
       const expand = (s: string): string => s.replaceAll(/\$\{?([A-Z][A-Z0-9]*)\}?/g, (_, k: string) => vars.get(k) ?? `$${k}`);
@@ -961,6 +962,17 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       expect(lines).toContain('container run --rm -v "$O" -v "$W" "$R" sh -c "$C"');
       expect(vars.get('O')).toBe('pagetray-data-v2:/old:ro');
       expect(vars.get('W')).toBe('message-records-data-v1:/new');
+    });
+
+    test('入れ替えのほかの手で打つ物（版の違う NATS）は、打つ人を DevOps のままにし、roster が起きた後に頼むと添える', async () => {
+      const { w, ctx } = beforeRosterWorld();
+      w.answers.set('container inspect roster-nats', box('roster-nats', 'running', 'nats:2.10.0'));
+      await setup(ctx, { check: true }, fakes());
+      const out = w.printed;
+      const from = out.findIndex(l => /^ {2}\d+\. nats /.test(l));
+      expect(from).toBeGreaterThan(-1);
+      expect(out[from + 1]).toBe('     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run nats -- を付けて打つ。TPM メンバーに頼む）。roster がまだ起きないので、roster が起きた後に頼む');
+      expect(block(out)[0]).toMatch(/^ {5}打つ人: CEO/);
     });
 
     test('ほかの止まり（lightboard が読めない）では、打つ人を替えず、短い行も出さない', async () => {

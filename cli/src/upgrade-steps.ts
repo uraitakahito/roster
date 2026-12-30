@@ -384,8 +384,9 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     const why = 'command' in recipe ? refusedWhy(t) : undefined;
     const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
-    // 命令で上げる castlist は、roster が起きる前でも打つ人を替えない（roster castlist upgrade の手続きは替えない。local-27 の範囲の外）。
-    const who = beforeRoster && !('command' in hand) && t.pinned !== 'castlist' ? CEO_BEFORE_ROSTER : hand.who;
+    // roster が起きる前に替えるのは、roster を起こすのに要る前の名からの入れ替えの打つ人だけ。ほかの物は、roster が起きた後に今の打つ人に頼む
+    // （local-27 の review-3 の指摘 1。NATS などの作り直しの長い 1 行を、記録の残らない素の手で打たせない）。
+    const who = beforeRoster && moved !== undefined ? CEO_BEFORE_ROSTER : beforeRoster && hand.who.startsWith('DevOps') ? `${hand.who}。roster がまだ起きないので、roster が起きた後に頼む` : hand.who;
     lines.push(`  ${i + 1}. ${t.pinned ?? t.declared.label}  ${shownFrom(root, t)} → ${targetVersion(root, t)}`);
     lines.push(`     打つ人: ${who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
@@ -433,7 +434,7 @@ const flagValue = (argv: string[], flag: string): string | undefined => {
 };
 
 /**
- * 前の名からの入れ替えの、CEO が素の命令で打つ短い行（local-27）。メールで送っても折り返されないように、どの行も 72 字より短くする
+ * 前の名からの入れ替えの、CEO が素の命令で打つ短い行（local-27）。メールで送っても折り返されないように、打つ行は出力の字下げ込みで 72 字より短くする
  * （長い値は短い名に入れて足す。行の終わりのバックスラッシュでの続けは、メールで後ろに空白が付くと崩れるので使わない）。
  * 写しと起こす 1 行は運用の頁の「pagetray.box から入れ替える」の 1〜6 と同じ物で、起こす 1 行の値は setup が作る 1 行（serviceRuns）から取る。
  * 名や volume を変数で渡すので、guard の効くメンバーの道（roster infra run）では止まる。CEO の terminal だけで打つ形。
@@ -453,9 +454,10 @@ export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, i
   const pieces: string[] = [];
   for (let rest = script; rest !== ''; rest = rest.slice(MOVED_PIECE)) pieces.push(rest.slice(0, MOVED_PIECE));
   const envNames = envs.map((_, i) => `E${i + 1}`);
-  // 名・口・volume の値に空白は無いので、引用符を付けずに渡す（起こす 1 行を 72 字より短くするため。zsh も bash も 1 語のまま渡す）。
+  // 名・口・volume・-e・image の値に空白も glob の字も無いので、引用符を付けずに渡す（起こす 1 行を、出力の字下げ込みで 72 字より短くするため。
+  // zsh も bash も 1 語のまま渡す）。
   const head = (text: string): { head: string } => ({ head: text });
-  const runLine = ['container run -d --name $N -p $P -v $V', ...(memory === undefined ? [] : [`-m ${memory}`]), ...(cpus === undefined ? [] : [`-c ${cpus}`]), ...envNames.map(e => `-e "$${e}"`), '"$IMG"'].join(' ');
+  const runLine = ['container run -d --name $N -p $P -v $V', ...(memory === undefined ? [] : [`-m ${memory}`]), ...(cpus === undefined ? [] : [`-c ${cpus}`]), ...envNames.map(e => `-e $${e}`), '$IMG'].join(' ');
   const raw: Array<string | { head: string }> = [
     head('1. 値を短い名に入れ、image を取る（echo の字が 1 行で、途中で切れていないかを見る）'),
     `IMG=${image.slice(0, at)}`,
@@ -468,7 +470,7 @@ export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, i
     'container image pull "$R"',
     head('2. 動いている間に写しを取り、件数を控える（落ちたら先へ進まない）'),
     'mkdir -p -m 700 ~/pagetray-backups',
-    'B=~/pagetray-backups/before-rename-$(date +%Y%m%d-%H%M).db',
+    'B=~/pagetray-backups/before-$(date +%Y%m%d-%H%M).db',
     '(umask 077 && curl -fsS -o "$B" "$U/api/backup") &&',
     '  sqlite3 "$B" \'select count(*) from messages\'',
     head('3. 前の container を止める（消さない。時刻を控える）'),
@@ -490,7 +492,7 @@ export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, i
     'date -u +%Y-%m-%dT%H:%M:%SZ',
     head('6. 写しをもう 1 つ取り、件数が 2 の控え以上かを見る'),
     'mkdir -p -m 700 ~/message-records-backups',
-    'B2=~/message-records-backups/after-rename-$(date +%Y%m%d-%H%M).db',
+    'B2=~/message-records-backups/after-$(date +%Y%m%d-%H%M).db',
     '(umask 077 && curl -fsS -o "$B2" "$U/api/backup") &&',
     '  sqlite3 "$B2" \'select count(*) from messages\'',
     head('7. もう 1 度 roster setup を打つ'),
