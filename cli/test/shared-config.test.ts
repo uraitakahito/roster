@@ -287,7 +287,7 @@ describe('sharedInfraWarning', () => {
   test('写す元が無ければ、手で写す手順を添える。読めなければ訳も', () => {
     const none = sharedInfraWarning(config({}), { kind: 'none' }).join('\n');
     expect(none).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');
-    expect(none).toContain('写す元が見つかりません。写す元の folder で roster infra list を打ち');
+    expect(none).toContain('写す元が見つかりません。roster setup を打つ（組織の設定に無い基盤の環境の守りの宣言を書く）');
     expect(sharedInfraWarning(config({}), { kind: 'unreadable', file: '/x/config.jsonc', reason: '壊れている' }).join('\n')).toContain('写す元を読めません（/x/config.jsonc: 壊れている）');
   });
   test('写す元が在れば、古い名も挙げ、w を案内する', () => {

@@ -80,6 +80,26 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
   });
 
+  test('消えた folder の mcp の守りが、今の合わせた設定に無い時だけ止める（review-13 の指摘 2）。組織か自身の設定が同じ守りを持てば止めない', () => {
+    const guarded = { tracker: 'github', mcp: { gl: { deny: ['write_term'], protect: ['~/.config/gl/pw'] } } };
+    put('web', guarded);
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['web'], logged: ['../glossary'], mcp: { web: { gl: { deny: ['write_term'], protect: ['~/.config/gl/pw'] } } } });
+    put('web', null);
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/folders に書いた web は、前は設定を読めたのに、今は設定がありません.*mcp の守り（gl の deny write_term・gl の protect ~\/.config\/gl\/pw）/);
+    expect(() => createContext({ ...withoutRosterEnv(process.env), ...env }, project)).toThrow(/mcp の守り/);
+    // 自身の設定が同じ守りを持てば（組織の守りを取り込んだ後と同じ）、止めずに読み飛ばす。控えには前の守りが残る。
+    put('', { transport: 'file', folders: ['web', '../glossary'], mcp: { gl: { deny: ['write_term'], protect: ['~/.config/gl/pw'] } } });
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
+    // 戻せば今の守りに替わり、守りを消してから消しても止めない。
+    put('web', { tracker: 'github' });
+    put('', { transport: 'file', folders: ['web', '../glossary'] });
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['web'], logged: ['../glossary'] });
+    put('web', null);
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
+  });
+
   test('控えが読めない・形が違う時は、無い時と同じに扱って止めない（書き直す）', () => {
     for (const broken of ['{ "read": ', '{"read": 5, "logged": "x"}', '[1, 2]']) {
       mkdirSync(join(orgStateDir(project, env), 'config-folders'), { recursive: true });

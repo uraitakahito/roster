@@ -93,7 +93,7 @@ ai/                               ← ここで roster start（設定は任意�
 - project の folder 自身の設定が壊れている（JSONC の誤り・欄の値の誤り・`folders` が配列でない）。
 - `folders` に書いた folder の設定が、在って壊れている。古い名前の `config.json` だけがある。
 
-前に設定を読めた folder の設定が消えた時（その repo の checkout で別の branch に替えた・clone を消した など）も、止めずに読み飛ばし、同じ警告を出す（local-13 の段 5 まで止めていた。直下の folder の `infra` を守りに読まなくなったので、消えても守りは外れない）。
+前に設定を読めた folder の設定が消えた時（その repo の checkout で別の branch に替えた・clone を消した など）も、ふつうは止めずに読み飛ばし、同じ警告を出す（local-13 の段 5 まで、いつも止めていた。直下の folder の `infra` を守りに読まなくなったので、消えても `infra` の守りは外れない）。止めるのは、その folder の設定が宣言していた `mcp` の守り（`deny`・`protect`）のうち、今の合わせた設定（組織の守り・project の folder 自身・ほかの folder）に無い項がある時だけ（どの命令も、guard も「guard が命令を見られません」で止める）。`mcp` の渡す server とその守りは今までどおり直下の folder から読むので、組織に取り込んでいない分が黙って外れないため。設定を戻すか、`roster infra adopt --mcp <名> --from <folder>` で組織の設定に取り込んでから `folders` から外す。読めた folder とその `mcp` の守りの控えは、状態の folder の `config-folders/<班>.jsonc`（名は project の folder からの整えた path で持つので、`web`・`./web`・`web/` は同じ）。控えが読めない・形が違う・書けない時は止めず、無い時と同じに扱って書き直す。
 
 | 欄 | 合わせ方 |
 |---|---|

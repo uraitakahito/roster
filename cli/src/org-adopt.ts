@@ -8,7 +8,7 @@ import { composeRolesConfig, GITHUB_REPO, GUARDS, rawConfig, readRolesConfig, ro
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { replaceNamed } from './jsonc-edit.ts';
-import { mcpGuardRaw, ORG_CHANGES, ORG_GOOD, type InfraChange } from './org-infra.ts';
+import { guardGaps, mcpGuardRaw, ORG_CHANGES, ORG_GOOD, type InfraChange } from './org-infra.ts';
 import { orgStateDir } from './org.ts';
 import { roleOf, selfOf } from './self.ts';
 import { scanCommand, splitCommands } from './shell.ts';
@@ -416,42 +416,21 @@ function lostGuards(before: FileConfig, after: FileConfig): string | undefined {
 
 /**
  * roster infra diff: 班の集めた設定（project の folder 自身と、集めた folder の repo）の宣言のうち、組織の守り（控えと今の組織の設定を合わせた物）に足りない物。
- * 組織に無い環境・組織に無い match の項・組織より厳しい手続き・組織に無い mcp の deny・protect を、宣言した設定ごとに出す。
+ * 組織に無い環境・組織に無い match の項・組織より厳しい手続き・組織に無い mcp の deny・protect を、宣言した設定ごとに出す（org-infra.ts の guardGaps）。
+ * 組織の層の無い形（1 班の形で、自身の設定が守りを宣言していない物）では、project の folder 自身の設定を組織とみなして照らす（local-13 の review-13 の指摘 1）。
  */
 export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): string[] {
-  const layer = ctx.config.orgInfra === undefined ? { infra: {}, mcp: {} } : layerInfra(ctx);
-  const orgInfra = layer.infra;
-  const orgMcp = layer.mcp;
+  const own = ctx.config.sources[0];
+  const bare = ctx.config.orgInfra === undefined;
+  const target = bare ? { infra: own?.config.infra ?? {}, mcp: own === undefined ? {} : mcpGuardRaw(own.config) } : layerInfra(ctx);
   const lines: string[] = [];
   let count = 0;
-  for (const s of ctx.config.sources) {
-    const out: string[] = [];
-    for (const [name, env] of Object.entries(s.config.infra)) {
-      const o = orgInfra[name];
-      if (o === undefined) {
-        out.push(`  ${name}: 組織に宣言が無い（match ${env.match.length} 項・${env.guard}）`);
-        count += env.match.length;
-        continue;
-      }
-      const gone = env.match.filter(m => !o.match.includes(m));
-      if (gone.length > 0) out.push(`  ${name}: 組織に無い match ${gone.length} 項: ${gone.map(m => JSON.stringify(m)).join(' ')}`);
-      count += gone.length;
-      if (GUARDS.indexOf(env.guard) > GUARDS.indexOf(o.guard)) {
-        out.push(`  ${name}: 手続きが組織（${o.guard}）より厳しい: ${env.guard}`);
-        count++;
-      }
-    }
-    for (const [name, g] of Object.entries(mcpGuardRaw(s.config))) {
-      const o = orgMcp[name];
-      const deny = g.deny.filter(t => !(o?.deny ?? []).includes(t));
-      const protect = (g.protect ?? []).filter(p => !(o?.protect ?? []).includes(p));
-      if (deny.length > 0) out.push(`  mcp.${name}: 組織に無い deny: ${deny.join('・')}`);
-      if (protect.length > 0) out.push(`  mcp.${name}: 組織に無い protect: ${protect.join('・')}`);
-      count += deny.length + protect.length;
-    }
-    if (out.length > 0) lines.push(`${sourceLabel(s)}（${s.file}）`, ...out);
+  for (const s of bare ? ctx.config.sources.slice(1) : ctx.config.sources) {
+    const gaps = guardGaps(s.config, target, { mcp: true });
+    count += gaps.count;
+    if (gaps.lines.length > 0) lines.push(`${sourceLabel(s)}（${s.file}）`, ...gaps.lines);
   }
-  const where = orgFiles(ctx)?.config ?? '組織の控えがまだ無い';
+  const where = bare ? (own?.file ?? '組織の控えがまだ無い') : orgFiles(ctx)?.config ?? '組織の控えがまだ無い';
   return [
     count === 0 ? `組織の守り（${where}）に足りない宣言は無い` : `組織の守り（${where}）に足りない宣言: ${count} 件`,
     ...lines,
@@ -461,10 +440,9 @@ export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'e
 
 /**
  * roster infra diff の 1 行目を、足りない時だけ（roster setup --check の注と roster start --verbose の 1 行。local-13 の段 4）。
- * 組織の守りを重ねて読んでいない時と、読めない時は出さない。
+ * 読めない時は出さない（組織の層の無い形では、project の folder 自身の設定と照らす。infraDiff）。
  */
 export function infraDiffHead(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): string[] {
-  if (ctx.config.orgInfra === undefined) return [];
   try {
     const [head = ''] = infraDiff(ctx);
     return /足りない宣言: \d+ 件/.test(head) ? [`${head}（roster infra diff で見る。取り込むのは持ち主の DevOps Engineer メンバー）`] : [];

@@ -170,7 +170,8 @@ export function copyPlan(ctx: Pick<Context, 'env' | 'config' | 'project'>, looku
 }
 
 const RULE = '━'.repeat(40);
-const MANUAL = '写す元の folder で roster infra list を打ち、共有の物の宣言を写す（docs の運用の「ほかの project で使う」）。';
+// 段 5 から clone の infra は読まないので、clone を並べた前の形では写す元が見つからない。基盤の名は roster setup が書き、ほかは adopt で取り込む（local-13 の review-13 の指摘 1）。
+const MANUAL = 'roster setup を打つ（組織の設定に無い基盤の環境の守りの宣言を書く）。ほかの環境は roster infra diff で見て roster infra adopt で取り込むか、写す元の folder で roster infra list を打って写す（docs の運用の「ほかの project で使う」）。';
 
 /**
  * 共有の物の守りが足りない・古い時に、roster start が出す警告の枠（無ければ空）。止めはしない。

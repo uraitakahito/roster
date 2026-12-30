@@ -17,6 +17,7 @@ import { judgeDependabotScanner } from '../src/dependabot/scanner-guard.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 import { deadUrl } from './next-fake.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
+import { infraDiff } from '../src/org-adopt.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
@@ -1513,8 +1514,17 @@ describe('直下の folder の設定', () => {
     const w = world({}, {}, { skills: { infra: store }, web: {} });
     const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
     expect(await guard(member, hook('cd web && container stop store'))).toEqual({ allow: true });
-    expect(infraList(w.tpm)).toEqual(['環境の宣言は無い（設定の infra に書く）']);
+    // 層の無い形（前の「はじめる」の形）では、clone にだけ在る守りの数と直し方を頭に出す（review-13 の指摘 1）。
+    const lost = `⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、${w.tpm.config.sources[0]!.file} に無い 1 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`;
+    expect(infraList(w.tpm)).toEqual([lost, '環境の宣言は無い（設定の infra に書く）']);
+    expect(infraDiff(w.tpm)).toEqual([
+      `組織の守り（${w.tpm.config.sources[0]!.file}）に足りない宣言: 1 件`,
+      `skills（${join(w.project, 'skills', '.claude', 'roles', 'config.jsonc')}）`,
+      `  store: 組織に宣言が無い（match 1 項・${store.store.guard}）`,
+      '取り込むのは持ち主の DevOps Engineer メンバー: roster infra adopt <環境> --from <repo の folder か owner/repo> --note "<訳>"（頼む時は、この出力を添えて roster ask tpm）',
+    ]);
     const own = world({ infra: store }, {}, { skills: { infra: store }, web: {} });
+    expect(infraList(own.tpm)[0]).toMatch(/^- store /);
     const verdict = await guard({ ...own.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('cd web && container stop store'));
     expect(verdict).toEqual({ allow: false, reason: '環境 store を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。' });
   });
