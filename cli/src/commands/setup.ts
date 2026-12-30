@@ -31,7 +31,8 @@ import { isPinnedName, pinnedImage, readPinned, sameImage, type PinnedName } fro
 import { tagDigest } from './image.ts';
 import { CARRY_ENV, declaredRun, type ImageDefaults } from '../declared-run.ts';
 import type { Probe, Read } from '../probe.ts';
-import { infraDiffHead, missingSharedInfra, writeSharedInfra } from '../org-adopt.ts';
+import { cloneGaps, missingSharedInfra, runGaps, writeCloneGuards, writeSharedInfra, type CloneGap } from '../org-adopt.ts';
+import { SETUP_INFRA } from '../shared-config.ts';
 import { ROLES } from '../protocol.ts';
 import { CLI_NAMES, insideCli } from '../session.ts';
 import { shellQuote } from '../shell.ts';
@@ -146,7 +147,14 @@ interface Row {
   upgrade?: { target: Target, at: number }
   /** 組織の設定に書く、基盤の container の守りの宣言の名（y で、作る手の前に書く。local-13 の段 4）。 */
   declare?: string[]
+  /** 組織の設定に守りの欄だけを足す clone（clean な既定の branch の物。y で、基盤の宣言の後に書く。local-27）。 */
+  cloneGuards?: CloneGap[]
+  /** 書かない clone の、足りない項の数（⚠ のまま。終わりの文に出す）。 */
+  cloneLeft?: number
 }
+
+/** clone の守りの行の題（local-27）。 */
+const CLONE_TITLE = '⚠ 守りが効いていない宣言';
 
 /** メッセージの記録の container の名（AI-110 で pagetray.box から替えた）。 */
 export const MESSAGE_RECORDS_CONTAINER = 'message-records.box';
@@ -572,18 +580,48 @@ function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>):
 }
 
 /**
- * 基盤の守りの宣言の行（local-13 の段 4）: setup が作る基盤の container（SHARED_INFRA）の守りの宣言が、組織の設定（1 班の形なら project の設定）に
- * 無ければ、y で作る手の前に書く（足すだけ。roster infra adopt と同じ道で、記録の行と書く前の控えが残る）。clone の repo の宣言が組織に足りなければ、数を注に出す。
+ * 宣言の行（一覧の頭）:
+ * - clone の守り（local-27）: 集めた clone の宣言のうち、組織の守りに足りない物を「⚠ 守りが効いていない宣言」の行に、clone と環境ごとに出す。
+ *   clean な既定の branch の clone の物は、y で守りの欄だけを足す（運びの欄は書かない）。そうでない clone の物は書かずに ⚠ だけ。
+ * - 基盤の守りの宣言（local-13 の段 4）: setup が作る container（SETUP_INFRA）の守りの宣言が、組織の設定（1 班の形なら project の設定）に
+ *   無ければ、y で作る手の前に書く（足すだけ。roster infra adopt と同じ道で、記録の行と書く前の控えが残る）。
  */
 function declarationRow(ctx: Context): Row[] {
   const missing = missingSharedInfra(ctx);
   // 組織を決められない時（状態の folder が組織・project の物でない）は、行を出さない（書かない側に倒す。--check を打つメンバーの $ROSTER_STATE など）。
   if (missing === undefined) return [];
-  const title = '宣言. 基盤の container の守り（組織の設定）';
-  const notes = infraDiffHead(ctx);
-  // みな在れば、clone の差の注がある時だけ行を出す（一覧を長くしない）。
-  if (missing.names.length === 0) return notes.length === 0 ? [] : [{ title, state: `在る（${missing.files.config}）`, actions: [], notes }];
-  return [{ title, state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: [...notes, '書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names }];
+  const rows: Row[] = [];
+  // 基盤の名のうち、同梱の元から書く物は、clone の差に数えない（2 度書かない）。
+  const gaps = cloneGaps(ctx, missing.names);
+  if (gaps.length > 0) {
+    const writable = gaps.filter(g => g.unclean === undefined);
+    const left = gaps.filter(g => g.unclean !== undefined).reduce((n, g) => n + g.count, 0);
+    const count = gaps.reduce((n, g) => n + g.count, 0);
+    const notes = gaps.map((g) => {
+      const what = [...g.envs.map(e => `${e.name}（match ${e.match} 項${e.guard === undefined ? '' : `・手続き ${e.guard}`}）`), ...g.mcp.map(m => `mcp.${m.name}（deny・protect ${m.count} 項）`)].join('・');
+      return `${g.dir}: ${what}${g.unclean === undefined ? '' : `。書かない: ${g.unclean}（clone を既定の branch の clean な形にしてから、もう 1 度 roster setup）`}`;
+    });
+    if (writable.length > 0) notes.push('書くのは守りの欄だけ（match・手続き・持ち主と mcp の deny・protect。足すだけで、手続きは厳しい方）。運びの欄（start・healthz・ready・version）は書かない。clone ごとに、roster infra adopt と同じ記録の行と書く前の控えが残る');
+    rows.push({ title: CLONE_TITLE, state: `${count} 件（clone の設定にだけ在り、${missing.files.config} に無い。roster は clone の infra を守りに読まない）`, actions: [], notes, ...(writable.length === 0 ? {} : { cloneGuards: writable }), ...(left === 0 ? {} : { cloneLeft: left }) });
+  }
+  if (missing.names.length > 0) rows.push({ title: '宣言. 基盤の container の守り（組織の設定）', state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: ['書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names });
+  return rows;
+}
+
+/**
+ * 宣言の行の終わりの文（local-27）: 書かなかった（N・--check・書けない clone）守りの ⚠ と、運びの欄を取り込んでいない環境。
+ * wrote は、この回で clone の守りを書いたか。
+ */
+function cloneNote(ctx: Context, rows: Row[], wrote: boolean): string[] {
+  const r = rows.find(r => r.title === CLONE_TITLE);
+  const pending = r === undefined || wrote ? 0 : (r.cloneGuards ?? []).reduce((n, g) => n + g.count, 0);
+  const left = pending + (r?.cloneLeft ?? 0);
+  // 組織を決められない時（宣言の行を出さない時）は出さない（declarationRow と同じ）。setup が作る名は除く。
+  const run = missingSharedInfra(ctx) === undefined ? [] : runGaps(ctx, SETUP_INFRA);
+  return [
+    ...(left === 0 ? [] : [`⚠ 守りが効いていない宣言: ${left} 件（上の「⚠ 守りが効いていない宣言」の注。${pending === 0 ? '' : 'y で書く。'}${(r?.cloneLeft ?? 0) === 0 ? '' : '書かない clone の物は、clone を直してから roster setup か、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む'}）`]),
+    ...(run.length === 0 ? [] : [`運びの欄を取り込んでいない環境: ${run.join('・')}（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）`]),
+  ];
 }
 
 /** 段 3〜8 の container の名（前の名も）→ 見る段（2 度起こさない。review-2 の提案 4）。 */
@@ -912,6 +950,7 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
     out.push(`${r.title}: ${r.state}`);
     if (!check) {
       if (r.declare !== undefined) out.push(`    書く: 組織の設定に ${r.declare.join('・')} の守りの宣言`);
+      for (const g of r.cloneGuards ?? []) out.push(`    書く: 組織の設定に ${g.dir} の ${[...g.envs.map(e => e.name), ...g.mcp.map(m => `mcp.${m.name}`)].join('・')} の守りの欄`);
       for (const a of r.actions) {
         for (const w of a.after ?? []) out.push(`    待つ: ${waitLabel(w)}`);
         out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
@@ -1187,37 +1226,40 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
     const writes = rows.flatMap(r => r.declare ?? []);
+    const cloneWrites = rows.flatMap(r => r.cloneGuards ?? []);
+    /** 組織の設定に書く物（基盤の宣言か clone の守りの欄）がある。 */
+    const writing = writes.length > 0 || cloneWrites.length > 0;
     const held = rows.some(r => r.held === true);
-    if (options.check && blocked === undefined && (todo.length > 0 || writes.length > 0)) {
-      ctx.print([...setupHint(ctx, { creates: writes.length > 0 || !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
+    if (options.check && blocked === undefined && (todo.length > 0 || writing)) {
+      ctx.print([...setupHint(ctx, { creates: writing || !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
       // container system が止まっている間は、どれも見られない。
-      if (deferred) return { lines: absentNote(rows), status: 10 };
+      if (deferred) return { lines: [...absentNote(rows), ...cloneNote(ctx, rows, false)], status: 10 };
       // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
       const v = await verify(ctx, deps, url, legacy, declared, raised, waiting);
       return {
-        lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows)],
+        lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false)],
         status: 10,
       };
     }
     ctx.print(render(rows, deferred, steps, options.check));
-    if (todo.length === 0 && writes.length === 0 && blocked === undefined) {
+    if (todo.length === 0 && !writing && blocked === undefined) {
       const v = await verify(ctx, deps, url, legacy, declared);
-      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false)], status: v.ok ? 0 : 1 };
     }
     if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
-    if (blocked !== undefined && todo.length === 0 && writes.length === 0) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
-    if (startsAllowed && blocked === undefined && !held && writes.length === 0 && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
+    if (blocked !== undefined && todo.length === 0 && !writing) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
+    if (startsAllowed && blocked === undefined && !held && !writing && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
     else {
       if (startsAllowed) ctx.print([`${ASK_AGAIN}のどれかが見つかったので、もう 1 度聞きます`]);
       // 宣言を書く物があれば、打つ前に書く（local-13 の段 4）。
-      const writing = writes.length === 0 ? '' : '上の「書く」を書き、';
+      const writeHead = writing ? '上の「書く」を書き、' : '';
       const question = deferred
-        ? `${writing}上の「${ACTION_HEAD}」を打ち、続けて 2〜9 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
+        ? `${writeHead}上の「${ACTION_HEAD}」を打ち、続けて 2〜9 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
         : todo.length === 0
           ? `上の「書く」を書きますか [y/N] `
-          : `${writing}上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
+          : `${writeHead}上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
       const answer = await deps.ask(question);
-      if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
+      if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません', ...cloneNote(ctx, rows, false)], status: 1 };
     }
     startsAllowed = deferred;
     if (writes.length > 0) {
@@ -1226,6 +1268,14 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       }
       catch (e) {
         return { lines: [`書けなかった: 組織の設定の基盤の守りの宣言: ${(e as Error).message}`, REST_UNDONE], status: 1 };
+      }
+    }
+    if (cloneWrites.length > 0) {
+      try {
+        ctx.print(writeCloneGuards(ctx, cloneWrites));
+      }
+      catch (e) {
+        return { lines: [`書けなかった: 組織の設定の clone の守りの欄: ${(e as Error).message}`, REST_UNDONE], status: 1 };
       }
     }
     for (const a of todo) {
@@ -1270,7 +1320,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     if (!deferred) {
       const v = await verify(ctx, deps, url, legacy, declared, raised);
-      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows), ...ownersNote(rows)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows), ...ownersNote(rows), ...cloneNote(ctx, rows, true)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜9 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
   }
