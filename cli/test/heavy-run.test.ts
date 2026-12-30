@@ -380,20 +380,22 @@ describe('roster heavy run の判じ', () => {
     mkdirSync(join(shared, 'debug', 'build', 'axum', 'd67debd3dead0f24', 'fingerprint'), { recursive: true });
     writeFileSync(join(shared, 'debug', 'build', 'axum', 'd67debd3dead0f24', 'fingerprint', 'lib-axum'), '');
     writeFileSync(join(shared, 'CACHEDIR.TAG'), '');
-    // 頭の代入（CARGO_TARGET_DIR=… roster heavy run -- cargo test の、後ろに書いた形も同じく子の env に移る）
+    // -- の後ろの代入（roster heavy run -- CARGO_TARGET_DIR=… cargo test。splitAssigns が子の env に移す）
     const assigned = fake(worktree);
     expect(await heavyRun(ctx, [`CARGO_TARGET_DIR=${shared}`, 'cargo', 'test'], assigned.deps)).toBe(0);
     expect(assigned.ran[0]?.env.CARGO_TARGET_DIR).toBe(shared);
-    // 環境変数（CARGO_TARGET_DIR=… roster heavy run -- cargo test の形。roster の process の env に在る）
+    // roster の env に在る形（export と、roster の前に書いた同じ行の代入 CARGO_TARGET_DIR=… roster heavy run -- cargo test）
     const before = process.env.CARGO_TARGET_DIR;
     process.env.CARGO_TARGET_DIR = shared;
     try {
       const f = fake(worktree);
       expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
       expect(f.lines.join('\n')).toContain('短い物として流す');
-      // 作り済みでない共有の target（指紋の folder が空・build script の出力だけ）は、今までどおり初回
+      // 作り済みでない共有の target（指紋の folder が空・build script の出力だけ。前の形と Cargo 1.100 の形の両方）は、今までどおり初回
       rmSync(join(shared, 'debug', 'build', 'axum', 'd67debd3dead0f24', 'fingerprint', 'lib-axum'));
       mkdirSync(join(shared, 'debug', 'build', 'cc-1a2b', 'out'), { recursive: true });
+      mkdirSync(join(shared, 'debug', 'build', 'cc', '1a2b3c4d5e6f7a8b', 'out'), { recursive: true });
+      writeFileSync(join(shared, 'debug', 'build', 'cc', '1a2b3c4d5e6f7a8b', 'out', 'libcc.a'), '');
       const empty = fake(worktree);
       expect(await heavyRun(ctx, ['cargo', 'test'], empty.deps)).toBe(RUN_NO_PERMIT);
       expect(empty.lines.join('\n')).toContain('作り物（debug）が無いか空か読めない');

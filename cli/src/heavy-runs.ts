@@ -395,7 +395,8 @@ export function cargoTarget(cwd: string, worktree: string, env: NodeJS.ProcessEn
 /**
  * target の profile の folder に、cargo の作り物の指紋が在るか。前の形は `<profile>/.fingerprint/<crate>-<hash>`、
  * Cargo 1.100 の形は `<profile>/build/<crate>/<hash>/fingerprint`（.fingerprint が無い。台帳 #2871・local-25）。どちらかに空でない指紋の folder が 1 つあれば作り済み。
- * CACHEDIR.TAG だけの target・build script の出力だけの前の形の `build/<crate>-<hash>/` は、作り済みと見ない（review-9 の指摘 2・5）。
+ * CACHEDIR.TAG だけの target・build script の出力だけの `build/<crate>-<hash>/`（前の形）と `build/<crate>/<hash>/out`（Cargo 1.100 の形）は、作り済みと見ない（review-9 の指摘 2・5）。
+ * build-dir を target の外に分けた設定（`CARGO_BUILD_BUILD_DIR`・`build.build-dir`）は読まない: 指紋が target の外に置かれるので、作り済みでも初回とみなす（断る側に倒れる。local-25 の review-1 の指摘 1）。
  */
 export function cargoMade(profileDir: string): boolean {
   const list = (path: string): string[] => {
