@@ -326,7 +326,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         ...(length === 'long' ? [`この命令（この folder・lock）は、前に ${SHORT_SECONDS} 秒以上かかった回があり、短い物でありません`] : []),
         ...(length === 'none' ? [fresh === undefined ? 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた。同じ repo のほかの worktree から引き継ぐのは vitest と worktree の内の target の cargo の短い回だけ）' : `${fresh}、長さを知らない初回とみなします`] : []),
         ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
-        ...(blender?.renders === true ? ['Blender の render（-f・-a・--render-* の旗か、名に render を含む script・--python-expr）は、CPU の割り当ての内だけで流します（短い物は .glb を書き出すだけの回）'] : []),
+        ...(blender?.renders === true ? ['Blender の render（-f・-a・--render-* の旗か、--python・--python-text の名か --python-expr の字に render を含む回）は、CPU の割り当ての内だけで流します（短い物は .glb を書き出すだけの回）'] : []),
       ];
       if (why.length > 0) {
         // load だけの越えは、枠と種が合わない時も 75（待てば流れる。review-17 の提案 1）。
