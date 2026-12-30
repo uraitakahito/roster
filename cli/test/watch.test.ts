@@ -324,6 +324,8 @@ describe('roster watch pr（読むだけのメンバー。local-28）', () => {
     const r = await watchPr(as(s, { ROSTER_ROLE: role }), PR);
     expect(r.code).toBe(WATCH_EXIT.timeout);
     expect(r.lines[0]).toBe(ONCE_LINE);
+    expect(r.lines[1]).toMatch(/^まだ: check 2 つのうち 1 つが終わっていない.*ほかを先に読む/);
+    expect(r.lines[1]).not.toContain('roster ask tpm');
     expect(s.slept).toEqual([]);
     expect(s.records().at(-1)).toMatchObject({ kind: 'pr', once: true, polls: 1, role });
   });
