@@ -161,7 +161,9 @@ describe('名指した環境だけを送る（local-27 の段 B）', () => {
     const f = await fake();
     fakes.push(f);
     for (const envs of [undefined, [], ['heptascope']]) {
-      const c = ctx(f.url, envs);
+      const c = ctx(f.url);
+      // 既定の引数に戻らないよう、設定の envs をじかに替える（無い = URL だけの形）。
+      (c.config as { fourKeysEnvs?: string[] }).fourKeysEnvs = envs;
       const r = await sendStarted(c, started(1));
       expect(r.outcome).toBe('skipped');
       expect(r.note).toBe('four-keys に送らない: callboard は four-keys の envs に無い（/project/.claude/roles/config.jsonc。送るなら名を足し、roster four-keys backfill で後から送れる）');
