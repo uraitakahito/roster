@@ -179,7 +179,14 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
       // 子が終わった後も group に残り（pnpm・shell の下の試験・Chrome の helper）が居れば片付ける。止める途中なら、その結びを待つ。
       const stuck = stopping !== undefined ? await stopping : pgid === undefined ? [] : await settleGroup(pgid, ops);
       // 出力を集める時は、group を片付けた後、pipe が閉じる（読み終える）のを CLOSE_WAIT_MS まで待つ（exit の時点では末尾が残りうる。review-7 の 3）。
-      if (how.capture === true) await Promise.race([closed, ops.sleep(CLOSE_WAIT_MS)]);
+      if (how.capture === true) {
+        // 待ちの時計は close を受けたら外す（読み終えた後に CLOSE_WAIT_MS まで roster を待たせない。review-8 の提案 2）。
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([closed, new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, CLOSE_WAIT_MS);
+        })]);
+        clearTimeout(timer);
+      }
       if (stuck.length > 0) release();
       else {
         child.stdout?.destroy();

@@ -1,12 +1,15 @@
 // 軽い枠の内の回の形・出力先（heavy-light.ts）と、process group の止め方（heavy-group.ts）と、止めきれなかった回の数え（stuckAlive）（local-5）。
 // file は替えた口（LightFs）で見せ、process は動かさない（GroupOps を替える）。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { PROCESS_TIMEOUT } from './limits.ts';
 import { KILL_WAIT_MS, realGroupOps, runInGroup, settleGroup, TERM_WAIT_MS, type GroupOps } from '../src/heavy-group.ts';
 import { type LightFs, lightShape, realish } from '../src/heavy-light.ts';
 import { stuckAlive } from '../src/heavy-runs.ts';
+
+// 本物の process を起こす試験がある。限りは limits.ts（AI-68）。
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
 
 /** 替えた file の口。files は在る file と中身、links は実体の別名（path の頭を替える）。 */
 function fsOf(files: Record<string, string> = {}, links: Record<string, string> = {}): LightFs {
@@ -234,7 +237,8 @@ describe('本物の process group（runInGroup）', () => {
       out += d;
     });
     try {
-      const status = await new Promise<number | null>(done => child.on('exit', s => done(s)));
+      // 出力を読み終えてから見る（exit の時点では、子の書いた pid がまだ届いていないことがある。review-8 の提案 1）。
+      const status = await new Promise<number | null>(done => child.on('close', s => done(s)));
       expect(status).toBe(1);
       expect(Number(out)).toBeGreaterThan(0);
     }
@@ -249,7 +253,7 @@ describe('本物の process group（runInGroup）', () => {
         }
       }
     }
-  }, PROCESS_TIMEOUT);
+  });
 
   test('出力を集める形（撮り）は、まとまった出力も末尾まで返す', async () => {
     const r = await runInGroup(['sh', '-c', 'i=0; while [ $i -lt 2000 ]; do echo "line $i ................................................"; i=$((i+1)); done'], process.env, { limitMs: 60_000, everyMs: 50, check: () => undefined }, ops, { capture: true });
