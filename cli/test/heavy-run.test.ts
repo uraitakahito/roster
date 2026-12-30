@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { heavyPermit, heavyRuns } from '../src/commands/heavy.ts';
-import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT } from '../src/commands/heavy-run.ts';
+import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT, splitAssigns } from '../src/commands/heavy-run.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
 import { HAND_LIMIT, LOAD_LIMIT, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
-import { keptRuns, lastLength, readRuns, type RunEnd, RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
+import { keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
 
 const NOW = '2026-12-27T12:00:00.000Z';
@@ -439,6 +439,42 @@ describe('roster heavy run の判じ', () => {
     permit(b.ctx);
     seed(b.base, [startRow(b.worktree, { id: 'old', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', at: at(91) }), startRow(b.worktree, { id: 'raw', key: 't-other', mode: 'raw' })]);
     expect(await heavyRun(b.ctx, ['cargo', 'test'], fake(b.worktree, { alive: { 7000: 'T1' } }).deps)).toBe(0);
+  });
+
+  test('heavy run で起こした組み終えた cargo run（server）は、ほかの heavy run を待たせない。組んでいる間は数える（review-11 の指摘 1）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    seed(base, [startRow(worktree, { id: 'srv', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', shape: 'cargo run -p server', command: 'cargo run -p server' })]);
+    const server = [{ pid: 7000, ppid: 1, args: 'node roster heavy run -- cargo run -p server' }, { pid: 7001, ppid: 7000, args: 'cargo run -p server' }, { pid: 7002, ppid: 7001, args: '/w/target/debug/server' }];
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { alive: { 7000: 'T1' }, procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => server } }).deps)).toBe(0);
+    const building = [...server.slice(0, 2), { pid: 7003, ppid: 7001, args: 'sccache /h/.rustup/toolchains/x/bin/rustc --crate-name server' }];
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => building } }).deps)).toBe(RUN_BUSY);
+  });
+
+  test('cargo run は組み終えた秒を built に残し、長さの覚えはその秒を使う（server を signal で止めても組めた回と見る）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    let calls = 0;
+    const f = fake(worktree, {
+      pollMs: 1,
+      procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 2 ? [{ pid: 4300, ppid: 4242, args: 'rustc --crate-name server' }] : [] },
+      run: () => new Promise(done => setTimeout(() => done({ status: null, signal: 'SIGTERM' }), 40)),
+    });
+    await heavyRun(ctx, ['cargo', 'run', '-p', 'server'], f.deps);
+    const end = readRuns(base).ends.values().next().value as RunEnd;
+    expect(typeof end.built).toBe('number');
+    expect(lengthOf(end)).toEqual({ seconds: end.built, ok: true });
+    expect(lengthOf({ type: 'end', id: 'x', end: NOW, seconds: 3, status: 1 })).toEqual({ seconds: 3, ok: false });
+  });
+
+  test('頭の代入は子の env に移して受ける（guard の止めの訳を写して打っても落ちない。review-11 の指摘 2）', async () => {
+    expect(splitAssigns(['CARGO_TARGET_DIR=/w/t', 'RUST_LOG=a=b', 'cargo', 'test', 'X=1'])).toEqual({ assigns: { CARGO_TARGET_DIR: '/w/t', RUST_LOG: 'a=b' }, argv: ['cargo', 'test', 'X=1'] });
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, ['CARGO_TARGET_DIR=/w/t', 'cargo', 'test'], f.deps)).toBe(0);
+    expect(f.ran[0]?.argv).toEqual(['cargo', 'test']);
+    expect(f.ran[0]?.env.CARGO_TARGET_DIR).toBe('/w/t');
   });
 
   test('2 人が同じ時に打つと、後の者は先の者の始めの行で数えて断られる（子が ps に出る前でも）', async () => {

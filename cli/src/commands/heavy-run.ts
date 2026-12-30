@@ -15,7 +15,7 @@ import { repoScripts } from '../heavy-config.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
-import { countHeavy } from '../push-wait.ts';
+import { cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
 
@@ -33,6 +33,8 @@ const RETRY_MINUTES = 10;
 export const BUSY_RECHECK_MS = 30_000;
 /** ほかの同じ種が流れている時に、断るまで待つ長さ（ms。DevOps の答えの (b)）。 */
 export const BUSY_WAIT_MS = 10 * 60_000;
+/** cargo run の組み終えを見る間（ms）。 */
+export const BUILT_POLL_MS = 2_000;
 /** 本物の眠り。 */
 const realSleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
 
@@ -57,6 +59,8 @@ export interface HeavyRunDeps {
   repoOf?: (cwd: string) => string | undefined
   /** 1 行ずつ出す。 */
   print: (line: string) => void
+  /** cargo run の組み終えを見る間（ms。無ければ BUILT_POLL_MS。試験が縮める）。 */
+  pollMs?: number
   /** 待つ（ほかの同じ種が流れている時の数え直しの間。無ければ本物の眠り）。 */
   sleep?: (ms: number) => Promise<void>
 }
@@ -118,8 +122,11 @@ export const realLoad = (): number => loadavg()[0] ?? 0;
 /** ほかの同じ種の、流れている本数の訳（ps の根と、記録の流れている回）。 */
 function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps): { count: number, lines: string[] } {
   const mine = (s: RunStart): boolean => s.pid === deps.procs.self;
-  const recorded = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs));
   const rows = kind === 'cargo' || kind === 'vitest' ? deps.procs.list() : undefined;
+  // 記録の cargo run は、ps の数えと同じく、組んでいる間（heavy run の子孫に rustc・build script が居る間）だけ数える
+  // （heavy run で起こしたままの server で、ほかの手の cargo を待たせない。review-11 の指摘 1）。
+  const idle = (s: RunStart): boolean => s.kind === 'cargo' && cargoRuns(s.shape) && s.pid !== undefined && rows !== undefined && !compilingUnder(rows, s.pid);
+  const recorded = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs) && !idle(s));
   const ps = rows === undefined || (kind !== 'cargo' && kind !== 'vitest') ? [] : countHeavy(rows, deps.procs.self)[kind];
   const count = Math.max(recorded.length, ps.length);
   return {
@@ -135,7 +142,9 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps): { cou
  * `roster heavy run -- <命令…>` の中身。終了コードを返す（子の物か、断った時の RUN_BUSY・RUN_NO_PERMIT・RUN_REFUSED）。
  * 判じ（記録・枠・load・本数）と始めの行は、流した記録の鍵の中で 1 手にする（鍵を放してから子が ps に出るまでも、後の者は始めの行で数える）。
  */
-export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps): Promise<number> {
+export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps): Promise<number> {
+  // 頭の代入（NAME=値）は、子の env に移して受ける（guard の止めの訳を写して打っても落ちないように。review-11 の指摘 2）。
+  const { assigns, argv } = splitAssigns(given);
   const refuse = (code: number, lines: string[]): number => {
     for (const line of lines) deps.print(line);
     deps.print(`${REFUSED_HEAD}: 終了コード ${code}`);
@@ -163,10 +172,10 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
   const dir = relative(worktree, deps.cwd) || '.';
   const print = fingerprint(deps.cwd, worktree);
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env: NodeJS.ProcessEnv = { ...process.env, ...assigns };
   const notes: string[] = [];
   if (kind === 'cargo') {
-    if (env.CARGO_BUILD_JOBS !== undefined && env.CARGO_BUILD_JOBS !== '4') notes.push(`CARGO_BUILD_JOBS=${env.CARGO_BUILD_JOBS} を 4 に替えた（protocol.md の「push の外で手で流す cargo・vitest」）`);
+    if (env.CARGO_BUILD_JOBS !== undefined && env.CARGO_BUILD_JOBS !== '4') notes.push(`CARGO_BUILD_JOBS=${env.CARGO_BUILD_JOBS} を 4 に替えた（protocol.md の「手で流す重い命令」の項）`);
     env.CARGO_BUILD_JOBS = '4';
   }
   // 作り物・依存の無い worktree では、前の回の長さを使わない（初回）: cargo は使う profile の target/<profile>/.fingerprint が無いか空か読めない
@@ -261,7 +270,7 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   let shown: string | undefined;
   while (!decision.go && decision.busy !== undefined && ctx.now().getTime() - askedAt < BUSY_WAIT_MS) {
     if (decision.busy !== shown) {
-      deps.print(`roster heavy run: ほかの ${kind} が流れているので、${BUSY_RECHECK_MS / 1000} 秒おきに数え直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`);
+      deps.print(`roster heavy run: ほかの ${kind} が流れているので、${BUSY_RECHECK_MS / 1000} 秒おきに数え直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで。Bash の前で打っていれば 2 分で切られるので、run_in_background で打ち直す）:`);
       for (const line of decision.busy.split('\n')) deps.print(line);
       shown = decision.busy;
     }
@@ -273,9 +282,25 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   for (const note of notes) deps.print(`roster heavy run: ${note}`);
   deps.print(`roster heavy run: ${start.mode === 'permit' ? `枠（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
   const began = Date.now();
-  const r = await deps.run(argv, env);
+  // cargo run は、子の間 BUILT_POLL_MS おきに ps を見て、組み終えた（子孫に組む process が居なくなった）秒を覚える（review-11 の指摘 1）。
+  // 長さの覚えはこの秒を使う（起こしたままの server の長さで、次から短い物にならないのを避ける）。
+  let built: number | undefined;
+  const poll = kind === 'cargo' && cargoRuns(start.shape)
+    ? setInterval(() => {
+        try {
+          const rows = deps.procs.list();
+          if (rows === undefined) return;
+          if (compilingUnder(rows, deps.procs.self)) built = undefined;
+          else built ??= Math.round((Date.now() - began) / 100) / 10;
+        }
+        catch {
+        // ps が読めない回は見送る。
+        }
+      }, deps.pollMs ?? BUILT_POLL_MS)
+    : undefined;
+  const r = await deps.run(argv, env).finally(() => clearInterval(poll));
   const seconds = Math.round((Date.now() - began) / 100) / 10;
-  const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }) };
+  const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }), ...(built === undefined ? {} : { built }) };
   try {
     appendRun(runsDir, ctx.now, end);
   }
@@ -286,6 +311,18 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   const code = r.status ?? 128 + signalNumber(r.signal);
   deps.print(`roster heavy run: ${kind} ${seconds} 秒・終了 ${r.status ?? r.signal}・load ${start.load}${seconds >= SHORT_SECONDS ? `（${SHORT_SECONDS} 秒以上: 次からこの命令は短い物でない）` : ''}`);
   return code;
+}
+
+/** 頭の代入（`NAME=値`）と、その後ろの命令の語に分ける。 */
+export function splitAssigns(words: string[]): { assigns: Record<string, string>, argv: string[] } {
+  const assigns: Record<string, string> = {};
+  let at = 0;
+  for (; at < words.length; at++) {
+    const m = /^([A-Za-z_]\w*)=(.*)$/s.exec(words[at] as string);
+    if (m === null) break;
+    assigns[m[1] as string] = m[2] as string;
+  }
+  return { assigns, argv: words.slice(at) };
 }
 
 /** 自分の process の始まった時刻の字。 */

@@ -70,6 +70,13 @@ export interface RunEnd {
   status: number | null
   /** 子を終わらせた signal の名。 */
   signal?: string
+  /** cargo run が組み終えて自分の binary を流し始めるまでの秒（見えた時だけ。長さの覚えは、これを長さに使い、組み終えたので 0 で終わった回と見る。review-11 の指摘 1）。 */
+  built?: number
+}
+
+/** 長さの覚えに使う長さと、0 で終わった回と見るか（cargo run の組み終えた回は、server を止めた signal で終わっても組めた回と見る）。 */
+export function lengthOf(end: RunEnd): { seconds: number, ok: boolean } {
+  return end.built === undefined ? { seconds: end.seconds, ok: end.status === 0 } : { seconds: end.built, ok: true };
 }
 
 /** 読んだ記録: 始めの行と、id ごとの終わりの行。 */
@@ -136,7 +143,8 @@ export function keptRuns(runs: Runs, now: Date, exists: (path: string) => boolea
   for (const s of [...runs.starts].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))) {
     const end = runs.ends.get(s.id);
     if (end === undefined || s.mode === 'raw') continue;
-    const tag = end.seconds >= SHORT_SECONDS ? 'long' : end.status === 0 ? 'ok' : undefined;
+    const length = lengthOf(end);
+    const tag = length.seconds >= SHORT_SECONDS ? 'long' : length.ok ? 'ok' : undefined;
     if (tag === undefined) continue;
     // worktree の内の覚え（長い回と短い回）は worktree が在る間、repo で引き継ぐ短い回は repo が在る間だけ残す。
     const own = `${ownKey(s)}:${tag}`;
@@ -220,8 +228,9 @@ export function lastLength(runs: Runs, shape: LengthShape): number | 'long' | 'n
     if (s.mode === 'raw' || ownKey(s) !== k) continue;
     const end = runs.ends.get(s.id);
     if (end === undefined) continue;
-    if (end.seconds >= SHORT_SECONDS) return 'long';
-    if (end.status === 0) latest = end.seconds;
+    const length = lengthOf(end);
+    if (length.seconds >= SHORT_SECONDS) return 'long';
+    if (length.ok) latest = length.seconds;
   }
   return latest ?? 'none';
 }
@@ -236,9 +245,11 @@ export function carriedLength(runs: Runs, shape: LengthShape): number | 'none' {
   for (const s of runs.starts) {
     if (s.mode === 'raw' || repoKey(s) !== k) continue;
     const end = runs.ends.get(s.id);
-    if (end === undefined || end.status !== 0 || end.seconds >= SHORT_SECONDS) continue;
+    if (end === undefined) continue;
+    const length = lengthOf(end);
+    if (!length.ok || length.seconds >= SHORT_SECONDS) continue;
     const at = Date.parse(s.at);
-    if (latest === undefined || at > latest.at) latest = { at, seconds: end.seconds };
+    if (latest === undefined || at > latest.at) latest = { at, seconds: length.seconds };
   }
   return latest?.seconds ?? 'none';
 }

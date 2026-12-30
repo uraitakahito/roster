@@ -21,7 +21,8 @@ const MAX_DEPTH = 4;
 
 /** 単純な命令の語（印を外した物）。頭の sh -c・bash -lc の中も開く（ssh の先の字は手元で流れないので開かない）。 */
 function commandsOf(command: string, depth = 0): string[][] {
-  const marked = [...splitCommandsMarked(command, true), ...scanCommand(command, true).marked];
+  // 頭を整えない形（scanCommand。頭の代入を残す）を先に見る（止めの訳に代入を写すため）。頭を整えた形（eval・頭の sh -c を開く）も続けて見る。
+  const marked = [...scanCommand(command, true).marked, ...splitCommandsMarked(command, true)];
   const plain = marked.map(words => words.map(w => w.replaceAll(SUBSTITUTED, '')));
   const out: string[][] = [...plain];
   if (depth >= MAX_DEPTH) return out;
@@ -112,9 +113,14 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
     }
     return undefined;
   }
-  const what = hit.words.map(shellQuote).join(' ');
+  // 頭の代入は roster heavy run の前に出す（heavy run の後ろに置くと命令の名に読まれる。heavy run も受けるが、打ち方は前に揃える）。
+  // timeout・env などの前置きは外す（heavy run の中では流さない形）。review-11 の指摘 2。
+  const { at } = walkPrefix(hit.words);
+  const assigns = hit.words.slice(0, at).filter(w => /^[A-Za-z_]\w*=/.test(w));
+  const what = [...(assigns.length === 0 ? [] : [`${assigns.map(shellQuote).join(' ')} `]), `roster heavy run -- ${hit.words.slice(at).map(shellQuote).join(' ')}`].join('');
+  const here = scanCommand(command, true).marked.length > 1 ? '（cd などの前の命令は、別に打ってから同じ folder で）' : '';
   return {
     allow: false,
-    reason: `重い命令（${hit.kind}）を素で打たずに、roster heavy run -- ${what} で打ってください（命令が許しの枠・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残します。待つことがあるので、1 分を越えうる時は Bash の run_in_background で）。命令が落ちて流せない時は roster ask devops で頼み、DevOps Engineer メンバーが「素で打つ」印の枠を置きます（protocol.md の「roster を動かす環境の負荷」）。`,
+    reason: `重い命令（${hit.kind}）を素で打たずに、${what} で打ってください${here}（命令が許しの枠・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残します。待つことがあるので、1 分を越えうる時は Bash の run_in_background で）。命令が落ちて流せない時は roster ask devops で頼み、DevOps Engineer メンバーが「素で打つ」印の枠を置きます（protocol.md の「roster を動かす環境の負荷」）。`,
   };
 }

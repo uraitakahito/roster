@@ -96,8 +96,10 @@ describe('本で数える', () => {
       row(820, 1, 'cargo run'),
       row(821, 820, '/w/target/debug/build/x-1/build-script-build'),
       row(830, 1, 'cargo install --path .'),
+      row(840, 1, 'cargo run'),
+      row(841, 840, '/h/.cargo/bin/sccache /h/.rustup/toolchains/x/bin/rustc --crate-name app'),
     ];
-    expect(countHeavy(rows, SELF)).toEqual({ vitest: [], cargo: [810, 820, 830] });
+    expect(countHeavy(rows, SELF)).toEqual({ vitest: [], cargo: [810, 820, 830, 840] });
   });
 
   test('親の表が輪になっていても止まる', () => {

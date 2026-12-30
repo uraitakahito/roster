@@ -50,19 +50,38 @@ function cargoSubcommand(args: string[]): string | undefined {
   return undefined;
 }
 
-/** cargo run（略の r も）の process か（組み終えて自分の binary を流している間は数えない物）。 */
-const cargoRuns = (args: string): boolean => {
+/** cargo run（略の r も）の命令か（組み終えて自分の binary を流している間は数えない物）。heavy run の記録の型の字（shape）にも使う。 */
+export const cargoRuns = (args: string): boolean => {
   const words = args.trim().split(/\s+/);
   if (nameOf(words[0] ?? '') !== 'cargo') return false;
   const sub = cargoSubcommand(words.slice(1));
   return sub === 'run' || sub === 'r';
 };
 
-/** 組んでいる process か（rustc・build script の run）。cargo run を数えるかの見分けに使う。 */
+/** 組む道具を包む物（RUSTC_WRAPPER。次の語の名で見る。review-11 の指摘 5）。 */
+const WRAPPERS = new Set(['sccache', 'ccache']);
+
+/** 組んでいる process か（rustc・build script の run。sccache・ccache の包みは次の語で見る）。cargo run を数えるかの見分けに使う。 */
 const compiling = (args: string): boolean => {
-  const head = nameOf(args.trim().split(/\s+/)[0] ?? '');
+  const words = args.trim().split(/\s+/);
+  const first = nameOf(words[0] ?? '');
+  const head = WRAPPERS.has(first) ? nameOf(words[1] ?? '') : first;
   return head === 'rustc' || head.startsWith('build-script-') || head === 'clippy-driver';
 };
+
+/** pid の子孫に、組んでいる process が居るか（親の表は rows から作る）。 */
+export function compilingUnder(rows: ProcRow[], pid: number): boolean {
+  const parent = new Map(rows.map(r => [r.pid, r.ppid]));
+  return rows.some((r) => {
+    if (!compiling(r.args)) return false;
+    let at = parent.get(r.pid);
+    for (let i = 0; at !== undefined && at > 0 && i < DEPTH_MAX; i++) {
+      if (at === pid) return true;
+      at = parent.get(at);
+    }
+    return false;
+  });
+}
 
 /** 語の名（path の最後の節）。 */
 const nameOf = (word: string): string => word.slice(word.lastIndexOf('/') + 1);

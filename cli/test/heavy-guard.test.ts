@@ -52,6 +52,18 @@ describe('heavyGuard', () => {
     expect(heavyGuard(ctx, command, worktree)).toBeUndefined();
   });
 
+  test('止めの訳の打ち方: 頭の代入は roster heavy run の前に、前置きは外し、前の命令が在れば同じ folder で打つと添える（review-11 の指摘 2）', () => {
+    const { ctx, worktree } = setup();
+    const reason = (command: string): string => {
+      const v = heavyGuard(ctx, command, worktree);
+      return v !== undefined && !v.allow ? v.reason : '';
+    };
+    expect(reason('CARGO_TARGET_DIR=/w/target-shared cargo test -p x')).toContain('CARGO_TARGET_DIR=/w/target-shared roster heavy run -- cargo test -p x で打って');
+    expect(reason('timeout 600 cargo build')).toContain('、roster heavy run -- cargo build で打って');
+    expect(reason('cd cli && npx vitest run')).toContain('同じ folder で');
+    expect(reason('cargo test')).not.toContain('同じ folder で');
+  });
+
   test('Key の無い terminal（TPM メンバー・CEO）は止めない', () => {
     const { ctx, worktree } = setup({ ROSTER_ROLE: 'tpm' });
     expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
