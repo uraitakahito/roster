@@ -260,8 +260,8 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
   return { text: parts.join('・'), sign: signs.join('|'), ...(slotUntil === undefined ? {} : { slotUntil }) };
 }
 
-/** 待った結果。room は空いた（待たなかったも）、timedOut は上限を過ぎた。lines は出した行（記録に残す）。 */
-export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | { kind: 'timedOut', waitedMs: number, lines: string[], reason: string };
+/** 待った結果。room は空いた（待たなかったも）、timedOut は上限を過ぎた、gaveUp は待つ訳が在ったが待たなかった（前の確かめが落ちた push）。lines は出した行（記録に残す）。 */
+export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | { kind: 'timedOut' | 'gaveUp', waitedMs: number, lines: string[], reason: string };
 
 /**
  * push 1 回の待ち。確かめ 1 つの前ごとに room を呼ぶ。待ちの上限は、push 1 回で待った長さを合わせて WAIT_LIMIT_MS。
@@ -293,8 +293,9 @@ export class PushWait {
   /**
    * 次の確かめ（名・種）を流してよくなるまで待つ。kind は確かめの種（cargo・vitest。ほかは undefined で、load と割り当てだけを見る）。
    * timedOutBefore は、この push で前に時間切れで止めた確かめの名（直前の物に限らない。t-7pju の review-4 の提案）。
+   * giveUp は、前の確かめが落ちた（もう push しない）印。待つ訳が在れば待たずに gaveUp を返す（時間切れの孫 1 本の残り物でも 60 分待ってから 10 を返さないため。local-11 の review-1 の指摘 1）。
    */
-  room(next: string, kind?: HeavyKind, timedOutBefore: string[] = []): WaitResult {
+  room(next: string, kind?: HeavyKind, timedOutBefore: string[] = [], giveUp = false): WaitResult {
     // ps が読めない時は、待たずに流し、push 1 回に 1 度だけそう出す（黙って数えずに流すと、重なっても訳を追えない。review-3 の提案 3）。
     // 待たない訳: ps が壊れたままだと、みなの push が止まる。CPU の割り当ては見る。
     const unread = (): void => {
@@ -309,6 +310,7 @@ export class PushWait {
     };
     let reason = looked();
     if (reason === undefined) return { kind: 'room', waitedMs: 0, lines: [] };
+    if (giveUp) return { kind: 'gaveUp', waitedMs: 0, lines: [...this.lines], reason: reason.text };
     const start = this.deps.now().getTime();
     let shown: string | undefined;
     let shownAt = 0;

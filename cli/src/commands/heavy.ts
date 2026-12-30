@@ -217,6 +217,8 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
   const keys = [...new Set(picked.map(s => s.key))];
   return keys.flatMap((key) => {
     const mine = picked.filter(s => s.key === key);
+    // roster push の確かめの回（local-11）は頭の数に分けて出す（【done】に写す流した数に混ぜないため。review-1 の提案 2）。
+    const pushes = mine.filter(s => s.mode === 'push').length;
     const counts = new Map<string, number>();
     for (const s of mine) {
       const label = `${s.mode === 'permit' ? `割り当て ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ割り当て ${s.slot ?? '?'}` : s.mode === 'push' ? 'push の確かめ' : '短い物'}・${s.kind}`;
@@ -225,7 +227,7 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
     // 回数の欄の在る枠は、使った数を出す（`枠 <始まり>: 15 度の内 14・30 分の内 8/8`。撮りは数えない。t-mjns 段 2）。
     const slots = readPermits(permitsDir(ctx)).permits.filter(p => p.key === key && (p.runs !== undefined || p.per30 !== undefined) && mine.some(s => s.slot === p.from));
     return [
-      `${key}（${mine.length} 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: ${shortCount(runs, key, at)} 回／${SHORT_COUNT} 回まで）`,
+      `${key}（${mine.length} 回${pushes === 0 ? '' : `（うち push の確かめ ${pushes} 回。流した数に写すのは残りの ${mine.length - pushes} 回）`}。${SHORT_WINDOW_MINUTES} 分の内の短い物: ${shortCount(runs, key, at)} 回／${SHORT_COUNT} 回まで）`,
       `  数: ${[...counts].map(([k, n]) => `${k} ${n} 回`).join('・')}`,
       ...slots.map((p) => {
         const use = slotUse(runs, p, at);

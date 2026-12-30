@@ -620,7 +620,7 @@ describe('記録の残し方と読み', () => {
       { type: 'end', id: 'p2', end: at(4), seconds: 2, status: 0 },
     ]);
     const lines = heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
-    expect(lines[0]).toBe(`t-x7k2（2 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: 0 回／${SHORT_COUNT} 回まで）`);
+    expect(lines[0]).toBe(`t-x7k2（2 回（うち push の確かめ 2 回。流した数に写すのは残りの 0 回）。${SHORT_WINDOW_MINUTES} 分の内の短い物: 0 回／${SHORT_COUNT} 回まで）`);
     expect(lines[1]).toBe('  数: push の確かめ・cargo 2 回');
     expect(lines.join('\n')).toContain('push cargo load 41.5 3 秒・終了 0: cargo test');
     expect(lastLength(readRuns(base), { worktree, dir: '.', shape: 'cargo test', print: fingerprint(worktree, worktree) })).toBe('none');

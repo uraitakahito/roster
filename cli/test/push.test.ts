@@ -740,20 +740,35 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
     expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
   });
 
-  test('前の確かめが落ちた後に待ちが上限を過ぎたら、落ちを捨てずに 10 で返し、流していない確かめの数を出す', () => {
+  test('前の確かめが落ちた後に待つ訳が出たら、待たずに 10 で返し、流していない確かめの数と訳を出す（local-11 の review-1 の指摘 1）', () => {
     const r = repo([{ name: 'one', run: FAIL }, vitestCheck('two'), vitestCheck('three')]);
     const w = worldOf(r);
-    // one（重い種でない）は数えずに流し、その後は vitest が 3 本のまま。
-    w.procs.listed = vitests(3);
-    const res = push(r.ctx, { cwd: r.work, load: () => 1, waitSleep: ms => w.pass(ms) });
+    // one（重い種でない）は数えずに流し、その後は vitest が 1 本のまま（時間切れの孫の残り物など）。
+    w.procs.listed = vitests(1);
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => 1,
+      waitSleep: () => {
+        throw new Error('待った');
+      },
+    });
     expect(res.code).toBe(PUSH_EXIT.failed);
-    expect(res.lines).toContain('残りの確かめ 2 つは、重い確かめの重なりを待つ上限を過ぎたので流していない');
+    expect(res.lines).toContain('残りの確かめ 2 つは、前の確かめが落ちた後に待つ訳（ほかの重い確かめ（vitest 1 本: pid 9000。vitest は環境で 1 本ずつ））が出たので、待たずに流していない');
     expect(res.lines.at(-1)).toMatch(/^push していない: 確かめ 1 つが落ちた（one）/);
-    expect(res.lines.some(l => l.startsWith('push していない: 待ちの上限'))).toBe(false);
-    expect(r.records()[0]).toMatchObject({ result: 'failed', code: 10, checks: [{ name: 'one', code: 3 }], waited: { seconds: 3600 } });
+    expect(r.records()[0]).toMatchObject({ result: 'failed', code: 10, checks: [{ name: 'one', code: 3 }] });
+    expect(r.records()[0]?.waited).toBeUndefined();
   });
 
-  test('種の違う確かめは並ぶ: vitest が流れていても、重い種でない確かめと cargo の確かめは待たない', () => {
+  test('前の確かめが通っていれば、待ちが上限を過ぎた後の 20 のまま（落ちた確かめが無い push は待つ）', () => {
+    const r = repo([{ name: 'one', run: PASS }, vitestCheck('two')]);
+    const w = worldOf(r);
+    w.procs.listed = vitests(1);
+    const res = push(r.ctx, { cwd: r.work, load: () => 1, waitSleep: ms => w.pass(ms) });
+    expect(res.code).toBe(PUSH_EXIT.waitedOut);
+    expect(r.records()[0]).toMatchObject({ result: 'waited-out', checks: [{ name: 'one', code: 0 }], waited: { seconds: 3600 } });
+  });
+
+  test('種の違う確かめは並ぶ: vitest が流れていても、重い種でない確かめは待たない（cargo の確かめが vitest で待たないのは push-wait.test.ts の room の試験）', () => {
     const r = repo([{ name: 'lint', run: PASS }]);
     worldOf(r).procs.listed = vitests(3);
     const res = push(r.ctx, {

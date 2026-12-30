@@ -733,6 +733,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、外を指す初めの確かめの待ちが済んだ後、流す直前にする（下）。
     const shared = sharedTargets(root, checks, process.env);
     let waitedOut: { line: string, reason: string } | undefined;
+    let gaveUp: string | undefined;
     // 記録の repo（git の共通の folder。heavy run の行と同じ形。読めなければ書かない）。
     const commonDir = gitLine(ctx, root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     const recordRepo = commonDir === undefined || commonDir === '' ? undefined : commonDir;
@@ -740,7 +741,12 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       // 前に時間切れの確かめが在れば、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
       // 直前より前の確かめの時間切れも添える（残り物は後の確かめの間も残りうる。t-7pju の review-4 の提案）。
       const kind = checkKind(check);
-      const room = gate.room(check.name, waitKind(kind), results.filter(r => r.timedOut === true).map(r => r.name));
+      // 前の確かめが落ちていれば（もう push しない）、待つ訳が出たら待たずに止める（local-11 の review-1 の指摘 1）。
+      const room = gate.room(check.name, waitKind(kind), results.filter(r => r.timedOut === true).map(r => r.name), results.some(r => r.code !== 0));
+      if (room.kind === 'gaveUp') {
+        gaveUp = room.reason;
+        break;
+      }
       if (room.kind === 'timedOut') {
         waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
         break;
@@ -768,7 +774,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       }
     }
     // 待ちの上限を過ぎても、前の確かめの落ちが在れば、落ちを先に返す（10。打ち直しても同じ落ちで待つだけなので。review-3 の指摘 1）。
-    const skipped = waitedOut === undefined ? 0 : checks.length - results.length;
+    const skipped = checks.length - results.length;
     if (waitedOut !== undefined && results.every(r => r.code === 0)) {
       lines.push(waitedOut.line);
       return finish({ repo, target, sha, checks: results.map(brief), code: PUSH_EXIT.waitedOut, result: 'waited-out', reason: `待ちの上限を過ぎた: ${waitedOut.reason}`, ...waited(), ...carried }, lines);
@@ -779,7 +785,8 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       // 根で流す確かめ（site:check が docs-site の依存を使う、など）も拾うため、dir の直下の folder も見る（t-fcp8 の result-2）。
       const bare = [...new Set(checks.filter(c => failed.some(f => f.name === c.name)).flatMap(c => bareDeps(root, c.dir ?? '.')))];
       if (bare.length > 0) lines.push('', `注意: ${bare.join('・')} に node_modules が無い（作ったばかりの worktree なら、依存を入れてから打ち直す。入れ方は repo の設定の push の欄の注）`);
-      if (skipped > 0) lines.push('', `残りの確かめ ${skipped} つは、重い確かめの重なりを待つ上限を過ぎたので流していない`);
+      if (skipped > 0 && gaveUp !== undefined) lines.push('', `残りの確かめ ${skipped} つは、前の確かめが落ちた後に待つ訳（${gaveUp}）が出たので、待たずに流していない`);
+      else if (skipped > 0) lines.push('', `残りの確かめ ${skipped} つは、重い確かめの重なりを待つ上限を過ぎたので流していない`);
       lines.push('', `push していない: 確かめ ${failed.length} つが落ちた（${failed.map(r => r.name).join('・')}）。直して commit し、もう 1 度 roster push`);
       const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : failedRecord(r, checks.find(c => c.name === r.name), root));
       return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...waited(), ...carried }, lines);
