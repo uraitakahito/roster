@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
-import { composeRolesConfig, GITHUB_REPO, GUARDS, rawConfig, readRolesConfig, rolesConfigFile, sourceLabel, type FileConfig, type Guard, type InfraEnv } from './config.ts';
+import { composeRolesConfig, GITHUB_REPO, GUARDS, rawConfig, readRolesConfig, rolesConfigFile, sourceLabel, type FileConfig, type Guard, type InfraEnv, type RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { replaceNamed } from './jsonc-edit.ts';
@@ -127,19 +127,20 @@ const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.ind
 const RUN_FIELDS = ['start', 'healthz', 'healthzSeconds', 'ready', 'version'] as const;
 
 /** 1 つの環境の取り込み: 今の組織の宣言（無ければ undefined）に、元の宣言を足す（remove なら元の守りの欄に揃える）。替わった項の字も返す。 */
-function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, github: string | undefined): { env: InfraEnv, added: string[], removed: string[], runCopied: string[] } {
+function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, github: string | undefined, guardsOnly = false): { env: InfraEnv, added: string[], removed: string[], runCopied: string[] } {
   const match = remove ? [...src.match] : [...new Set([...org?.match ?? [], ...src.match])];
   const guard = remove || org === undefined ? src.guard : strictest(org.guard, src.guard);
   const owner = org?.owner ?? src.owner;
   const env: InfraEnv = { guard, match, ...(owner === undefined ? {} : { owner }) };
   // 運びの欄は組で写す: 元が start を書いていれば、運びの欄はみな元の物（版の比べの repo は元の GitHub の repo）、無ければみな組織の物
   // （version.container と ready の名は start の名を指すので、欄ごとに混ぜない。review-9 の提案 7）。
-  const run = src.start !== undefined ? src : org;
+  // guardsOnly（roster setup の clone の守りの書き込み。local-27）は、運びの欄を元から写さず、組織の物のまま（無ければ書かない）。
+  const run = !guardsOnly && src.start !== undefined ? src : org;
   for (const field of RUN_FIELDS) {
     const value = run?.[field];
     if (value !== undefined) Object.assign(env, { [field]: value });
   }
-  if (src.version !== undefined && src.version.github === undefined && github !== undefined) env.version = { ...src.version, github };
+  if (!guardsOnly && src.version !== undefined && src.version.github === undefined && github !== undefined) env.version = { ...src.version, github };
   const added = [
     ...match.filter(m => !(org?.match ?? []).includes(m)).map(m => `match ${JSON.stringify(m)}`),
     ...(org !== undefined && guard !== org.guard ? [`guard ${org.guard} → ${guard}`] : []),
@@ -160,6 +161,8 @@ export interface AdoptOptions {
   remove?: boolean
   /** 取り込む mcp の守りの名。 */
   mcp?: string[]
+  /** 守りの欄（guard・match・owner と mcp の deny・protect）だけを足し、運びの欄（start・healthz・ready・version）は替えない（roster setup。local-27）。 */
+  guardsOnly?: boolean
 }
 
 /** 時刻を file の名にする（: を - に）。 */
@@ -225,7 +228,7 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
       }
       continue;
     }
-    const { env, added, removed, runCopied } = adoptEnv(effective(name), src, options.remove === true, source.github);
+    const { env, added, removed, runCopied } = adoptEnv(effective(name), src, options.remove === true, source.github, options.guardsOnly === true);
     infraEdits[name] = declOf(env);
     const guards = [...added.map(a => `+${a}`), ...removed.map(r => `-${r}`)].join(' ');
     detail.push(`${name}: ${guards === '' ? '守りの欄は同じ' : guards}${runCopied.length === 0 ? '' : `（運びの欄 ${runCopied.join('・')} を写した）`}`);
@@ -422,10 +425,10 @@ function lostGuards(before: FileConfig, after: FileConfig): string | undefined {
 export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): string[] {
   const own = ctx.config.sources[0];
   const bare = ctx.config.orgInfra === undefined;
-  const target = bare ? { infra: own?.config.infra ?? {}, mcp: own === undefined ? {} : mcpGuardRaw(own.config) } : layerInfra(ctx);
+  const { target, sources } = diffTarget(ctx);
   const lines: string[] = [];
   let count = 0;
-  for (const s of bare ? ctx.config.sources.slice(1) : ctx.config.sources) {
+  for (const s of sources) {
     const gaps = guardGaps(s.config, target, { mcp: true });
     count += gaps.count;
     if (gaps.lines.length > 0) lines.push(`${sourceLabel(s)}（${s.file}）`, ...gaps.lines);
@@ -436,6 +439,110 @@ export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'e
     ...lines,
     ...(count === 0 ? [] : ['取り込むのは持ち主の DevOps Engineer メンバー: roster infra adopt <環境> --from <repo の folder か owner/repo> --note "<訳>"（頼む時は、この出力を添えて roster ask tpm）']),
   ];
+}
+
+/** 照らす先（組織の守り。組織の層の無い形では project の folder 自身の設定）と、照らす設定（infraDiff と roster setup の clone の守り）。 */
+function diffTarget(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): { target: { infra: Record<string, InfraEnv>, mcp: Record<string, { deny: string[], protect?: string[] }> }, sources: RolesConfig['sources'] } {
+  const own = ctx.config.sources[0];
+  if (ctx.config.orgInfra === undefined) {
+    // 読み直す（roster setup が同じ回で書いた後も、書いた物と照らす）。読めなければ、読んだ時の物。
+    const config = own?.exists === true && existsSync(own.file) ? safeRead(own.file) ?? own.config : own?.config;
+    return { target: { infra: config?.infra ?? {}, mcp: config === undefined ? {} : mcpGuardRaw(config) }, sources: ctx.config.sources.slice(1) };
+  }
+  return { target: layerInfra(ctx), sources: ctx.config.sources };
+}
+
+/** clone 1 つの、組織の守りに足りない宣言（roster setup が書く。local-27）。 */
+export interface CloneGap {
+  /** clone の folder。 */
+  dir: string
+  /** 足りない環境: 名・足す match の数・組織より厳しい手続き（あれば）。 */
+  envs: Array<{ name: string, match: number, guard?: Guard }>
+  /** 足りない mcp の守り: 名・足す deny と protect の数。 */
+  mcp: Array<{ name: string, count: number }>
+  /** 項の数（roster infra diff の数え方と同じ）。 */
+  count: number
+  /** 書かない訳（clean な既定の branch でない）。書けるなら undefined。 */
+  unclean?: string
+}
+
+/**
+ * clone が、書く元にしてよい形か（local-27 の plan-3 の review-2 の指摘 1）: 既定の branch に居て、commit していない変更が無く、
+ * HEAD が origin の既定の branch と同じかその祖先。fetch はしない（手元の origin の印で見る）。よければ undefined、だめなら訳。
+ */
+export function uncleanClone(ctx: Pick<Context, 'exec'>, dir: string): string | undefined {
+  const git = (...args: string[]) => ctx.exec('git', ['-C', dir, ...args]);
+  const head = git('symbolic-ref', '--short', 'refs/remotes/origin/HEAD');
+  const base = head.stdout.trim();
+  if (head.status !== 0 || !base.startsWith('origin/')) return '既定の branch を読めない（git remote set-head origin --auto で印を付けられる）';
+  const name = base.slice('origin/'.length);
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
+  if (branch.status !== 0) return 'git の作業の木として読めない';
+  if (branch.stdout.trim() !== name) return `既定の branch（${name}）でない（今 ${branch.stdout.trim()}）`;
+  const status = git('status', '--porcelain');
+  if (status.status !== 0 || status.stdout.trim() !== '') return 'commit していない変更がある';
+  if (git('merge-base', '--is-ancestor', 'HEAD', base).status !== 0) return `${base} に無い commit がある（push していない）`;
+  return undefined;
+}
+
+/**
+ * 集めた clone の宣言のうち、組織の守りに足りない物（roster setup の「宣言」の行。local-27）。skip の名（setup が同梱の元から書く基盤の名）は数えない。
+ * 照らす先と照らす設定は roster infra diff と同じ。組織を決められない・読めない時は空。
+ */
+export function cloneGaps(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env' | 'exec'>, skip: readonly string[] = []): CloneGap[] {
+  let found: ReturnType<typeof diffTarget>;
+  try {
+    found = diffTarget(ctx);
+  }
+  catch {
+    return [];
+  }
+  const { target, sources } = found;
+  const gaps: CloneGap[] = [];
+  // project の folder 自身（組織の形の班の設定）の宣言は、班の命令に効いているので数えない（clone の物だけ）。
+  for (const s of sources.filter(s => s.name !== '')) {
+    const envs: CloneGap['envs'] = [];
+    for (const [name, env] of Object.entries(s.config.infra)) {
+      if (skip.includes(name)) continue;
+      const o = target.infra[name];
+      const match = env.match.filter(m => !(o?.match ?? []).includes(m)).length;
+      const guard = o !== undefined && GUARDS.indexOf(env.guard) > GUARDS.indexOf(o.guard) ? env.guard : undefined;
+      if (match > 0 || guard !== undefined) envs.push({ name, match, ...(guard === undefined ? {} : { guard }) });
+    }
+    const mcp: CloneGap['mcp'] = [];
+    for (const [name, g] of Object.entries(mcpGuardRaw(s.config))) {
+      const o = target.mcp[name];
+      const count = g.deny.filter(t => !(o?.deny ?? []).includes(t)).length + (g.protect ?? []).filter(p => !(o?.protect ?? []).includes(p)).length;
+      if (count > 0) mcp.push({ name, count });
+    }
+    if (envs.length === 0 && mcp.length === 0) continue;
+    const count = envs.reduce((n, e) => n + e.match + (e.guard === undefined ? 0 : 1), 0) + mcp.reduce((n, m) => n + m.count, 0);
+    const unclean = uncleanClone(ctx, s.dir);
+    gaps.push({ dir: s.dir, envs, mcp, count, ...(unclean === undefined ? {} : { unclean }) });
+  }
+  return gaps;
+}
+
+/**
+ * 集めた clone の宣言のうち、運びの欄（start）を持つのに、組織の宣言に無い環境の名（roster setup が書かない物。段 9 は起こさない。local-27 の plan-3 の review-2 の指摘 2）。
+ * setup が作る名（skip）は除く。
+ */
+export function runGaps(ctx: Pick<Context, 'config'>, skip: readonly string[] = []): string[] {
+  const names = ctx.config.sources.slice(1).flatMap(s => Object.entries(s.config.infra).filter(([name, e]) => e.start !== undefined && !skip.includes(name) && ctx.config.infra[name]?.start === undefined).map(([name]) => name));
+  return [...new Set(names)].sort();
+}
+
+/**
+ * roster setup（CEO の terminal。打てる者は setup が確かめる）が、clean な clone の宣言の、組織の守りに足りない守りの欄だけを、adopt と同じ道で書く
+ * （足すだけ。運びの欄は書かない。clone ごとに記録の行と書く前の控えが残る。local-27）。
+ */
+export function writeCloneGuards(ctx: Context, gaps: CloneGap[]): string[] {
+  const files = requireOrgFiles(ctx);
+  return gaps.filter(g => g.unclean === undefined).flatMap(g => adoptFrom(ctx, files, readDeclSource(ctx, g.dir), g.envs.map(e => e.name), {
+    note: 'roster setup: clone の宣言の、組織の守りに足りない守りの欄を足した（運びの欄は書かない。local-27）',
+    mcp: g.mcp.map(m => m.name),
+    guardsOnly: true,
+  }));
 }
 
 /**

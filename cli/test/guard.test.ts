@@ -1564,7 +1564,7 @@ describe('直下の folder の設定', () => {
     const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
     expect(await guard(member, hook('cd web && container stop store'))).toEqual({ allow: true });
     // 層の無い形（前の「はじめる」の形）では、clone にだけ在る守りの数と直し方を頭に出す（review-13 の指摘 1）。
-    const lost = (n: number) => `⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${w.tpm.config.sources[0]!.file} にも無い ${n} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`;
+    const lost = (n: number) => `⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${w.tpm.config.sources[0]!.file} にも無い ${n} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境と、clean な clone の守りの欄は roster setup（CEO の terminal）が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`;
     expect(infraList(w.tpm)).toEqual([lost(1), '環境の宣言は無い（設定の infra に書く）']);
     expect(infraDiff(w.tpm)).toEqual([
       `組織の守り（${w.tpm.config.sources[0]!.file}）に足りない宣言: 1 件`,

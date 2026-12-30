@@ -398,6 +398,6 @@ export function orgWarnings(config: Pick<RolesConfig, 'orgInfra' | 'sources' | '
   const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
   return [
     ...config.orgInfra?.notes ?? [],
-    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${own} にも無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
+    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${own} にも無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境と、clean な clone の守りの欄は roster setup（CEO の terminal）が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
   ];
 }

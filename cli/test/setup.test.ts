@@ -2155,3 +2155,118 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     expect(w.printed.join('\n')).not.toContain('宣言. 基盤の container の守り');
   });
 });
+
+describe('roster setup: clone の宣言の、組織の守りに足りない守りの欄を書く（local-27 の段 3）', () => {
+  const APP = { guard: 'tpm', match: ['--name app.box', 'container stop app.box'], start: ['app.box'], healthz: 'http://127.0.0.1:8899/healthz' };
+  /** 1 班の形（基盤の宣言は在る）の project の直下に clone app を置く。clean なら、既定の branch に居て変更も push していない commit も無い。 */
+  function cloneWorld(options: { clean?: boolean, own?: Record<string, unknown>, app?: Record<string, unknown> } = {}): { w: World, ctx: Context, dir: string } {
+    const made = setupWorld(PRESENT, { config: { castlist: CASTLIST, infra: options.own ?? {} } });
+    const dir = join(made.ctx.project, 'app');
+    mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(rolesConfigFile(dir), JSON.stringify({ infra: { app: options.app ?? APP }, mcp: { tool: { deny: ['delete_thing'] } } }));
+    const a = made.w.answers;
+    if (options.clean !== false) {
+      a.set(`git -C ${dir} symbolic-ref --short refs/remotes/origin/HEAD`, ok('origin/main\n'));
+      a.set(`git -C ${dir} rev-parse --abbrev-ref HEAD`, ok('main\n'));
+      a.set(`git -C ${dir} status --porcelain`, ok(''));
+    }
+    mkdirSync(made.ctx.state.dir, { recursive: true });
+    const config = createContext({ ...made.ctx.env, ROSTER_STATE: made.ctx.state.dir }, made.ctx.project).config;
+    return { w: made.w, ctx: { ...made.ctx, config }, dir };
+  }
+  const file = (ctx: Context): string => rolesConfigFile(ctx.project);
+  const adopted = (ctx: Context): InfraChange[] => ctx.state.lines<InfraChange>(ORG_CHANGES).filter(r => r.kind === 'adopt');
+
+  test('--check は一覧の頭に ⚠ の行と clone・環境ごとの注を出し、10 で終わって書かない。終わりの文にも ⚠ と運びの欄の 1 行', async () => {
+    const { w, ctx, dir } = cloneWorld();
+    const before = readFileSync(file(ctx), 'utf8');
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    const at = w.printed.findIndex(l => l.startsWith('⚠ 守りが効いていない宣言: '));
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(w.printed.findIndex(l => l.startsWith('0. Apple Container')));
+    expect(w.printed[at]).toBe(`⚠ 守りが効いていない宣言: 3 件（clone の設定にだけ在り、${file(ctx)} に無い。roster は clone の infra を守りに読まない）`);
+    expect(w.printed).toContain(`    注: ${dir}: app（match 2 項）・mcp.tool（deny・protect 1 項）`);
+    expect(r.lines).toContain('⚠ 守りが効いていない宣言: 3 件（上の「⚠ 守りが効いていない宣言」の注。y で書く。）');
+    expect(r.lines).toContain('運びの欄を取り込んでいない環境: app（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）');
+    expect(readFileSync(file(ctx), 'utf8')).toBe(before);
+    expect(adopted(ctx)).toEqual([]);
+  });
+
+  test('y で守りの欄だけを足す（運びの欄は書かない・mcp の deny も足す・記録の行と書く前の控え）。2 度目は行を出さない', async () => {
+    const { w, ctx, dir } = cloneWorld();
+    const f = fakes();
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(0);
+    expect(f.asked).toEqual(['上の「書く」を書きますか [y/N] ']);
+    expect(w.printed).toContain(`    書く: 組織の設定に ${dir} の app・mcp.tool の守りの欄`);
+    const written = readRolesConfig(file(ctx));
+    expect(written.infra.app).toEqual({ guard: 'tpm', match: APP.match });
+    expect(rawConfig(file(ctx)).mcp).toEqual({ tool: { deny: ['delete_thing'] } });
+    const [row] = adopted(ctx);
+    expect(row?.from).toBe(realpathSync(dir));
+    expect(row?.note).toContain('運びの欄は書かない');
+    expect(existsSync(join(ctx.state.dir, 'infra-history', row?.history ?? 'x', 'config.jsonc'))).toBe(true);
+    // 書いた後は、⚠ は出さず、運びの欄の 1 行だけが残る。
+    expect(r.lines.some(l => l.startsWith('⚠ '))).toBe(false);
+    expect(r.lines).toContain('運びの欄を取り込んでいない環境: app（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）');
+    expect(changes(w)).toEqual([]);
+    // 2 度目: 足りない守りは無いので、⚠ の行も問いも無い（運びの欄の 1 行は残る）。
+    const f2 = fakes();
+    const again = await setup({ ...ctx, config: createContext({ ...ctx.env, ROSTER_STATE: ctx.state.dir }, ctx.project).config }, { check: false }, f2);
+    expect(again.status).toBe(0);
+    expect(f2.asked).toEqual([]);
+    expect(adopted(ctx)).toHaveLength(1);
+    expect(again.lines).toContain('運びの欄を取り込んでいない環境: app（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）');
+  });
+
+  test('組織に在る環境は、match を足し手続きを厳しい方に寄せ、運びの欄は組織の物のまま', async () => {
+    const own = { app: { guard: 'tpm', match: ['--name app.box'], start: ['app-old.box'], healthz: 'http://127.0.0.1:8898/healthz' } };
+    const { ctx } = cloneWorld({ own, app: { ...APP, guard: 'ceo-only' } });
+    await setup(ctx, { check: false }, fakes());
+    expect(readRolesConfig(file(ctx)).infra.app).toEqual({ guard: 'ceo-only', match: [...APP.match], start: ['app-old.box'], healthz: 'http://127.0.0.1:8898/healthz' });
+  });
+
+  test('N なら書かず、終わりの文に ⚠ を出す', async () => {
+    const { ctx } = cloneWorld();
+    const before = readFileSync(file(ctx), 'utf8');
+    const r = await setup(ctx, { check: false }, fakes('n'));
+    expect(r.status).toBe(1);
+    expect(r.lines[0]).toBe('何も打っていません');
+    expect(r.lines).toContain('⚠ 守りが効いていない宣言: 3 件（上の「⚠ 守りが効いていない宣言」の注。y で書く。）');
+    expect(readFileSync(file(ctx), 'utf8')).toBe(before);
+  });
+
+  test.each([
+    ['既定の branch を読めない', (w: World, dir: string) => w.answers.set(`git -C ${dir} symbolic-ref --short refs/remotes/origin/HEAD`, { status: 1, stdout: '', stderr: 'fatal: ref refs/remotes/origin/HEAD is not a symbolic ref' }), '既定の branch を読めない'],
+    ['既定の branch でない', (w: World, dir: string) => w.answers.set(`git -C ${dir} rev-parse --abbrev-ref HEAD`, ok('topic\n')), '既定の branch（main）でない（今 topic）'],
+    ['commit していない変更', (w: World, dir: string) => w.answers.set(`git -C ${dir} status --porcelain`, ok(' M .claude/roles/config.jsonc\n')), 'commit していない変更がある'],
+    ['push していない commit', (w: World, dir: string) => w.answers.set(`git -C ${dir} merge-base --is-ancestor HEAD origin/main`, { status: 1, stdout: '', stderr: '' }), 'origin/main に無い commit がある（push していない）'],
+  ] as const)('clean でない clone（%s）からは書かず、⚠ だけを出す（--check は書く物が無いので 0）', async (_, spoil, why) => {
+    const { w, ctx, dir } = cloneWorld();
+    spoil(w, dir);
+    const before = readFileSync(file(ctx), 'utf8');
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(w.printed.find(l => l.startsWith(`    注: ${dir}: `))).toContain(`書かない: ${why}`);
+    expect(r.lines.find(l => l.startsWith('⚠ 守りが効いていない宣言: 3 件'))).toContain('書かない clone の物は');
+    expect(readFileSync(file(ctx), 'utf8')).toBe(before);
+    // y の道でも書かない（問いも無い）。
+    const f = fakes();
+    expect((await setup(ctx, { check: false }, f)).status).toBe(0);
+    expect(f.asked).toEqual([]);
+    expect(adopted(ctx)).toEqual([]);
+  });
+
+  test('clone の宣言が組織の守りと同じなら、⚠ の行を出さない', async () => {
+    // 運びの欄の無い宣言（段 9 の起こしと確かめに当てない）。組織と同じ守りなら、足りない物は無い。
+    const app = { guard: 'tpm', match: APP.match };
+    const { w, ctx } = cloneWorld({ own: { app }, app });
+    writeFileSync(rolesConfigFile(join(ctx.project, 'app')), JSON.stringify({ infra: { app } }));
+    const fresh = { ...ctx, config: createContext({ ...ctx.env, ROSTER_STATE: ctx.state.dir }, ctx.project).config };
+    const r = await setup(fresh, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(w.printed.join('\n')).not.toContain('⚠ 守りが効いていない宣言');
+    expect(r.lines.join('\n')).not.toContain('運びの欄を取り込んでいない環境');
+  });
+});
