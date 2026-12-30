@@ -191,7 +191,7 @@ describe('roster heavy run の判じ', () => {
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['trunk', 'serve', '--port', '8080'], f.deps)).toBe(1);
     expect(f.ran).toEqual([]);
-    expect(f.lines.join('\n')).toContain('枠の内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
+    expect(f.lines.join('\n')).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
   });
 
   test('枠が無く、前の回を知らない（初回）なら 77 で断り、頼み方を出す', async () => {
@@ -395,7 +395,7 @@ describe('roster heavy run の判じ', () => {
     ]);
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_NO_PERMIT);
-    expect(f.lines.join('\n')).toContain(`${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${SHORT_COUNT} 回`);
+    expect(f.lines.join('\n')).toContain(`${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${SHORT_COUNT} 回`);
   });
 
   test(`短い物でも load が ${SHORT_LOAD} 以上なら 75 で断り、--load の待ち方を出す`, async () => {
@@ -606,7 +606,7 @@ describe('記録の残し方と読み', () => {
     seed(base, [startRow(worktree, { id: 's', at: at(3), kind: 'vitest', shape: 'vitest run', command: 'vitest run' }), { type: 'end', id: 's', end: at(3), seconds: 4, status: 0 }]);
     const lines = heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
     expect(lines[0]).toBe(`t-x7k2（2 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: 1 回／${SHORT_COUNT} 回まで）`);
-    expect(lines[1]).toBe('  数: 枠 2026-12-27T12:00:00Z・cargo 1 回・短い物・vitest 1 回');
+    expect(lines[1]).toBe('  数: 割り当て 2026-12-27T12:00:00Z・cargo 1 回・短い物・vitest 1 回');
     expect(heavyRuns(ctx, { slot: '2026-12-27T12:00:00Z', json: true })).toHaveLength(1);
     expect(heavyRuns(ctx, { key: 'nobody' })).toEqual(['流した記録: 無し（60 分の内・nobody）']);
   });
@@ -617,7 +617,7 @@ describe('素で打つ印（heavy permit --raw）', () => {
     const { ctx, base } = setup();
     const r = permit(ctx, 't-x7k2', { raw: true, holdsPushes: true });
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain('素で打つ枠');
+    expect(r.lines[0]).toContain('素で打つ割り当て');
     const text = readFileSync(join(base, PERMITS_FILE), 'utf8');
     expect(text).toContain('| t-x7k2 | cargo test 2 回 | 素で打つ | push を待たせる');
     writeFileSync(join(base, PERMITS_FILE), `${text}- 2026-12-27T13:00:00Z 〜 2026-12-27T13:10:00Z | ai | t-b | build | 素で打つ\n- 2026-12-27T14:00:00Z 〜 2026-12-27T14:10:00Z | ai | t-c | e2e | push を待たせる\n`);
@@ -635,11 +635,11 @@ describe('線の値と protocol.md の字（持ち主は DevOps。替える時�
     [`1 回が ${SHORT_SECONDS} 秒より短く終わる物`],
     [`${SHORT_WINDOW_MINUTES} 分の間に ${SHORT_COUNT} 回まで`],
     [`${SHORT_LOAD} 以上なら流さない`],
-    [`${LOAD_LIMIT} 以上なら許さない・始めない`],
+    [`${LOAD_LIMIT} 以上なら割り当てない・始めない`],
     [`同時に ${HAND_LIMIT} 本まで`],
     [`${BUSY_RECHECK_MS / 1000} 秒おきに数え直して ${BUSY_WAIT_MS / 60_000} 分まで待ち`],
     [`各回の前に load が ${LIGHT_LOAD} 未満か`],
-    [`load が ${LIGHT_STOP_LOAD} を越えたら、**後から始まった枠の回を止め**`],
+    [`load が ${LIGHT_STOP_LOAD} を越えたら、**後から始まった割り当ての回を止め**`],
     [`1 回 ${LIGHT_RUN_SECONDS / 60} 分まで`],
   ])('protocol.md に「%s」がある', text => expect(protocol).toContain(text));
 });
@@ -685,7 +685,7 @@ describe('許しの枠の種と回数（t-mjns 段 2）', () => {
     seed(base, [inSlot(worktree, 0)]);
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);
-    expect(f.lines.join('\n')).toContain('枠の終わり（');
+    expect(f.lines.join('\n')).toContain('割り当ての終わり（');
   });
 
   test('残りが在れば枠の内として流す。撮りの行と、ほかの Key・ほかの枠の回は数えない', async () => {
@@ -701,7 +701,7 @@ describe('許しの枠の種と回数（t-mjns 段 2）', () => {
     expect(readRuns(base).starts.at(-1)).toMatchObject({ mode: 'permit', slot: SLOT });
     // 2 回目で runs を使い切る。
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(RUN_SPENT);
-    expect(heavyRuns(ctx, { key: 't-x7k2' }).join('\n')).toContain(`枠 ${SLOT}: 2 度の内 2・30 分の内 2/2`);
+    expect(heavyRuns(ctx, { key: 't-x7k2' }).join('\n')).toContain(`割り当て ${SLOT}: 2 度の内 2・30 分の内 2/2`);
   });
 
   test('種の合わない命令は、枠が無いものとして短い物の線で判じる（通れば短い物として流し、枠の回数に入れない）', async () => {
@@ -721,7 +721,7 @@ describe('許しの枠の種と回数（t-mjns 段 2）', () => {
     permit(a.ctx, 't-x7k2', { kind: ['vitest'] });
     const none = fake(a.worktree);
     expect(await heavyRun(a.ctx, ['cargo', 'test'], none.deps)).toBe(RUN_SPENT);
-    expect(none.lines.join('\n')).toContain('は種 vitest だけで（この命令は cargo）、枠が無いものとして短い物の線で見ても流せません');
+    expect(none.lines.join('\n')).toContain('は種 vitest だけで（この命令は cargo）、割り当てが無いものとして短い物の線で見ても流せません');
     const b = setup();
     permit(b.ctx, 't-x7k2', { kind: ['vitest'] });
     const print = fingerprint(b.worktree, b.worktree);
@@ -783,7 +783,7 @@ describe('軽い枠の内の回（local-5）', () => {
     expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(RUN_SPENT);
     expect(await heavyRun(ctx, ['cargo', 'test', '--release'], f.deps)).toBe(RUN_SPENT);
     expect(await heavyRun(ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_SPENT);
-    expect(f.lines.join('\n')).toContain('軽い枠で、この形は流せません');
+    expect(f.lines.join('\n')).toContain('軽い割り当てで、この形は流せません');
     expect(f.grouped).toHaveLength(0);
   });
 
@@ -808,7 +808,7 @@ describe('軽い枠の内の回（local-5）', () => {
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
     const g = lightFake(worktree, { load: () => 55 });
     expect(await heavyRun(ctx, ['cargo', 'test'], g.deps)).toBe(RUN_BUSY);
-    expect(g.lines.join('\n')).toContain('軽い枠を重ねる間の線（20）以上');
+    expect(g.lines.join('\n')).toContain('軽い割り当てを重ねる間の線（20）以上');
   });
 
   test('相手の枠の回（終わった回も）と同じ worktree か同じ出力先なら 76 で断る。別の worktree・別の出力先なら流す', async () => {
@@ -839,7 +839,7 @@ describe('軽い枠の内の回（local-5）', () => {
     let calls = 0;
     const f = lightFake(worktree, { load: () => (calls += 1) <= 2 ? 25 : 10 });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
-    expect(f.lines.join('\n')).toContain('軽い枠が重なっていて load が線（20）以上');
+    expect(f.lines.join('\n')).toContain('軽い割り当てが重なっていて load が線（20）以上');
     expect(f.grouped).toHaveLength(1);
   });
 
@@ -866,7 +866,7 @@ describe('軽い枠の内の回（local-5）', () => {
     seed(base, [startRow(worktree, { key: 't-z' }), { type: 'end', id: 'x', end: at(9), seconds: 3, status: 0 }]);
     const f = lightFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_BUSY);
-    expect(f.lines.join('\n')).toContain('軽い枠が 2 つ重なっている間');
+    expect(f.lines.join('\n')).toContain('軽い割り当てが 2 つ重なっている間');
   });
 
   test('後から始まった枠は、流す間に load が 40 を越えたら止め、知らせ方を出す。先の枠は止めない', async () => {
@@ -877,8 +877,8 @@ describe('軽い枠の内の回（local-5）', () => {
     const load = (): number => state.running ? 45 : 10;
     const f = lightFake(worktree, { load }, { checks: 1, state });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(128 + 15);
-    expect(f.lines.join('\n')).toContain('後から始まったこの枠を止めた。知らせてください: roster ask devops --what');
-    expect(f.lines.join('\n')).toContain(`受けた枠の始まり: ${MINE}`);
+    expect(f.lines.join('\n')).toContain('後から始まったこの割り当てを止めた。知らせてください: roster ask devops --what');
+    expect(f.lines.join('\n')).toContain(`受けた割り当ての始まり: ${MINE}`);
     const { ctx: ctx2, worktree: wt2 } = setup({ ROSTER_KEY: 't-y', ROSTER_ROLE: 'software-engineer' });
     pair(ctx2);
     const state2 = { running: false };

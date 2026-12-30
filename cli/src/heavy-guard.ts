@@ -142,12 +142,12 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
         return over.length > 0 ? { rows: [], answer: over } : { rows, answer: [] };
       });
       if (spent.length > 0) {
-        return { allow: false, reason: `素で打つ枠（${raw.from} から ${raw.until} まで）の${spent.join('・')}（この命令の重い命令 ${all.count} つを足すと越える）。流していません。続けるなら roster ask devops --heavy で頼み直してください（protocol.md の「roster を動かす環境の負荷」）。` };
+        return { allow: false, reason: `素で打つ割り当て（${raw.from} から ${raw.until} まで）の${spent.join('・')}（この命令の重い命令 ${all.count} つを足すと越える）。流していません。続けるなら roster ask devops --heavy で頼み直してください（protocol.md の「roster を動かす環境の負荷」）。` };
       }
     }
     catch {
       // 回数の欄の在る枠は、数えられなければ通さない（締まる側）。無い枠は、今までどおり記録の誤りで止めない（逃げ道なので）。
-      if (limited) return { allow: false, reason: `素で打つ枠（${raw.from} から）の回数を数える記録が読めないので、通しません。少し待って打ち直すか、roster ask devops で知らせてください。` };
+      if (limited) return { allow: false, reason: `素で打つ割り当て（${raw.from} から）の回数を数える記録が読めないので、通しません。少し待って打ち直すか、roster ask devops で知らせてください。` };
     }
     return undefined;
   }
@@ -161,6 +161,6 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
   const here = scanCommand(command, true).marked.length > 1 ? '（cd などの前の命令は、別に打ってから同じ folder で）' : '';
   return {
     allow: false,
-    reason: `重い命令（${hit.kind}）を素で打たずに、${what} で打ってください${here}（命令が許しの枠・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残します。待つことがあるので、1 分を越えうる時は Bash の run_in_background で）。命令が落ちて流せない時は roster ask devops で頼み、DevOps Engineer メンバーが「素で打つ」印の枠を置きます（protocol.md の「roster を動かす環境の負荷」）。`,
+    reason: `重い命令（${hit.kind}）を素で打たずに、${what} で打ってください${here}（命令が CPU の割り当て・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残します。待つことがあるので、1 分を越えうる時は Bash の run_in_background で）。命令が落ちて流せない時は roster ask devops で頼み、DevOps Engineer メンバーが「素で打つ」印の割り当てを置きます（protocol.md の「roster を動かす環境の負荷」）。`,
   };
 }

@@ -293,7 +293,7 @@ export function slotUse(runs: Runs, permit: Pick<Permit, 'key' | 'from' | 'per30
 /** 枠の回数の欄（runs・per30）のうち、使い切った物の字（使い切っていなければ空）。 */
 export function spentOf(permit: Pick<Permit, 'runs' | 'per30'>, use: SlotUse): string[] {
   return [
-    ...(permit.runs !== undefined && use.total >= permit.runs ? [`この枠の回数を使い切った（${use.total}/${permit.runs}）`] : []),
+    ...(permit.runs !== undefined && use.total >= permit.runs ? [`この割り当ての回数を使い切った（${use.total}/${permit.runs}）`] : []),
     ...(permit.per30 !== undefined && use.window >= permit.per30 ? [`${PER30_MINUTES} 分の回数を使い切った（${use.window}/${permit.per30}）`] : []),
   ];
 }

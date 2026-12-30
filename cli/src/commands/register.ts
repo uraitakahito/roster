@@ -19,7 +19,7 @@ const NEEDS_REPLY_HELP = '本文に「返事は要らない」などの字が在
 export function registerMessages(program: Command, print: (lines: string[]) => void): void {
   program.command('wait <kind> <what>').description(`状態 wait を替える（kind は ${Object.keys(WAIT).join('・')}。CPU負荷が高い試しの「待つ」の答えの後は heavy）`)
     .option('--hand', '（wait ceo）CEO に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
-    .option('--queue', '（wait heavy）答えが順番待ち（前の枠と重なる）', false)
+    .option('--queue', '（wait heavy）答えが順番待ち（前の割り当てと重なる）', false)
     .option('--load', '（wait heavy）答えが環境が混んでいる（load が線の上）', false)
     .option('--until <時刻>', '（wait heavy）頼み直してよくなる時刻（答えに在った UTC の字のまま）')
     .action((name: string, what: string, options: { hand: boolean, queue: boolean, load: boolean, until?: string }) => {
@@ -66,8 +66,8 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   // 前の名（C2 より前の名）。help に出さない別名で、今の名と同じに動く（送る見出しは【ask-ceo】。t-pdu8）。
   askCeoCommand('pm', true);
   ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer メンバーの手が要る')
-    .option('--what <何を>', '頼む事（CPU負荷が高い試しの許しは --heavy）')
-    .option('--heavy <何を>', 'CPU負荷が高い試しの許しの頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を許し待ち（返事待ち）にする')
+    .option('--what <何を>', '頼む事（CPU の割り当ては --heavy）')
+    .option('--heavy <何を>', 'CPU の割り当ての頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を許し待ち（返事待ち）にする')
     .option('--minutes <分>', '（--heavy）流す長さの見込み（1〜60 の分）')
     .option('--stops <止まる物>', '（--heavy）待つ間に止まる物（無ければ書かない。「無し」になる）')
     .requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)

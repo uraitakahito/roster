@@ -80,8 +80,8 @@ describe('heavyGuard', () => {
     const { ctx, worktree } = setup();
     const verdict = heavyGuard(ctx, command, worktree);
     const reason = verdict !== undefined && !verdict.allow ? verdict.reason : '';
-    expect(reason).toContain('枠の内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
-    expect(reason).toContain('serve が要るなら roster ask devops で枠を頼んで');
+    expect(reason).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
+    expect(reason).toContain('serve が要るなら roster ask devops で割り当てを頼んで');
     expect(reason).not.toContain('roster heavy run -- trunk serve');
   });
 
@@ -160,7 +160,7 @@ describe('素で打つ枠の種と回数（t-mjns 段 2。review-14 の指摘 2�
     // 残り 1 回に 2 つは越える。
     const stop = heavyGuard(ctx, 'cargo test && cargo test', worktree);
     expect(stop?.allow).toBe(false);
-    expect(reason(stop)).toContain('この枠の回数を使い切った');
+    expect(reason(stop)).toContain('この割り当ての回数を使い切った');
     expect(lines(base)).toHaveLength(2);
     expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
     expect(heavyGuard(ctx, 'cargo test', worktree)?.allow).toBe(false);
@@ -179,7 +179,7 @@ describe('素で打つ枠の種と回数（t-mjns 段 2。review-14 の指摘 2�
   test('trunk serve は、種に cargo を持つ素で打つ枠でだけ通る（種 image の枠では止める。review-1 の指摘 4）', () => {
     const image = setup();
     rawPermit(image.ctx, { kind: ['image'] });
-    expect(reason(heavyGuard(image.ctx, 'trunk serve', image.worktree))).toContain('枠の内で trunk build を roster heavy run で流し');
+    expect(reason(heavyGuard(image.ctx, 'trunk serve', image.worktree))).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し');
     const cargo = setup();
     rawPermit(cargo.ctx, { kind: ['cargo'], runs: '1' });
     expect(heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree)).toBeUndefined();

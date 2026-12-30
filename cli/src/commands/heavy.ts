@@ -27,7 +27,7 @@ const loadLine = (load: Load): string => `今の load（1 分）: ${load().toFix
 
 /** 許しを書く・消すのは DevOps Engineer メンバーだけ（判じるのがそのメンバーなので）。 */
 function requireDevops(ctx: Context, command: string): void {
-  if (roleOf(ctx.env) !== 'devops-engineer') throw new TpmError(`${command} は DevOps Engineer メンバーの命令です（${HEAVY_TRIAL}が問題になるかを判じるのは、そのメンバー）。${HEAVY_TRIAL}の許しは roster ask devops --heavy で頼んでください。今の許しは roster heavy list で見られます`);
+  if (roleOf(ctx.env) !== 'devops-engineer') throw new TpmError(`${command} は DevOps Engineer メンバーの命令です（${HEAVY_TRIAL}が問題になるかを判じるのは、そのメンバー）。CPU の割り当ては roster ask devops --heavy で頼んでください。今の割り当ては roster heavy list で見られます`);
 }
 
 /**
@@ -40,9 +40,9 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
-  if (!Number.isInteger(options.minutes) || options.minutes < 1 || options.minutes > MAX_MINUTES) throw new TpmError(`--minutes は 1〜${MAX_MINUTES} の整数にしてください（許しは長くても ${MAX_MINUTES} 分。越えるなら分けて頼んでもらう）`);
+  if (!Number.isInteger(options.minutes) || options.minutes < 1 || options.minutes > MAX_MINUTES) throw new TpmError(`--minutes は 1〜${MAX_MINUTES} の整数にしてください（割り当ては長くても ${MAX_MINUTES} 分。越えるなら分けて頼んでもらう）`);
   const start = options.start === undefined ? undefined : utcTime(options.start);
-  if (options.start !== undefined && start === undefined) throw new TpmError(`--start に、枠の始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.start)}`);
+  if (options.start !== undefined && start === undefined) throw new TpmError(`--start に、割り当ての始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.start)}`);
   const dir = permitsDir(ctx);
   const holds = options.holdsPushes === true;
   const raw = options.raw === true;
@@ -50,18 +50,18 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const light = options.light === true;
   if (light) {
     // 軽い枠は、種を書いた枠に限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りは種に足さない: Director の答え）。素で打つ印・push を待たせる印とは並べない。
-    if (limits.kinds === undefined) throw new TpmError(`--light には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか。種を書かない枠は重い枠で、ほかの枠と重ねない）`);
+    if (limits.kinds === undefined) throw new TpmError(`--light には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか。種を書かない割り当ては重い割り当てで、ほかの割り当てと重ねない）`);
     const heavy = limits.kinds.filter(k => !(LIGHT_KINDS as readonly string[]).includes(k));
-    if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い枠で頼む）`);
-    if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ枠・push を待たせる枠は重い枠）');
+    if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い割り当てで頼む）`);
+    if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重い割り当て）');
   }
   const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load);
   if (r.kind === 'load') {
     const retry = `${new Date(ctx.now().getTime() + 10 * 60_000).toISOString().slice(0, 19)}Z`;
     return {
       lines: [
-        `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い枠を重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_CEO}`,
-        `待たせる: 重なる軽い枠（${r.holding.map(holdingText).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
+        `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い割り当てを重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_CEO}`,
+        `待たせる: 重なる軽い割り当て（${r.holding.map(holdingText).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
         ...r.holding.map(permitRow),
         loadLine(load),
       ],
@@ -71,10 +71,10 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   if (r.kind === 'busy') {
     return {
       lines: [
-        `答え（約束しない時に写す）: 順番待ち（前の枠と重なる）: 前に ${r.holding.length} 件（${r.holding.map(holdingText).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
-        '待たせる: 時刻の重なる許しが在る（何も書いていない）',
+        `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(holdingText).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
+        '待たせる: 時刻の重なる割り当てが在る（何も書いていない）',
         ...r.holding.map(permitRow),
-        `${options.minutes} 分の枠が空く、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
+        `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
         loadLine(load),
       ],
       code: HEAVY_BUSY,
@@ -83,12 +83,12 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
   // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
   const bounds = limitsWords(r.permit);
-  const lightText = light ? `。軽い枠（別の Key の軽い枠 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった枠の回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
-  const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ枠（枠の間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる枠（早く終えたら「止めた」を知らせる）' : ''}`;
+  const lightText = light ? `。軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった割り当ての回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
+  const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら「止めた」を知らせる）' : ''}`;
   const answer = ahead
-    ? `答え: 許す（先の枠）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の枠と load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
-    : `答え: 許す: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `許した: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（枠の間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（枠の間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `枠の始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+    ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
+    : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
+  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
 }
 
 /** 種と回数の旗を読む（種は型の表の名と別の名・回数は 1〜MAX_RUNS の整数・per30 は runs 以下）。違えば断る。 */
@@ -154,7 +154,7 @@ export function heavyList(ctx: Context, load: Load = realLoad): string[] {
   const at = ctx.now();
   const live = permits.filter(p => permitOpen(p, at));
   return [
-    ...(live.length === 0 ? ['過ぎていない許し: 無し'] : ['過ぎていない許し:', ...live.map(permitRow)]),
+    ...(live.length === 0 ? ['過ぎていない割り当て: 無し'] : ['過ぎていない割り当て:', ...live.map(permitRow)]),
     ...(bad.length === 0 ? [] : ['読めない行（roster heavy permit は、これが在る間は書かない）:', ...bad]),
     loadLine(load),
   ];
@@ -177,7 +177,7 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
   requireDevops(ctx, `roster heavy ${removal}`);
   assertKey(key);
   const from = utcTime(fromText);
-  if (from === undefined) throw new TpmError(`--from に、消す枠の始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（許した時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(fromText)}`);
+  if (from === undefined) throw new TpmError(`--from に、消す割り当ての始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（割り当てた時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(fromText)}`);
   const dir = permitsDir(ctx);
   const removed = removePermit(dir, removal, { key, from }, ctx.now);
   if (removed.length > 0) return ['消した:', ...removed.map(permitRow)];
@@ -187,14 +187,14 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
   if (slot !== undefined) {
     return [
       removal === 'end'
-        ? '何も消していない: この枠はまだ始まっていない。流して止めた枠ではない（前の枠を約束し直した物のことがある）。約束を取り消す時だけ roster heavy cancel を打つ'
-        : '何も消していない: この枠はもう始まっている（流している最中のことがある）。流すメンバーが止めたと知らせてきた時だけ roster heavy end を打つ',
+        ? '何も消していない: この割り当てはまだ始まっていない。流して止めた割り当てではない（前の割り当てを約束し直した物のことがある）。約束を取り消す時だけ roster heavy cancel を打つ'
+        : '何も消していない: この割り当てはもう始まっている（流している最中のことがある）。流すメンバーが止めたと知らせてきた時だけ roster heavy end を打つ',
       permitRow(slot),
     ];
   }
   return [
-    `過ぎていない許しに、${key} の ${fromText} に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）`,
-    ...(same.length === 0 ? [] : [`${key} の今の行は、始まりが違う別の枠なので消さない。この行の時刻で打ち直さない:`, ...same.map(permitRow)]),
+    `過ぎていない割り当てに、${key} の ${fromText} に始まる割り当ては無い（何も消していない。その割り当てはもう過ぎたか、消してある）`,
+    ...(same.length === 0 ? [] : [`${key} の今の行は、始まりが違う別の割り当てなので消さない。この行の時刻で打ち直さない:`, ...same.map(permitRow)]),
   ];
 }
 
@@ -208,18 +208,18 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
   const runs = readRuns(permitsDir(ctx));
   const since = options.since ?? 60;
   if (!Number.isFinite(since) || since <= 0) throw new TpmError('--since は、何分前からを正の数で書いてください');
-  if (options.slot !== undefined && utcTime(options.slot) === undefined) throw new TpmError(`--slot に、枠の始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.slot)}`);
+  if (options.slot !== undefined && utcTime(options.slot) === undefined) throw new TpmError(`--slot に、割り当ての始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.slot)}`);
   const edge = at.getTime() - since * 60_000;
   const picked = runs.starts.filter(s => (options.key === undefined || s.key === options.key)
     && (options.slot === undefined ? Date.parse(s.at) >= edge : s.slot === options.slot));
   if (options.json === true) return picked.map(s => JSON.stringify({ ...s, ...(runs.ends.has(s.id) ? { ended: runs.ends.get(s.id) } : {}) }));
-  if (picked.length === 0) return [`流した記録: 無し（${options.slot === undefined ? `${since} 分の内` : `枠 ${options.slot}`}${options.key === undefined ? '' : `・${options.key}`}）`];
+  if (picked.length === 0) return [`流した記録: 無し（${options.slot === undefined ? `${since} 分の内` : `割り当て ${options.slot}`}${options.key === undefined ? '' : `・${options.key}`}）`];
   const keys = [...new Set(picked.map(s => s.key))];
   return keys.flatMap((key) => {
     const mine = picked.filter(s => s.key === key);
     const counts = new Map<string, number>();
     for (const s of mine) {
-      const label = `${s.mode === 'permit' ? `枠 ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ枠 ${s.slot ?? '?'}` : '短い物'}・${s.kind}`;
+      const label = `${s.mode === 'permit' ? `割り当て ${s.slot ?? '?'}` : s.mode === 'raw' ? `素で打つ割り当て ${s.slot ?? '?'}` : '短い物'}・${s.kind}`;
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     // 回数の欄の在る枠は、使った数を出す（`枠 <始まり>: 15 度の内 14・30 分の内 8/8`。撮りは数えない。t-mjns 段 2）。
@@ -229,7 +229,7 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
       `  数: ${[...counts].map(([k, n]) => `${k} ${n} 回`).join('・')}`,
       ...slots.map((p) => {
         const use = slotUse(runs, p, at);
-        return `  枠 ${p.from}: ${[...(p.runs === undefined ? [] : [`${p.runs} 度の内 ${use.total}`]), ...(p.per30 === undefined ? [] : [`${PER30_MINUTES} 分の内 ${use.window}/${p.per30}`])].join('・')}`;
+        return `  割り当て ${p.from}: ${[...(p.runs === undefined ? [] : [`${p.runs} 度の内 ${use.total}`]), ...(p.per30 === undefined ? [] : [`${PER30_MINUTES} 分の内 ${use.window}/${p.per30}`])].join('・')}`;
       }),
       ...mine.map(s => `  ${s.at.slice(0, 19)}Z ${s.mode}${s.slot === undefined ? '' : `（${s.slot}）`} ${s.kind} load ${s.load} ${endText(s, runs, at, procs)}: ${s.command}`),
     ];

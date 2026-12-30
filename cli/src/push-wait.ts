@@ -225,12 +225,12 @@ function look(deps: PushWaitDeps, onUnread: () => void): Reason | undefined {
   const at = deps.now();
   const slots = holdingSlots(permits, deps.key, at);
   if (slots.length > 0) {
-    parts.push(`他人の枠（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}）`);
+    parts.push(`他人の割り当て（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}）`);
     signs.push(...slots.map(permitRow));
   }
   // 読めない行は、空きと読まない（heavy permit と同じ扱い）。
   if (bad.length > 0) {
-    parts.push(`許しの記録の読めない行 ${bad.length} つ（印の有無を読めない。DevOps Engineer メンバーが直すまで待つ）`);
+    parts.push(`割り当ての記録の読めない行 ${bad.length} つ（印の有無を読めない。DevOps Engineer メンバーが直すまで待つ）`);
     signs.push(...bad);
   }
   if (parts.length === 0) return undefined;
@@ -275,7 +275,7 @@ export class PushWait {
     const unread = (): void => {
       if (this.unreadSaid) return;
       this.unreadSaid = true;
-      this.say(`process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ ${next} を流す（push を待たせる枠は見る）`);
+      this.say(`process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ ${next} を流す（push を待たせる割り当ては見る）`);
     };
     const hint = timedOutBefore === undefined ? '' : `（前の確かめ ${timedOutBefore} は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）`;
     const looked = (): Reason | undefined => {

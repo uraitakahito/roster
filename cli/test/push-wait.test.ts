@@ -217,7 +217,7 @@ describe('待つ輪', () => {
     };
     const r = gate.room('two');
     expect(r.kind).toBe('room');
-    expect(state.printed[0]).toBe(`待つ: 他人の枠（t-e2e の「browserhive の e2e 一式」${at(-10)} 〜 ${at(30)}）。次の確かめ two の前。30 秒おきに数え直す（上限 ${at(60)}）`);
+    expect(state.printed[0]).toBe(`待つ: 他人の割り当て（t-e2e の「browserhive の e2e 一式」${at(-10)} 〜 ${at(30)}）。次の確かめ two の前。30 秒おきに数え直す（上限 ${at(60)}）`);
   });
 
   test('上限の時刻が印の付いた枠のいつまでより前なら、1 度だけそこまで延ばす', () => {
@@ -241,7 +241,7 @@ describe('待つ輪', () => {
     state.onSleep = () => writeSlots([]);
     const r = gate.room('one');
     expect(r.kind).toBe('room');
-    expect(state.printed[0]).toContain('許しの記録の読めない行 1 つ');
+    expect(state.printed[0]).toContain('割り当ての記録の読めない行 1 つ');
   });
 
   test('欄の読めない許しの行（runs=1５ など）も読めない行で、みなの push を待たせる（t-mjns 段 2。review-15 の提案）', () => {
@@ -249,7 +249,7 @@ describe('待つ輪', () => {
     writeSlots([], ['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | p | t-a | cargo test | runs=1５']);
     state.onSleep = () => writeSlots([]);
     expect(gate.room('one').kind).toBe('room');
-    expect(state.printed[0]).toContain('許しの記録の読めない行 1 つ');
+    expect(state.printed[0]).toContain('割り当ての記録の読めない行 1 つ');
   });
 
   test('ps が読めない時は、push 1 回に 1 度だけそう出し、数えずに流す（枠は見る）', () => {
@@ -257,7 +257,7 @@ describe('待つ輪', () => {
     state.rows = undefined as unknown as ProcRow[];
     expect(gate.room('one').kind).toBe('room');
     expect(gate.room('two').kind).toBe('room');
-    expect(state.printed).toEqual(['process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ one を流す（push を待たせる枠は見る）']);
+    expect(state.printed).toEqual(['process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ one を流す（push を待たせる割り当ては見る）']);
     expect(state.slept).toEqual([]);
   });
 

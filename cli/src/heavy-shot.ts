@@ -107,21 +107,21 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
     if (slot?.light === true) {
       if (what === 'roster chrome start') {
         return { rows: [], answer: { refuse: [
-          `軽い枠（${slot.from} から）の内では roster chrome start を起こしません（裏の Chrome は roster が戻った後も動き続け、2 つの枠を通じた「Chrome は同時に 1 つ」と、load ${LIGHT_LOAD * 2} で後の枠を止める線を守れない）`,
-          'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）枠を roster ask devops --heavy で頼んでください',
+          `軽い割り当て（${slot.from} から）の内では roster chrome start を起こしません（裏の Chrome は roster が戻った後も動き続け、2 つの割り当てを通じた「Chrome は同時に 1 つ」と、load ${LIGHT_LOAD * 2} で後の割り当てを止める線を守れない）`,
+          'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）割り当てを roster ask devops --heavy で頼んでください',
         ] } };
       }
       const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && !(s.pid === deps.procs.self && !runs.ends.has(s.id)) && running(s, runs, now, deps.procs));
-      if (other !== undefined) return { rows: [], answer: { wait: `  軽い枠の撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの枠を通じて Chrome は同時に 1 つ）` } };
+      if (other !== undefined) return { rows: [], answer: { wait: `  軽い割り当ての撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの割り当てを通じて Chrome は同時に 1 つ）` } };
       const partner = lightPartner(permits, slot, now);
-      if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い枠を重ねる間の線（${LIGHT_LOAD}）以上（重なる枠: ${partner.key} の ${partner.from} から）` } };
+      if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）` } };
     }
     if (slot === undefined) {
       // 軽い枠が 2 つ重なっている間は、枠の外の撮りも起こさない（共通の DevOps の線 (2)）。
       const pair = lightPairUntil(permits, now);
       if (pair !== undefined) {
         return { rows: [], answer: { refuse: [
-          `軽い枠が 2 つ重なっている間（${pair} まで）は、枠の外の撮り（共有の口 ${hits.join('・')}）を起こしません`,
+          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（共有の口 ${hits.join('・')}）を起こしません`,
           `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --queue --until ${pair}`,
         ] } };
       }
@@ -129,7 +129,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
     const refusal = ((): string[] | undefined => {
       if (slot !== undefined && load >= LOAD_LIMIT) {
         return [
-          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から）の内でも始めません`,
+          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot.from} から）の内でも始めません`,
           `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
         ];
       }
@@ -137,8 +137,8 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
         const count = shortCount(runs, key, now);
         if (count >= SHORT_COUNT) {
           return [
-            `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${count} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
-            `許しを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
+            `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${count} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            `CPU の割り当てを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
           ];
         }
         if (load >= SHORT_LOAD) {
@@ -181,7 +181,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   let shown: string | undefined;
   while ('wait' in answer && ctx.now().getTime() - waitFrom < SHOT_WAIT_MS) {
     if (answer.wait !== shown) {
-      process.stderr.write(`roster chrome: 軽い枠の内の撮りを、${SHOT_RECHECK_MS / 1000} 秒おきに見直して待つ（${SHOT_WAIT_MS / 60_000} 分まで）:\n${answer.wait}\n`);
+      process.stderr.write(`roster chrome: 軽い割り当ての内の撮りを、${SHOT_RECHECK_MS / 1000} 秒おきに見直して待つ（${SHOT_WAIT_MS / 60_000} 分まで）:\n${answer.wait}\n`);
       shown = answer.wait;
     }
     (deps.sleep ?? sleepSync)(SHOT_RECHECK_MS);

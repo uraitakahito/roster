@@ -233,7 +233,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 | 欄 | 書く所 | 中身 |
 |---|---|---|
 | `scripts` | その repo の `.claude/roles/config.jsonc`（打った folder の git の根の物を読む） | 重い script の path の並び（repo の根からの相対。`..` と絶対の path は受けない）。`roster heavy run -- ./ci/gen.sh`・`sh ci/gen.sh`・`bash ci/gen.sh` の形が型 `script` に当たる。中で `cargo build --release`・clippy・image の build をする script を並べる（protocol.md の「script は名でなく中身で判じる」） |
-| `shared-ports` | 組織の project（Director の folder。設定の `org` が真の folder）の `.claude/roles/config.jsonc`。組織が無ければ、起こした project の物 | 撮りを数える共有の口の並び（1〜65535 の整数）。Chrome の引数の手元の URL（`http(s)://127.0.0.1`・`localhost`・`[::1]`）の口がこれに在れば、`roster chrome run`・`start` は起こす前に、短い物の 30 分の数（種を合わせて 3 回まで）と load（自分の Key の始まった枠の内なら 50 未満、枠の外なら 20 未満）を見て、越えていれば起こさずに断る。通せば流した記録（`heavy-runs.jsonl`）に種 `shot` の行を書く（run は終わりの行も）。file:// と一覧に無い口（手元の試しの口・`roster figure` の写し）は数えない。名簿の Key の無い terminal（TPM メンバー・CEO）の撮りも数えない |
+| `shared-ports` | 組織の project（Director の folder。設定の `org` が真の folder）の `.claude/roles/config.jsonc`。組織が無ければ、起こした project の物 | 撮りを数える共有の口の並び（1〜65535 の整数）。Chrome の引数の手元の URL（`http(s)://127.0.0.1`・`localhost`・`[::1]`）の口がこれに在れば、`roster chrome run`・`start` は起こす前に、短い物の 30 分の数（種を合わせて 3 回まで）と load（自分の Key の始まった割り当ての内なら 50 未満、割り当ての外なら 20 未満）を見て、越えていれば起こさずに断る。通せば流した記録（`heavy-runs.jsonl`）に種 `shot` の行を書く（run は終わりの行も）。file:// と一覧に無い口（手元の試しの口・`roster figure` の写し）は数えない。名簿の Key の無い terminal（TPM メンバー・CEO）の撮りも数えない |
 
 ```jsonc
 {

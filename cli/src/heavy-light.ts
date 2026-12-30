@@ -132,33 +132,33 @@ export interface LightShape { problem?: string, target?: string }
 export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEnv, cwd: string, fs: LightFs, script = false): LightShape {
   // 子の env と語を、流す直前の argv と env から決められる形に限る: sh -c の中・前置きの代入・env・sudo・xargs の包みは、出力先や並べの数を
   // heavy run の見ない所で替えうるので断る（頭の代入は heavy run の前に書けば、子の env に移して照らす。review-6 の 1）。
-  if (script) return { problem: '軽い枠では sh -c の中の命令を受けません（中の代入・包みで出力先や並べの数が替わりうる）。命令を直に打ってください' };
+  if (script) return { problem: '軽い割り当てでは sh -c の中の命令を受けません（中の代入・包みで出力先や並べの数が替わりうる）。命令を直に打ってください' };
   const { at } = walkPrefix(words);
   const prefix = words.slice(0, at);
   const changing = prefix.filter(w => /^[A-Za-z_]\w*=/.test(w) || ['env', 'sudo', 'xargs'].includes(nameOf(w)));
-  if (changing.length > 0) return { problem: `軽い枠では、前置きで env を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
+  if (changing.length > 0) return { problem: `軽い割り当てでは、前置きで env を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
   const cmd = words.slice(at);
   if (kind === 'cargo') {
-    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い枠の cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い枠で）' };
+    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い割り当ての cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い割り当てで）' };
     // `--` の後ろは試験の binary の引数なので見ない。
     const all = cmd.slice(1);
     const dashes = all.indexOf('--');
     const rest = (dashes < 0 ? all : all.slice(0, dashes)).filter(w => !w.startsWith('+'));
     const refused = rest.filter(w => CARGO_REFUSED_FLAGS.some(f => w === f || w.startsWith(`${f}=`)));
-    if (refused.length > 0) return { problem: `軽い枠の cargo では ${refused.join('・')} を受けません（出力先・manifest・設定を替えうるので、重なる枠と出力先を照らせない）` };
+    if (refused.length > 0) return { problem: `軽い割り当ての cargo では ${refused.join('・')} を受けません（出力先・manifest・設定を替えうるので、重なる割り当てと出力先を照らせない）` };
     // 並べの数（-j・--jobs）は 4 まで（CARGO_BUILD_JOBS=4 より引数が勝つ。review-6 の 1）。
     const jobs = [...flagValues(rest, ['--jobs', '-j']), ...rest.filter(w => /^-j.+/.test(w) && !w.startsWith('-j=')).map(w => w.slice(2))];
-    if (jobs.some(j => j === undefined || !/^[1-9]\d*$/.test(j) || Number(j) > LIGHT_CARGO_JOBS)) return { problem: `軽い枠の cargo の並べの数（-j・--jobs）は 1〜${LIGHT_CARGO_JOBS} の整数にしてください（今 ${jobs.join('・')}。書かなければ CARGO_BUILD_JOBS=${LIGHT_CARGO_JOBS}）` };
+    if (jobs.some(j => j === undefined || !/^[1-9]\d*$/.test(j) || Number(j) > LIGHT_CARGO_JOBS)) return { problem: `軽い割り当ての cargo の並べの数（-j・--jobs）は 1〜${LIGHT_CARGO_JOBS} の整数にしてください（今 ${jobs.join('・')}。書かなければ CARGO_BUILD_JOBS=${LIGHT_CARGO_JOBS}）` };
     const plain = rest.filter(w => !w.startsWith('-'));
     const sub = plain[0];
     const test = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run');
-    if (!test) return { problem: `軽い枠の cargo は cargo test と cargo nextest run だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。build・clippy などは重い枠で）` };
-    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い枠の cargo は debug の試験だけです（--release・-r は重い枠で）' };
+    if (!test) return { problem: `軽い割り当ての cargo は cargo test と cargo nextest run だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。build・clippy などは重い割り当てで）` };
+    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い割り当ての cargo は debug の試験だけです（--release・-r は重い割り当てで）' };
     const profiles = flagValues(rest, ['--profile']);
-    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い枠の cargo は debug の試験だけです（--profile ${profiles.join('・')} は重い枠で）` };
-    if (env.CARGO_BUILD_TARGET_DIR !== undefined && env.CARGO_BUILD_TARGET_DIR !== '') return { problem: '軽い枠の cargo では CARGO_BUILD_TARGET_DIR を受けません（出力先を照らすため。--target-dir か CARGO_TARGET_DIR で書く）' };
+    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い割り当ての cargo は debug の試験だけです（--profile ${profiles.join('・')} は重い割り当てで）` };
+    if (env.CARGO_BUILD_TARGET_DIR !== undefined && env.CARGO_BUILD_TARGET_DIR !== '') return { problem: '軽い割り当ての cargo では CARGO_BUILD_TARGET_DIR を受けません（出力先を照らすため。--target-dir か CARGO_TARGET_DIR で書く）' };
     const configs = cargoConfigs(cwd, fs).filter(f => /target-dir/.test(fs.read(f) ?? ''));
-    if (configs.length > 0) return { problem: `cargo の設定（${configs.join('・')}）が出力先（target-dir）を書いているので、軽い枠では出力先を照らせません。重い枠で頼んでください` };
+    if (configs.length > 0) return { problem: `cargo の設定（${configs.join('・')}）が出力先（target-dir）を書いているので、軽い割り当てでは出力先を照らせません。重い割り当てで頼んでください` };
     const dirs = flagValues(rest, ['--target-dir']);
     if (dirs.length > 1 || dirs.some(d => d === undefined || d === '')) return { problem: '--target-dir は値を付けて 1 度だけ書いてください' };
     const flag = dirs[0];
@@ -174,15 +174,15 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
   }
   if (kind === 'vitest') {
     const args = directBin(cmd, new Set(['vitest', 'vitest.mjs']));
-    if (args === undefined) return { problem: `軽い枠の vitest は、vitest を直に起こす形（npx vitest run --maxWorkers=${LIGHT_VITEST_WORKERS} など）だけです（package の script を通す形は、並べの数が vitest に届くかを読めない）` };
+    if (args === undefined) return { problem: `軽い割り当ての vitest は、vitest を直に起こす形（npx vitest run --maxWorkers=${LIGHT_VITEST_WORKERS} など）だけです（package の script を通す形は、並べの数が vitest に届くかを読めない）` };
     const problem = workersProblem(args, ['--maxWorkers', '--max-workers'], LIGHT_VITEST_WORKERS, `例: npx vitest run --maxWorkers=${LIGHT_VITEST_WORKERS}`);
     return problem === undefined ? {} : { problem };
   }
   if (kind === 'playwright') {
     const args = directBin(cmd, new Set(['playwright']));
-    if (args === undefined || args.find(w => !w.startsWith('-')) !== 'test') return { problem: `軽い枠の playwright は、playwright test を直に起こす形（npx playwright test --workers=${LIGHT_PLAYWRIGHT_WORKERS} など）だけです` };
+    if (args === undefined || args.find(w => !w.startsWith('-')) !== 'test') return { problem: `軽い割り当ての playwright は、playwright test を直に起こす形（npx playwright test --workers=${LIGHT_PLAYWRIGHT_WORKERS} など）だけです` };
     const problem = workersProblem(args, ['--workers', '-j'], LIGHT_PLAYWRIGHT_WORKERS, `例: npx playwright test --workers=${LIGHT_PLAYWRIGHT_WORKERS}`);
     return problem === undefined ? {} : { problem };
   }
-  return { problem: `軽い枠の種は cargo・vitest・playwright だけです（${kind}）` };
+  return { problem: `軽い割り当ての種は cargo・vitest・playwright だけです（${kind}）` };
 }

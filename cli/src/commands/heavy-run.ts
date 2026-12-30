@@ -248,7 +248,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const now = ctx.now();
     const load = deps.load();
     const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
-    const ask = `許しを頼み直してください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`;
+    const ask = `割り当てを頼み直してください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`;
     // 自分の枠。種の欄が在り、この命令の種が外なら、その枠が無いものとして短い物の線で判じる（Director の答え・t-mjns 段 2）。
     const permits = readPermits(runsDir).permits;
     const held = ownSlot(permits, key, now);
@@ -259,22 +259,22 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const partner = slot === undefined ? undefined : lightPartner(permits, slot, now);
     if (slot?.light === true) {
       if (light.problem !== undefined) {
-        return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [`この枠（${slot.from} から ${slot.until} まで）は軽い枠で、この形は流せません: ${light.problem}`, `重い形を流すなら、${ask}`] } };
+        return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [`この割り当て（${slot.from} から ${slot.until} まで）は軽い割り当てで、この形は流せません: ${light.problem}`, `重い形を流すなら、${ask}`] } };
       }
       const clash = partner === undefined
         ? undefined
         : runs.starts.find(s => s.key === partner.key && s.slot === partner.from && (realish(s.worktree, lightFs) === realWorktree || (light.target !== undefined && s.target === light.target)));
       if (clash !== undefined && partner !== undefined) {
         return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
-          `重なる軽い枠（${partner.key} の ${partner.from} から）の回が、同じ ${realish(clash.worktree, lightFs) === realWorktree ? `worktree（${realWorktree}）` : `cargo の出力先（${light.target ?? ''}）`}を使いました（${clash.at.slice(0, 19)}Z の ${clash.command}）。重なる 2 つの枠で同じ worktree・出力先は使いません`,
-          '別の worktree か出力先（--target-dir）で打ち直すか、相手の枠が終わってから打ってください',
+          `重なる軽い割り当て（${partner.key} の ${partner.from} から）の回が、同じ ${realish(clash.worktree, lightFs) === realWorktree ? `worktree（${realWorktree}）` : `cargo の出力先（${light.target ?? ''}）`}を使いました（${clash.at.slice(0, 19)}Z の ${clash.command}）。重なる 2 つの割り当てで同じ worktree・出力先は使いません`,
+          '別の worktree か出力先（--target-dir）で打ち直すか、相手の割り当てが終わってから打ってください',
         ] } };
       }
     }
     // runs は待っても空かないので、ほかの同じ種の 10 分の待ちより前に見る（review-14 の指摘 4）。使い切った後は短い物の線に回さない（Director の答え）。
     if (slot !== undefined && use !== undefined && slot.runs !== undefined && use.total >= slot.runs) {
       return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
-        `この枠（${slot.from} から ${slot.until} まで）の回数を使い切った（${use.total}/${slot.runs}。打ち直し・落ちた回も数える）。この枠ではもう流せません（短い物の線にも回しません）`,
+        `この割り当て（${slot.from} から ${slot.until} まで）の回数を使い切った（${use.total}/${slot.runs}。打ち直し・落ちた回も数える）。この割り当てではもう流せません（短い物の線にも回しません）`,
         `続けるなら、${ask}`,
       ] } };
     }
@@ -293,23 +293,23 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         const next = use.next === undefined ? undefined : stamp(use.next);
         const inSlot = use.next !== undefined && use.next < Date.parse(slot.until);
         return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
-          `この枠（${slot.from} から ${slot.until} まで）の${spent.join('・')}。流していません（短い物の線にも回しません）`,
+          `この割り当て（${slot.from} から ${slot.until} まで）の${spent.join('・')}。流していません（短い物の線にも回しません）`,
           inSlot && next !== undefined
             ? `次に流せる時刻: ${next}（${PER30_MINUTES} 分の内のいちばん古い回が窓を出る時）。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${next}`
-            : `次に流せる時刻が枠の終わり（${slot.until}）より後なので、この枠ではもう流せません。続けるなら、${ask}`,
+            : `次に流せる時刻が割り当ての終わり（${slot.until}）より後なので、この割り当てではもう流せません。続けるなら、${ask}`,
         ] } };
       }
       // 軽い枠が重なっている間は、各回の前に load が LIGHT_LOAD 未満かを見る（以上なら 10 分まで待つ。共通の DevOps の線 (3)）。50 以上の断りより先に見る（重なる間は 50 以上でも待つ。review-6 の 5）。
       if (slot.light === true && partner !== undefined && load >= LIGHT_LOAD) {
-        const why = `  load（1 分）${load.toFixed(2)} が、軽い枠を重ねる間の線（${LIGHT_LOAD}）以上（重なる枠: ${partner.key} の ${partner.from} から）`;
-        return { rows: [], answer: { go: false, code: RUN_BUSY, busy: why, head: `roster heavy run: 軽い枠が重なっていて load が線（${LIGHT_LOAD}）以上なので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
+        const why = `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）`;
+        return { rows: [], answer: { go: false, code: RUN_BUSY, busy: why, head: `roster heavy run: 軽い割り当てが重なっていて load が線（${LIGHT_LOAD}）以上なので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
           why.trim(),
           `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
         ] } };
       }
       if (load >= LOAD_LIMIT) {
         return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
-          `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
+          `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
           `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
         ] } };
       }
@@ -319,7 +319,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       const pair = lightPairUntil(permits, now);
       if (pair !== undefined) {
         return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
-          `軽い枠が 2 つ重なっている間（${pair} まで）は、枠の外の短い物を流しません${offKind === undefined ? '' : `（この枠は種 ${(offKind.kinds ?? []).join('・')} だけで、この命令は ${kind}）`}`,
+          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の短い物を流しません${offKind === undefined ? '' : `（この割り当ては種 ${(offKind.kinds ?? []).join('・')} だけで、この命令は ${kind}）`}`,
           `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${pair}`,
         ] } };
       }
@@ -327,7 +327,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       const own = lastLength(runs, base);
       const length = fresh !== undefined ? 'none' : own !== 'none' || !carry ? own : carriedLength(runs, base);
       const why = [
-        ...(count >= SHORT_COUNT ? [`${SHORT_WINDOW_MINUTES} 分の内に、枠の外で ${count} 回流しています（短い物は種を合わせて ${SHORT_COUNT} 回まで。撮りも数える）`] : []),
+        ...(count >= SHORT_COUNT ? [`${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${count} 回流しています（短い物は種を合わせて ${SHORT_COUNT} 回まで。撮りも数える）`] : []),
         ...(length === 'long' ? [`この命令（この folder・lock）は、前に ${SHORT_SECONDS} 秒以上かかった回があり、短い物でありません`] : []),
         ...(length === 'none' ? [fresh === undefined ? 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた。同じ repo のほかの worktree から引き継ぐのは vitest と worktree の内の target の cargo の短い回だけ）' : `${fresh}、長さを知らない初回とみなします`] : []),
         ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
@@ -337,12 +337,12 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         const busyLoad = count < SHORT_COUNT && length !== 'long' && length !== 'none';
         return { rows: [], answer: { go: false, code: busyLoad ? RUN_BUSY : offKind === undefined ? RUN_NO_PERMIT : RUN_SPENT, lines: [
           offKind === undefined
-            ? `許しの枠が無く、短い物として流せません:`
-            : `この枠（${offKind.from} から ${offKind.until} まで）は種 ${(offKind.kinds ?? []).join('・')} だけで（この命令は ${kind}）、枠が無いものとして短い物の線で見ても流せません:`,
+            ? `CPU の割り当てが無く、短い物として流せません:`
+            : `この割り当て（${offKind.from} から ${offKind.until} まで）は種 ${(offKind.kinds ?? []).join('・')} だけで（この命令は ${kind}）、割り当てが無いものとして短い物の線で見ても流せません:`,
           ...why.map(w => `  ${w}`),
           busyLoad
             ? `load が下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`
-            : offKind === undefined ? `許しを頼んでください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）` : ask,
+            : offKind === undefined ? `CPU の割り当てを頼んでください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）` : ask,
         ] } };
       }
     }
@@ -380,7 +380,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   if (!decision.go) return refuse(decision.code, decision.lines);
   const { start } = decision;
   for (const note of notes) deps.print(`roster heavy run: ${note}`);
-  deps.print(`roster heavy run: ${start.mode === 'permit' ? `枠（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
+  deps.print(`roster heavy run: ${start.mode === 'permit' ? `割り当て（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
   const began = Date.now();
   // cargo run は、子の間 BUILT_POLL_MS おきに ps を見て、組んだ binary が起きた秒を覚える（review-11 の指摘 1）。
   // 長さの覚えはこの秒を使う（起こしたままの server の長さで、次から短い物にならないのを避ける）。「組む process が居ない」で付けると、
@@ -407,7 +407,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const stop = lightStop(runsDir, mySlot, ctx.now(), deps.load);
     if (stop === undefined) return undefined;
     stopLoad = stop;
-    return `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い枠）`;
+    return `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
   };
   const r: { status: number | null, signal: string | null, stopped?: string, stuck?: GroupResult['stuck'] } = start.light === true
     ? await (deps.runGroup ?? ((a, e, c) => runInGroup(a, e, c, realGroupOps(pid => deps.procs.startedAt(pid)))))(argv, env, { limitMs: LIGHT_RUN_SECONDS * 1000, everyMs: deps.watchMs ?? LIGHT_WATCH_MS, check })
@@ -425,10 +425,10 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   }
   const code = r.status ?? 128 + signalNumber(r.signal);
   deps.print(`roster heavy run: ${kind} ${seconds} 秒・終了 ${r.status ?? r.signal}・load ${start.load}${seconds >= SHORT_SECONDS ? `（${SHORT_SECONDS} 秒以上: 次からこの命令は短い物でない）` : ''}`);
-  if (r.stopped !== undefined) deps.print(`roster heavy run: ${r.stopped}ので止めた（軽い枠の内の回。group ごと止めた）`);
+  if (r.stopped !== undefined) deps.print(`roster heavy run: ${r.stopped}ので止めた（軽い割り当ての内の回。group ごと止めた）`);
   if (stopLoad !== undefined && mySlot !== undefined) {
     // 後から始まった枠が止めて知らせる（共通の DevOps の線 (3)）。枠の始まりは答えの字のまま添える（DevOps Engineer メンバーが heavy end で消す）。
-    deps.print(`roster heavy run: 重なる間に load が ${LIGHT_STOP_LOAD} を越えたので、後から始まったこの枠を止めた。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（軽い枠が重なる間に load ${stopLoad.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった枠なので止めた。重なる枠: ${stopLoad.partner.key} の ${stopLoad.partner.from} から）。受けた枠の始まり: ${mySlot.from}`)} --why "軽い枠の止め（protocol.md の「roster を動かす環境の負荷」）"`);
+    deps.print(`roster heavy run: 重なる間に load が ${LIGHT_STOP_LOAD} を越えたので、後から始まったこの割り当てを止めた。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（軽い割り当てが重なる間に load ${stopLoad.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった割り当てなので止めた。重なる割り当て: ${stopLoad.partner.key} の ${stopLoad.partner.from} から）。受けた割り当ての始まり: ${mySlot.from}`)} --why "軽い割り当ての止め（protocol.md の「roster を動かす環境の負荷」）"`);
   }
   if (stuck.length > 0) {
     deps.print(`roster heavy run: 止めきれない process が残っています（${stuckText(stuck)}）。居る間は、この回を流れている回に数えます。${stuckGuide(stuck)}`);

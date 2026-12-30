@@ -65,7 +65,7 @@ export const LOCK_WAIT_MS = 5000;
 /** 鍵を取り直す間（ms）。 */
 const LOCK_STEP_MS = 20;
 /** 記録の頭に置く 1 行（手で読む人に、書く道を知らせる）。 */
-export const PERMITS_HEAD = '<!-- CPU負荷が高い試しの許しの記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に許しうる。t-u523） -->';
+export const PERMITS_HEAD = '<!-- CPU負荷が高い試しの割り当ての記録。roster heavy permit・end・cancel が書く。手で書き足さない（2 人が同じ時に割り当てうる。t-u523） -->';
 
 /** 許しの 1 行。時刻は UTC の ISO 8601。 */
 export interface Permit {
@@ -278,7 +278,7 @@ function writePermits(dir: string, permits: Permit[]): void {
  * 鍵が空いていても run を動かさずに止まる（待つ間に空いた鍵・持ち主の居ない鍵を片付けた後も同じ）。
  */
 export function withPermitsLock<T>(dir: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
-  return withDirLock(dir, PERMITS_LOCK, '許しの記録', run, waitMs);
+  return withDirLock(dir, PERMITS_LOCK, '割り当ての記録', run, waitMs);
 }
 
 /** withPermitsLock の中身: dir の中の name の鍵を取って run を動かし、手放す（heavy-runs.ts の流した記録の鍵も同じ形。what は誤りの字に出す記録の名）。 */
@@ -310,7 +310,7 @@ export function withDirLock<T>(dir: string, name: string, what: string, run: () 
 
 /** 読めない行が在れば、何も書かずに止まる（空きと読み違えない）。 */
 function requireReadable(dir: string, bad: string[]): void {
-  if (bad.length > 0) throw new TpmError(`許しの記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
+  if (bad.length > 0) throw new TpmError(`割り当ての記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
 }
 
 /** slot（軽い枠）と今重なっている相手: 別の Key の、始まって過ぎていない軽い枠（無ければ undefined。slot が軽くなければいつも undefined）。 */

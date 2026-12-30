@@ -424,7 +424,7 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
     // 記録は書き足す時に始めの行・終わりの行の順へ並べ直す（heavy-runs.ts の withRuns）ので、数で見る
     expect(runsOf(ctx).map(l => (JSON.parse(l) as { type: string }).type).sort()).toEqual(['end', 'end', 'end', 'start', 'start', 'start']);
     expect(JSON.parse(runsOf(ctx)[0] ?? '{}')).toMatchObject({ kind: 'shot', key: 't-x', mode: 'short', shape: 'chrome 8801' });
-    await expect(chromeRun(ctx, ['http://localhost:7080/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('30 分の内に、枠の外で 3 回');
+    await expect(chromeRun(ctx, ['http://localhost:7080/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('30 分の内に、割り当ての外で 3 回');
     expect(ops.runs).toHaveLength(3);
   });
 
@@ -497,7 +497,7 @@ describe('軽い枠の内の撮り（local-5）', () => {
     expect(asked).toEqual([300_000]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('roster ask devops --what');
-    expect(r.stderr).toContain('受けた枠の始まり');
+    expect(r.stderr).toContain('受けた割り当ての始まり');
   });
 
   test('2 つの枠を通じて Chrome は 1 つ: ほかの軽い枠の撮りが流れていれば待ち、10 分で断る', async () => {
@@ -538,7 +538,7 @@ describe('軽い枠の内の撮り（local-5）', () => {
     const next = { ...ops, runWatched: () => Promise.resolve({ status: 0, stdout: '', stderr: '', stuck: [] }) };
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, next)).status).toBe(0);
-    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('軽い枠の撮りが流れている');
+    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('軽い割り当ての撮りが流れている');
     stderr.mockRestore();
   });
 
@@ -546,6 +546,6 @@ describe('軽い枠の内の撮り（local-5）', () => {
     const { w } = pair();
     const other = w.role('t-z', 'file:z');
     const ops = { ...fakeOps(), shot: shot() };
-    await expect(chromeRun(other, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('軽い枠が 2 つ重なっている間');
+    await expect(chromeRun(other, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('軽い割り当てが 2 つ重なっている間');
   });
 });

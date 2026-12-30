@@ -79,7 +79,7 @@ describe('roster heavy permit', () => {
   test('過ぎていない許しが無ければ 1 行書き、始まり・いつまで・project・Key・何をが、手で書いていた行の形で残る', () => {
     const { ctx, file } = setup();
     const r = heavyPermit(ctx, 't-x7k2', { what: 'e2e を 5 回', minutes: 45 }, LOAD);
-    expect(r).toEqual({ code: 0, lines: ['答え: 許す: t-x7k2 の CPU負荷が高い試し（e2e を 5 回）、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）。CEO の手: 要りません（判じるのは DevOps）', '許した: t-x7k2 の e2e を 5 回、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）', '枠の始まり: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end t-x7k2 --from 2026-12-23T14:00:00Z）', `記録: ${file}`, '今の load（1 分）: 3.21'] });
+    expect(r).toEqual({ code: 0, lines: ['答え: 割り当てる: t-x7k2 の CPU負荷が高い試し（e2e を 5 回）、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）。CEO の手: 要りません（判じるのは DevOps）', '割り当てた: t-x7k2 の e2e を 5 回、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）', '割り当ての始まり: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end t-x7k2 --from 2026-12-23T14:00:00Z）', `記録: ${file}`, '今の load（1 分）: 3.21'] });
     expect(readFileSync(file, 'utf8')).toBe(`${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:45:00Z | web-capture | t-x7k2 | e2e を 5 回\n`);
   });
 
@@ -89,7 +89,7 @@ describe('roster heavy permit', () => {
     const held = '- 2026-12-23T13:41:00Z 〜 2026-12-23T14:26:00Z | web-capture | t-xm8s | viewer の build を 3 回まで';
     writeFileSync(file, `${held}\n`);
     const r = heavyPermit(ctx, 't-x7k2', { what: 'e2e', minutes: 30 }, LOAD);
-    expect(r).toEqual({ code: HEAVY_BUSY, lines: ['答え（約束しない時に写す）: 順番待ち（前の枠と重なる）: 前に 1 件（t-xm8s の viewer の build を 3 回まで、2026-12-23T14:26:00Z まで）。t-x7k2 の CPU負荷が高い試し（e2e）は 2026-12-23T14:26:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）', '待たせる: 時刻の重なる許しが在る（何も書いていない）', held, '30 分の枠が空く、いちばん早い始まり: 2026-12-23T14:26:00Z（約束するなら --start 2026-12-23T14:26:00Z で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）', '今の load（1 分）: 3.21'] });
+    expect(r).toEqual({ code: HEAVY_BUSY, lines: ['答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に 1 件（t-xm8s の viewer の build を 3 回まで、2026-12-23T14:26:00Z まで）。t-x7k2 の CPU負荷が高い試し（e2e）は 2026-12-23T14:26:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）', '待たせる: 時刻の重なる割り当てが在る（何も書いていない）', held, '30 分の割り当てが入る、いちばん早い始まり: 2026-12-23T14:26:00Z（約束するなら --start 2026-12-23T14:26:00Z で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）', '今の load（1 分）: 3.21'] });
     expect(readFileSync(file, 'utf8')).toBe(`${held}\n`);
   });
 
@@ -134,7 +134,7 @@ describe('roster heavy permit', () => {
   test('# を含む Key は受け、写して打つ end の 1 行では引用する', () => {
     const { ctx } = setup();
     const r = heavyPermit(ctx, 'roster#330', { what: 'build', minutes: 10 }, LOAD);
-    expect(r.lines[2]).toBe('枠の始まり: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end \'roster#330\' --from 2026-12-23T14:00:00Z）');
+    expect(r.lines[2]).toBe('割り当ての始まり: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end \'roster#330\' --from 2026-12-23T14:00:00Z）');
   });
 
   // Z の無い時刻は、その環境の時刻帯で読まれる（JST なら 9 時間早い）。効いている許しを過ぎたと読んで上書きしない（review-3 の指摘 2）。
@@ -191,11 +191,11 @@ describe('先の枠（--start）', () => {
 
   test('手で並べた枠をみな読み、間の空き（端が接する枠）に書き、始まりの順に並べる。ほかの行の字は変えない', () => {
     const { ctx, file } = queued();
-    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない許し:', ...QUEUE, '今の load（1 分）: 3.21']);
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', ...QUEUE, '今の load（1 分）: 3.21']);
     const r = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 35, start: '2026-12-23T14:25:00Z' }, LOAD);
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toBe('答え: 許す（先の枠）: t-x7k2 の CPU負荷が高い試し（build）、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）。始まりの時刻に roster heavy list で自分の枠と load（50 未満）を見てから始める。CEO の手: 要りません（判じるのは DevOps）');
-    expect(r.lines[1]).toBe('許した: t-x7k2 の build、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）');
+    expect(r.lines[0]).toBe('答え: 割り当てる（先の割り当て）: t-x7k2 の CPU負荷が高い試し（build）、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）。始まりの時刻に roster heavy list で自分の割り当てと load（50 未満）を見てから始める。CEO の手: 要りません（判じるのは DevOps）');
+    expect(r.lines[1]).toBe('割り当てた: t-x7k2 の build、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）');
     expect(rows(file)).toEqual([QUEUE[0], QUEUE[1], '- 2026-12-23T14:25:00Z 〜 2026-12-23T15:00:00Z | web-capture | t-x7k2 | build', QUEUE[2]]);
   });
 
@@ -210,7 +210,7 @@ describe('先の枠（--start）', () => {
     const before = readFileSync(file, 'utf8');
     const r = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes, ...(start === undefined ? {} : { start }) }, LOAD);
     expect(r.code).toBe(HEAVY_BUSY);
-    expect(r.lines[0]).toMatch(new RegExp(`^答え（約束しない時に写す）: 順番待ち（前の枠と重なる）: 前に ${hit.length} 件（.*は ${free} の後に頼み直す。`));
+    expect(r.lines[0]).toMatch(new RegExp(`^答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${hit.length} 件（.*は ${free} の後に頼み直す。`));
     expect(r.lines.slice(2, -2)).toEqual(hit.map(i => QUEUE[i]));
     expect(r.lines.at(-2)).toContain(`いちばん早い始まり: ${free}（`);
     expect(readFileSync(file, 'utf8')).toBe(before);
@@ -218,7 +218,7 @@ describe('先の枠（--start）', () => {
     // 10 の後に --start で打ち直すと 0 になり、先の枠の答えの行が出る（review-3 の指摘 5）。
     const promised = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes, start: free }, LOAD);
     expect(promised.code).toBe(0);
-    expect(promised.lines[0]).toMatch(/^答え: 許す（先の枠）: /);
+    expect(promised.lines[0]).toMatch(/^答え: 割り当てる（先の割り当て）: /);
   });
 
   test('先の枠が在っても、今からの枠が重ならなければ許す', () => {
@@ -256,8 +256,8 @@ describe('先の枠（--start）', () => {
 
   test('cancel は始まる前の枠だけ、end は始まった枠だけを消し、逆なら何も書かずに訳を出す', () => {
     const { ctx, file } = queued();
-    expect(heavyEnd(ctx, 'AI-12', { from: '2026-12-23T15:00:00Z' })).toEqual([expect.stringMatching(/^何も消していない: この枠はまだ始まっていない/), QUEUE[2]]);
-    expect(heavyCancel(ctx, 't-aaaa', { from: '2026-12-23T13:50:00Z' })).toEqual([expect.stringMatching(/^何も消していない: この枠はもう始まっている/), QUEUE[0]]);
+    expect(heavyEnd(ctx, 'AI-12', { from: '2026-12-23T15:00:00Z' })).toEqual([expect.stringMatching(/^何も消していない: この割り当てはまだ始まっていない/), QUEUE[2]]);
+    expect(heavyCancel(ctx, 't-aaaa', { from: '2026-12-23T13:50:00Z' })).toEqual([expect.stringMatching(/^何も消していない: この割り当てはもう始まっている/), QUEUE[0]]);
     expect(readFileSync(file, 'utf8')).toBe(`${QUEUE.join('\n')}\n`);
     expect(heavyCancel(ctx, 'AI-12', { from: '2026-12-23T15:00:00Z' })).toEqual(['消した:', QUEUE[2]]);
     expect(heavyEnd(ctx, 't-aaaa', { from: '2026-12-23T13:50:00Z' })).toEqual(['消した:', QUEUE[0]]);
@@ -284,20 +284,20 @@ describe('先の枠（--start）', () => {
 describe('roster heavy list・end', () => {
   test('list は、過ぎていない行と読めない行と今の load を出し、役割を問わない', () => {
     const { ctx, file } = setup('software-engineer');
-    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない許し: 無し', '今の load（1 分）: 3.21']);
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て: 無し', '今の load（1 分）: 3.21']);
     const live = '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:20:00Z | ai | t-live | build';
     writeFileSync(file, `- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n${live}\n- 形の違う行\n`);
-    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない許し:', live, '読めない行（roster heavy permit は、これが在る間は書かない）:', '- 形の違う行', '今の load（1 分）: 3.21']);
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', live, '読めない行（roster heavy permit は、これが在る間は書かない）:', '- 形の違う行', '今の load（1 分）: 3.21']);
   });
 
   test('end は、Key と始まりの両方が合う行だけを消し、その後は次の許しが通る', () => {
     const { ctx, file } = setup();
     heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 30 }, LOAD);
-    expect(heavyEnd(ctx, 't-else', { from: '2026-12-23T14:00:00Z' })).toEqual(['過ぎていない許しに、t-else の 2026-12-23T14:00:00Z に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）']);
+    expect(heavyEnd(ctx, 't-else', { from: '2026-12-23T14:00:00Z' })).toEqual(['過ぎていない割り当てに、t-else の 2026-12-23T14:00:00Z に始まる割り当ては無い（何も消していない。その割り当てはもう過ぎたか、消してある）']);
     // いつまでは合っても、始まりが違えば消さない。
     expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:30:00Z' })).toEqual([
-      '過ぎていない許しに、t-x7k2 の 2026-12-23T14:30:00Z に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）',
-      't-x7k2 の今の行は、始まりが違う別の枠なので消さない。この行の時刻で打ち直さない:',
+      '過ぎていない割り当てに、t-x7k2 の 2026-12-23T14:30:00Z に始まる割り当ては無い（何も消していない。その割り当てはもう過ぎたか、消してある）',
+      't-x7k2 の今の行は、始まりが違う別の割り当てなので消さない。この行の時刻で打ち直さない:',
       '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-x7k2 | build',
     ]);
     expect(rows(file)).toHaveLength(1);
@@ -310,7 +310,7 @@ describe('roster heavy list・end', () => {
   test.each([['14:00 から'], ['2026-12-23T14:00:00'], ['2026-12-23'], ['2026-12-23T23:00:00+09:00']])('end の --from が UTC の形の時刻でなければ（%s）断り、何も消さない', (from) => {
     const { ctx, file } = setup();
     heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 30 }, LOAD);
-    expect(() => heavyEnd(ctx, 't-x7k2', { from })).toThrow(/--from に、消す枠の始まりを、UTC の形/);
+    expect(() => heavyEnd(ctx, 't-x7k2', { from })).toThrow(/--from に、消す割り当ての始まりを、UTC の形/);
     expect(rows(file)).toHaveLength(1);
   });
 
@@ -335,8 +335,8 @@ describe('roster heavy list・end', () => {
     writeFileSync(first.file, `${later}\n`);
     const ctx: Context = { ...first.ctx, now: () => new Date('2026-12-23T14:20:00Z') };
     expect(heavyEnd(ctx, 't-x7k2', { from: '2026-12-23T14:00:00Z' })).toEqual([
-      '過ぎていない許しに、t-x7k2 の 2026-12-23T14:00:00Z に始まる枠は無い（何も消していない。その枠はもう過ぎたか、消してある）',
-      't-x7k2 の今の行は、始まりが違う別の枠なので消さない。この行の時刻で打ち直さない:',
+      '過ぎていない割り当てに、t-x7k2 の 2026-12-23T14:00:00Z に始まる割り当ては無い（何も消していない。その割り当てはもう過ぎたか、消してある）',
+      't-x7k2 の今の行は、始まりが違う別の割り当てなので消さない。この行の時刻で打ち直さない:',
       later,
     ]);
     expect(rows(first.file)).toEqual([later]);
@@ -438,8 +438,8 @@ describe('同じ時に 2 人が判じても、重なる許しは 1 件だけ（t
     };
     const results = await Promise.all([finished(member('ai', 't-aaaa')), finished(member('web-capture', 't-bbbb'))]);
     expect(results.map(r => r.code).sort()).toEqual([0, HEAVY_BUSY]);
-    expect(results.find(r => r.code === 0)?.out).toMatch(/^答え: 許す: t-(aaaa|bbbb) の CPU負荷が高い試し（e2e を 5 回）、[^\n]*\n許した: t-(aaaa|bbbb) の e2e を 5 回、/);
-    expect(results.find(r => r.code === HEAVY_BUSY)?.out).toMatch(/^答え（約束しない時に写す）: 順番待ち（前の枠と重なる）: [^\n]*\n待たせる: /);
+    expect(results.find(r => r.code === 0)?.out).toMatch(/^答え: 割り当てる: t-(aaaa|bbbb) の CPU負荷が高い試し（e2e を 5 回）、[^\n]*\n割り当てた: t-(aaaa|bbbb) の e2e を 5 回、/);
+    expect(results.find(r => r.code === HEAVY_BUSY)?.out).toMatch(/^答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: [^\n]*\n待たせる: /);
     expect(rows(file)).toHaveLength(1);
     expect(rows(file)[0]).toMatch(/ \| (ai \| t-aaaa|web-capture \| t-bbbb) \| e2e を 5 回$/);
   });
@@ -450,7 +450,7 @@ describe('push を待たせる印（--holds-pushes。t-7pju）', () => {
     const { ctx, file, base } = setup();
     const r = heavyPermit(ctx, 't-e2e', { what: 'browserhive の e2e 一式', minutes: 40, holdsPushes: true }, LOAD);
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain('（40 分）。push を待たせる枠（早く終えたら「止めた」を知らせる）。');
+    expect(r.lines[0]).toContain('（40 分）。push を待たせる割り当て（早く終えたら「止めた」を知らせる）。');
     expect(r.lines[1]).toContain('push を待たせる印を付けた');
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:40:00Z | web-capture | t-e2e | browserhive の e2e 一式 | push を待たせる']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:40:00Z', project: 'web-capture', key: 't-e2e', what: 'browserhive の e2e 一式', holdsPushes: true }]);
@@ -499,7 +499,7 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
     const { ctx, file, base } = setup();
     const r = heavyPermit(ctx, 't-x7k2', { what: 'capture-deck の cargo test', minutes: 60, kind: ['cargo'], runs: '15', per30: '8', raw: true, holdsPushes: true }, LOAD);
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain('（60 分）。種 cargo・15 度まで・30 分に 8 度まで。素で打つ枠');
+    expect(r.lines[0]).toContain('（60 分）。種 cargo・15 度まで・30 分に 8 度まで。素で打つ割り当て');
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | web-capture | t-x7k2 | capture-deck の cargo test | kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T15:00:00Z', project: 'web-capture', key: 't-x7k2', what: 'capture-deck の cargo test', kinds: ['cargo'], runs: 15, per30: 8, raw: true, holdsPushes: true }]);
     expect(heavyList(ctx, LOAD)[1]).toContain('| kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる');
@@ -566,7 +566,7 @@ describe('軽い枠（--light。local-5）', () => {
     const { ctx, file, base } = setup();
     const r = light(ctx, 't-a');
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain('軽い枠（別の Key の軽い枠 1 つと重ねてよい');
+    expect(r.lines[0]).toContain('軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい');
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | t-a の試験 | 軽い | kind=cargo']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:30:00Z', project: 'web-capture', key: 't-a', what: 't-a の試験', light: true, kinds: ['cargo'] }]);
     expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 't-a の試験 | 軽い', limits: 'kind=cargo' });
@@ -613,7 +613,7 @@ describe('軽い枠（--light。local-5）', () => {
     expect(light(ctx, 't-a', {}, () => 30).code).toBe(0);
     const r = light(ctx, 't-b', { start: '2026-12-23T14:00:01Z' }, () => 20);
     expect(r.code).toBe(HEAVY_BUSY);
-    expect(r.lines[0]).toContain('軽い枠を重ねるのは load 20 未満の時だけ');
+    expect(r.lines[0]).toContain('軽い割り当てを重ねるのは load 20 未満の時だけ');
     expect(rows(file)).toHaveLength(1);
     expect(light(ctx, 't-b', { start: '2026-12-23T14:00:01Z' }, () => 19.9).code).toBe(0);
   });
