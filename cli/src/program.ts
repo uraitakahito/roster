@@ -57,6 +57,7 @@ import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
 import { exec } from './exec.ts';
+import { readStdinSync } from './stdin.ts';
 import { commandOf, writeLabel, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
 import { ASSIGNABLE_ROLES, CLIS, isTpmRole, type Cli, type RoleName } from './protocol.ts';
@@ -103,8 +104,8 @@ function guardedCall(stdin: string): string | undefined {
   }
 }
 
-/** `roster` の命令の木を組む。readStdin は hook の標準入力を読む（試験で替える）。 */
-export function buildProgram(readStdin: () => string = () => readFileSync(0, 'utf8')): Command {
+/** `roster` の命令の木を組む。readStdin は hook の標準入力を読む（試験で替える。非同期の標準入力の EAGAIN の間は読み直す。台帳 #2866）。 */
+export function buildProgram(readStdin: () => string = () => readStdinSync(0)): Command {
   const print = (lines: string[]): void => console.log(lines.join('\n'));
   const program = new Command()
     .name('roster')
