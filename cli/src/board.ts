@@ -3,7 +3,7 @@
 // 口は 8803 番を callboard から引き継いだので、roster が出す画面の URL（castlist.ts の callboardUrl・$ROSTER_CALLBOARD_URL）は替えない。
 import type { PinnedName } from './images.ts';
 
-/** 入口の答え（段 9 の確かめが読む）。 */
+/** 入口の答え（段 10 の確かめが読む）。 */
 export interface EntranceAnswer {
   status: number
   body: string
@@ -13,11 +13,11 @@ export interface EntranceAnswer {
 export interface Entrance {
   /** 画面の URL の頭からの path。 */
   path: string
-  /** 段 9 の行に出す「見たい物」。 */
+  /** 段 10 の行に出す「見たい物」。 */
   want: string
   /** 答えが通るか。 */
   pass: (r: EntranceAnswer) => boolean
-  /** 通らない時に、段 9 の行の「状態」と番号の後ろに足す字（どの上流がつながらないか）。 */
+  /** 通らない時に、段 10 の行の「状態」と番号の後ろに足す字（どの上流がつながらないか）。 */
   detail?: (r: EntranceAnswer) => string | undefined
   /** 通らない時の案内（在れば、前の名・DNS の案内の代わりに出す）。 */
   hint?: (r: EntranceAnswer) => string | undefined

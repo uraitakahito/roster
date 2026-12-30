@@ -1,4 +1,4 @@
-// 外の container の image の版と digest。repo の一番上の版の file（`.castlist-version`・`.nats-version`・`.artifact-shelf-version`・`.message-records-version`・`.lightboard-version`・`.heptascope-version`）が、ただ 1 つの在り処。
+// 外の container の image の版と digest。repo の一番上の版の file（`.castlist-version`・`.nats-version`・`.artifact-shelf-version`・`.message-records-version`・`.lightboard-version`・`.local-issues-version`・`.heptascope-version`）が、ただ 1 つの在り処。
 // 形は `v<版>@sha256:<digest>`。起こす 1 行は、tag と digest を並べた参照（`<image>:<tag>@sha256:…`）で書く: digest の確かめが起こす手そのものになり、版は目で読める。
 // Apple Container は、この参照で pull・run し、digest が合わなければ取りに行って落ちる（2026-12-03 t-85wv で、roster を動かす環境の 1.7.1 で確かめた）。
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ export interface Pinned {
 }
 
 /** 版の file の名（`.<名>-version`）を持つ image。 */
-export type PinnedName = 'castlist' | 'artifact-shelf' | 'message-records' | 'lightboard' | 'nats' | 'heptascope';
+export type PinnedName = 'castlist' | 'artifact-shelf' | 'message-records' | 'lightboard' | 'local-issues' | 'nats' | 'heptascope';
 
 const FORM = /^(v[0-9][0-9A-Za-z.+-]*)@(sha256:[0-9a-f]{64})$/;
 
@@ -33,12 +33,14 @@ const REPOS: Record<PinnedName, string> = {
   'artifact-shelf': 'ghcr.io/uraitakahito/artifact-shelf',
   'message-records': 'ghcr.io/uraitakahito/message-records',
   'lightboard': 'ghcr.io/uraitakahito/lightboard',
-  // setup の段 8（設定が宣言した container）で起こす物。版を上げる 1 行の目当ての版と digest をここから取る（t-vrwz）。
+  // ローカルの課題（setup の段 8 が作る。local-27）。
+  'local-issues': 'ghcr.io/uraitakahito/local-issues',
+  // setup の段 9（設定が宣言した container）で起こす物。版を上げる 1 行の目当ての版と digest をここから取る（t-vrwz）。
   'heptascope': 'ghcr.io/uraitakahito/heptascope',
   'nats': 'nats',
 };
 
-/** 版の file を持つ名か（setup の段 8 は、container の名がこれに当たる時だけ版の file で上げる。file が在るかでは決めない。t-vrwz）。 */
+/** 版の file を持つ名か（setup の段 9 は、container の名がこれに当たる時だけ版の file で上げる。file が在るかでは決めない。t-vrwz）。 */
 export const isPinnedName = (name: string): name is PinnedName => Object.hasOwn(REPOS, name);
 
 /** 起こす 1 行に書く image の参照（`<image>:<tag>@sha256:…`）。 */

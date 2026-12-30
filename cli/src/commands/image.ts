@@ -179,7 +179,7 @@ function withAnonymousDocker<T>(exec: Exec, body: (inspect: Inspect) => T): T {
   }
 }
 
-/** tag の digest を読んだ結び（roster setup --check の段 8 の 1 行が使う。t-vrwz）。 */
+/** tag の digest を読んだ結び（roster setup --check の段 9 の 1 行が使う。t-vrwz）。 */
 export type TagDigest =
   | { kind: 'ok', digest: string }
   /** index（multi-arch）は、docker manifest inspect が index の digest を出さないので読めない。 */

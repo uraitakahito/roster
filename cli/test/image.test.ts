@@ -168,7 +168,7 @@ describe('roster image digest', () => {
   });
 });
 
-describe('tagDigest（setup の段 8 の 1 行。t-vrwz）', () => {
+describe('tagDigest（setup の段 9 の 1 行。t-vrwz）', () => {
   test('manifest 1 つなら digest を返す。打つのは imageDigest と同じ匿名の docker', () => {
     const { exec, calls } = fakeDocker({ 'ghcr.io/o/x:v1': ok(singlePlain), 'v ghcr.io/o/x:v1': ok(single(D1)) });
     expect(tagDigest('ghcr.io/o/x', 'v1', exec, {})).toEqual({ kind: 'ok', digest: D1 });

@@ -12,7 +12,7 @@ import { guardGaps, mcpGuardRaw, ORG_CHANGES, ORG_GOOD, type InfraChange } from 
 import { orgStateDir } from './org.ts';
 import { roleOf, selfOf } from './self.ts';
 import { scanCommand, splitCommands } from './shell.ts';
-import { SHARED_INFRA } from './shared-config.ts';
+import { SETUP_INFRA } from './shared-config.ts';
 import { TpmError } from './skill-sets.ts';
 import type { RoleName } from './protocol.ts';
 
@@ -305,13 +305,13 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
 export const sharedInfraFile = (root: string): string => join(root, 'cli', 'shared-infra.jsonc');
 
 /**
- * 基盤の container（SHARED_INFRA）の守りの宣言の元: roster の repo の設定のうち SHARED_INFRA の名と、同梱の file（cli/shared-infra.jsonc）を合わせた物。
+ * setup が作る container（SETUP_INFRA。基盤とローカルの課題）の守りの宣言の元: roster の repo の設定のうち SETUP_INFRA の名と、同梱の file（cli/shared-infra.jsonc）を合わせた物。
  * どの名も、どちらか一方だけが宣言する（試験が見る）。
  */
 export function sharedInfraSource(ctx: Pick<Context, 'exec' | 'root'>): DeclSource {
   const own = readRolesConfig(rolesConfigFile(ctx.root));
   const bundled = readRolesConfig(sharedInfraFile(ctx.root));
-  const infra = Object.fromEntries((SHARED_INFRA as readonly string[]).flatMap((name) => {
+  const infra = Object.fromEntries((SETUP_INFRA as readonly string[]).flatMap((name) => {
     const env = own.infra[name] ?? bundled.infra[name];
     return env === undefined ? [] : [[name, env]];
   }));
@@ -324,7 +324,7 @@ export function missingSharedInfra(ctx: Pick<Context, 'config' | 'project' | 'st
   const files = orgFiles(ctx);
   if (files === undefined) return undefined;
   const declared = existsSync(files.config) ? readRolesConfig(files.config).infra : {};
-  return { files, names: SHARED_INFRA.filter(name => declared[name] === undefined) };
+  return { files, names: SETUP_INFRA.filter(name => declared[name] === undefined) };
 }
 
 /**
