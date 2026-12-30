@@ -74,8 +74,9 @@ export interface RunEnd {
   built?: number
 }
 
-/** 長さの覚えに使う長さと、0 で終わった回と見るか（cargo run の組み終えた回は、server を止めた signal で終わっても組めた回と見る）。 */
+/** 長さの覚えに使う長さと、0 で終わった回と見るか（cargo run の組んだ binary が起きた回は、終わり方を問わず組めた回と見る）。 */
 export function lengthOf(end: RunEnd): { seconds: number, ok: boolean } {
+  // built は組んだ binary が起きた時だけ付くので、built の在る回は終わり方を問わず組めた回（server の 1・130・panic の 101・signal も。review-13 の指摘 1・2）。
   return end.built === undefined ? { seconds: end.seconds, ok: end.status === 0 } : { seconds: end.built, ok: true };
 }
 

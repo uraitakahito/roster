@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { type Permit, PERMITS_FILE, PERMITS_HEAD, permitRow } from '../src/heavy.ts';
 import type { ProcRow } from '../src/mail.ts';
-import { countHeavy, heavyKind, holdingSlots, NOTE_EVERY_MS, PushWait, RECOUNT_MS, WAIT_LIMIT_MS } from '../src/push-wait.ts';
+import { binaryUnder, countHeavy, heavyKind, holdingSlots, NOTE_EVERY_MS, PushWait, RECOUNT_MS, WAIT_LIMIT_MS } from '../src/push-wait.ts';
 
 const SELF = 500;
 
@@ -260,5 +260,27 @@ describe('待つ輪', () => {
     };
     gate.room('cli-test', 'cli-lint');
     expect(state.printed[0]).toContain('vitest 2 本: pid 1000・1001）（前の確かめ cli-lint は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）。次の確かめ cli-test の前');
+  });
+});
+
+describe('cargo run の binary の起きの見分け（binaryUnder。review-13 の指摘 1・2）', () => {
+  const r = (pid: number, ppid: number, args: string): ProcRow => ({ pid, ppid, args });
+  test('cargo が binary に exec で替わった時と、cargo の子に binary が居る時は起きた', () => {
+    expect(binaryUnder([r(10, 1, '/w/target/debug/server --port 1')], 1)).toBe(true);
+    expect(binaryUnder([r(10, 1, '/h/.cargo/bin/cargo run -p server'), r(11, 10, '/w/target/debug/server')], 1)).toBe(true);
+  });
+  test('cargo だけ・組む間（rustc・build script・その子の linker や cc）・取り寄せ（git）の間は起きていない', () => {
+    expect(binaryUnder([], 1)).toBe(false);
+    expect(binaryUnder([r(10, 1, 'cargo run -p server')], 1)).toBe(false);
+    expect(binaryUnder([r(10, 1, 'cargo run'), r(11, 10, 'sccache /h/rustc --crate-name app'), r(12, 11, 'cc -o app'), r(13, 10, '/w/target/debug/build/x/build-script-build'), r(14, 13, 'cc -c x.c'), r(15, 10, 'git fetch')], 1)).toBe(false);
+  });
+  test('fork する前置き（timeout・time）の下も辿る。前置きそのものは binary と見ない（review-16 の指摘 1）', () => {
+    expect(binaryUnder([r(10, 1, 'timeout 600 cargo run -p server')], 1)).toBe(false);
+    expect(binaryUnder([r(10, 1, 'timeout 600 cargo run -p server'), r(11, 10, 'cargo run -p server'), r(12, 11, 'rustc --crate-name server')], 1)).toBe(false);
+    expect(binaryUnder([r(10, 1, '/usr/bin/time cargo run'), r(11, 10, 'cargo run'), r(12, 11, '/w/target/debug/server')], 1)).toBe(true);
+    expect(binaryUnder([r(10, 1, 'timeout 600 cargo run'), r(11, 10, '/w/target/debug/server')], 1)).toBe(true);
+  });
+  test('ほかの pid の下の binary は見ない', () => {
+    expect(binaryUnder([r(10, 2, 'cargo run'), r(11, 10, '/w/target/debug/server')], 1)).toBe(false);
   });
 });

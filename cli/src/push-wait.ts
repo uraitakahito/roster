@@ -3,6 +3,7 @@
 // 数えるのは「本」: 当たった process のうち、親をたどって同じ種の当たりが無い物（根）だけ。vitest の worker・cargo-clippy の下の cargo check・
 // rustup の proxy の下の toolchain の cargo は、1 本に畳む。この roster push の先祖と子孫（自分の確かめ）は数えない。
 // load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
+import { WRAPPERS as PREFIXES } from './guard.ts';
 import { permitOpen, type Permit, permitRow, permitStarted, readPermits } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
 
@@ -81,6 +82,29 @@ export function compilingUnder(rows: ProcRow[], pid: number): boolean {
     }
     return false;
   });
+}
+
+/** cargo の下で組む・取り寄せる道具として起きる、組んだ binary でない名（cargo run の binary の起きの見分けで外す）。 */
+const CARGO_HELPERS = new Set(['git', 'ssh', 'rustup', 'cargo-credential']);
+
+/**
+ * pid（heavy run）の下で、cargo run が組んだ binary が起きたか（review-13 の指摘 1・2）。
+ * pid の子と、cargo の名の process・前置きの命令（guard の WRAPPERS: timeout・time・sudo など。子を fork する物も）の子を辿り、
+ * cargo でも前置きでも組む process でも取り寄せの道具でもない process が居れば起きたと見る
+ * （cargo が binary に exec で替わって子の名が変わった時と、cargo の子に binary が居る時の両方。rustc の子の linker・build script の子は辿らない。
+ * 前置きを辿らないと、timeout 600 cargo run の timeout を binary と見て、組む前に built が付く。review-16 の指摘 1）。
+ */
+export function binaryUnder(rows: ProcRow[], pid: number): boolean {
+  const children = new Map<number, ProcRow[]>();
+  for (const r of rows) children.set(r.ppid, [...(children.get(r.ppid) ?? []), r]);
+  const queue = [...(children.get(pid) ?? [])];
+  for (let i = 0; i < queue.length && i < 1000; i++) {
+    const r = queue[i] as ProcRow;
+    const head = nameOf(r.args.trim().split(/\s+/)[0] ?? '');
+    if (head === 'cargo' || PREFIXES.has(head) || (head.startsWith('cargo-') && !CARGO_HELPERS.has(head))) queue.push(...(children.get(r.pid) ?? []));
+    else if (!compiling(r.args) && !CARGO_HELPERS.has(head)) return true;
+  }
+  return false;
 }
 
 /** 語の名（path の最後の節）。 */
