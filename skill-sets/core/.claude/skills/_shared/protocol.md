@@ -413,7 +413,7 @@ GitHub の側が終わるのを待つ仕事（PR の CI・merge の後の main �
 - **30 は「通った」ではない。**check が付いていないだけ。repo に、PR で動く workflow（`watch tag` では、tag で動く workflow）が在るなら、もう 1 度見張る。無い repo なら、そう確かめてから進む。
 - `watch tag` が 10 で終わったら、出力の落ちた回を読み、その repo の release の手順（`docs/src/release.md` など）に従う。tag を打ち直さない（出した tag は打ち直さず、直す時は次の版、が castlist・message-records・artifact-shelf・lightboard の決まり）。
 - 20（まだ）で終わったら、もう 1 度見張る。2 度続けて過ぎたら、`roster ask tpm` で知らせる。
-- 今の様子を 1 回だけ見るなら `--timeout 0`（待たずに終わる）。
+- 今の様子を 1 回だけ見るなら `--timeout 0`（待たずに終わる）。読むだけのメンバー（Staff Engineer メンバー・Auditor）の `roster watch pr` は、`--timeout` を書かなくても 1 度だけ見て終わる（PR の CI を待つのは課題のメンバーと `roster ship`。local-28）。
 - **`--timeout` の単位は分**（秒ではない）。ふつうは付けず、表の既定の長さで待つ。180（3 時間）を越える値は、見張らずに 1 で断る（`roster ship` も。秒のつもりの `--timeout 560` が 9 時間余りの見張りになった。台帳 #1570）。
 - GitHub が、終わった check を「まだ」のまま返し続けることがある（台帳 #1569）。`roster watch pr` と `roster ship` は、その check の回が終わっていれば、job の結びで通った・落ちたを決めるので、手で見分けて merge しない。
 - **見直しの頼み（判定の後に commit を足して頼み直した回）では、`roster watch pr` を起こさない**（t-rx6q）。見直しの判定はおよそ 1 分で届き、判定の後の `roster ship` が同じ CI を待って落ちも知らせるので、起こすと同じ CI で 2 度起こされる。`roster ask review` も、見直しと見た時（同じ PR に、判定の返った前の頼みが在る）は `CI の見張り:` の 1 行を出す。判定を受けて直す時だけ、直しを push する前に `--timeout 0` で 1 度見る（結果ごとの手は `/software-engineer` の 2）。

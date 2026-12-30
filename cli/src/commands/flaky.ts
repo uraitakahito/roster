@@ -18,6 +18,15 @@ export function findsFlaky(ctx: Context): boolean {
   return key !== undefined && key !== '' && !NOT_FINDERS.has(role ?? '');
 }
 
+/**
+ * 読むだけのメンバーの session か: 名簿の Key を持ち、役が Staff Engineer メンバーか Auditor（local-28）。
+ * findsFlaky の逆ではない: 名簿の Key の無い session（CEO が自分で起こした Claude Code・人の terminal）は、読むだけのメンバーに数えない。
+ */
+export function readsOnly(ctx: Context): boolean {
+  const key = keyOf(ctx.env);
+  return key !== undefined && key !== '' && NOT_FINDERS.has(selfOf(ctx.env).roleText ?? '');
+}
+
 const short = (sha: string): string => sha.slice(0, 7);
 
 /** 見つけた揺れ 1 つ: 印と、台帳に書く事実の文。 */

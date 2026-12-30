@@ -7,7 +7,7 @@ import { TpmError } from '../skill-sets.ts';
 import { badTag, lookChecks, lookGithub, lookHead, lookMain, lookRun, lookTag, markCut, namedList, parsePr, span, type Look, type PrRef } from '../watch.ts';
 import { rerunning } from '../flaky.ts';
 import { EPISODE_GAP_MS, lookStranded, RESCUE_LIMIT, rerunStranded, type Stranded, type StrandKind } from '../rescue.ts';
-import { findFlaky, findsFlaky, recordFound } from './flaky.ts';
+import { findFlaky, findsFlaky, readsOnly, recordFound } from './flaky.ts';
 import { keyOf, selfOf } from '../self.ts';
 
 /**
@@ -96,6 +96,8 @@ interface Loop {
   noun: string
   /** もう 1 度見張る時に打つ命令（長さを過ぎた時の行に書く）。 */
   again: string
+  /** 「まだ」の行の終わりに書く、次の手（無ければ「もう 1 度見張るなら <again>。2 度続けて過ぎたら roster ask tpm」）。 */
+  retry?: string
   /** 回が作られきるのを待っている間の、待つ訳（main は「merge から 2 分の内」）。 */
   grace?: string
   /** 落ちたと分かった時に、runner の付かない取り消しを見分けて流し直す手（AI-79。rescuer が作る）。 */
@@ -141,7 +143,7 @@ function minutes(kind: WatchKind, options: WatchOptions): number {
 /** 結果の行。 */
 function report(loop: Loop, look: Look, timedOut: boolean, seconds: number): WatchResult {
   const waited = span(seconds);
-  const retry = `もう 1 度見張るなら ${loop.again}。2 度続けて過ぎたら roster ask tpm`;
+  const retry = loop.retry ?? `もう 1 度見張るなら ${loop.again}。2 度続けて過ぎたら roster ask tpm`;
   switch (look.state) {
     case 'passed':
       if (timedOut) return { code: WATCH_EXIT.timeout, lines: [`まだ: ${loop.kind === 'github' ? 'GitHub は 1 度応えた' : `${loop.noun} ${look.total} つは終わっていた`}が、続けてもう 1 度は見ていない（${waited}）。${retry}`] };
@@ -230,15 +232,25 @@ function prOf(url: string): PrRef {
 
 /**
  * PR の今の head の commit の check が、みな終わるまで見張る（みな終わったのを、間を空けて 2 度見たら「通った」）。
+ * 読むだけのメンバー（Staff Engineer メンバー・Auditor）が長さを書かずに打った時は、1 度だけ見て終わる（ONCE_LINE）。
  * 毎回、先に PR の head が branch の先に追いついているかを見る（push の直後に、前の commit の落ちた check で 10 にしない。台帳 #340）。
  */
-export function watchPr(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
+export function watchPr(ctx: Context, url: string, given: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
-  const note = ownPr(ctx, pr.url, 'OPEN', 'roster watch pr', options);
-  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: options.again ?? `roster watch pr ${pr.url}`, rescue: rescuer(ctx, pr.repo, options) }, options)
+  // 読むだけのメンバーは PR の CI を待たない（待つのは課題のメンバーと roster ship）。長さを書かずに打ったら、--timeout 0 と同じ道を通す（local-28）。
+  const once = given.timeout === undefined && readsOnly(ctx);
+  const options: WatchOptions = once ? { ...given, timeout: 0 } : given;
+  const note = [...ownPr(ctx, pr.url, 'OPEN', 'roster watch pr', options), ...(once ? [ONCE_LINE] : [])];
+  return watch(ctx, { kind: 'pr', target: pr.url, look: () => lookPr(ctx, pr), streak: STREAK, settle: false, noun: 'check', again: options.again ?? `roster watch pr ${pr.url}`, ...(once ? { retry: ONCE_RETRY } : {}), rescue: rescuer(ctx, pr.repo, options) }, options)
     .then(result => withFlaky(ctx, result, pr, 'pr', options))
     .then(result => withNote(note, result));
 }
+
+/** 読むだけのメンバーの roster watch pr を、1 度だけ見る形に替えた時の行。 */
+export const ONCE_LINE = '読むだけのメンバーの見張りなので、待たずに 1 度だけ見た（--timeout 0 と同じ。PR の CI を待つのは課題のメンバーと roster ship。待つ訳があれば --timeout <分> を付ける）';
+
+/** 読むだけのメンバーの 1 度だけ見た見張りが「まだ」だった時の、次の手（待つ見張りの「2 度続けて過ぎたら roster ask tpm」は当たらない）。 */
+const ONCE_RETRY = 'CI を待たずに、ほかを先に読む（もう 1 度見るなら、同じ命令を打つ）';
 
 /**
  * PR を 1 回見る。落ちた check の回に新しい試みが動いていれば（流し直した直後）、「落ちた」でなく「まだ」と見る
