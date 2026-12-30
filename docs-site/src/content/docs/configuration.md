@@ -241,7 +241,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 }
 ```
 
-- 欄の形が違えば、`roster heavy run` と（共有の口を開く）`roster chrome` は流さずに断る（通す向きには判じない）。直すか、DevOps Engineer メンバーに素で打つ印の枠を頼む。
+- 欄の形が違う時は、その欄を使う物だけを断る（通す向きには判じない）。`roster heavy run` は、型の表に当たる命令（cargo・vitest など）を設定を読まずに流し、並べた script を流す時だけ断る。`roster chrome` は、手元の URL の撮りを（共有の口かを決められないので）起こさずに断る。直すのは欄の持ち主で、メンバーは `roster ask devops` で頼む。
 
 ### メンバーに渡す MCP の server（`mcp`）
 
