@@ -260,7 +260,7 @@ for pair in $clients; do
   repo=${pair%%=*}
   name="$repo-client"
   made="$build/smithy/$repo/typescript-client-codegen"
-  [ -f "$made/package.json" ] && [ -d "$made/src" ] || ng "$name が作られていない（$made）"
+  [ -f "$made/package.json" ] && [ -d "$made/src" ] || ng "$name が作られていない（${made}）"
   out="$build/$name"
   mkdir -p "$out"
   cp -R "$made/src" "$out/src"
