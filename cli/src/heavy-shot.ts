@@ -25,6 +25,7 @@ export interface ShotDeps {
 
 /** 軽い枠の内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
 export const SHOT_RECHECK_MS = 30_000;
+/** 軽い枠の内の撮りが、ほかの撮り・load を待つ上限（ms）。 */
 export const SHOT_WAIT_MS = 10 * 60_000;
 
 /** 本物の眠り（撮りの命令は同期で判じるので、同期で待つ）。 */

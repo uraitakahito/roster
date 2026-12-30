@@ -18,7 +18,9 @@ const nameOf = (word: string | undefined): string => basename(word ?? '');
 
 /** 判じに要る file の口（試験で替える）。 */
 export interface LightFs {
+  /** path が在るか。 */
   exists(path: string): boolean
+  /** file の中身（読めなければ undefined）。 */
   read(path: string): string | undefined
   /** 在る path の実体の path（在らなければ undefined）。 */
   real(path: string): string | undefined
