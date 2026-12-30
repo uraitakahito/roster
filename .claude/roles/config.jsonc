@@ -5,29 +5,45 @@
   // roster push が、push の前に流す確かめ（書き方は docs-site の設定のページの「push」）。CI（test.yml の lint と test・site.yml）の中で手元で速く流せる物。
   // 読む所・効く時は docs-site の設定のページの「push の前の確かめ」。e2e（nats-e2e.yml・message-records-e2e.yml）と生成の検査（test.yml の gen）は CI に任せる。
   // 長さ（2026-11-28 に一時の worktree で測った）: 型 2 秒・lint 5〜6 秒・doccheck 2 秒・試験 21 秒・docs の check 2〜4 秒・format 1 秒。
+  // 2026-12 の記録では、通った push の中央が 108 秒（試験 76・lint 15・ほか 4・4・4・1）。試験のほかの 5 つは横の列（"lane": "side"）で、試験と同じ時に流す
+  // （2026-12-31 の測りで、試験 87 秒・横の列 61 秒・1 分の load の最大 20.58）。確かめを流し始める時の load が 20 以上なら、命令がみな順に流す。
   "push": {
     "checks": [
       {
         "name": "cli-typecheck",
         "dir": "cli",
         "run": ["pnpm", "run", "typecheck"],
+        "lane": "side",
       },
-      { "name": "cli-lint", "dir": "cli", "run": ["pnpm", "run", "lint"] },
+      {
+        "name": "cli-lint",
+        "dir": "cli",
+        "run": ["pnpm", "run", "lint"],
+        "lane": "side",
+      },
       {
         "name": "cli-doccheck",
         "dir": "cli",
         "run": ["pnpm", "run", "doccheck"],
+        "lane": "side",
       },
-      { "name": "cli-test", "dir": "cli", "run": ["pnpm", "test"] },
+      // 試験は主の列。並べの数を 4 に絞る（既定のまま横の列と並べると、1 分の load が 40 を越えた。CI の pnpm test と流す試験は同じで、違うのは並べの数だけ）。
+      {
+        "name": "cli-test",
+        "dir": "cli",
+        "run": ["pnpm", "exec", "vitest", "run", "--maxWorkers=4"],
+      },
       {
         "name": "docs-check",
         "dir": "docs-site",
         "run": ["pnpm", "run", "check"],
+        "lane": "side",
       },
       {
         "name": "docs-format",
         "dir": "docs-site",
         "run": ["pnpm", "run", "format:check"],
+        "lane": "side",
       },
     ],
   },

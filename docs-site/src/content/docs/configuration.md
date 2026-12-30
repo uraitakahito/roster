@@ -215,6 +215,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
   - 取り込みは足すだけ（`match` は足し、手続きは厳しい方。持ち主は組織の物を残し、無ければ元の物）。運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は組で写す（元が `start` を書いていれば元の物を、無ければ組織の物を残す）。`version` には元の GitHub の repo を `repo`（`owner/repo`）として書く（組織の設定は git の repo でないので、版の tag を読む repo を名指す）。
   - 書く前に、組織の設定を手で減らしてあれば、控えの守りの欄を戻してから取り込む。書いた後は、控えを書いた後の守りに替える。書く前の組織の設定と控えは、組織の状態の folder の `infra-history/<時刻>/` に写し、記録に 1 行（時刻・打った者・元と commit・訳・替えた項）を残す。
   - 守りを減らすのは `--remove` だけ（書いた名を元の守りの欄に揃え、元に無い名は、書いた時だけ組織から消す。`--all --remove` は元の名だけを揃え、ほかの repo から来た名は消さない。渡す server の `mcp` の項は消さず、`deny`・`protect` だけを空にする）。`--note` に、減らすと決めた Director の言葉（1 班の形では CEO の言葉）を書く。`--remove` の無い取り込みで守りが減る形になれば、書かない。
+  - **`roster setup` の道**（local-27）: CEO の terminal の `roster setup` は、clean な clone（既定の branch に居て、変更も push していない commit も無い）の宣言のうち、組織の守りに足りない物の守りの欄だけを、同じ道（記録の行と書く前の控え）で足す。運びの欄は写さない（組織に無い環境でも書かない。運びの欄は、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。[運用](/operations/#新しい環境の準備roster-setup)の「clone の守りの宣言」。
   - 読む: `roster infra diff`（班の集めた設定（clone を含む）の守りの宣言のうち、組織に足りない物。repo の宣言を足した時に、取り込む物を見る）・`roster infra diff --history <時刻>`（書く前の控えと今の組織の設定の、守りの項の差）・`roster infra log [--since <時刻>]`（記録の行）。
 - **書き込みの止め**（段 2）: 組織の設定と、組織の状態の folder の `infra-good.jsonc`・`infra-changes.jsonl`・`infra-history/` は、持ち主の DevOps Engineer メンバーのほかは書けない。Bash の書き出し（`>` など）・`tee`・`sed -i`・`perl -i`・`cp` の先・`truncate` などが file そのものに当たる手と、`rm`・`mv`・`rmdir`・`find … -delete` などがそれらを含む folder に当たる手は guard が止める（語の中の `$HOME`・`$ROSTER_STATE` などは開き、glob は守りの file に照らし、同じ行の `cd` は追う）。Edit・Write の道具は settings の `permissions.deny` の `Edit(<path>)` が止め（Claude Code は Write の道具の手も `Edit(<path>)` で照らす。`Write(<path>)` の rule は当たらない）。guard が書く先も見るのは、Edit・Write の道具にも guard の hook が付く読むだけのメンバー（Auditor・Staff Engineer メンバー）と Codex CLI のメンバーだけ（Codex CLI の `apply_patch` は patch の字の `*** Update File:` などの行で見る）で、ほかのメンバーの Edit・Write の道具の手を止めるのは `permissions.deny` だけ。状態の folder のほかの file は止めない。CEO の terminal と、CEO が自分で起こした Claude Code には guard が無いので効かない。字を替えて書く手（script の中から書くなど）も止めきれないが、その時も控えが守り、減らした分は記録に残る。
 - **戻す**: 取り込みは `roster infra adopt --remove` で戻す。急ぐ時は、CEO が Claude Code の外の terminal で、組織の設定と `infra-good.jsonc` の両方を `infra-history/<時刻>/` の物に写して戻す（組織の設定だけを戻すと、控えが残って「手で減らされた」と見られる）。この重ねを入れた PR を `git revert` しても戻せる（組織の状態の folder の `infra-good.jsonc` と `infra-changes.jsonl` は残っても読まれない）。
@@ -230,6 +231,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 | `dir` | repo の根からの folder（無ければ根）。`..` と絶対の path は受けない |
 | `env` | 足す環境変数（名 → 字。任意） |
 | `timeoutSeconds` | 時間の限り（秒。任意。既定 600）。過ぎたら止めて落ちた（時間切れ。終了コード 124）とする |
+| `lane` | 流す列（任意。書けるのは `"side"` だけ）。`"side"` と書いた確かめは横の列で、書かない確かめ（主の列）と同じ時に流す（横の列の中は順に 1 つずつ）。軽い確かめ（型・lint・文書の検査など）に書く。重い種（型の表で cargo・vitest・Playwright・image の build と読める `run`）には書けない（命令が、設定の形の誤りとして断る）。確かめを流し始める時の 1 分の load が 20 以上なら、みな設定の順に流す。流し方は [push の前の確かめ](/operations/#push-の前の確かめroster-push) |
 
 ```jsonc
 {

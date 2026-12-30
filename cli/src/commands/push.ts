@@ -17,6 +17,7 @@ import { permitsDir } from '../heavy.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { fingerprint, withRuns } from '../heavy-runs.ts';
 import { parseJsonc } from '../jsonc.ts';
+import { CHECK_TIMEOUT_SECONDS, missingDirLine, SIDE_LOAD_LIMIT, type SideRun, spawnErrorLine, startSide, TIMED_OUT, timeoutLine } from '../push-side.ts';
 import { type HeavyKind, PushWait } from '../push-wait.ts';
 import { keyOf, selfOf } from '../self.ts';
 import { scanShellVars, SHELL_VAR_CHECK, shellVarLines } from '../shell-vars.ts';
@@ -38,6 +39,11 @@ export interface PushCheck {
   env?: Record<string, string>
   /** 時間の限り（秒。無ければ CHECK_TIMEOUT_SECONDS）。過ぎたら止めて「落ちた（時間切れ）」とする。 */
   timeoutSeconds?: number
+  /**
+   * 流す列（local-28）。side と書いた確かめは横の列で、書かない確かめ（主の列）と同じ時に流す（横の列の中は順に 1 つずつ）。
+   * 重い種（cargo・vitest など。型の表で読める物）は書けない。横の列を起こす時の 1 分の load が SIDE_LOAD_LIMIT 以上なら、みな順に流す。
+   */
+  lane?: 'side'
 }
 
 /** roster push の旗と、打った folder。 */
@@ -92,6 +98,8 @@ export interface PushCheckRecord {
   timedOut?: true
   failedTests?: string[]
   missingDeps?: true
+  /** 横の列で流した（2 列で流した回の、横の列の確かめだけ）。 */
+  lane?: 'side'
 }
 
 /** push の記録 1 件（pushes.jsonl）。 */
@@ -126,6 +134,13 @@ export interface PushRecord {
   configDiff?: ConfigDiff
   /** 確かめの前に source を touch した（CARGO_TARGET_DIR が worktree の外を指した時だけ。t-7je3）。 */
   touched?: Touched
+  /** 確かめを流し始めてから流し終えるまでの秒（待ちも入る。確かめを流した回だけ。2 列で流した回は、確かめの秒の和より短い。local-28）。 */
+  checksSeconds?: number
+  /**
+   * 設定に横の列（lane: side）が在る回の、流し方（local-28）。two は 2 列で流した、sequential は順に流した（reason に訳）。
+   * side は横の列の確かめの名、loadStart は流し方を決めた時の 1 分の load、loadMax は 2 列で流した間に見た 1 分の load の最大。
+   */
+  lanes?: { mode: 'two' | 'sequential', side: string[], loadStart: number, loadMax?: number, reason?: string }
   /** 組み込みの確かめ shell-var-boundary が当てた所（file の path と行の番号を「:」でつないだ字。当たった時だけ。local-16）。 */
   shellVars?: string[]
 }
@@ -162,10 +177,8 @@ export interface ConfigDiff {
   baseUnreadable?: true
 }
 
-/** 確かめ 1 つの時間の限りの既定（秒）。止まったまま返らない確かめで、roster push が返らなくならないため（review-3 の指摘 2）。 */
-export const CHECK_TIMEOUT_SECONDS = 600;
-/** 時間切れの確かめの終了コード（timeout(1) に合わせる）。 */
-export const TIMED_OUT = 124;
+// 時間の限りの既定と時間切れの終了コードは、横の列の子も使うので push-side.ts に置く。
+export { CHECK_TIMEOUT_SECONDS, TIMED_OUT };
 
 /** 落ちた確かめの log から出す終わりの行の数。 */
 const TAIL_LINES = 40;
@@ -258,6 +271,12 @@ export function parsePushChecks(text: string, where: string): PushCheck[] | unde
       if (typeof o.timeoutSeconds !== 'number' || !Number.isInteger(o.timeoutSeconds) || o.timeoutSeconds <= 0) bad(`${name} の timeoutSeconds は 1 以上の整数`);
       check.timeoutSeconds = o.timeoutSeconds as number;
     }
+    if (o.lane !== undefined) {
+      if (o.lane !== 'side') bad(`${name} の lane は "side" だけ（主の列は lane を書かない）`);
+      const kind = readRun(check.run).kind;
+      if (kind !== undefined) bad(`${name} は重い種（${kind}）なので、横の列（lane: side）に書けない（重い種は主の列で 1 本ずつ流す）`);
+      check.lane = 'side';
+    }
     return check;
   });
 }
@@ -293,6 +312,7 @@ function changedFields(a: PushCheck, b: PushCheck): string[] {
     ...((a.dir ?? '.') === (b.dir ?? '.') ? [] : ['dir']),
     ...(same(sorted(a.env), sorted(b.env)) ? [] : ['env']),
     ...(a.timeoutSeconds === b.timeoutSeconds ? [] : ['timeoutSeconds']),
+    ...(a.lane === b.lane ? [] : ['lane']),
   ];
 }
 
@@ -443,6 +463,9 @@ function bareDeps(root: string, dir: string): string[] {
 /** 秒の字。 */
 const secs = (s: number): string => `${s} 秒`;
 
+/** 確かめ 1 つの結果の行。 */
+const verdict = (r: CheckResult): string => `${r.code === 0 ? '通った' : '落ちた'}: ${r.name}（終了コード ${r.code}・${secs(r.seconds)}）`;
+
 /** 確かめを 1 つ流す。出力は log の file に書く。 */
 function runCheck(root: string, logDir: string, check: PushCheck, now: () => Date): CheckResult {
   const log = join(logDir, `${check.name}.log`);
@@ -452,7 +475,7 @@ function runCheck(root: string, logDir: string, check: PushCheck, now: () => Dat
   const limit = check.timeoutSeconds ?? CHECK_TIMEOUT_SECONDS;
   try {
     if (!existsSync(cwd)) {
-      appendFileSync(log, `dir（${check.dir ?? '.'}）が、この木に無い（一覧の dir と木の folder が合っていない）\n`);
+      appendFileSync(log, missingDirLine(check.dir));
       return { name: check.name, code: 127, seconds: 0, log };
     }
     const r = spawnSync(check.run[0] as string, check.run.slice(1), {
@@ -463,8 +486,8 @@ function runCheck(root: string, logDir: string, check: PushCheck, now: () => Dat
       killSignal: 'SIGKILL',
     });
     const timedOut = r.error !== undefined && 'code' in r.error && r.error.code === 'ETIMEDOUT';
-    if (timedOut) appendFileSync(log, `\n時間切れ: ${limit} 秒を過ぎたので止めた（設定の timeoutSeconds で替えられる）\n`);
-    else if (r.error !== undefined) appendFileSync(log, `起こせなかった: ${r.error.message}\n`);
+    if (timedOut) appendFileSync(log, timeoutLine(limit));
+    else if (r.error !== undefined) appendFileSync(log, spawnErrorLine(r.error.message));
     const code = timedOut ? TIMED_OUT : r.error === undefined ? (r.status ?? 1) : 127;
     return { name: check.name, code, seconds: Math.round((now().getTime() - start) / 1000), log, ...(timedOut ? { timedOut: true as const } : {}) };
   }
@@ -558,7 +581,7 @@ const untrackedFiles = (ctx: Context, root: string): string[] => git(ctx, root, 
 const isTestFile = (path: string): boolean => /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)(?:tests?|__tests__|e2e)\/|_test\.(?:go|py|rs)$|(?:^|\/)test_[^/]*\.py$/.test(path);
 
 /** 通った確かめの記録（名・終了コード・秒だけ）。 */
-const brief = ({ name, code, seconds }: CheckResult): PushCheckRecord => ({ name, code, seconds });
+const briefOf = ({ name, code, seconds }: CheckResult): PushCheckRecord => ({ name, code, seconds });
 
 /**
  * log の中の、試験の落ちの行（vitest の `FAIL  test/x.test.ts > describe > 名`）。3 つまで。
@@ -581,7 +604,7 @@ function failedTests(log: string): string[] {
 function failedRecord(r: CheckResult, check: PushCheck | undefined, root: string): PushCheckRecord {
   const tests = failedTests(r.log);
   const bare = check === undefined ? [] : bareDeps(root, check.dir ?? '.');
-  return { ...brief(r), log: r.log, ...(r.timedOut === true ? { timedOut: true as const } : {}), ...(tests.length === 0 ? {} : { failedTests: tests }), ...(bare.length === 0 ? {} : { missingDeps: true as const }) };
+  return { ...briefOf(r), log: r.log, ...(r.timedOut === true ? { timedOut: true as const } : {}), ...(tests.length === 0 ? {} : { failedTests: tests }), ...(bare.length === 0 ? {} : { missingDeps: true as const }) };
 }
 
 /** log の終わりの行。 */
@@ -741,8 +764,11 @@ export function push(ctx: Context, options: PushOptions): PushResult {
 
   const lines: string[] = diff === undefined ? [] : diffLines(diff.result, diff.from);
   const untrackedTests = untrackedFiles(ctx, root).filter(isTestFile).sort();
-  const carried: { configDiff?: ConfigDiff, touched?: Touched } = diff === undefined ? {} : { configDiff: diff.result.diff };
+  const carried: { configDiff?: ConfigDiff, touched?: Touched, checksSeconds?: number, lanes?: PushRecord['lanes'] } = diff === undefined ? {} : { configDiff: diff.result.diff };
   const results: CheckResult[] = [];
+  /** 横の列で流した確かめの名（2 列で流した回だけ。記録の lane に写す）。 */
+  const sideRan = new Set<string>();
+  const brief = (r: CheckResult): PushCheckRecord => ({ ...briefOf(r), ...(sideRan.has(r.name) ? { lane: 'side' as const } : {}) });
   // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の割り当てを待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
   const load = options.load ?? ((): number => loadavg()[0] ?? 0);
   const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), key, load, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
@@ -757,42 +783,109 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     // 記録の repo（git の共通の folder。heavy run の行と同じ形。読めなければ書かない）。
     const commonDir = gitLine(ctx, root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     const recordRepo = commonDir === undefined || commonDir === '' ? undefined : commonDir;
-    for (const check of checks) {
-      // 前に時間切れの確かめが在れば、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
-      // 直前より前の確かめの時間切れも添える（残り物は後の確かめの間も残りうる。t-7pju の review-4 の提案）。
-      const kind = checkKind(check);
-      // 前の確かめが落ちていれば（もう push しない）、待つ訳が出たら待たずに止める（local-11 の review-1 の指摘 1）。
-      const room = gate.room(check.name, waitKind(kind), results.filter(r => r.timedOut === true).map(r => r.name), results.some(r => r.code !== 0));
-      if (room.kind === 'gaveUp') {
-        gaveUp = room.reason;
-        break;
-      }
-      if (room.kind === 'timedOut') {
-        waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
-        break;
-      }
-      // 共有の target で流す前に、自分の source をみな touch する（外を指す初めの確かめの直前に 1 度。前に外を指さない確かめが在っても、その後の待ちの後に打つ。review-2 の指摘 1）。cargo は source の時刻で組み直すかを決めるので、
-      // 別の worktree の作り済みを、この木の source の物として使わせないため。待ちの前に touch すると、待つ間にほかの worktree が同じ target を組み、
-      // 作り済みが touch より新しくなる（review-1 の指摘 1）。
-      if (shared !== undefined && carried.touched === undefined && shared.checks.includes(check.name)) {
-        const touched = touchTracked(ctx, root, new Date());
-        if ('error' in touched) {
-          const reason = `CARGO_TARGET_DIR が worktree の外（${shared.targetDirs.join('・')}）を指すので source を touch しようとしたが、${touched.error}`;
-          return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.error, result: 'refused', reason, ...waited(), ...carried }, [...lines, `断った: ${reason}。touch できないまま流すと、前の作り済みで確かめることになるので流していない`]);
+    // 横の列（local-28。push-side.ts）: lane: side の確かめを、主の列と同じ時に流す。
+    // 横の列を起こす前に、横の列の初めの確かめの名で 1 度、待ちの門を通す（種を渡さないので vitest・cargo は数えず、1 分の load 40 と push を待たせる割り当てだけを見る。
+    // 順に流す時も、軽い確かめはこの門を通る。review-9 の指摘 1）。門の後の 1 分の load が SIDE_LOAD_LIMIT 以上なら、横を起こさずに、みな設定の順に流す（今までと同じ流し方）。
+    // 主の列の初めの確かめの門（ほかの vitest・cargo の本数も見る）は、横の列を起こした後に通すので、主の列がほかの重い確かめを待つ間も、横の列は流れる。
+    const sideChecks = checks.filter(c => c.lane === 'side');
+    const mainLane = checks.filter(c => c.lane !== 'side');
+    const round = (n: number): number => Math.round(n * 100) / 100;
+    let side: SideRun | undefined;
+    /** 横の列を起こせなかったので、主の列の後に順に流す。 */
+    let lateSide = false;
+    const checksStart = Date.now();
+    if (sideChecks.length > 0 && mainLane.length > 0) {
+      const room = gate.room((sideChecks[0] as PushCheck).name);
+      if (room.kind === 'timedOut') waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
+      else {
+        const at = load();
+        const names = sideChecks.map(c => c.name);
+        if (at >= SIDE_LOAD_LIMIT) carried.lanes = { mode: 'sequential', side: names, loadStart: round(at), reason: `確かめを流し始める時の 1 分の load が ${round(at)}（${SIDE_LOAD_LIMIT} 以上）` };
+        else {
+          const s = startSide({ root, logDir, checks: sideChecks }, { sleep: waitSync, now: () => new Date() });
+          if ('error' in s) {
+            lateSide = true;
+            carried.lanes = { mode: 'sequential', side: names, loadStart: round(at), reason: `横の列を起こせなかった（${s.error}）` };
+          }
+          else {
+            side = s;
+            carried.lanes = { mode: 'two', side: names, loadStart: round(at) };
+          }
         }
-        carried.touched = { ...touched, ...shared };
-        lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
-      }
-      const started = ctx.now();
-      const loadAtStart = load();
-      const r = runCheck(root, logDir, check, ctx.now);
-      results.push(r);
-      lines.push(`${r.code === 0 ? '通った' : '落ちた'}: ${r.name}（終了コード ${r.code}・${secs(r.seconds)}）`);
-      if (kind !== undefined) {
-        const unwritten = recordCheck(ctx, root, recordRepo, check, kind, r, started, loadAtStart);
-        if (unwritten !== undefined) lines.push(`注意: ${r.name} の回を、流した重い命令の記録（roster heavy runs）に書けなかった（${unwritten}）。push は続ける`);
       }
     }
+    const twoLanes = side !== undefined;
+    /** 確かめを順に流す。断る時だけ結果を返す（待ちで止めた時は、waitedOut・gaveUp に訳を残して undefined）。 */
+    const runList = (list: PushCheck[]): PushResult | undefined => {
+      for (const check of list) {
+        // 前に時間切れの確かめが在れば、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
+        // 直前より前の確かめの時間切れも添える（残り物は後の確かめの間も残りうる。t-7pju の review-4 の提案）。
+        const kind = checkKind(check);
+        // 前の確かめが落ちていれば（もう push しない）、待つ訳が出たら待たずに止める（local-11 の review-1 の指摘 1）。
+        // 2 列の回は、横の列の今までの落ちも見る（待つ間も数え直すたびに見る。横の型や lint が落ちた後に、主の列がほかの vitest を上限まで待たないため。review-9 の指摘 2）。
+        const lane = side;
+        const room = gate.room(check.name, waitKind(kind), results.filter(r => r.timedOut === true).map(r => r.name), lane === undefined ? results.some(r => r.code !== 0) : () => results.some(r => r.code !== 0) || lane.failed());
+        if (room.kind === 'gaveUp') {
+          gaveUp = room.reason;
+          break;
+        }
+        if (room.kind === 'timedOut') {
+          waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
+          break;
+        }
+        // 共有の target で流す前に、自分の source をみな touch する（外を指す初めの確かめの直前に 1 度。前に外を指さない確かめが在っても、その後の待ちの後に打つ。review-2 の指摘 1）。cargo は source の時刻で組み直すかを決めるので、
+        // 別の worktree の作り済みを、この木の source の物として使わせないため。待ちの前に touch すると、待つ間にほかの worktree が同じ target を組み、
+        // 作り済みが touch より新しくなる（review-1 の指摘 1）。
+        if (shared !== undefined && carried.touched === undefined && shared.checks.includes(check.name)) {
+          const touched = touchTracked(ctx, root, new Date());
+          if ('error' in touched) {
+            const reason = `CARGO_TARGET_DIR が worktree の外（${shared.targetDirs.join('・')}）を指すので source を touch しようとしたが、${touched.error}`;
+            side?.stop('source を touch できずに断った');
+            return finish({ repo, target, sha, checks: [], code: PUSH_EXIT.error, result: 'refused', reason, ...waited(), ...carried }, [...lines, `断った: ${reason}。touch できないまま流すと、前の作り済みで確かめることになるので流していない`]);
+          }
+          carried.touched = { ...touched, ...shared };
+          lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
+        }
+        const started = ctx.now();
+        const loadAtStart = load();
+        const r = runCheck(root, logDir, check, ctx.now);
+        results.push(r);
+        // 2 列で流す回は、結果の行を、みな終わってから設定の順に出す（下）。
+        if (side === undefined) lines.push(verdict(r));
+        if (kind !== undefined) {
+          const unwritten = recordCheck(ctx, root, recordRepo, check, kind, r, started, loadAtStart);
+          if (unwritten !== undefined) lines.push(`注意: ${r.name} の回を、流した重い命令の記録（roster heavy runs）に書けなかった（${unwritten}）。push は続ける`);
+        }
+      }
+      return undefined;
+    };
+    const refused = waitedOut !== undefined ? undefined : runList(twoLanes || lateSide ? mainLane : checks);
+    if (refused !== undefined) return refused;
+    if (side !== undefined) {
+      // 主の列が待ちで止まった時は、横の列も止める（もう push しない）。そうでなければ、横の列の終わりを待つ。
+      const stopped = waitedOut !== undefined || gaveUp !== undefined;
+      const out = stopped ? side.stop('主の列が待ちで止まった') : side.wait();
+      for (const r of out.results) {
+        results.push(r);
+        sideRan.add(r.name);
+      }
+      const index = new Map(checks.map((c, i) => [c.name, i]));
+      results.sort((a, b) => (index.get(a.name) ?? 0) - (index.get(b.name) ?? 0));
+      const loadMax = round(Math.max(carried.lanes?.loadStart ?? 0, out.loadMax ?? 0, load()));
+      carried.lanes = { mode: 'two', side: sideChecks.map(c => c.name), loadStart: carried.lanes?.loadStart ?? 0, loadMax };
+      lines.push(...results.map(verdict));
+      if (out.cut !== undefined) lines.push(`注意: 横の列を途中で止めた（${out.cut}）`);
+      lines.push(`2 列で流した: 主の列 ${mainLane.map(c => c.name).join('・')}／横の列 ${sideChecks.map(c => c.name).join('・')}（確かめの全体 ${secs(Math.round((Date.now() - checksStart) / 1000))}・1 分の load の最大 ${loadMax}）`);
+    }
+    else if (lateSide && waitedOut === undefined && gaveUp === undefined) {
+      const late = runList(sideChecks);
+      if (late !== undefined) return late;
+      // 結果は、2 列の回と同じく設定の順に並べる（review-9 の提案 5）。
+      const index = new Map(checks.map((c, i) => [c.name, i]));
+      results.sort((a, b) => (index.get(a.name) ?? 0) - (index.get(b.name) ?? 0));
+    }
+    if (carried.lanes?.mode === 'sequential' && results.length > 0) lines.push(`順に流した（横の列を起こさなかった）: ${carried.lanes.reason ?? ''}`);
+    if (results.length > 0) carried.checksSeconds = Math.round((Date.now() - checksStart) / 1000);
     // 待ちの上限を過ぎても、前の確かめの落ちが在れば、落ちを先に返す（10。打ち直しても同じ落ちで待つだけなので。review-3 の指摘 1）。
     const skipped = checks.length - results.length;
     if (waitedOut !== undefined && results.every(r => r.code === 0)) {
@@ -808,7 +901,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
       if (skipped > 0 && gaveUp !== undefined) lines.push('', `残りの確かめ ${skipped} つは、前の確かめが落ちた後に待つ訳（${gaveUp}）が出たので、待たずに流していない`);
       else if (skipped > 0) lines.push('', `残りの確かめ ${skipped} つは、重い確かめの重なりを待つ上限を過ぎたので流していない`);
       lines.push('', `push していない: 確かめ ${failed.length} つが落ちた（${failed.map(r => r.name).join('・')}）。直して commit し、もう 1 度 roster push`);
-      const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : failedRecord(r, checks.find(c => c.name === r.name), root));
+      const records = results.map((r): PushCheckRecord => r.code === 0 ? brief(r) : { ...failedRecord(r, checks.find(c => c.name === r.name), root), ...(sideRan.has(r.name) ? { lane: 'side' as const } : {}) });
       return finish({ repo, target, sha, checks: records, untrackedTests, code: PUSH_EXIT.failed, result: 'failed', ...waited(), ...carried }, lines);
     }
   }
