@@ -258,7 +258,7 @@ main への push のたびに https://uraitakahito.github.io/roster/ に出す�
 
 <figure data-archify="ci"></figure>
 
-図: PR では `test.yml`（試験）と `site.yml`（check・format:check。公開しない）が動き、CI が緑なら main に merge する。main では `test.yml` と `docs.yml`（check → upload-pages-artifact）が動き、`docs.yml` の後に `deploy-pages` が uraitakahito.github.io/roster/ に出す。
+図: PR では `test.yml`（job は 3 つ: 型・lint・doccheck の `lint`、試験の `test`、生成の検査の `gen`。並べて流す）と `site.yml`（check・format:check。公開しない）が動き、CI が緑なら main に merge する。main では `test.yml` と `docs.yml`（check → upload-pages-artifact）が動き、`docs.yml` の後に `deploy-pages` が uraitakahito.github.io/roster/ に出す。
 
 `deploy-pages` は、上げた直後の artifact を「0 個」と見て落ちることがある（上げた物が一覧に出るまでの遅れ）。`docs.yml` は落ちても job を止めず、30 秒おいて同じ回の中で 1 度だけやり直す。それでも落ちたら job は赤になる。そのときは `gh workflow run docs.yml --ref main` で新しい回を流す。落ちた回の `gh run rerun` は、前の試みの artifact が残って同じ名の物が 2 つになり、また落ちる。merge したメンバーは main の回が通ったかを見て、落ちていれば【merged】に書く（`/software-engineer` の 2）。
 
