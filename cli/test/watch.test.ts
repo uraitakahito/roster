@@ -319,7 +319,9 @@ describe('roster watch main', () => {
   test('merge の commit の workflow が、みな終わるまで見張る', async () => {
     const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'success')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'success')])] });
     const r = await watchMain(s.ctx, PR);
-    expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: main の workflow 2 つ（50 秒）'] });
+    expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: main の workflow 2 つ（25 秒）'] });
+    // 通ったのを見たら、5 秒の後に 2 度目を見る（local-28）。
+    expect(s.slept).toEqual([20_000, 5_000]);
     expect(s.asked).toContain('gh run list --repo o/r --commit abc123 --limit 100 --json workflowName,status,conclusion,event,createdAt,url');
   });
 
@@ -349,7 +351,7 @@ describe('roster watch main', () => {
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[1]).toMatch(/^ほかの main の workflow: 通った 1・まだ 0/);
-    expect(s.slept).toEqual([20_000, 30_000]);
+    expect(s.slept).toEqual([20_000, 20_000]);
   });
 
   test('落ちた workflow が分かっても、merge から 2 分の内は待つ。長さを過ぎたら、分かっている所で 10', async () => {
@@ -367,6 +369,33 @@ describe('roster watch main', () => {
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
     expect(r.lines[0]).toBe('落ちた: docs（https://x/runs/docs-2026-11-27T12:00:00Z）');
+  });
+
+  test('始めの 10 分は 20 秒おきに聞き、その後は間を延ばす（長くて 60 秒）', async () => {
+    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', '')])] });
+    expect((await watchMain(s.ctx, PR, { timeout: 14 })).code).toBe(WATCH_EXIT.timeout);
+    expect(s.slept.slice(0, 30)).toEqual(Array.from({ length: 30 }, () => 20_000));
+    expect(s.slept.slice(30)).toEqual([20_000, 30_000, 45_000, 60_000, 60_000, 25_000]);
+  });
+
+  test('1 度通った後にまた動き出したら、20 秒おきに戻る（2 度続けて見るまで通ったにしない）', async () => {
+    const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'completed', 'success')]), ok([run('test', 'completed', 'success'), run('docs', 'in_progress', '')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'success')])] });
+    const r = await watchMain(s.ctx, PR);
+    expect(r.code).toBe(WATCH_EXIT.passed);
+    expect(r.lines[0]).toMatch(/^通った: main の workflow 2 つ/);
+    expect(s.slept).toEqual([5_000, 20_000, 5_000]);
+  });
+
+  test('merge から 2 分の内は、終わっていても 5 秒おきにせず、2 分を過ぎてから 2 度見る', async () => {
+    const s = member({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([run('test', 'completed', 'success')])] });
+    expect((await watchMain(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
+    expect(s.slept).toEqual([20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 5_000]);
+  });
+
+  test('GitHub が応えない間は、始めの 10 分の内でも間を延ばす', async () => {
+    const s = member({ 'pr view': [merged()], 'run list': [HTTP_502, HTTP_502, ok([run('test', 'completed', 'success')])] });
+    expect((await watchMain(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
+    expect(s.slept).toEqual([20_000, 30_000, 5_000]);
   });
 
   test('merge していない PR は、聞き直さずに 1 で終わる', async () => {
