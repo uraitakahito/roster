@@ -38,7 +38,7 @@ describe('hello（TPM メンバー）', () => {
 
   test('Key と役 tpm・director の無い session は、TPM メンバーとして名乗れない（roster start で起こす。t-wr54）', async () => {
     const w = world({}, { ROSTER_KEY: '', ROSTER_ROLE: '' });
-    await expect(hello(w.tpm)).rejects.toThrow('TPM メンバーは roster start で起こします');
+    await expect(hello(w.tpm)).rejects.toThrow('Director と 1 班の TPM メンバーは CEO の roster start で、班の TPM メンバーは Director の roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします');
   });
 
   test('状態の model・effort は、同じ環境変数で roster start が出す 1 行と揃う', async () => {

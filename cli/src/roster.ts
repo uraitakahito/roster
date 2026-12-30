@@ -261,10 +261,12 @@ const START_HINT = 'CEO が roster start で起こし直し';
  * Director の部下の班の TPM メンバーは Director の roster assign（tpm-side.ts の subordinateTeam と同じ形）。行が無ければ、どちらかを決められないので両方。
  */
 export function relaunchHint(row: Pick<RoleRecord, 'key' | 'boss' | 'team' | 'cwd'> | undefined): string {
-  const team = (r: Pick<RoleRecord, 'key' | 'boss' | 'team' | 'cwd'>): string => `Director が roster assign ${r.key} --role tpm --cwd ${r.team ?? r.cwd ?? '<班の folder>'} で起こし直し`;
   if (row === undefined) return `組織の上の行なら ${START_HINT}、班の TPM メンバーなら Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こし直し`;
-  return row.boss === undefined || row.boss === CEO_BOSS ? START_HINT : team(row);
+  return row.boss === undefined || row.boss === CEO_BOSS ? START_HINT : `Director が ${subordinateAssign(row)} で起こし直し`;
 }
+
+/** 班の TPM メンバーを Director が起こし直す命令（roster roles の「消えた」と relaunchHint が同じ字を使う。local-6）。 */
+export const subordinateAssign = (r: Pick<RoleRecord, 'key' | 'team' | 'cwd'>): string => `roster assign ${r.key} --role tpm --cwd ${r.team ?? r.cwd}`;
 
 /**
  * TPM メンバーだけが打つ命令（メンバーに送る・メンバーを起こす・閉じる）を、メンバーの session（$ROSTER_KEY がある）から打ったら止める。

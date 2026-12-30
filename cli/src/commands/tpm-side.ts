@@ -17,7 +17,7 @@ import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
 import { actorOf, callLocalIssues, isLocalKey, LOCAL_KEY } from '../local-issues.ts';
-import { allRoles, assertKey, assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, isStaffKey, MAX_REPO_MEMBERS, OLD_TASK_KEY, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, writeRole, CEO_BOSS, type RoleRecord } from '../roster.ts';
+import { allRoles, assertKey, assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, isStaffKey, MAX_REPO_MEMBERS, OLD_TASK_KEY, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, subordinateAssign, writeRole, CEO_BOSS, type RoleRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { tpmKey } from '../command.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
@@ -63,7 +63,7 @@ export const recordedPaneTitle = (record: { project: string, title?: string }): 
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const key = rowKeyOf(ctx.env);
   const role = tpmRoleOf(ctx.env);
-  if (key === undefined || role === undefined) throw new TpmError('TPM メンバーは roster start で起こします（班の TPM メンバーは、Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします。$ROSTER_KEY と、役 tpm・director の $ROSTER_ROLE が無い session は、TPM メンバーとして名乗れません）');
+  if (key === undefined || role === undefined) throw new TpmError('Director と 1 班の TPM メンバーは CEO の roster start で、班の TPM メンバーは Director の roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします（$ROSTER_KEY と、役 tpm・director の $ROSTER_ROLE が無い session は、TPM メンバーとして名乗れません）');
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...skippedWarnings(ctx.config)];
   // TPM メンバーの居場所は利用者が作るので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ。設定の transport ではない）に聞き、居場所の印と一緒に覚える（後の命令は道具に聞かない）。
@@ -212,7 +212,7 @@ export async function roles(ctx: Context): Promise<string[]> {
     const gone = r.role === 'auditor'
       ? '消えた（居場所が無い。起こし直すのは CEO: roster audit start）'
       : isTpmRole(r.role)
-        ? (r.boss === undefined || r.boss === CEO_BOSS ? '消えた（居場所が無い。起こし直すのは CEO: roster start）' : `消えた（居場所が無い。起こし直すのは Director: roster assign ${r.key} --role tpm --cwd ${r.team ?? r.cwd}）`)
+        ? (r.boss === undefined || r.boss === CEO_BOSS ? '消えた（居場所が無い。起こし直すのは CEO: roster start）' : `消えた（居場所が無い。起こし直すのは Director: ${subordinateAssign(r)}）`)
         : isRepoMember(r)
           ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）`
           : '消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）';
