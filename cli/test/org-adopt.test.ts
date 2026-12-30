@@ -157,7 +157,7 @@ describe('組織の守りの file への書き込みの止め', () => {
     const files = orgFiles(as('software-engineer', ai()));
     const d = state().dir;
     for (const command of [
-      `sed -i 's/tpm/free/' ${files.config}`,
+      `sed -i 's/ceo/free/' ${files.config}`,
       `echo '{}' > ${files.good}`,
       `cat x | tee -a ${files.changes}`,
       `rm -rf ${d}`,
@@ -167,7 +167,7 @@ describe('組織の守りの file への書き込みの止め', () => {
     ]) {
       expect(touchesOrgFiles(command, eng(), files), command).toBeDefined();
     }
-    for (const command of [`cat ${files.config}`, `rm ${join(d, 'guard.jsonl')}`, `grep tpm ${files.good}`, 'sed -i s/a/b/ .claude/roles/config.jsonc']) {
+    for (const command of [`cat ${files.config}`, `rm ${join(d, 'guard.jsonl')}`, `grep guard ${files.good}`, 'sed -i s/a/b/ .claude/roles/config.jsonc']) {
       expect(touchesOrgFiles(command, command.startsWith('sed') ? ai() : eng(), files), command).toBeUndefined();
     }
   });
