@@ -1453,12 +1453,26 @@ export interface WriteCall {
   cwd: string
 }
 
+/** apply_patch の書く先の見出し（Codex CLI 0.179.0 の apply-patch の streaming_parser.rs が、整えた行の頭に当てる字）。 */
+const PATCH_HEADS = ['*** Add File: ', '*** Update File: ', '*** Delete File: ', '*** Move to: '] as const;
+
+/** Rust の str::trim が落とす空白（Unicode の White_Space）。JS の空白の class は U+0085 を含まないので足す（U+FEFF は多く落とすが、読む書く先が増えるだけ）。 */
+const RUST_TRIM = /^[\s\u0085]+|[\s\u0085]+$/g;
+
 /**
  * Codex CLI の apply_patch の字から、書く先の path を取り出す（*** Add File・Update File・Delete File・Move to の行。local-13 の review-9 の指摘 1）。
- * 行の頭と語の間の空白は緩く読む（読み落とした書く先が、守る folder の当てを抜けないように。local-24）。
+ * Codex と同じに、行を両端の Unicode の空白で整えてから見出しの頭を当て、残りを path にする（頭が NBSP・U+3000 などの見出しも Codex は受ける。local-24 の review-1 の指摘 1）。
+ * 見出しらしい行（整えた頭が *** で、見出しの語と : を持つ）を書く先として読めなければ、空を返す（読めない向きに倒す。読むだけのメンバーでは judgeWrite が止める）。
  */
 export function patchTargets(patch: string): string[] {
-  return [...patch.matchAll(/^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*(.+)$/gm)].map(m => m[1]!.trim());
+  const targets: string[] = [];
+  for (const line of patch.split('\n')) {
+    const trimmed = line.replace(RUST_TRIM, '');
+    const head = PATCH_HEADS.find(h => trimmed.startsWith(h));
+    if (head !== undefined) targets.push(trimmed.slice(head.length));
+    else if (/^\*\*\*.*(?:Add|Update|Delete)\s*File\s*:|^\*\*\*.*Move\s*to\s*:/i.test(trimmed)) return [];
+  }
+  return targets;
 }
 
 /**
@@ -1504,6 +1518,9 @@ function realPath(path: string): string {
   return join(realpathSync(dir), ...rest);
 }
 
+/** file system が字の case を区別しないとみなすか（macOS・Windows の既定。区別する volume では止めすぎるだけ）。 */
+const CASELESS_FS = process.platform === 'darwin' || process.platform === 'win32';
+
 /** 読むだけのメンバーが書き替えない folder（名は、止めた訳に出す字）。 */
 export interface Protected {
   name: string
@@ -1514,14 +1531,16 @@ export interface Protected {
  * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、守る folder（project・状態・ページの控え・台帳とほかの project の状態）の下を書き替えない。
  * 書く先がいくつもあれば（apply_patch）、1 つでも下なら止める。書く先を読めない呼び出しも止める（疑わしければ止める）。ほかのメンバーと TPM メンバーは通す。
  */
-export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: Protected[]): Verdict {
+export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: Protected[], caseless = CASELESS_FS): Verdict {
   const reader = readOnly(role);
   if (reader === undefined) return { allow: true };
   const { name, how } = reader;
   if (call.paths.length === 0) return { allow: false, reason: `${name}の ${call.tool} の書く先を読めないので止めます。${how}` };
+  // case を区別しない file system（macOS・Windows の既定）では、字の case を揃えて比べる（.CODEX/hooks.json も .codex に当てる。local-24 の review-1 の指摘 5）。
+  const fold = (p: string) => caseless ? p.toLowerCase() : p;
   for (const target of call.paths) {
     const path = realPath(resolve(call.cwd, target));
-    const hit = roots.find(r => path === realPath(r.dir) || path.startsWith(`${realPath(r.dir)}${sep}`));
+    const hit = roots.find(r => fold(path) === fold(realPath(r.dir)) || fold(path).startsWith(fold(`${realPath(r.dir)}${sep}`)));
     if (hit !== undefined) return { allow: false, reason: `${name}は、${hit.name} の下を書き替えません（repo・設定・記録は変えない）: ${path}。${how}` };
   }
   return { allow: true };
