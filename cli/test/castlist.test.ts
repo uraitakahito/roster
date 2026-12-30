@@ -347,6 +347,22 @@ describe('castlist が止まっている時', () => {
     expect(w.calls.some(c => c.cmd === 'container')).toBe(false);
   });
 
+  test('止まった字は、起こす役の名で言う（1 班は TPM メンバー、組織は Director。local-6）', async () => {
+    const said = async (config: Record<string, unknown>): Promise<string> => {
+      try {
+        await startTpm(world({ ...config, castlist: dead }).tpm);
+      }
+      catch (e) {
+        return (e as Error).message;
+      }
+      return '';
+    };
+    expect(await said({})).toContain('TPM メンバーは起こしていません（起こす 1 行も出していません）');
+    const org = await said({ org: true });
+    expect(org).toContain('Director は起こしていません（起こす 1 行も出していません）');
+    expect(org).not.toContain('TPM メンバーは起こしていません');
+  });
+
   test('roster assign はメンバーを起こさず、1 行と roster wait ceo "castlist を起こす" --hand を出す', async () => {
     const w = world({ castlist: dead });
     await hello(w.tpm);

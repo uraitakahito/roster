@@ -31,6 +31,15 @@ export const startRole = (config: Pick<RolesConfig, 'org'>): TpmRole => config.o
 export const tpmKey = (role: TpmRole): string => role === 'director' ? 'director' : TPM_PARTY;
 
 /**
+ * roster start が起こす TPM 側の役の、CEO に見せる名（Director か TPM メンバー。起こす・起こしていないの字に使う。local-6）。
+ * particle（を・は など）を渡せば後ろに付ける。英字で終わる名（Director）の後は、文書の書き方に合わせて空白を挟む。
+ */
+export const tpmSideName = (role: TpmRole, particle = ''): string => {
+  const name = role === 'director' ? 'Director' : 'TPM メンバー';
+  return particle === '' ? name : `${name}${/[A-Za-z]$/.test(name) ? ' ' : ''}${particle}`;
+};
+
+/**
  * dir に移って TPM メンバーの claude を起こす 1 行を返す。model などは env から resolveSettings('tpm', …) で決める。
  * env に書いてある ROSTER_MODEL などは、1 行の頭（PATH の隣）に写す。`ROSTER_MODEL=… roster start` と 1 回だけ付けた値も、
  * TPM メンバーの環境に入り、roster hello の状態と roster assign で起こすメンバーに効く（profile で export したときと揃う）。
@@ -53,7 +62,7 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
 }
 
 /**
- * roster start: project（ctx.project）で TPM メンバーを起こす 1 行を返す。castlist を設定していなければ buildCommand の 1 行だけ。
+ * roster start: project（ctx.project）で TPM 側の行（組織なら Director、無ければ TPM メンバー）を起こす 1 行を返す。castlist を設定していなければ buildCommand の 1 行だけ。
  * 設定していれば、起きているかを見て（止まっていれば 1 行を出さずに、CEO が打つ 1 行を添えて止める）、CEO を人のセッションとして登録し、
  * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（CEO）・頼んだ model と effort・起こしたばかりの印。
  * warnings は、castlist の時計がずれている時の 1 行（標準出力の 1 行と分けて出す）。
@@ -70,7 +79,7 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
     const { mcp, tpmMcp } = await withMcp();
     return { warnings: [], alert: missingCastlistWarning(ctx), infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp, startRole(ctx.config)) };
   }
-  const done = 'TPM メンバーは起こしていません（起こす 1 行も出していません）。';
+  const done = `${tpmSideName(startRole(ctx.config), 'は')}起こしていません（起こす 1 行も出していません）。`;
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
   const registered = await registerCeo(ctx, url);

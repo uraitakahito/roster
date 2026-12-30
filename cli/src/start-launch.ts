@@ -1,4 +1,4 @@
-// roster start が、その端末で TPM メンバーを起こす（t-59ea）。
+// roster start が、その端末で TPM 側の行（組織なら Director、無ければ TPM メンバー）を起こす（t-59ea）。
 // 起こすのは node でなく cli/bin/roster（sh）: node は起こす 1 行（--print と同じ字）を、sh が開いた fd（$ROSTER_START_FD）に書いて終わり、
 // sh が、手を入れる前の PATH（打った shell の環境）のまま、その 1 行を exec sh -c で動かす。
 // node の環境（nodenv の NODENV_*・PATH の頭の版の bin など）を claude に渡さず、claude の上に node も残らない（review-1 の指摘 1・3）。
@@ -36,8 +36,9 @@ export type LaunchChoice = 'launch' | 'write' | 'cancel';
  * canWrite（足りない設定を写して書ける）が無ければ、今までどおり Enter（どの字の後でも）で launch。
  * canWrite が在れば、w と Enter で write、空の Enter で launch、ほかの字は何もせずに聞き直す（打ち違いの y で、書かずに起きない）。
  * Ctrl-C か入力の終わりで cancel。読み終えたら readline を閉じ、stdin を離す（node はこの後すぐ終わり、claude は sh が起こす）。
+ * name は問いに出す、起こす役の名と「を」（command.ts の tpmSideName(role, 'を')。組織なら「Director を」）。
  */
-export function askLaunch(canWrite: boolean, input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stderr): Promise<LaunchChoice> {
+export function askLaunch(canWrite: boolean, input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stderr, name = 'TPM メンバーを'): Promise<LaunchChoice> {
   return new Promise((resolve) => {
     const rl = createInterface({ input, output });
     let done = false;
@@ -61,7 +62,7 @@ export function askLaunch(canWrite: boolean, input: NodeJS.ReadableStream = proc
     });
     rl.setPrompt(canWrite
       ? 'roster: w と Enter: 足りない設定を書いてから起こす／Enter: 書かずに起こす／Ctrl-C: やめる '
-      : 'roster: 上の警告を読んだら、Enter で TPM メンバーを起こします（やめるなら Ctrl-C）');
+      : `roster: 上の警告を読んだら、Enter で ${name}起こします（やめるなら Ctrl-C）`);
     rl.prompt();
   });
 }

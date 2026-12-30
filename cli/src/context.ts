@@ -48,7 +48,7 @@ export interface Clients {
 
 /** 命令が動くときの周り。命令はみなこれを受け取り、試験では偽物の道具を入れて組む。 */
 export interface Context {
-  /** TPM メンバーを起こした folder。設定（ここと直下の folder の .claude/roles/config.jsonc）と状態はここで決まる。 */
+  /** 自分の班の project の folder（名簿の行の team。無ければ $ROSTER_PROJECT か組織の project。createContext）。設定（ここと直下の folder の .claude/roles/config.jsonc）はここで決まる。状態の folder は組織の物（state）。 */
   project: string
   /** project の folder とその直下の folder の設定を合わせた物。 */
   config: RolesConfig

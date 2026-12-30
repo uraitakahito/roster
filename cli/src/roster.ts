@@ -249,9 +249,24 @@ export function sweepsOrg(ctx: Context): boolean {
 /** 班の TPM メンバーの宛先（名乗った TPM 側の行）。名乗る前なら止める。 */
 export function requireTpm(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role' | 'boss'>): RoleRecord & { address: string } {
   const tpm = teamTpmOf(ctx, record);
-  if (tpm?.address === undefined) throw new TpmError('TPM メンバーの宛先がありません（CEO が roster start で TPM メンバーを起こし、TPM メンバーが roster hello を打つ）');
+  if (tpm?.address === undefined) throw new TpmError(`TPM メンバーの宛先がありません（${relaunchHint(tpm)}、名乗った（roster hello）後に打ち直す）`);
   return tpm as RoleRecord & { address: string };
 }
+
+/** CEO の roster start が起こす行（Director か、Director の無い組織の TPM メンバー）を起こし直す字。 */
+const START_HINT = 'CEO が roster start で起こし直し';
+
+/**
+ * 宛先の無い TPM 側の行を、誰が起こし直すか（local-6）: 上の行（boss が CEO・boss の無い前の版の行）は CEO の roster start、
+ * Director の部下の班の TPM メンバーは Director の roster assign（tpm-side.ts の subordinateTeam と同じ形）。行が無ければ、どちらかを決められないので両方。
+ */
+export function relaunchHint(row: Pick<RoleRecord, 'key' | 'boss' | 'team' | 'cwd'> | undefined): string {
+  if (row === undefined) return `組織の上の行なら ${START_HINT}、班の TPM メンバーなら Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こし直し`;
+  return row.boss === undefined || row.boss === CEO_BOSS ? START_HINT : `Director が ${subordinateAssign(row)} で起こし直し`;
+}
+
+/** 班の TPM メンバーを Director が起こし直す命令（roster roles の「消えた」と relaunchHint が同じ字を使う。local-6）。 */
+export const subordinateAssign = (r: Pick<RoleRecord, 'key' | 'team' | 'cwd'>): string => `roster assign ${r.key} --role tpm --cwd ${r.team ?? r.cwd}`;
 
 /**
  * TPM メンバーだけが打つ命令（メンバーに送る・メンバーを起こす・閉じる）を、メンバーの session（$ROSTER_KEY がある）から打ったら止める。

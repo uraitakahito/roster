@@ -1,5 +1,5 @@
 // roster が持つ状態（TPM メンバーの宛先・メンバーの名簿・承認・送ったメッセージ）の置き場。
-// project（TPM メンバーを起こした folder）ごとに folder を分け、1 件 1 ファイルで書く（メンバーが同時に書いてもぶつからない）。
+// 組織（org.ts。組織が無ければ roster start を打った project）ごとに folder を分け、1 件 1 ファイルで書く（メンバーが同時に書いてもぶつからない）。
 // 1 件 1 ファイルは .jsonc（config.jsonc と同じ parseJsonc で読む）、足していく記録は 1 行 1 件の .jsonl。
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

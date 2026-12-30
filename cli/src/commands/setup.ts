@@ -1,7 +1,7 @@
 // roster setup: 新しい環境で、CEO が 1 度打つ準備の命令（t-85wv の plan-4）。
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・画面のサーバー（lightboard。board.ts）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
-//   #0 打つのは TPM メンバーを起こす project の folder（config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
+//   #0 打つのは roster start を打つ project の folder（組織があれば組織の folder。config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
 //   #1 打てるのは CEO の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
@@ -1054,7 +1054,7 @@ function requireProject(ctx: Context): string {
   const config = join(ctx.project, '.claude', 'roles', 'config.jsonc');
   const url = castlistUrl(ctx);
   if (!existsSync(config) || url === undefined) {
-    throw new TpmError(`roster setup は、TPM メンバーを起こす project の folder（.claude/roles/config.jsonc に castlist の設定がある folder）で打ちます。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定がありません' : '.claude/roles/config.jsonc がありません'}。何も作っていません`);
+    throw new TpmError(`roster setup は、roster start を打つ project の folder（組織があれば組織の folder。.claude/roles/config.jsonc に castlist の設定がある folder）で打ちます。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定がありません' : '.claude/roles/config.jsonc がありません'}。何も作っていません`);
   }
   return url;
 }
@@ -1169,7 +1169,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     if (!deferred) {
       const v = await verify(ctx, deps, url, legacy, declared, raised);
-      return { lines: [...v.lines, v.ok ? '準備ができました。TPM メンバーを起こせます（roster start）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜8 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
   }

@@ -72,6 +72,21 @@ describe('askLaunch', () => {
     await expect(p).resolves.toBe('write');
     expect(said.split('w と Enter').length - 1).toBe(2);
   });
+  test('問いに、起こす役の名を出す（既定は TPM メンバー。local-6）', async () => {
+    const said = async (name?: string): Promise<string> => {
+      const { input, output } = streams();
+      let text = '';
+      output.on('data', (d: Buffer) => {
+        text += d.toString();
+      });
+      const p = name === undefined ? askLaunch(false, input, output) : askLaunch(false, input, output, name);
+      input.write('\n');
+      await p;
+      return text;
+    };
+    expect(await said()).toContain('Enter で TPM メンバーを起こします');
+    expect(await said('Director を')).toContain('Enter で Director を起こします');
+  });
   test('入力が終われば cancel', async () => {
     const { input, output } = streams();
     const p = askLaunch(true, input, output);
@@ -93,11 +108,16 @@ const dropping = (env: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(env).filter(([name]) => !MAY_DIFFER.includes(name)));
 
 describe.skipIf(inPty(['x']) === undefined)('1 行を打った時と、roster start が起こした時は同じ', () => {
-  test('偽の claude が受けた引数・folder・環境変数（全部）が同じ。node の環境は入らず、Enter の後の字は claude に届く', () => {
+  // 1 班（設定の無い folder）と組織（設定の欄 org が真の folder）。組織なら問いと起こす字が Director になり、最初の入力は /director（local-6）。
+  test.each([
+    { prompt: '/tpm', name: 'TPM メンバーを', config: undefined },
+    { prompt: '/director', name: 'Director を', config: '{ "org": true }' },
+  ])('偽の claude が受けた引数・folder・環境変数（全部）が同じ。node の環境は入らず、Enter の後の字は claude に届く（$prompt）', ({ prompt, name, config }) => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'start-launch-')));
     // ai の folder の外（一時の folder）で、打った folder と違う folder を名指す。名に空白を入れ、引用も確かめる。
     const work = join(scratch, 'my work');
     mkdirSync(join(work, '.claude', 'roles'), { recursive: true });
+    if (config !== undefined) writeFileSync(join(work, '.claude', 'roles', 'config.jsonc'), config);
     const fake = join(scratch, 'fake-bin');
     mkdirSync(fake);
     // 偽の claude: 受けた argv・cwd・環境変数の全部を $OUT に書き、1 行を読んで $OUT.input に書く。
@@ -139,10 +159,10 @@ if (process.env.READ_LINE === '1') {
     const read = (f: string) => JSON.parse(readFileSync(f, 'utf8')) as { argv: string[], cwd: string, env: Record<string, string> };
     const a = read(byLine);
     const b = read(byRun);
-    expect(shown).toContain('TPM メンバーを起こします');
+    expect(shown).toContain(`roster: ${name}起こします（`);
     expect(b.argv).toEqual(a.argv);
     expect(b.argv).toContain('--settings');
-    expect(b.argv.at(-1)).toBe('/tpm');
+    expect(b.argv.at(-1)).toBe(prompt);
     expect(b.cwd).toBe(work);
     expect(a.cwd).toBe(work);
     expect(dropping({ ...b.env, READ_LINE: '', OUT: '' })).toEqual(dropping({ ...a.env, READ_LINE: '', OUT: '' }));
