@@ -1,8 +1,8 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { gitReason, parsePushChecks, push as pushNow, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushOptions, type PushRecord, type PushResult } from '../src/commands/push.ts';
+import { checkKind, gitReason, parsePushChecks, push as pushNow, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushOptions, type PushRecord, type PushResult } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
 import { PERMITS_FILE, PERMITS_HEAD, permitsDir } from '../src/heavy.ts';
@@ -677,6 +677,131 @@ describe('push の欄を読む', () => {
     expect(() => parsePushChecks('{"push":{"checks":[{"name":"a","run":"true"}]}}', 'x')).toThrow('run');
     expect(() => parsePushChecks('{"push":{"checks":[{"name":"a","run":["t"],"dir":"../x"}]}}', 'x')).toThrow('dir');
     expect(() => parsePushChecks('{"push":{"checks":[{"name":"a","run":["t"]},{"name":"a","run":["t"]}]}}', 'x')).toThrow('2 つ');
+  });
+});
+
+describe('確かめを 2 列で流す（lane: side。local-28）', () => {
+  /** file ができるまで待つ確かめ（5 秒で諦めて落ちる）。順に流すと、相手がまだ流れていないので落ちる。 */
+  const waitsFor = (file: string): string[] => ['node', '-e', `const fs=require('fs');const t=Date.now();(function w(){if(fs.existsSync(${JSON.stringify(file)}))process.exit(0);if(Date.now()-t>5000){console.log('相手が来ない');process.exit(9)}setTimeout(w,20)})()`];
+  const touches = (file: string): string[] => ['node', '-e', `require('fs').writeFileSync(${JSON.stringify(file)},'')`];
+  const marks = (): string => mkdtempSync(join(tmpdir(), 'roster-lane-'));
+  const logDirOf = (rec: PushRecord | undefined): string => dirname(rec?.checks.find(c => c.log !== undefined)?.log ?? '');
+
+  test('横の列の確かめは、主の列と同じ時に流れ、結果は設定の順に出て、記録に列と全体の秒が残る', () => {
+    const d = marks();
+    // 主の列は横の印を待ち、横の列は主の印を待つ: 同じ時に流れていなければ、どちらかが落ちる。
+    const r = repo([
+      { name: 'lint', run: ['node', '-e', `require('fs').writeFileSync(${JSON.stringify(join(d, 'side'))},'');${waitsFor(join(d, 'main'))[2] as string}`], lane: 'side' },
+      { name: 'test', run: ['node', '-e', `require('fs').writeFileSync(${JSON.stringify(join(d, 'main'))},'');${waitsFor(join(d, 'side'))[2] as string}`] },
+      { name: 'fmt', run: PASS, lane: 'side' },
+    ]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.lines.join('\n')).not.toContain('落ちた');
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    const verdicts = res.lines.filter(l => l.startsWith('通った: '));
+    expect(verdicts.map(l => l.slice(5, l.indexOf('（')))).toEqual(['lint', 'test', 'fmt']);
+    expect(res.lines.join('\n')).toMatch(/2 列で流した: 主の列 test／横の列 lint・fmt（確かめの全体 \d+ 秒・1 分の load の最大 [\d.]+）/);
+    const rec = r.records().at(-1);
+    expect(rec).toMatchObject({ result: 'pushed', checks: [{ name: 'lint', code: 0, lane: 'side' }, { name: 'test', code: 0 }, { name: 'fmt', code: 0, lane: 'side' }], lanes: { mode: 'two', side: ['lint', 'fmt'], loadStart: 0 } });
+    expect(rec?.checks[1]?.lane).toBeUndefined();
+    expect(rec?.lanes?.loadMax).toEqual(expect.any(Number));
+    expect(rec?.checksSeconds).toEqual(expect.any(Number));
+  });
+
+  test('横の列の確かめが落ちれば push せず 10。落ちた log の終わりを今と同じ形で出し、記録に log の path を残す', () => {
+    const r = repo([{ name: 'test', run: PASS }, { name: 'lint', run: FAIL, lane: 'side' }, { name: 'fmt', run: PASS, lane: 'side' }]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    const out = res.lines.join('\n');
+    expect(out).toContain('落ちた: lint（終了コード 3');
+    expect(out).toContain('通った: fmt');
+    expect(out).toMatch(/--- lint の出力の終わり（全部は .*lint\.log）\nboom-line/);
+    expect(out).toContain('push していない: 確かめ 1 つが落ちた（lint）');
+    const rec = r.records().at(-1);
+    expect(rec?.checks.find(c => c.name === 'lint')).toMatchObject({ code: 3, lane: 'side' });
+    expect(rec?.checks.find(c => c.name === 'lint')?.log).toMatch(/lint\.log$/);
+    expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
+  });
+
+  test('主の列が落ちても、横の列の終わりを待って、みなの結果を出す', () => {
+    const r = repo([{ name: 'lint', run: PASS, lane: 'side' }, { name: 'test', run: FAIL }]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(res.lines.join('\n')).toContain('通った: lint');
+    expect(res.lines.join('\n')).toContain('落ちた: test（終了コード 3');
+  });
+
+  test('横の列を起こす時の load が 20 以上なら、横を起こさずに設定の順に流し、記録に残す', () => {
+    const d = marks();
+    // 順に流れるなら、lint は test より先に終わる（test の印はまだ無い）。
+    const r = repo([{ name: 'lint', run: touches(join(d, 'lint')), lane: 'side' }, { name: 'test', run: waitsFor(join(d, 'lint')) }]);
+    const res = push(r.ctx, { cwd: r.work, load: () => 25 });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(res.lines.join('\n')).toContain('順に流した（横の列を起こさなかった）: 横の列を起こす時の 1 分の load が 25（20 以上）');
+    expect(res.lines.join('\n')).not.toContain('2 列で流した');
+    const rec = r.records().at(-1);
+    expect(rec?.lanes).toEqual({ mode: 'sequential', side: ['lint'], loadStart: 25, reason: '横の列を起こす時の 1 分の load が 25（20 以上）' });
+    expect(rec?.checks.every(c => c.lane === undefined)).toBe(true);
+  });
+
+  test('横の列の確かめが時間切れになったら落ちた（時間切れ）にし、止めた後に孫を残さない', () => {
+    const d = marks();
+    const pidFile = join(d, 'pid');
+    // 確かめ（sh）が孫（sleep）を起こして待つ。sh を止めても孫は残るので、group ごと片付けるのを見る。
+    const r = repo([{ name: 'test', run: PASS }, { name: 'slow', run: ['sh', '-c', `sleep 60 & echo $! > ${pidFile}; wait`], lane: 'side', timeoutSeconds: 1 }]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(res.lines.join('\n')).toContain('落ちた: slow（終了コード 124');
+    expect(res.lines.join('\n')).toContain('時間切れ');
+    expect(r.records().at(-1)?.checks.find(c => c.name === 'slow')).toMatchObject({ timedOut: true, lane: 'side' });
+    const grandchild = Number(readFileSync(pidFile, 'utf8').trim());
+    const gone = (): boolean => exec('ps', ['-o', 'stat=', '-p', String(grandchild)]).stdout.trim() === '';
+    for (let i = 0; i < 50 && !gone(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    expect(gone()).toBe(true);
+  });
+
+  test('横の列の子は、結果を log の folder の side.json に置く（確かめごとの log は今と同じ path）', () => {
+    const r = repo([{ name: 'test', run: PASS }, { name: 'lint', run: FAIL, lane: 'side' }]);
+    push(r.ctx, { cwd: r.work });
+    const dir = logDirOf(r.records().at(-1));
+    expect(existsSync(join(dir, 'side.json'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, 'side.json'), 'utf8'))).toMatchObject({ done: true, results: [{ name: 'lint', code: 3 }] });
+    expect(readFileSync(join(dir, 'lint.log'), 'utf8')).toContain('boom-line');
+  });
+
+  test('みな横の列（主の列が無い）なら、列に分けずに順に流す', () => {
+    const r = repo([{ name: 'a', run: PASS, lane: 'side' }, { name: 'b', run: PASS, lane: 'side' }]);
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(res.lines.join('\n')).not.toContain('2 列で流した');
+    expect(r.records().at(-1)?.lanes).toBeUndefined();
+  });
+
+  test('重い種の確かめを横の列に書くと断る。lane は side だけ', () => {
+    expect(() => parsePushChecks(JSON.stringify({ push: { checks: [{ name: 't', run: ['vitest', 'run'], lane: 'side' }] } }), 'x')).toThrow('横の列（lane: side）に書けない');
+    expect(() => parsePushChecks(JSON.stringify({ push: { checks: [{ name: 't', run: ['cargo', 'test'], lane: 'side' }] } }), 'x')).toThrow('重い種（cargo）');
+    expect(() => parsePushChecks(JSON.stringify({ push: { checks: [{ name: 't', run: ['true'], lane: 'main' }] } }), 'x')).toThrow('lane は "side" だけ');
+    expect(parsePushChecks(JSON.stringify({ push: { checks: [{ name: 't', run: ['true'], lane: 'side' }] } }), 'x')).toEqual([{ name: 't', run: ['true'], lane: 'side' }]);
+    const r = repo([{ name: 'ok', run: PASS }]);
+    writeFileSync(join(r.work, '.claude', 'roles', 'config.jsonc'), configText([{ name: 'ok', run: PASS }, { ...vitestCheck('t'), lane: 'side' }]));
+    sh(r.work, 'commit', '--quiet', '-am', 'lane');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.error);
+    expect(res.lines.join('\n')).toContain('横の列（lane: side）に書けない');
+  });
+
+  test('lane を足した・外した確かめは、一覧の差に「変えた」と出る', () => {
+    const r = repo([{ name: 'test', run: PASS }, { name: 'lint', run: PASS }]);
+    writeFileSync(join(r.work, '.claude', 'roles', 'config.jsonc'), configText([{ name: 'test', run: PASS }, { name: 'lint', run: PASS, lane: 'side' }]));
+    sh(r.work, 'commit', '--quiet', '-am', 'lane');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(res.lines.join('\n')).toContain('変えた: lint（lane）');
+  });
+
+  test('並べの数を絞った試験の命令も、vitest の種と読む（環境で 1 本ずつの数えに入る）', () => {
+    expect(checkKind({ name: 't', run: ['pnpm', 'exec', 'vitest', 'run', '--maxWorkers=4'] })).toBe('vitest');
+    expect(checkKind({ name: 't', run: ['pnpm', 'test'] })).toBe('vitest');
   });
 });
 
