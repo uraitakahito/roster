@@ -1,7 +1,9 @@
 // 軽い枠の内の回の形・出力先（heavy-light.ts）と、process group の止め方（heavy-group.ts）と、止めきれなかった回の数え（stuckAlive）（local-5）。
 // file は替えた口（LightFs）で見せ、process は動かさない（GroupOps を替える）。
 import { describe, expect, test } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { PROCESS_TIMEOUT } from './limits.ts';
 import { KILL_WAIT_MS, realGroupOps, runInGroup, settleGroup, TERM_WAIT_MS, type GroupOps } from '../src/heavy-group.ts';
 import { type LightFs, lightShape, realish } from '../src/heavy-light.ts';
 import { stuckAlive } from '../src/heavy-runs.ts';
@@ -215,6 +217,45 @@ describe('本物の process group（runInGroup）', () => {
     expect(r.status).toBe(1);
     expect(r.stuck).toHaveLength(1);
     process.kill(r.stuck[0]?.pid ?? 0, 'SIGKILL');
+  });
+
+  test('止めても直の子が残った時、roster の process は子を待たずに終わる（別の process で起こし、終了コード 1 で終わるのを見る）', async () => {
+    const src = join(import.meta.dirname, '..', 'src', 'heavy-group.ts');
+    const code = `
+      const { runInGroup, realGroupOps } = await import(${JSON.stringify(src)});
+      const ops = { ...realGroupOps(() => undefined), members: pgid => [pgid], signal: () => undefined, sleep: () => Promise.resolve() };
+      const r = await runInGroup(['sleep', '37.${process.pid}6'], process.env, { limitMs: 100, everyMs: 20, check: () => undefined }, ops, { capture: true });
+      process.stdout.write(String(r.stuck[0]?.pid ?? 0));
+      process.exitCode = r.status;
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: process.env.PATH ?? '' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.setEncoding('utf8').on('data', (d: string) => {
+      out += d;
+    });
+    try {
+      const status = await new Promise<number | null>(done => child.on('exit', s => done(s)));
+      expect(status).toBe(1);
+      expect(Number(out)).toBeGreaterThan(0);
+    }
+    finally {
+      const left = Number(out);
+      if (Number.isInteger(left) && left > 0) {
+        try {
+          process.kill(left, 'SIGKILL');
+        }
+        catch {
+          // もう居ない。
+        }
+      }
+    }
+  }, PROCESS_TIMEOUT);
+
+  test('出力を集める形（撮り）は、まとまった出力も末尾まで返す', async () => {
+    const r = await runInGroup(['sh', '-c', 'i=0; while [ $i -lt 2000 ]; do echo "line $i ................................................"; i=$((i+1)); done'], process.env, { limitMs: 60_000, everyMs: 50, check: () => undefined }, ops, { capture: true });
+    expect(r.status).toBe(0);
+    expect(r.stdout?.trim().split('\n')).toHaveLength(2000);
+    expect(r.stdout?.trim().endsWith('line 1999 ................................................')).toBe(true);
   });
 
   test('出力を集める形（撮り）は stdout・stderr を返す。group の孫が pipe を持っても、子が終われば片付けて返す', async () => {

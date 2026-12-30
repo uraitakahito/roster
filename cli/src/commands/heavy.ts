@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
+import { groupMembers } from '../heavy-group.ts';
 import { realProcs } from '../mail.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { assertKey } from '../roster.ts';
@@ -202,7 +203,7 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
  * DevOps Engineer メンバーが許しの内かを判じる時と、メンバーが【done】・結果のページに流した数を書く時に読む（人の手の数えを道具へ移す。roster#758）。
  * 既定は今から 60 分前より後の回。--slot は、その始まりの枠の内の回だけ（--since は見ない）。
  */
-export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = realProcs): string[] {
+export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = { ...realProcs, group: groupMembers }): string[] {
   const at = ctx.now();
   const runs = readRuns(permitsDir(ctx));
   const since = options.since ?? 60;

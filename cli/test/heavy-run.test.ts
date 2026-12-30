@@ -12,7 +12,7 @@ import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
 import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
-import { keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
+import { keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart, type StuckProc } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
 
 const NOW = '2026-12-27T12:00:00.000Z';
@@ -749,7 +749,7 @@ describe('軽い枠の内の回（local-5）', () => {
     clock.now = new Date(Date.parse(NOW) + 2000);
   }
   /** 本物の file の口（cargo の家は一時の folder にする。手元の ~/.cargo の設定を読まない）と、group の替え（ran に残す）。 */
-  function lightFake(worktree: string, over: Parameters<typeof fake>[1] = {}, group: Partial<{ stopped: string, stuck: { pid: number, started?: string }[], checks: number, state: { running: boolean } }> = {}) {
+  function lightFake(worktree: string, over: Parameters<typeof fake>[1] = {}, group: Partial<{ stopped: string, stuck: StuckProc[], checks: number, state: { running: boolean } }> = {}) {
     const grouped: string[][] = [];
     const f = fake(worktree, {
       lightFs: realLightFs({ CARGO_HOME: join(dirname(worktree), 'cargo-home') }),
@@ -899,5 +899,30 @@ describe('軽い枠の内の回（local-5）', () => {
       return Promise.resolve();
     } });
     expect(await heavyRun(ctx, ['cargo', 'test'], g.deps)).toBe(RUN_BUSY);
+  });
+
+  test('確かめられない group は pid でなく group の番号で案内し、heavy runs の字と次の回の判じは group の照会で揃う', async () => {
+    const { ctx, worktree } = setup();
+    pair(ctx);
+    const f = lightFake(worktree, {}, { stopped: '5 分を越えた', stuck: [{ pid: 8200, group: true }] });
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_REFUSED);
+    expect(f.lines.join('\n')).toContain('group 8200（中を確かめられない）');
+    expect(f.lines.join('\n')).toContain('ps -A -o pid,pgid,command');
+    expect(f.lines.join('\n')).not.toContain('kill 8200');
+    // 子だけが残る間は、heavy runs も次の回も残りと読み、group が空けば両方とも残りと読まない。
+    let members: number[] | undefined = [8201];
+    const procs = { self: 4242, startedAt: () => 'x', list: () => [], group: () => members };
+    expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).toContain('止めきれない');
+    const g = lightFake(worktree, { procs, sleep: (ms) => {
+      clock.now = new Date(clock.now.getTime() + ms);
+      return Promise.resolve();
+    } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], g.deps)).toBe(RUN_BUSY);
+    members = undefined;
+    expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).toContain('止めきれない');
+    members = [];
+    expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).not.toContain('止めきれない');
+    const h = lightFake(worktree, { procs });
+    expect(await heavyRun(ctx, ['cargo', 'test'], h.deps)).toBe(0);
   });
 });

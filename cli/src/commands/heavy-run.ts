@@ -16,7 +16,7 @@ import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.t
 import { walkPrefix } from '../guard.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
-import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
@@ -431,7 +431,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     deps.print(`roster heavy run: 重なる間に load が ${LIGHT_STOP_LOAD} を越えたので、後から始まったこの枠を止めた。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（軽い枠が重なる間に load ${stopLoad.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった枠なので止めた。重なる枠: ${stopLoad.partner.key} の ${stopLoad.partner.from} から）。受けた枠の始まり: ${mySlot.from}`)} --why "軽い枠の止め（protocol.md の「roster を動かす環境の負荷」）"`);
   }
   if (stuck.length > 0) {
-    deps.print(`roster heavy run: 止めきれない process が残っています（${stuckText(stuck)}）。居る間は、この回を流れている回に数えます。${stuck.some(p => p.group !== true) ? 'pid を名指して止めてください（kill <pid>）' : ''}${stuck.some(p => p.group === true) ? `group の中は ps -A -o pid,pgid,command で見て、pid を名指して止めてください` : ''}`);
+    deps.print(`roster heavy run: 止めきれない process が残っています（${stuckText(stuck)}）。居る間は、この回を流れている回に数えます。${stuckGuide(stuck)}`);
     return RUN_REFUSED;
   }
   return code;

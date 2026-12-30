@@ -229,6 +229,16 @@ export interface RunProcs {
 /** 止めきれなかった process の字（照会できなかった group は、pid でなく group の番号と書く。kill の的に読ませない）。 */
 export const stuckText = (stuck: StuckProc[]): string => stuck.map(p => p.group === true ? `group ${p.pid}（中を確かめられない）` : `pid ${p.pid}`).join('・');
 
+/** 止めきれなかった process の止め方の案内（pid は名指して kill、確かめられない group は中を ps で見てから。heavy run と撮りが使う。review-7 の 4）。 */
+export function stuckGuide(stuck: StuckProc[]): string {
+  const pids = stuck.filter(p => p.group !== true).map(p => p.pid);
+  const groups = stuck.filter(p => p.group === true).map(p => p.pid);
+  return [
+    ...(pids.length === 0 ? [] : [`pid を名指して止めてください（kill ${pids.join(' ')}）`]),
+    ...(groups.length === 0 ? [] : [`group ${groups.join('・')} の中は ps -A -o pid,pgid,command で見て、居る pid を名指して止めてください（group の番号を kill に書かない）`]),
+  ].join('。');
+}
+
 /**
  * 止めきれなかった process のどれかが居るか。ps の写しが読めない時は居ると読む（照会の落ちを消えたと読まない。review-5 の提案 2）。
  * 写しに pid が在り、始まった時刻が読めない（照会の落ち）か記録と合えば居る。写しに無ければ消えた。

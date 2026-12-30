@@ -385,7 +385,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       process.exitCode = r.code;
     });
 
-  const heavy = program.command('heavy').description('CPU負荷が高い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人）');
+  const heavy = program.command('heavy').description('CPU負荷が高い試しの許し（roster を動かす環境に 1 つの記録を、鍵の中で読み書きする。同時に 1 人。軽い枠（--light）だけは 2 つまで重ねてよい）');
   heavy.command('permit <key>').description('DevOps Engineer メンバーが、メンバーのCPU負荷が高い試しを許す行を書く（時刻の重なる許しが在れば書かない。ただし --light の軽い枠は、別の Key の軽い枠 1 つと load 20 未満なら重ねて書く。先の枠も約束できる。頭の「答え:」の行を【done】に写す。終了コード: 0 許した／10 待たせる／1 書けない）')
     .requiredOption('--what <何を>', '何を流すか（1 行）')
     .requiredOption('--minutes <分>', '許す長さ（分。1〜60）')

@@ -9,6 +9,8 @@ import type { StuckProc } from './heavy-runs.ts';
 export const TERM_WAIT_MS = 10_000;
 /** SIGKILL の後、group が空くのを待つ長さ（ms）。 */
 export const KILL_WAIT_MS = 5_000;
+/** 撮りが正しく終わった後、出力の pipe が閉じるのを待つ上限（ms。孫が pipe を持ち続けても、ここで切る）。 */
+export const CLOSE_WAIT_MS = 2_000;
 /** 空くのを見直す間（ms）。 */
 const GROUP_POLL_MS = 500;
 
@@ -126,6 +128,16 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
     for (const sig of signals) process.on(sig, pass);
     let finished = false;
     let exited = false;
+    // 出力の pipe が閉じた時（撮りの出力を読み終えた時）。
+    const closed = new Promise<void>((resolve) => {
+      child.on('close', () => resolve());
+    });
+    /** 子の参照と pipe を外す（直の子が残っても、roster の process が終わりを待たないように。review-7 の 1）。 */
+    const release = (): void => {
+      child.unref();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
     const finish = (status: number | null, signal: string | null, stuck: StuckProc[]): void => {
       if (finished) return;
       finished = true;
@@ -141,7 +153,10 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
       stopping = settleGroup(pgid, ops);
       // 止めても直の子が残れば close は来ない。止めの結びで結果を決める（review-6 の 3）。
       void stopping.then((stuck) => {
-        if (stuck.length > 0 && !exited) finish(null, 'SIGKILL', stuck);
+        if (stuck.length > 0 && !exited) {
+          release();
+          finish(null, 'SIGKILL', stuck);
+        }
       });
     };
     const watch = setInterval(() => {
@@ -163,6 +178,13 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
       clearInterval(watch);
       // 子が終わった後も group に残り（pnpm・shell の下の試験・Chrome の helper）が居れば片付ける。止める途中なら、その結びを待つ。
       const stuck = stopping !== undefined ? await stopping : pgid === undefined ? [] : await settleGroup(pgid, ops);
+      // 出力を集める時は、group を片付けた後、pipe が閉じる（読み終える）のを CLOSE_WAIT_MS まで待つ（exit の時点では末尾が残りうる。review-7 の 3）。
+      if (how.capture === true) await Promise.race([closed, ops.sleep(CLOSE_WAIT_MS)]);
+      if (stuck.length > 0) release();
+      else {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }
       finish(status, signal, stuck);
     };
     child.on('error', (e) => {

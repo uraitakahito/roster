@@ -9,7 +9,7 @@ import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeCh
 import type { Context } from '../context.ts';
 import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
 import { groupMembers, realGroupOps, runInGroup } from '../heavy-group.ts';
-import { type RunEnd, type StuckProc, stuckText } from '../heavy-runs.ts';
+import { type RunEnd, type StuckProc, stuckGuide, stuckText } from '../heavy-runs.ts';
 import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
 import { shellQuote } from '../shell.ts';
 import { realProcs } from '../mail.ts';
@@ -258,7 +258,7 @@ async function runChrome(ctx: Context, args: string[], options: ChromeOptions, o
         return stop === undefined ? undefined : `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い枠）`;
       } });
       const kept = { ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(r.stuck.length === 0 ? {} : { stuck: r.stuck }) };
-      const left = r.stuck.length === 0 ? '' : `roster chrome: 止めきれない process が残っています（${stuckText(r.stuck)}）。居る間は撮りが流れていると数えます。pid を名指して止めてください（kill <pid>）\n`;
+      const left = r.stuck.length === 0 ? '' : `roster chrome: 止めきれない process が残っています（${stuckText(r.stuck)}）。居る間は撮りが流れていると数えます。${stuckGuide(r.stuck)}\n`;
       if (r.stopped !== undefined && stop !== undefined) {
         const what = `止めた: roster chrome run（軽い枠が重なる間に load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった枠なので止めた。重なる枠: ${stop.partner.key} の ${stop.partner.from} から）。受けた枠の始まり: ${light.slot.from}`;
         return { status: 1, stdout: r.stdout, stderr: `${r.stderr}roster chrome: ${r.stopped}ので止めました。知らせてください: roster ask devops --what ${shellQuote(what)} --why "軽い枠の止め（protocol.md の「roster を動かす環境の負荷」）"\n${left}`, ...kept };
