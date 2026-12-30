@@ -263,7 +263,7 @@ cd <組織か 1 班の project の folder>
 
 1. 監査が済むと、Auditor が `Audit` の居場所で手を止める。居場所の画面に、要点と、決めてほしいこと（勧告ごとに、する・受け入れる・見送る）が出ている。詳しくは監査のページ（lightboard のページの一覧で、役割 `auditor`）。まとめ（種類 `audit`）で全体を見て、勧告ごとの詳細（種類 `finding`。まとめの表と「決めてほしいこと」から link）で、選べる手の比べ・お勧めの訳・何もしないとどうなるかを読んで決める。
 2. **その居場所に答えを書く**（「R1 はする、R2 は受け入れる、R3 は見送る」）。TPM メンバーを通さない。
-3. Auditor が、受け入れた件を台帳に書き、決定を組織の上の TPM 側の行（組織では Director、1 班では TPM メンバー）に渡す。組織では、Director が「する」の勧告を班の TPM メンバーへ渡し、班の TPM メンバー（1 班では TPM メンバー）が課題にしてメンバーに振る。渡す先が起きていなければ、Auditor はそう言って待つ（TPM メンバーを起こした後に、送り直させる）。
+3. Auditor が、受け入れた件を台帳に書き、決定を組織の上の TPM 側の行（組織では Director、1 班では TPM メンバー）に渡す。組織では、Director が「する」の勧告を班の TPM メンバーへ渡し、班の TPM メンバー（1 班では TPM メンバー）が課題にしてメンバーに振る。渡す先が起きていなければ、Auditor はそう言って待つ（渡す先を起こした後に、送り直させる）。
 
 ### Auditor を閉じる・起こし直す
 
@@ -603,7 +603,7 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 - project は、名簿の行の班（`team`。行が無ければ `$ROSTER_PROJECT`、それも無ければ組織か打った folder）で決まる。状態の folder（`~/.local/state/roster/org-<組織の project の path の、英数字と . _ - の外の字を - に替えた名>`。組織が無ければ打った project の path）は組織に 1 つで、班の TPM メンバーとそのメンバーも同じ folder を使う。メンバーには、行の班の project と組織の状態の folder が渡る（`$ROSTER_STATE`）。
 - ページの project 名（置き場の `/<project 名>/<Key>/…` と、lightboard の絞り）は、状態の folder の名で決まる（`$ROSTER_STATE` を替えると、ページの project 名も替わる）。
 - `roster page list`・`roster file list` は、既定で自分の project の物だけを出し、`--all-projects` でみなを出す。`roster page path`・`roster file path` は project を確かめず、ほかの project のページ・file の URL でも控えに取って返す。
-- `roster assign --cwd <folder>` で別の project の folder にメンバーを起こしても、ページ・台帳・記録・メッセージは、みな起こした TPM メンバーの project に入る。`--cwd` の folder の設定から効くのは、メンバーの既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project の記録に残したいなら、その project の folder で TPM メンバーを起こし（`roster start <folder>`）、そこから振る。
+- `roster assign --cwd <folder>` で別の project の folder にメンバーを起こしても、ページ・台帳・記録・メッセージは、みな組織の状態の folder に入る（状態の folder は組織に 1 つ。1 班の形では、起こした TPM メンバーの project）。`--cwd` の folder の設定から効くのは、メンバーの既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project だけの記録に残したいなら、組織の外の project（探す範囲に組織が無い folder）で、1 班の形として TPM メンバーを起こし（`roster start <folder>`）、そこから振る。
 - guard は、役割の有るメンバーで `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方（命令の前の `ROSTER_ROLE=`・`export`・`unset`・`env -u`・`env -i`）だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。メンバーは、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
 
 ## 画面のサーバー（lightboard）
