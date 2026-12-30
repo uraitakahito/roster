@@ -166,9 +166,9 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 2. `mv <今の folder> <新しい folder>`（git の履歴ごと移る）。
 3. 新しい folder で 1 度 Claude Code を対話で起こして信頼する（[信頼のダイアログ](/getting-started/#信頼のダイアログ)。信頼は path に付くので、移すたびに要る）。
 4. 新しい folder の `cli/` で `pnpm install --frozen-lockfile` を打つ（`cd <新しい folder>/cli && pnpm install --frozen-lockfile`）。`~/.local/bin/roster` の symlink を張っていれば張り直す（`ln -sf <新しい folder>/cli/bin/roster ~/.local/bin/roster`）。
-5. 動いている TPM メンバーは、`roster start` で起こし直す（guard の hook と `roster` の在り処が古い folder を指しているため）。メンバーを起こす旗は `roster assign` が自分の場所から求めるので直さない。
+5. 動いている TPM 側の行は、上の行（Director か、組織の無い 1 班の TPM メンバー）は CEO が `roster start` で、班の TPM メンバーは Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で起こし直す（guard の hook と `roster` の在り処が古い folder を指しているため）。メンバーを起こす旗は `roster assign` が自分の場所から求めるので直さない。
 
-使う側の project（TPM メンバーを起こす folder）を移したときは、状態の folder（`~/.local/state/roster/<project の path から作った名>/`）も変わる。メンバーが 0 のときに移せば、古い folder は消してよい。
+使う側の project の folder を移したときは、状態の folder（`~/.local/state/roster/org-<組織の project の path から作った名>/`。組織が無ければ、`roster start` を打った project の path から作る）も変わる。組織の形では、組織の folder を移すと替わり、班の folder だけを移しても替わらない（状態の folder は組織に 1 つ）。`$ROSTER_STATE` を渡したメンバーは、渡された folder を使う。メンバーが 0 のときに移せば、古い folder は消してよい。
 
 ## 古い在り処と古い名から移る
 
@@ -182,7 +182,7 @@ roster push --no-checks "<訳>"    # push する commit に宣言が無い時だ
 
 - **folder**: 古い名の folder が本物の folder（symlink でない）で在れば、`roster` は空の状態を作らずに止まり、移す 1 行（`mv ~/.local/state/tpm ~/.local/state/roster && ln -s roster ~/.local/state/tpm`。控えも同じ形）を出す。移した後、その環境で移す前に起きたメンバー（古い path を持つメンバー）が居なくなったら、古い名の symlink は消してよい（`rm "${XDG_STATE_HOME:-$HOME/.local/state}/tpm" "${XDG_DATA_HOME:-$HOME/.local/share}/tpm"`）。両方が本物の folder なら（移す間に古い在り処へ書かれた）、割れていると言って止まる。
 - **渡された状態の folder が無い時**: `$ROSTER_STATE`（か `--state`）の folder が無ければ、作らずに止まる（古い在り処の path のまま復元された居場所）。その居場所を閉じ、TPM メンバーが起こし直す。
-- **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その環境で移す前に起きた居場所を閉じ、TPM メンバーを新しい `roster start` で起こし直す。メンバーの名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM メンバーの `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
+- **環境変数**: `roster` は新しい名だけを読む。古い名を読んでいた版から上げる前に、その環境で移す前に起きた居場所を閉じ、TPM 側の行を起こし直す（上の行（Director か、組織の無い 1 班の TPM メンバー）は CEO が `roster start` で、班の TPM メンバーは Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で）。メンバーの名を古い名（`TPM_KEY`・`TPM_STATE` など）だけで持つ居場所では、`roster` は止まり、閉じて起こし直すよう言う（その居場所を閉じた時の退場は、castlist に残らない）。利用者が書く古い名（`TPM_MODEL` など）と、古い `roster start` の 1 行の起こしの印（`TPM_LAUNCH` など）が残っていれば、TPM メンバーの `roster hello` が知らせる。`guard` を通す開発の印も `ROSTER_RAW=1` だけ。
 
 ## Node の version を上げる
 
@@ -235,10 +235,10 @@ roster review list --key AI-12
 
 ### Auditor を起こす（初めと、host を起こし直した後）
 
-Herdr.app の窓で作った terminal で、TPM メンバーを起こした folder に移って打つ。
+Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（どこで打っても組織で起こす。組織が無ければ打った project）。
 
 ```sh
-cd <TPM メンバーを起こした folder>
+cd <組織か 1 班の project の folder>
 <roster の置き場所>/cli/bin/roster audit start
 ```
 
@@ -263,7 +263,7 @@ cd <TPM メンバーを起こした folder>
 
 1. 監査が済むと、Auditor が `Audit` の居場所で手を止める。居場所の画面に、要点と、決めてほしいこと（勧告ごとに、する・受け入れる・見送る）が出ている。詳しくは監査のページ（lightboard のページの一覧で、役割 `auditor`）。まとめ（種類 `audit`）で全体を見て、勧告ごとの詳細（種類 `finding`。まとめの表と「決めてほしいこと」から link）で、選べる手の比べ・お勧めの訳・何もしないとどうなるかを読んで決める。
 2. **その居場所に答えを書く**（「R1 はする、R2 は受け入れる、R3 は見送る」）。TPM メンバーを通さない。
-3. Auditor が、受け入れた件を台帳に書き、決定を TPM メンバーに渡す。TPM メンバーは、「する」の勧告を課題にしてメンバーに振る。TPM メンバーが起きていなければ、Auditor はそう言って待つ（TPM メンバーを起こした後に、送り直させる）。
+3. Auditor が、受け入れた件を台帳に書き、決定を組織の上の TPM 側の行（組織では Director、1 班では TPM メンバー）に渡す。組織では、Director が「する」の勧告を班の TPM メンバーへ渡し、班の TPM メンバー（1 班では TPM メンバー）が課題にしてメンバーに振る。渡す先が起きていなければ、Auditor はそう言って待つ（TPM メンバーを起こした後に、送り直させる）。
 
 ### Auditor を閉じる・起こし直す
 
@@ -275,7 +275,7 @@ cd <TPM メンバーを起こした folder>
 新しい環境で初めて roster を動かす時に、CEO が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
 
 ```sh
-cd </your/workspace>                       # TPM メンバーを起こす project の folder（.claude/roles/config.jsonc に castlist の設定がある folder）
+cd </your/workspace>                       # roster start を打つ project の folder（組織があれば組織か班の folder。組織の設定に castlist の設定が要る）
 </foo/bar/roster>/cli/bin/roster setup --check   # 見るだけ（何も作らない）
 </foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] で y なら、無い物を順に作る
 ```
@@ -464,7 +464,7 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 ### ほかの project で使う
 
-置き場・台帳・NATS などの共有の物は roster を動かす環境に 1 つで、どの project のメンバーも同じ物を使う（lightboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすときは、その project の `.claude/roles/config.jsonc` に、共有の物の宣言（`infra`）と台帳の宛先（`castlist`）が要る（無いと、その project のメンバーは共有の物を止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。共有の物は次の 10 名（`cli/src/shared-config.ts` の `SHARED_INFRA`）。
+置き場・台帳・NATS などの共有の物は roster を動かす環境に 1 つで、どの project のメンバーも同じ物を使う（lightboard のページの一覧では project で絞れる）。ほかの project で TPM メンバーを起こすとき（組織の形では、班の folder を足すときと組織の folder）は、その project の `.claude/roles/config.jsonc` に、共有の物の宣言（`infra`）と台帳の宛先（`castlist`）が要る（無いと、その project のメンバーは共有の物を止める命令を断りなく打てる。[設定](/configuration/#環境の手続き)）。共有の物は次の 10 名（`cli/src/shared-config.ts` の `SHARED_INFRA`）。
 
 `castlist`・`castlist-upgrade`・`castlist-migrate`・`nats`・`artifact-shelf`・`pagetray`・`lightboard`・`builder`・`review`・`container-system`
 
@@ -474,7 +474,7 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL がみな替わり
 
 **持ち主**（t-sgnw）: 写す時、手続きが「TPM メンバーに相談」「CEO の承認」の名には、写す元の宣言の `owner`（持ち主の project。共有の環境なら engineering）を写す（写す元の宣言に `owner` が無ければ書かない。手続きは写す元の物で見るので、写す先が「CEO だけ」に厳しくした名にも持ち主を書く。2026-12-25 t-sgnw の plan-13）。持ち主でない project の DevOps Engineer メンバーがその環境に手を打つと、guard が断る（t-sgnw の段 3 から。前の段 1 は断らずに `owner-guard.jsonl` に書くだけだった。[設定](/configuration/#環境の持ち主)）。写しの持ち主が写す元と違えば、`roster start` は古い名として警告し、`w` で写す元の宣言の持ち主に書き替える。
 
-- **`roster start` で写す**: 宣言が足りない・古い project で `roster start` を打つと、警告の下に「w で書く物」が出る。`w` と Enter で、写す元（roster の repo の上の、台帳の宛先と 10 名の宣言を持つ folder）の宣言を project の folder の設定に書いてから起こす（[設定](/configuration/#環境の手続き)）。写すのは守り（`guard` と `match`）だけで、起こし方（`start`・`healthz`・`version`）は写さない。写した宣言は守りであると同時に、その project から共有の物の手続き（`roster infra run`・`roster castlist upgrade`）を使えるようにもする（手で写した時と同じ。承認はその project の物）。
+- **`roster start` で写す**: 宣言が足りない・古い project で `roster start` を打つと、警告の下に「w で書く物」が出る。`w` と Enter で、写す元（roster の repo の上の、台帳の宛先と 10 名の宣言を持つ folder）の宣言を project の folder の設定（組織の形では、見つけた組織の folder の設定。班の folder の設定には書かないので、班には手で写すか、下の `folders` で読む）に書いてから起こす（[設定](/configuration/#環境の手続き)）。写すのは守り（`guard` と `match`）だけで、起こし方（`start`・`healthz`・`version`）は写さない。写した宣言は守りであると同時に、その project から共有の物の手続き（`roster infra run`・`roster castlist upgrade`）を使えるようにもする（手で写した時と同じ。承認はその project の物）。
 - **手で写す**: 写す元が見つからない・読めない時は、写す元の folder で `roster infra list` を打ち、上の 10 名（と在れば写す名）の `guard` と `match` を写し、その 2 つの手続きの名には `owner` も書く。設定の `folders` に共有の物の repo の folder を書けば、その宣言は写さなくても読む（[設定](/configuration/#直下の-folder-の設定)）。
 - 共有の物を足した時は、`SHARED_INFRA` にも足す（`roster setup` が作る物は、試験が照らす。作らない物の足し忘れは、`roster start --verbose` が「一覧に無い名」として挙げる）。
 
@@ -600,7 +600,7 @@ roster infra run pagetray -- container start pagetray.box
 
 project の境（どの記録が project ごとに分かれ、どれを越えて読めるか。AI-61）:
 
-- project は、TPM メンバーを起こした folder（`$ROSTER_PROJECT`、無ければ打った folder）で決まり、状態の folder（`~/.local/state/roster/<project の path の、英数字と . _ - の外の字を - に替えた名>`）も、そこから決まる。メンバーには、起こした TPM メンバーの project と状態の folder が渡る。
+- project は、名簿の行の班（`team`。行が無ければ `$ROSTER_PROJECT`、それも無ければ組織か打った folder）で決まる。状態の folder（`~/.local/state/roster/org-<組織の project の path の、英数字と . _ - の外の字を - に替えた名>`。組織が無ければ打った project の path）は組織に 1 つで、班の TPM メンバーとそのメンバーも同じ folder を使う。メンバーには、行の班の project と組織の状態の folder が渡る（`$ROSTER_STATE`）。
 - ページの project 名（置き場の `/<project 名>/<Key>/…` と、lightboard の絞り）は、状態の folder の名で決まる（`$ROSTER_STATE` を替えると、ページの project 名も替わる）。
 - `roster page list`・`roster file list` は、既定で自分の project の物だけを出し、`--all-projects` でみなを出す。`roster page path`・`roster file path` は project を確かめず、ほかの project のページ・file の URL でも控えに取って返す。
 - `roster assign --cwd <folder>` で別の project の folder にメンバーを起こしても、ページ・台帳・記録・メッセージは、みな起こした TPM メンバーの project に入る。`--cwd` の folder の設定から効くのは、メンバーの既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project の記録に残したいなら、その project の folder で TPM メンバーを起こし（`roster start <folder>`）、そこから振る。
@@ -742,7 +742,7 @@ roster を使う project では、NATS が動いていること（project ごと
 **確かめる**
 
 1. NATS が起きていることを見る（上の「起こす」）。
-2. 前の版で起こしたメンバー（メッセージを渡す hook を持たないメンバー）は、TPM メンバーを `roster start` で、メンバーを `roster assign` で起こし直すと、hook を持つ。起こし直すまでも、そのメンバー宛ての物は NATS に置かれ、そのメンバーの `roster inbox` と送る前の検査が、命令の結果に本文を出す（手を止めている間には届かない）。
+2. 前の版で起こしたメンバー（メッセージを渡す hook を持たないメンバー）は、起こし直すと hook を持つ（上の行（Director か、組織の無い 1 班の TPM メンバー）は CEO が `roster start` で、班の TPM メンバーは Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で、メンバーは `roster assign` で）。起こし直すまでも、そのメンバー宛ての物は NATS に置かれ、そのメンバーの `roster inbox` と送る前の検査が、命令の結果に本文を出す（手を止めている間には届かない）。
 3. 確かめ: 起こしたメンバーの状態の folder に `mail/claims/<受け手の名>.jsonc` が出来ていること。そのメンバーに送ったメッセージの `log.jsonl` の行に `"carrier":"nats"` が付き、渡った後に `delivered.jsonl` に行が足されること。メッセージの記録の画面（lightboard の `http://127.0.0.1:8803/messages`）では、状態が「まだ届いていない」から「届いた」に、押さずに替わる。
 
 **見張る物**
@@ -781,7 +781,7 @@ NATS の release を見て、`.nats-version` を新しい版と digest にする
 いくつもの project を、Director が 1 つの組織にまとめて受け持つ形（t-wr54）。組織は設定の欄 `org` が真の project（engineering）で、班は設定の欄 `director` が組織を名指す project（ai・web-capture）。
 
 - **状態の folder は組織に 1 つ**（`~/.local/state/roster/org-<組織の project の path>`）。Director・部下の TPM メンバー・そのメンバー・Staff Engineer メンバー・Auditor が、みなこれを使う。班の区切りは名簿の行の `team`（班の project の folder）と `boss`（じかの上の Key）で持ち、設定・課題管理・infra の持ち主は、行の `team` の設定を読む。`$ROSTER_STATE` の無い命令（CEO の terminal）は、打った folder から組織を探して選ぶ。
-- **組織の見つけ方**（`cli/src/org.ts`）: 打った folder から、自分 → 設定の `director` の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder（home まで）の順に、`org` が真の設定を探す。設定が在っても `org` も `director` も無い folder（repo の push の設定だけの folder など）は、上へたどる（どこで打っても組織の Director が起きる）。見つからなければ、打った folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
+- **組織の見つけ方**（`cli/src/org.ts`）: 名指した folder（無ければ打った folder）から、自分 → 設定の `director` の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder（home まで）の順に、`org` が真の設定を探す。設定が在っても `org` も `director` も無い folder（repo の push の設定だけの folder など）は、上へたどる（home の外は上へ進まず、直下に組織が 2 つあれば選ばない。この範囲に組織があれば、どこで打っても組織の Director が起きる）。見つからなければ、名指した folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
 - **起こし方**: CEO は、組織の folder か班の folder で `roster start` を打つと、組織で Director（`org` が無ければ TPM メンバー）を起こす。部下の TPM メンバーは、Director が `roster assign tpm/<班> --role tpm --cwd <班の folder>` で起こす（Key は `tpm/<班の folder の名>`。班の設定の `director` が組織を名指す時だけ。落ちた部下も同じ命令で起こし直す）。閉じるのは `roster close tpm/<班>` で、その班のメンバーが名簿に残っている間は断る（先に班の課題を閉じる）。居場所の中からの素の `roster start` は guard が止める。Auditor は、CEO がどこで `roster audit start` を打っても組織で起き、写しと決定は Director へ届く。
 - **送り**: 成果・merge の知らせ・【end】・問いは行の `boss` へ、思わぬ出来事・共有の環境の頼み・TPM メンバーへの相談は班の TPM メンバー（`boss` をたどった最初の TPM 側の行）へ届く。【ask-ceo】は、メンバーからも、組織の上の TPM 側の行（Director）へ届き、班の TPM メンバーには【copy】の写しが行く。`roster answer` を打てるのは Director だけで、答えは班の TPM メンバーへ【director-notify】の写しが行く（返事は要らない）。課題の記録の先は、打った者の名簿の行の `team`（班）の設定と、その `folders` の repo の設定の課題管理で決まる（行の無い CEO の terminal は、組織の設定）。ただし `roster answer` の決定の記録は、打った Director の設定で決まるので、班にだけ書いた課題管理は、組織の設定の `folders` に班の repo を入れて読ませる（`cli/src/commands/messages.ts` の answer）。
 - **片付けと、ほかの班の行**: 名簿全体に掛かる片付け（届かない物・期限切れ・名簿に無い受け手の掃除・状態の字・トークンの数の取り込み）は Director だけがする。止まった Codex の Staff の起こし直しは、部下の TPM メンバーは自分の班の Staff だけ。部下の TPM メンバーの `close`・`dismiss`・`notify`・`review allow`・`assign` は、自分の班の行にだけ打てる（Director はどの行にも打てる）。

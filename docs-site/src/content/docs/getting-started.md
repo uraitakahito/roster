@@ -1,7 +1,20 @@
 ---
 title: はじめる
-description: Node と pnpm の入れ方・install と、TPM メンバーを起こす 1 行の出し方。Auditor の起こし方。信頼のダイアログ
+description: Node と pnpm の入れ方・install と、1 班の形と組織の形の選び方・roster start で起こす 1 行の出し方。Auditor の起こし方。信頼のダイアログ
 ---
+
+## 形を選ぶ
+
+roster は 2 つの形で動く。どちらも CEO が `roster start` を打って始める。
+
+| 形 | 向く時 | `roster start` で起きる物 | ほかのメンバーを起こす物 |
+|---|---|---|---|
+| 1 班 | project を 1 つで使い始める | TPM（Technical Program Manager）メンバー（`/tpm`） | TPM メンバー（`roster assign`） |
+| 組織 | いくつもの project（班）を Director がまとめる | Director（Director of Engineering。`/director`） | Director が班の TPM メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）と共通の DevOps Engineer メンバー（`roster assign devops --role devops-engineer`）を、班の TPM メンバーが課題のメンバーを起こす |
+
+`roster start` は、名指した folder（無ければ今いる folder）を起点に組織を探す（自分 → 設定の欄 `director` が名指す兄弟 → 直下にちょうど 1 つ → 上の folder。home の外は上へ進まず、直下に組織が 2 つあれば選ばない）。設定の欄 `org` が真の folder（組織）が見つかれば、組織の folder で Director を起こし、見つからなければ名指した folder で TPM メンバーを起こす（[運用の「組織と班」](/operations/#組織と班)）。
+
+初めは、下の「新しい環境での準備」で 1 班の形を作る。組織の形にするのは、その後の「[組織の形にする](#組織の形にする)」。
 
 ## Node と pnpm を入れる
 
@@ -16,10 +29,10 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 新しい環境での準備
 
-新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する。
+新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する（1 班の形。探す範囲に、設定の欄 `org` が真の folder が無い前提）。
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
-2. TPM メンバーを起こす folder（project の folder。場所と名は自由）を作り、その直下に、使う repo を 5 つ clone する。`</your/workspace>` は、作る folder の path に読み替える。
+2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に、使う repo を 5 つ clone する。`</your/workspace>` は、作る folder の path に読み替える。
 
    ```sh
    mkdir -p </your/workspace>
@@ -55,18 +68,42 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    ```
 
    詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
-6. 下の「起動のしかた」で TPM（Technical Program Manager）メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
+6. 下の「起動のしかた」で TPM メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
+
+## 組織の形にする
+
+1 班の形で動かしている project の folder（上の準備の `</your/workspace>`。班になる）の隣に、組織の folder を作り、Director がまとめる形にする。下の例では、班の folder を `<parent>/ai`、組織の folder を `<parent>/engineering` と書く（名は自由）。前の 1 班の状態の folder（名簿・ページ）は引き継がない（状態の folder は組織ごと。[運用の「組織と班」](/operations/#組織と班)）。
+
+```text
+<parent>/
+├── engineering/   ← 組織: .claude/roles/config.jsonc に castlist と "org": true
+└── ai/            ← 班: .claude/roles/config.jsonc に "director": "engineering"（直下に roster ほかの clone）
+```
+
+1. 動いている TPM メンバーとメンバーを、みな閉じる。
+2. 組織の folder を作り、設定に castlist の URL と `"org": true` を書く。
+
+   ```sh
+   mkdir -p <parent>/engineering/.claude/roles
+   echo '{ "castlist": "http://127.0.0.1:8802", "org": true }' > <parent>/engineering/.claude/roles/config.jsonc
+   ```
+
+3. 班の folder の設定（1 班の時の `<parent>/ai/.claude/roles/config.jsonc`）に、`"director": "engineering"`（組織の folder の名）を足す。
+4. `roster start` を打つ（班の folder でも組織の folder でもよい。組織の folder で Director が起きる）。共有の物の宣言が組織の設定に足りないと警告が出るので、`w` で写す（書く先は組織の設定。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
+5. Director が、班の TPM メンバーを `roster assign tpm/ai --role tpm --cwd <parent>/ai` で起こす（Key は `tpm/<班の folder の名>`）。班の TPM メンバーが落ちた時も、Director が同じ命令で起こし直す。
+
+組織の形では、`roster setup` は班の folder でも組織の folder でも打てる（どちらでも組織の設定の castlist を読む。組織の設定に castlist が無いと断る）。
 
 ## 起動のしかた
 
-作業する folder で `cli/bin/roster start` を打つ。その terminal で TPM メンバー（Claude Code）が起き、最初のプロンプトとして `/tpm` が送られる。打つのは、Herdr.app の窓で作った terminal（TPM メンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、TPM メンバーと、TPM メンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
+`cli/bin/roster start` を打つ。その terminal で、1 班なら TPM メンバー（Claude Code）が起きて最初のプロンプトとして `/tpm` が、組織なら組織の folder で Director が起きて `/director` が送られる（上の「形を選ぶ」）。打つのは、Herdr.app の窓で作った terminal（起きたメンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、起きたメンバーと、そのメンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
 cd </foo/bar/roster> # rosterの置き場所
 cd cli && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
 cd </your/workspace> # あなたが作業する場所
-ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster start --verbose   # 今いる folder で TPM メンバーを起こす
-/foo/bar/roster/cli/bin/roster start --verbose <folder>    # その folder で起こす
+ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ今いる folder で TPM メンバー）
+/foo/bar/roster/cli/bin/roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければその folder で TPM メンバー）
 /foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
@@ -77,11 +114,11 @@ ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster
 監査（メンバーの仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。CEO が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
 
 ```sh
-cd </your/workspace> # TPM メンバーを起こした folder
+cd </your/workspace> # 組織か 1 班の project の folder
 /foo/bar/roster/cli/bin/roster audit start   # Herdr.app の窓で作った terminal で打つ
 ```
 
-- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は組織に 1 人（どこで打っても、組織の Director の project で起こす）。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
+- Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は組織に 1 人（どこで打っても、組織の Director の project で起こす。組織が無ければ、打った project で起こす）。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。
 - TPM メンバーとほかのメンバーの居場所からは打てない（命令と guard が止める）。
 - 既定の model は Fable 5.2・effort は high。替えるなら `--model`・`--effort` を付けるか、`.claude/roles/config.jsonc` の `auditor` に書く。
 

@@ -5,7 +5,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 
 ## `.claude/roles/config.jsonc`（任意）
 
-TPM（Technical Program Manager）メンバーを起こした folder（project）に置くと、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
+`roster start` を打つ project の folder に置くと（組織の形では、組織の folder と班の folder のそれぞれ。Director と CEO の terminal の命令は組織の設定を、班の TPM（Technical Program Manager）メンバーとそのメンバーは名簿の行の班の設定を読む。[運用の「組織と班」](/operations/#組織と班)）、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
 
 古い名前の `.claude/roles/config.json` があると、`roster` の命令はそれを読まずに止まる。`config.jsonc` が無ければ名前を替える `mv` を出す（中身はそのまま JSONC として読めるので、名前を替えるだけで移せる）。両方あれば、`config.json` を消すよう言う（要る中身は先に `config.jsonc` へ移す）。
 
@@ -84,6 +84,8 @@ ai/                               ← ここで roster start（設定は任意�
 └── notes/                                （設定が無い folder は集めない）
 ```
 
+組織の形で `ai` が班（設定の欄 `director` が組織を名指す）なら、`ai` で `roster start` を打つと、組織の folder で Director が起きる（`ai` の合わせた設定は、Director が起こした班の TPM メンバーとそのメンバーが読む）。
+
 集めるのは直下の 1 段だけで、名前の順に読む。`.` で始まる folder と `node_modules` は見ない。project の folder の設定に `folders` を書くと、探さずに書いた folder だけを集める（深い folder も、`../authzdesk` のように project の folder の外の folder も書ける）。直下の folder の設定に書いた `folders` は読まない。直下に設定のある folder が無ければ、project の folder の設定だけが効く。
 
 `folders` に書いた folder に設定（`.claude/roles/config.jsonc`）がまだ無い時は、止めずに「宣言なし」として読み飛ばす（設定を入れる前に書いても、みなのメンバーの guard を止めない。t-3sew・監査 3 の R17）。読み飛ばした folder は、`roster hello`（TPM メンバーとメンバー）・`roster start`・`roster infra list` の頭の警告と、状態の folder の `guard.jsonl` の 1 行（初めて見た時だけ。`kind: "folder-skipped"`）に出る。次の時は、今までどおり止まる（どの命令も、guard も「guard が命令を見られません」で止める）:
@@ -159,7 +161,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 project の folder と、集める folder（`folders`。無ければ直下の folder）の設定を合わせても、共有の物（roster を動かす環境に 1 つの台帳・NATS・ページの置き場・画面のサーバー・builder など 10 名。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）の宣言が足りないか古いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。古いとは、写す元（下）の宣言の `match` の項目が欠けているか、`guard` が写す元より弱いこと。`roster hello` は、この警告を出さない（t-c36s）。
 
-写す元は、roster の repo の上の folder を順に見て（home とその上は見ない）、自分の設定に `castlist` を持ち、合わせた設定で 10 名をみな宣言する、いちばん近い folder（ふつうは roster の repo を置いた folder）。見つかれば、`roster start` は警告の下に「w で書く物」（写す元・書く file・castlist の宛先・足す名・合わせる名）を出し、`w` と Enter で project の folder の設定に書いてから起こす（Enter だけなら書かずに起こす）。足す名は `infra` の終わりに 1 名 1 行で、行末に `// roster start が写した（日付）` を付ける。自分の file に在る古い名は、`match` に足りない項目を足し、`guard` を厳しい方にする（その project で足した項目と、厳しくした手続きは消さない）。`castlist` の宛先は、`$ROSTER_CASTLIST_URL` も `castlist` も無い時だけ書く。書く前に、一時の file に書いた後の設定を読み直し、足りない名が消えて元の欄が変わらない時だけ置き換える（file が symlink なら link の先に書き、mode も残す。git の下の file なら、commit するかは自分で決める、と出す）。写す元が見つからない・読めない時は、手で写す手順を出す。
+写す元は、roster の repo の上の folder を順に見て（home とその上は見ない）、自分の設定に `castlist` を持ち、合わせた設定で 10 名をみな宣言する、いちばん近い folder（ふつうは roster の repo を置いた folder）。見つかれば、`roster start` は警告の下に「w で書く物」（写す元・書く file・castlist の宛先・足す名・合わせる名）を出し、`w` と Enter で project の folder の設定（組織の形では、見つけた組織の folder の設定）に書いてから起こす（Enter だけなら書かずに起こす）。足す名は `infra` の終わりに 1 名 1 行で、行末に `// roster start が写した（日付）` を付ける。自分の file に在る古い名は、`match` に足りない項目を足し、`guard` を厳しい方にする（その project で足した項目と、厳しくした手続きは消さない）。`castlist` の宛先は、`$ROSTER_CASTLIST_URL` も `castlist` も無い時だけ書く。書く前に、一時の file に書いた後の設定を読み直し、足りない名が消えて元の欄が変わらない時だけ置き換える（file が symlink なら link の先に書き、mode も残す。git の下の file なら、commit するかは自分で決める、と出す）。写す元が見つからない・読めない時は、手で写す手順を出す。
 
 | `guard` | 困る人 | 変えてよいメンバー | 先に要ること |
 |---|---|---|---|

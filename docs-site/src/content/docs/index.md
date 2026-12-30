@@ -7,11 +7,13 @@ roster は、CEO（人）を、Claude Code の各メンバーが助けるため�
 
 ## skill で呼び出されるメンバー
 
-CEO が TPM（Technical Program Manager）を起こします。TPM は、CEO の指示を受けて課題ごとにほかのメンバーを起こし、CEO とメンバーの間をつなぐメンバーです。Staff Engineer は、課題のメンバーがレビューを頼んだ時に、その課題のメンバーと並べて起動します（レビューのやりとりは、TPM を通らず、じかに行います。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead がまとめ、repo ごとのメンバー（Software Engineer）を自分で起こします（依頼書・成果・レビューは、TPM を通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead が見ます）。監査のメンバー（Auditor）だけは、TPM の回し方も見るので、CEO が起こします。
+CEO が `roster start` で、組織の Director（Director of Engineering）を起こします（組織の無い 1 班の形では、TPM（Technical Program Manager）を起こします。[はじめる](/getting-started/#形を選ぶ)）。Director は、いくつもの project（班）の TPM の上に立ち、班ごとの TPM と、班に共通の DevOps Engineer を起こします。TPM は、CEO の指示を受けて課題ごとにほかのメンバーを起こし、CEO とメンバーの間をつなぐメンバーです（組織では、CEO との間に Director が入ります）。Staff Engineer は、課題のメンバーがレビューを頼んだ時に、その課題のメンバーと並べて起動します（レビューのやりとりは、TPM を通らず、じかに行います。PR はみな merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead がまとめ、repo ごとのメンバー（Software Engineer）を自分で起こします（依頼書・成果・レビューは、TPM を通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead が見ます）。監査のメンバー（Auditor）だけは、TPM の回し方も見るので、CEO が起こします。
 
 <figure data-archify="roles"></figure>
 
-<p class="sr-only">図: CEO（人）が、<code>roster start</code> で TPM（Technical Program Manager。<code>/tpm</code>）を、<code>roster audit start</code> で Auditor（<code>/audit</code>）を起こす。TPM は、<code>roster assign</code> で Software Engineer（<code>/software-engineer</code>）・DevOps Engineer（<code>/devops-engineer</code>）・Tech Lead（<code>/tech-lead</code>。いくつもの repo に渡る課題）を、<code>/dependabot-triage</code> で Sustaining Engineer（<code>/sustaining-engineer</code>）を起こす。Tech Lead は <code>roster member add</code> で repo ごとのメンバー（Software Engineer。<code>/software-engineer</code>）を起こす。Software Engineer と Tech Lead は、<code>roster ask review</code> で Staff Engineer（<code>/staff-engineer</code>）を起こす（じかに頼み、判定もじかに返る）。</p>
+図: 組織の形。組織が無ければ、CEO が `roster start` で TPM を起こし、TPM が DevOps Engineer も `roster assign devops --role devops-engineer` で起こす。図の Director からの `roster assign` は、班の TPM へは `roster assign tpm/<班> --role tpm --cwd <班の folder>`、共通の DevOps Engineer へは `roster assign devops --role devops-engineer`。
+
+<p class="sr-only">図: CEO（人）が、<code>roster start</code> で Director of Engineering（<code>/director</code>）を、<code>roster audit start</code> で Auditor（<code>/audit</code>）を起こす。Director は、<code>roster assign</code> で班ごとの Technical Program Manager（<code>/tpm</code>）と共通の DevOps Engineer（<code>/devops-engineer</code>）を起こす。TPM は、<code>roster assign</code> で Software Engineer（<code>/software-engineer</code>）・Tech Lead（<code>/tech-lead</code>。いくつもの repo に渡る課題）を、<code>/dependabot-triage</code> で Sustaining Engineer（<code>/sustaining-engineer</code>）を起こす。Tech Lead は <code>roster member add</code> で repo ごとのメンバー（Software Engineer。<code>/software-engineer</code>）を起こす。Software Engineer と Tech Lead は、<code>roster ask review</code> で Staff Engineer（<code>/staff-engineer</code>）を起こす（じかに頼み、判定もじかに返る）。</p>
 
 ## どこで動くか
 
@@ -23,7 +25,7 @@ CEO が TPM（Technical Program Manager）を起こします。TPM は、CEO の
 
 ## 読む順
 
-- [はじめる](/getting-started/): install と、TPM を起こす 1 行
+- [はじめる](/getting-started/): install と、1 班か組織かの選び方・`roster start` で起こす 1 行
 - [skill](/skill/): skill セットと、skill ごとの起こす人・すること
 - [メンバーのあいだの決まり](/protocol/): メンバーどうしの連絡の決まりがどこにあるかと、層の分け方
 - [設定](/configuration/): 使う側の project に置く設定（課題管理・連携・インフラの環境）

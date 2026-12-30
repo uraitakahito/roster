@@ -11,8 +11,12 @@
       "label": "人"
     },
     {
-      "id": "bypm",
+      "id": "byceo",
       "label": "CEO が起こす"
+    },
+    {
+      "id": "bydir",
+      "label": "Director が起こす（組織）"
     },
     {
       "id": "bytpm",
@@ -33,20 +37,36 @@
       "sublabel": "人"
     },
     {
-      "id": "bypm_prog",
-      "lane": "bypm",
+      "id": "byceo_dir",
+      "lane": "byceo",
       "col": 1,
       "type": "external",
-      "label": "Technical Program Manager",
-      "sublabel": "/tpm"
+      "label": "Director of Engineering",
+      "sublabel": "/director"
     },
     {
-      "id": "bypm_au",
-      "lane": "bypm",
+      "id": "byceo_au",
+      "lane": "byceo",
       "col": 3,
       "type": "external",
       "label": "Auditor",
       "sublabel": "/audit"
+    },
+    {
+      "id": "bydir_prog",
+      "lane": "bydir",
+      "col": 1,
+      "type": "external",
+      "label": "Technical Program Manager",
+      "sublabel": "/tpm・班ごと"
+    },
+    {
+      "id": "bydir_de",
+      "lane": "bydir",
+      "col": 3,
+      "type": "external",
+      "label": "DevOps Engineer",
+      "sublabel": "/devops-engineer・共通"
     },
     {
       "id": "bytpm_se",
@@ -55,14 +75,6 @@
       "type": "external",
       "label": "Software Engineer",
       "sublabel": "/software-engineer"
-    },
-    {
-      "id": "bytpm_de",
-      "lane": "bytpm",
-      "col": 1,
-      "type": "external",
-      "label": "DevOps Engineer",
-      "sublabel": "/devops-engineer"
     },
     {
       "id": "bytpm_tl",
@@ -101,58 +113,59 @@
     {
       "id": "e1",
       "from": "human_pm",
-      "to": "bypm_prog",
-      "label": "roster start",
-      "labelDy": -24
+      "to": "byceo_dir",
+      "label": "roster start"
     },
     {
       "id": "e2",
       "from": "human_pm",
-      "to": "bypm_au",
-      "label": "roster audit start",
-      "labelDx": 10
+      "to": "byceo_au",
+      "label": "roster audit start"
     },
     {
       "id": "e3",
-      "from": "bypm_prog",
-      "to": "bytpm_se",
-      "label": "roster assign",
-      "labelDx": -12
+      "from": "byceo_dir",
+      "to": "bydir_prog",
+      "label": "roster assign"
     },
     {
       "id": "e4",
-      "from": "bypm_prog",
-      "to": "bytpm_de",
-      "label": "roster assign",
-      "labelDy": 12
+      "from": "byceo_dir",
+      "to": "bydir_de",
+      "label": "roster assign"
     },
     {
       "id": "e5",
-      "from": "bypm_prog",
-      "to": "bytpm_tl",
+      "from": "bydir_prog",
+      "to": "bytpm_se",
       "label": "roster assign"
     },
     {
       "id": "e6",
-      "from": "bypm_prog",
+      "from": "bydir_prog",
+      "to": "bytpm_tl",
+      "label": "roster assign"
+    },
+    {
+      "id": "e7",
+      "from": "bydir_prog",
       "to": "bytpm_su",
       "label": "/dependabot-triage"
     },
     {
-      "id": "e7",
+      "id": "e8",
       "from": "bytpm_tl",
       "to": "byrole_rs",
-      "label": "roster member add",
-      "labelDy": 12
+      "label": "roster member add"
     },
     {
-      "id": "e8",
+      "id": "e9",
       "from": "bytpm_tl",
       "to": "byrole_st",
       "label": "roster ask review"
     },
     {
-      "id": "e9",
+      "id": "e10",
       "from": "bytpm_se",
       "to": "byrole_st",
       "label": "roster ask review"

@@ -33,11 +33,11 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 
 ## 名簿と状態の置き場
 
-`roster` は、TPM メンバーを起こした folder（project）ごとに状態を持つ。置き場所は `~/.local/state/roster/<project の path から作った名>/`（`$XDG_STATE_HOME` があればその下）。
+`roster` は、組織（設定の欄 `org` が真の project。組織が無ければ `roster start` を打った project）ごとに状態を持つ。置き場所は `~/.local/state/roster/org-<組織の project の path から作った名>/`（`$XDG_STATE_HOME` があればその下。起こされたメンバーは `$ROSTER_STATE` で同じ folder を受け取る）。組織の形では、班の TPM メンバーとそのメンバーも、この folder 1 つを使う（[運用の「組織と班」](/operations/#組織と班)）。
 
 | ファイル | 中身 |
 |---|---|
-| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。TPM メンバーと Director も名簿の行で、Key と役は、名簿の tpm（役 `tpm`）か director（役 `director`）。名乗る時に、宛先・居場所の印（`seat`。herdr では `<HC_SESSION>/<HC_TERMINAL_ID>`）・名乗った時刻・班（`team`）・上（`boss`。`ceo`）を書く。メンバーはメッセージを送るたびに TPM 側の行の宛先を読むので、TPM メンバーを起こし直してもメンバーに知らせ直さなくてよい（前の `tpm.jsonc` は t-wr54 で無くした）。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `members`（1〜5）を持つことがある（無ければ 5）。対の課題と対の子の課題の行は、`roster assign` が覚えた外へ書く名（`externalKey`。対の子は印 `subMark` も）を持つ（[ローカルの課題](/local-issues/#共有の課題の対)） |
+| `roles/<Key>.jsonc` | 名簿。課題の Key → 役割・居場所の宛先・依頼書・課題管理の課題。TPM メンバーと Director も名簿の行で、Key と役は、1 班の形では名簿の tpm（役 `tpm`）、組織の形では director（役 `director`）と班ごとの `tpm/<班>`（役 `tpm`）。名乗る時に、宛先・居場所の印（`seat`。herdr では `<HC_SESSION>/<HC_TERMINAL_ID>`）・名乗った時刻・班（`team`）・上（`boss`。Director と 1 班の TPM メンバーは `ceo`、班の TPM メンバーは `director`）を書く。メンバーはメッセージを送るたびに TPM 側の行の宛先を読むので、TPM メンバーを起こし直してもメンバーに知らせ直さなくてよい（前の `tpm.jsonc` は t-wr54 で無くした）。Staff Engineer メンバーは、課題のメンバーと並べるために名簿の Key を `<課題の Key>.staff` にし、見ている課題の Key を `subject` に持つ。Tech Lead メンバーが起こした repo のメンバーは、名簿の Key が `<課題の Key>.<名>` で、Tech Lead メンバーの課題の Key を `subject` に持つ（下の「[Tech Lead メンバーと repo のメンバー](#tech-lead-メンバーと-repo-のメンバー)」）。Tech Lead メンバーの行は、TPM メンバーが下げた repo のメンバーの数の上限 `members`（1〜5）を持つことがある（無ければ 5）。対の課題と対の子の課題の行は、`roster assign` が覚えた外へ書く名（`externalKey`。対の子は印 `subMark` も）を持つ（[ローカルの課題](/local-issues/#共有の課題の対)） |
 | `repo-members.jsonl` | Tech Lead メンバーが起こした repo のメンバーの控え（時刻・Tech Lead メンバーの課題の Key・repo のメンバーの名簿の Key）。`roster member add` が足し、メンバーを閉じても消さない。出来事の時系列が、閉じたメンバーの記録を親の課題にまとめるのに読む。前の名 `repo-seats.jsonl` だけがあれば、初めて読む時に roster がこの名へ移し、stderr に 1 行出す |
 | `reviews/<番号>.jsonc` | レビューの頼み 1 件（下の「Staff Engineer メンバー」。repo のメンバーの頼みは、見る者 `reviewer` が `tech-lead`）。課題の Key・見る物・頼んだメンバーと時刻・渡した依頼書・判定・レビューのページ・返った時刻・TPM メンバーに上げた時刻。レビューを 1 度も頼んでいない project には無い |
 | `approvals/<環境>.jsonc` | CEO の承認と期限 |
@@ -95,7 +95,7 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 図: 確認のページは、置いただけでは印が無い。`roster ask ceo` で送ると返事待ちになり、一覧の「返事待ち N 件」に入る。`roster answer` で答えたになり、待ちが終わる。返事待ちの間に、新しい確認が `--supersede` で置き換えると、答えが無くても待ちが外れる（印は同じ「答えた」）。
 
 - **送った記録の写し**: `roster` は、メッセージを送るたびに、送った記録（`log.jsonl` の 1 行）を、メッセージの記録のサーバー（message-records。前の名 pagetray の 3.0.0 から送った記録だけを持つ。`http://127.0.0.1:8806`。[運用](/operations/#メッセージの記録message-records)）にも 1 件置く（ページの置き場とは別。AI-59 までは、同じ置き場が両方を持っていた）。CEO は、メッセージの記録の画面（lightboard の `http://127.0.0.1:8803/messages`）で、誰が誰に何を送ったかを見る。写すのは、Key・見出し・送り手の名と受け手の名（下）・本文（8,000 字を超える時は、頭の 7,990 字に「…（長いので切った）」を付ける）・送った時刻・返事の先の id。castlist の設定と session の id があれば、ページを置く時と同じ送り手の付随する id も付ける。
-  - 置き場の記録の送り手・受け手の名（`from`・`to`）は、メンバーの Key（人が読む名。TPM メンバーは `tpm`）。配りの受け手の名（Key と起こした回の組。下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」）とは別。置き場は初めの値から替えないので、替わる居場所の題では書かない（送り手の組の無い前の版の行だけ居場所の題、届くメンバーの分からない行は宛先の字。200 字を超える名は切る）。
+  - 置き場の記録の送り手・受け手の名（`from`・`to`）は、メンバーの Key（人が読む名。TPM 側の行は名簿の Key で、名簿の tpm・director・`tpm/<班>`）。配りの受け手の名（Key と起こした回の組。下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」）とは別。置き場は初めの値から替えないので、替わる居場所の題では書かない（送り手の組の無い前の版の行だけ居場所の題、届くメンバーの分からない行は宛先の字。200 字を超える名は切る）。
   - 状態は、送った時は `waiting`（届くのを待っている）。受け手の hook が渡すと `delivered`、届かないまま終わると `undeliverable`・`expired` になる（下の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」）。`carried`（ほかの道具で運んだ）は、メンバーを起こす時の依頼書で渡した頼みの行（下の「[返事の先](#返事の先)」）と、前の版で cmux が運んだ行の状態で、届いたかは置き場に書いていない。
   - **写せなくても、送りは止めない**。置き場が応えない・古い版・形の誤りのどれでも、送った事と `log.jsonl` は変わらず、命令の出力にも何も出ない。写せなかった事だけが、状態の folder の `message-records.jsonl` に 1 行残る。後から写し直す命令は無い。
   - 置き場が送り手を castlist に聞けない（503）・castlist に登録が無いと断った時は、送り手の付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。置けたら、その事を `message-records.jsonl` に `placed` の欄を付けて残す。
@@ -312,6 +312,8 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 
 メンバーどうしは、`roster` の命令で見出しの付いたメッセージを送り合う。Software Engineer メンバーの 1 つの課題では、おおよそ次の順に流れる（見出しと命令の一覧は `protocol.md`）。
 
+図は Director の居ない 1 班の例。組織では、【ask-ceo】【answer】の相手は Director で、班の TPM メンバーには写しが届く（下の「Director と部下の TPM メンバーの道」）。
+
 <figure data-archify="lifecycle"></figure>
 
 図: CEO が TPM メンバーに課題を頼み、TPM メンバーが `roster assign` で Software Engineer メンバーを起こし、メンバーが `roster hello` で名乗る。迷ったとき・決めてほしいときは、メンバーが【ask-tpm】【ask-ceo】を送り、TPM メンバーが CEO に確かめて【answer】を返す。依頼書ごと（提案 → 計画 → 実装）に、メンバーは PR ごとの【merged】と、成果のページの【done】を送る。残り・決めてほしいことがある、または次の段がある時は、TPM メンバーが CEO に見せて続けるか終えるかを聞き、続けるなら【brief】（`roster assign` を同じ Key に）を送る。どれも無い時は、TPM メンバーが聞かずに片付けると決める。最後に TPM メンバーが【dismiss】（`roster dismiss`）を送り、メンバーが【end】（課題を閉じる）を返し、TPM メンバーが CEO に報告し（聞かずに片付けたなら、そう添える）、その後に `roster close` でメンバーの居場所を閉じる。図の枠は名の付いた区間で、自分で決める段は短い区間か注で描いた。
@@ -399,7 +401,7 @@ CEO が答えるまでの長さを、命令が測れるようにする（t-2wz9�
 
 **受け手の名と名乗り**
 
-- 配りの受け手の名は、メンバーの組（名簿の Key と、起こした回）から作る（`cli/src/mail.ts` の `recipientName`）。Key の英数字と `-` はそのまま、ほかの字は UTF-8 の byte ごとに `_` と 16 進 2 桁にし、起こした回があれば `__` と続ける（64 字まで）。違う組は同じ名にならない。TPM メンバーだけは、起こした回を付けず、Key だけから作る（Key に当たる所は、TPM メンバーは `tpm`）。TPM メンバーは project に 1 つなので、起こし直した TPM メンバーが、前の TPM メンバー宛てで届いていなかった物を受け取る（前の session と今の session は、名乗りの process の番号と始まった時刻で見分ける）。置き場の記録の `from`・`to`（メンバーの Key）とは別の物。
+- 配りの受け手の名は、メンバーの組（名簿の Key と、起こした回）から作る（`cli/src/mail.ts` の `recipientName`）。Key の英数字と `-` はそのまま、ほかの字は UTF-8 の byte ごとに `_` と 16 進 2 桁にし、起こした回があれば `__` と続ける（64 字まで）。違う組は同じ名にならない。TPM 側の行（名簿の tpm・director・`tpm/<班>`）だけは、起こした回を付けず、Key だけから作る。TPM 側の行は Key ごとに 1 つなので、起こし直した TPM 側の行が、前の session 宛てで届いていなかった物を受け取る（前の session と今の session は、名乗りの process の番号と始まった時刻で見分ける）。置き場の記録の `from`・`to`（メンバーの Key）とは別の物。
 - メンバーを起こす時に付く hook が、session の始めに「渡す hook を持つ」と名乗る（`roster mail claim`）。名乗りは、状態の folder に、Claude Code の process の番号と、その process が始まった時刻を書いた物。**効いているのは、その番号の process が居て、始まった時刻が合う間だけ**（時刻には頼らない）。session の終わりに消す（`roster mail release`）。Claude Code の process の番号が分からない時は名乗らない。手を止めるたびにも、待つ前に名乗りの抜けだけを書き直す（Stop の hook の `roster mail claim --keep`。効いている名乗りは書き替えず、process の番号が分からなくても前の名乗りを消さない。書き直した・書けなかった事は `mail-waiter.jsonl` に残す。t-6294）。名乗りが効いていない session（渡す hook を持たない。前の版で起こしたメンバーも）宛ての物も NATS に置かれ、その session の送る前の検査と `roster inbox` が、命令の結果に本文を出す（下）。
 
 **届き方**
@@ -578,7 +580,7 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 | `roster audit begin [番号…]` | Auditor | 監査を始める（番号があれば、その件の臨時の監査）。**前の報告の後に新しい文脈になっていなければ、始めずに止まる**（`gate.jsonl` に `stale-context`）。通れば、監査の材料（規程・手順・前の監査・答えの出ていない報告・この監査が何回目か（前の報告の数＋1。詳細のページの頭書きの「監査 N」）・台帳の件数）を返す |
 | `roster audit fresh` | Auditor の hook | メンバーを起こした時（`startup`）と `/clear` の時（`clear`）に、新しい文脈の印を書く。続きから開いた時（`resume`）と文脈を要約した時（`compact`）は書かない |
 | `roster report audit` | Auditor | 監査のページを CEO へじかに報告した、と記録する。`--url` は監査のまとめ（`audit-<番号>.html`）だけを受ける。`--item` は題か勧告の詳細のページ（`finding-<番号>.html`。前の監査の詳細は `audit-<番号>.html`）の URL で、字が詳細の URL で始まれば、詳細の題を頭に付けて写しと記録に載せる（字の中の Key `audit` のページの URL が、まとめと同じ・置き場に無いなら断る。Key `audit` の外の URL はそのまま通す）。TPM メンバーに写し（【audit】）を送り、状態を `回答待ち(CEO): 監査の報告` にする。TPM メンバーが起きていなければ、写しは送らずに記録だけ書く |
-| `roster report decided` | Auditor | CEO の決定（する・受け入れる・見送る）を TPM メンバーに渡す（【decided】）。`--url` と、`--do`・`--accept`・`--later` の URL は `roster report audit` と同じに見る（TPM メンバーは「題 URL」の詳細の URL を、振る依頼書に写す）。TPM メンバーが起きていなければ、送らず・記録せずに止まる |
+| `roster report decided` | Auditor | CEO の決定（する・受け入れる・見送る）を組織の上の TPM 側の行（組織では Director、1 班では TPM メンバー）に渡す（【decided】）。`--url` と、`--do`・`--accept`・`--later` の URL は `roster report audit` と同じに見る（TPM メンバーは「題 URL」の詳細の URL を、振る依頼書に写す）。渡す先が起きていなければ、送らず・記録せずに止まる |
 
 - `roster audit start` は、メンバーの居場所（`$ROSTER_KEY` がある）からは打てない。TPM メンバーとメンバーがツールとして打つのは guard が止める（下の「guard」）。CEO は、Herdr.app の窓で作った terminal で打つ。
 - TPM メンバーの `roster assign`（役割 `auditor`・Key `audit`）・`roster dismiss`・`roster close` は、Auditor を断る。`roster notify`・`roster answer` は通る（Auditor の【ask-tpm】への答え）。居場所が消えた Auditor は、`roster roles` に「起こし直すのは CEO」と出る。
