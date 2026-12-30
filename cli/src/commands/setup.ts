@@ -830,10 +830,13 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const runs = serviceRuns(ctx, url);
   // 前の名で動かしている container（新しい名 → 前の名）。前の名は DNS で引けないので、それに名でつなぐ物を作っても、つながらない（review-5 の指摘 2）。
   const legacy = new Map<string, string>();
+  // 前の名のせいで後の段を作れない（roster が起きない）。版を上げる手順の打つ人を CEO の素の手にする（local-27。ほかの止まりでは立てない）。
+  let beforeRoster = false;
   const reaches = (...names: string[]) => (): string | undefined => {
     const found = names.find(n => legacy.has(n));
     if (found === undefined) return undefined;
-    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に運用の「版を上げる」で ${legacy.get(found)} を ${found} の名で起こし直してから、もう 1 度 roster setup を打ってください`;
+    beforeRoster = true;
+    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「版を上げる手順」で ${legacy.get(found)} を ${found} の名で起こし直してから（roster がまだ起きないので、打つのは CEO。Claude Code の外の terminal で）、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
     { key: 'castlist', title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
@@ -876,7 +879,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     }
   }
   // 版が違う物は、上げる順に番号を付け、注をその行の控えた位置に差し込む（t-q6sq）。
-  const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]), () => dnsAddress(ctx));
+  const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]), () => dnsAddress(ctx), beforeRoster);
   for (const r of rows) {
     if (r.upgrade === undefined) continue;
     r.notes.splice(r.upgrade.at, 0, upgradeNote(ctx.root, r.upgrade.target, order.indexOf(r.upgrade.target)));
