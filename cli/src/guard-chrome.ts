@@ -24,10 +24,26 @@ const WRAPPERS: Readonly<Record<string, { valueFlags: ReadonlySet<string>, opera
   sudo: { valueFlags: new Set(['-u', '-g', '-C', '-h', '-p']), operands: 0 },
   exec: { valueFlags: new Set(['-a']), operands: 0 },
 };
-/** open の的にした時に止める bundle id。 */
-const CHROME_BUNDLES = /^(?:com\.google\.chrome|org\.chromium\.chromium|com\.microsoft\.edgemac|com\.brave\.browser)/i;
-/** 命令の字に Chrome の仲間の名があるか（頭が命令の置き換えだけの時に見る）。 */
-const CHROME_TEXT = /chrom(?:e|ium)|microsoft edge|brave browser/i;
+/**
+ * 直に起こすのを止めるアプリの見分け方（Chrome と Blender が使う。Blender は guard-blender.ts。local-33）。
+ * names は実行の file の名（path を外した名）、bundles は open -b の的の bundle id、text は頭が命令の置き換えだけの時に見る名、
+ * variable は名だけで止める変数の名、files は open の的にした時にこのアプリが開く file（Blender の .blend）。
+ */
+export interface AppSpec {
+  names: ReadonlySet<string>
+  bundles: RegExp
+  text: RegExp
+  variable?: string
+  files?: RegExp
+}
+
+/** Chrome の仲間の見分け方。 */
+const CHROME_APP: AppSpec = {
+  names: CHROME_NAMES,
+  bundles: /^(?:com\.google\.chrome|org\.chromium\.chromium|com\.microsoft\.edgemac|com\.brave\.browser)/i,
+  text: /chrom(?:e|ium)|microsoft edge|brave browser/i,
+  variable: 'ROSTER_CHROME',
+};
 
 /** 語を道具の名として読んだ字（path を外し、`.app` の path は中の名に）。 */
 function toolName(word: string): string {
@@ -52,18 +68,19 @@ function toolIndex(words: string[]): number {
   }
 }
 
-/** open の命令の的が Chrome か。的の字を返す（違えば undefined）。`--args` の後ろは Chrome に渡す引数なので見ない。 */
-function openTarget(args: string[]): string | undefined {
+/** open の命令の的がアプリか。的の字を返す（違えば undefined）。`--args` の後ろはアプリに渡す引数なので見ない。 */
+function openTarget(args: string[], app: AppSpec): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? '';
     if (arg === '--args') break;
     if (/^-[A-Za-z]+$/.test(arg) && /[ab]/.test(arg)) {
       const target = args[i + 1] ?? '';
-      if (CHROME_NAMES.has(toolName(target)) || CHROME_BUNDLES.test(target)) return target;
+      if (app.names.has(toolName(target)) || app.bundles.test(target)) return target;
       i += 1;
       continue;
     }
-    if (!arg.startsWith('-') && /\.app\/?$/.test(arg) && CHROME_NAMES.has(toolName(arg))) return arg;
+    if (!arg.startsWith('-') && /\.app\/?$/.test(arg) && app.names.has(toolName(arg))) return arg;
+    if (!arg.startsWith('-') && app.files?.test(arg) === true) return arg;
   }
   return undefined;
 }
@@ -147,6 +164,11 @@ function looksUpOnly(raw: string[]): boolean {
  * 通すのは、`--version` だけの起こしと、`command -v`・`-V`。
  */
 export function chromeLaunch(command: string): ChromeLaunch | undefined {
+  return appLaunch(command, CHROME_APP);
+}
+
+/** 命令がアプリを直に起こすか（chromeLaunch の見分けを、アプリの表で当てる。local-33）。 */
+export function appLaunch(command: string, app: AppSpec): ChromeLaunch | undefined {
   const raws = rawCommands(command);
   const assigned = new Map<string, string>();
   for (const raw of raws) {
@@ -166,7 +188,7 @@ export function chromeLaunch(command: string): ChromeLaunch | undefined {
       const word = words[i] ?? '';
       const args = words.slice(i + 1);
       if (toolName(word) === 'open') {
-        const target = openTarget(args);
+        const target = openTarget(args, app);
         if (target !== undefined) return { kind: 'open', target };
         continue;
       }
@@ -175,21 +197,21 @@ export function chromeLaunch(command: string): ChromeLaunch | undefined {
         // 代入の値に命令の置き換えがあれば、path は分からない（rawCommands は置き換えを除く）。置き換えの中の字に Chrome の名があれば止める。
         const text = texts.get(variable) ?? '';
         const value = assigned.get(variable);
-        const named = variable === 'ROSTER_CHROME' || (value !== undefined && CHROME_NAMES.has(toolName(value))) || (substituted(text) && CHROME_TEXT.test(text));
+        const named = variable === app.variable || (value !== undefined && app.names.has(toolName(value))) || (substituted(text) && app.text.test(text));
         if (named && !versionOnly(args)) {
-          const tool = value !== undefined && CHROME_NAMES.has(toolName(value)) ? toolName(value) : (/chrome for testing/i.test(text.replaceAll('\\ ', ' ')) ? 'Google Chrome for Testing' : `$${variable}`);
+          const tool = value !== undefined && app.names.has(toolName(value)) ? toolName(value) : (/chrome for testing/i.test(text.replaceAll('\\ ', ' ')) ? 'Google Chrome for Testing' : `$${variable}`);
           return { kind: 'direct', tool, path: substituted(text) ? undefined : value, args };
         }
         continue;
       }
       // splitCommands は頭の道具の path を外すので、案内に出す path は書いたままの語から拾う。
       const path = written.find(w => w.includes('/') && toolName(w) === toolName(word)) ?? word;
-      if (CHROME_NAMES.has(toolName(path)) && !versionOnly(args)) return { kind: 'direct', tool: toolName(path), path, args };
+      if (app.names.has(toolName(path)) && !versionOnly(args)) return { kind: 'direct', tool: toolName(path), path, args };
     }
   }
   // 頭が命令の置き換えだけの命令は、splitCommands に出ない（中の命令だけが出る）。印の残る形で見て、頭の置き換えの中の字に Chrome の名があれば止める
   // （後ろの引数の字・ほかの命令の引数の置き換えは見ない。`$(which roster) chrome start` を止めないため）。
-  const inner = headSubstitutions(command).some(text => CHROME_TEXT.test(text));
+  const inner = headSubstitutions(command).some(text => app.text.test(text));
   for (const words of inner ? scanCommand(command).marked : []) {
     const head = words.find(w => !ASSIGNMENT.test(w)) ?? '';
     if (head !== '' && head.replaceAll(SUBSTITUTED, '') === '') {

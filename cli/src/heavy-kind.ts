@@ -4,6 +4,7 @@
 // roster chrome の中で数える。字で見るので、当たらない形（`pnpm run <test でない名>` の中身・Makefile・並べない script）は素通りする（guard と同じく「うっかり」まで）。
 import { resolve } from 'node:path';
 import { walkPrefix } from './guard.ts';
+import { BLENDER_NAMES, backgroundFirst } from './heavy-blender.ts';
 import type { PERMIT_KINDS } from './heavy.ts';
 import { cargoBuilds } from './push-wait.ts';
 import { rawCommands, SHELLS } from './shell.ts';
@@ -126,6 +127,8 @@ export function runKindOf(words: string[], scripts: readonly string[] = [], cwd?
   // image の build（docker・podman の build・buildx build・image build・compose build・compose up --build と、docker-compose。local-5）。
   if (name === 'docker' || name === 'podman') return dockerBuilds(rest) ? 'image' : undefined;
   if (COMPOSE_TOOLS.has(name)) return composeBuilds(rest) ? 'image' : undefined;
+  // Blender の窓を開かない起こし（local-33。窓を開く起こしは guard-blender.ts が止める）。
+  if (BLENDER_NAMES.has(name)) return backgroundFirst(rest) ? 'blender' : undefined;
   const bin = binKind(name, rest);
   if (bin !== undefined) return bin;
   if (name === 'node' && rest[0] !== undefined && (nameOf(rest[0]) === 'vitest.mjs' || rest[0].includes('/node_modules/vitest/'))) return 'vitest';

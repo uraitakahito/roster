@@ -40,7 +40,7 @@ export const MAX_AHEAD_HOURS = 24;
  * CPU の割り当ての種の欄（kind=）に書ける種（t-mjns 段 2）。roster heavy run の型の表の種と同じ名（heavy-kind.ts の RunKind はこの並びから作る）。
  * 撮り（shot）は入れない（撮りは枠の回数に数えず、今の短い物の数えのまま）。
  */
-export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script'] as const;
+export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script', 'blender'] as const;
 /** 種の欄で、型の表の名と読み替えて受ける別の名（Director の指示の字 container は image）。 */
 export const KIND_ALIASES: Readonly<Record<string, (typeof PERMIT_KINDS)[number]>> = { container: 'image' };
 /**
