@@ -368,6 +368,60 @@ describe('roster heavy run の判じ', () => {
     expect(await heavyRun(ctx, ['vitest', 'run'], fake(worktree, { repoOf: () => repo }).deps)).toBe(0);
   });
 
+  test('Cargo 1.100 の形（build/<crate>/<hash>/fingerprint）の共有の target を、環境変数と頭の代入の両方で作り済みと読む（台帳 #2871）', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const { rmSync } = await import('node:fs');
+    const { ctx, base, worktree } = setup();
+    // worktree の中には target が無い（作り物は外の共有の置き場だけ）
+    rmSync(join(worktree, 'target'), { recursive: true });
+    seed(base, [startRow(worktree, { id: 'a', print: fingerprint(worktree, worktree) }), { type: 'end', id: 'a', end: at(9), seconds: 5, status: 0 }]);
+    const shared = join(worktree, '..', 'target-shared');
+    // Cargo 1.100 が作る形: .fingerprint が無く、指紋は build/<crate>/<hash>/fingerprint に在る
+    mkdirSync(join(shared, 'debug', 'build', 'axum', 'd67debd3dead0f24', 'fingerprint'), { recursive: true });
+    writeFileSync(join(shared, 'debug', 'build', 'axum', 'd67debd3dead0f24', 'fingerprint', 'lib-axum'), '');
+    writeFileSync(join(shared, 'CACHEDIR.TAG'), '');
+    // -- の後ろの代入（roster heavy run -- CARGO_TARGET_DIR=… cargo test。splitAssigns が子の env に移す）
+    const assigned = fake(worktree);
+    expect(await heavyRun(ctx, [`CARGO_TARGET_DIR=${shared}`, 'cargo', 'test'], assigned.deps)).toBe(0);
+    expect(assigned.ran[0]?.env.CARGO_TARGET_DIR).toBe(shared);
+    // roster の env に在る形（export と、roster の前に書いた同じ行の代入 CARGO_TARGET_DIR=… roster heavy run -- cargo test）
+    const before = process.env.CARGO_TARGET_DIR;
+    process.env.CARGO_TARGET_DIR = shared;
+    try {
+      const f = fake(worktree);
+      expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
+      expect(f.lines.join('\n')).toContain('短い物として流す');
+      // 作り済みでない共有の target（指紋の folder が空・build script の出力だけ。前の形と Cargo 1.100 の形の両方）は、今までどおり初回
+      rmSync(join(shared, 'debug', 'build', 'axum', 'd67debd3dead0f24', 'fingerprint', 'lib-axum'));
+      mkdirSync(join(shared, 'debug', 'build', 'cc-1a2b', 'out'), { recursive: true });
+      mkdirSync(join(shared, 'debug', 'build', 'cc', '1a2b3c4d5e6f7a8b', 'out'), { recursive: true });
+      writeFileSync(join(shared, 'debug', 'build', 'cc', '1a2b3c4d5e6f7a8b', 'out', 'libcc.a'), '');
+      const empty = fake(worktree);
+      expect(await heavyRun(ctx, ['cargo', 'test'], empty.deps)).toBe(RUN_NO_PERMIT);
+      expect(empty.lines.join('\n')).toContain('作り物（debug）が無いか空か読めない');
+      // 無い共有の target も初回
+      rmSync(shared, { recursive: true });
+      const gone = fake(worktree);
+      expect(await heavyRun(ctx, ['cargo', 'test'], gone.deps)).toBe(RUN_NO_PERMIT);
+      expect(gone.lines.join('\n')).toContain('作り物（debug）が無いか');
+    }
+    finally {
+      if (before === undefined) delete process.env.CARGO_TARGET_DIR;
+      else process.env.CARGO_TARGET_DIR = before;
+    }
+  });
+
+  test('Cargo 1.100 の形の worktree の内の target も作り済みと読む', async () => {
+    const { fingerprint } = await import('../src/heavy-runs.ts');
+    const { rmSync } = await import('node:fs');
+    const { ctx, base, worktree } = setup();
+    rmSync(join(worktree, 'target', 'debug', '.fingerprint'), { recursive: true });
+    mkdirSync(join(worktree, 'target', 'debug', 'build', 'serde', '0123456789abcdef', 'fingerprint'), { recursive: true });
+    writeFileSync(join(worktree, 'target', 'debug', 'build', 'serde', '0123456789abcdef', 'fingerprint', 'lib-serde'), '');
+    seed(base, [startRow(worktree, { id: 'a', print: fingerprint(worktree, worktree) }), { type: 'end', id: 'a', end: at(9), seconds: 5, status: 0 }]);
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
+  });
+
   test('cargo の target が無い（clean の後・新しい worktree）なら初回', async () => {
     const { fingerprint } = await import('../src/heavy-runs.ts');
     const { ctx, base, worktree } = setup();

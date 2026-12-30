@@ -6,7 +6,6 @@
 // 待たずに断る（Claude Code の Bash は前の命令を 2 分で切るので、命令の中で長く待たない）。断る時の訳に、そのまま打てる頼み方と待ち方を出す。
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readdirSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
@@ -16,7 +15,7 @@ import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.t
 import { walkPrefix } from '../guard.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
-import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
@@ -214,20 +213,12 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     if (env.CARGO_BUILD_JOBS !== undefined && env.CARGO_BUILD_JOBS !== '4') notes.push(`CARGO_BUILD_JOBS=${env.CARGO_BUILD_JOBS} を 4 に替えた（protocol.md の「手で流す重い命令」の項）`);
     env.CARGO_BUILD_JOBS = '4';
   }
-  // 作り物・依存の無い worktree では、前の回の長さを使わない（初回）: cargo は使う profile の target/<profile>/.fingerprint が無いか空か読めない
-  // （rust-analyzer の check・CACHEDIR.TAG だけの target を、作り済みと見ない。review-9 の指摘 2・5）・vitest は node_modules が無い。
+  // 作り物・依存の無い worktree では、前の回の長さを使わない（初回）: cargo は使う profile の target/<profile> に指紋が無いか空か読めない
+  // （前の形の .fingerprint と Cargo 1.100 の build/<crate>/<hash>/fingerprint の両方を見る。台帳 #2871。CACHEDIR.TAG だけの target を、作り済みと見ない。review-9 の指摘 2・5）・vitest は node_modules が無い。
   const fresh = kind === 'cargo'
     ? (() => {
         const target = cargoTarget(deps.cwd, worktree, env);
-        const prints = target === undefined ? undefined : join(target, cargoProfileDir(shape.words), '.fingerprint');
-        const made = (() => {
-          try {
-            return prints !== undefined && readdirSync(prints).length > 0;
-          }
-          catch {
-            return false;
-          }
-        })();
+        const made = target !== undefined && cargoMade(join(target, cargoProfileDir(shape.words)));
         return made ? undefined : `cargo の target の作り物（${cargoProfileDir(shape.words)}）が無いか空か読めないので（clean の後・新しい worktree）`;
       })()
     : kind === 'vitest' && nodeModules(deps.cwd, worktree) === undefined ? 'node_modules が無いので（依存を入れる前）' : undefined;
