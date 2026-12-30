@@ -79,7 +79,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 
 ```text
 ai/                               ← ここで roster start（設定は任意）
-├── roster/.claude/roles/config.jsonc     { "tracker": "jira", "infra": { "pagetray": … } }
+├── roster/.claude/roles/config.jsonc     { "tracker": "jira", "infra": { "pagetray": … } }  ← infra は読まない（下の表）
 ├── web/.claude/roles/config.jsonc        { "tracker": "github", "skill-sets": ["dependabot"] }
 └── notes/                                （設定が無い folder は集めない）
 ```
@@ -92,13 +92,14 @@ ai/                               ← ここで roster start（設定は任意�
 
 - project の folder 自身の設定が壊れている（JSONC の誤り・欄の値の誤り・`folders` が配列でない）。
 - `folders` に書いた folder の設定が、在って壊れている。古い名前の `config.json` だけがある。
-- **前に設定を読めた folder の設定が消えた**（その repo の checkout で別の branch に替えた など）。黙って読み飛ばすと、その folder の宣言した infra の手続きと mcp の protect が、動いているメンバーの guard から外れるため。設定を戻すか、`folders` から外す（外せば、読めた folder の控えからも外れる。`folders` の欄ごと消せば、控えも消える）。読めた folder の控えは、状態の folder の `config-folders.jsonc`（名は project の folder からの整えた path で持つので、`web`・`./web`・`web/` は同じ）。控えが読めない・形が違う・書けない時は止めず、無い時と同じに扱って書き直す（控えの誤りで、みなのメンバーを止めない）。
+
+前に設定を読めた folder の設定が消えた時（その repo の checkout で別の branch に替えた・clone を消した など）も、止めずに読み飛ばし、同じ警告を出す（local-13 の段 5 まで止めていた。直下の folder の `infra` を守りに読まなくなったので、消えても守りは外れない）。
 
 | 欄 | 合わせ方 |
 |---|---|
-| `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る） |
-| `infra` | 環境の名前ごとに合わせる。同じ名前がいくつもの設定にあれば、`match` は足し、`guard` は厳しい方（厳しい順に ceo-only・ceo・tpm・free）にする。`start` は集めた順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）（`version` の tag は、それを書いた設定の folder の repo から読む）。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
-| `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる |
+| `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る）。守りでないので、直下の folder からも読む。`jira` を宣言した repo（roster・artifact-shelf・message-records）をみな `folders` から外す班は、project の folder 自身の設定に `"tracker": "jira"` を足す（`folders` を書いて課題管理を宣言した設定が 1 つも無いと、TPM メンバーの `roster hello` に ⚠ の 1 行が出る） |
+| `infra` | **直下の folder の値は読まない**（local-13 の段 5）。守りの宣言の正は組織の設定（1 班の形なら project の folder 自身の設定）で、読むのは下の「[組織の守り](#組織の守り)」の層と project の folder 自身の設定だけ。repo の宣言は、`roster infra diff` が組織と比べ、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。合わせ方は、環境の名前ごとに、同じ名前があれば `match` は足し、`guard` は厳しい方（厳しい順に ceo-only・ceo・tpm・free）にする。`start` は読んだ順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）。`version` の tag は `version.repo` の GitHub の repo から読む。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
+| `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる。メンバーに渡す server は、今までどおり直下の folder からも読む（glossary の server は `headersHelper` が glossary の repo の中にあるので、渡す班は glossary の clone を残す）。同じ名の `deny`・`protect` も足して読み、組織の設定の守りだけの項と足し合わせる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
 | `on-doc-mismatch` | 合わせない。PR の repo（`origin` が同じ folder）の設定 > project の folder の設定 > 既定 `report` の順に、先に値がある物を使う（厳しい方ではない）。どの folder の `origin` にも当たらない repo（集めていない repo・fork の PR）と、設定の無いために読み飛ばした folder の repo は、project の folder の値。repo の `fix` が、project の folder に書いた `report` を覆う時は、`roster hello` に ⚠ の行が出る |

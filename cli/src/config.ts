@@ -665,7 +665,9 @@ export const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUA
 
 /**
  * project の folder とその直下の folder の設定を合わせる。
- * 課題管理: 道具ごとに、宣言した設定を覚える（none は足さない）。infra: 環境の名前ごとに合わせ、同じ名前は match を足して厳しい方の手続きにする。
+ * 課題管理: 道具ごとに、宣言した設定を覚える（none は足さない）。infra: 組織の守り（layer）と project の folder 自身の設定だけを、環境の名前ごとに合わせ、
+ * 同じ名前は match を足して厳しい方の手続きにする。直下の folder（clone）の infra は読まない（守りの宣言の正は組織の設定。local-13 の段 5。
+ * repo の宣言は roster infra diff が組織と比べ、持ち主の DevOps が roster infra adopt で取り込む）。
  * mcp: 名ごとに合わせ、同じ名は deny を足し合わせる（mcp.ts の composeMcp）。
  * 連携・メンバーの既定・castlist・メッセージを配る道: project の folder の設定だけ（直下の folder の値は読まない）。
  * ownFile は、project の folder 自身の設定として読む file（collectConfigSources と同じ。既定は <project>/.claude/roles/config.jsonc）。
@@ -678,10 +680,12 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
   if (own === undefined) throw new TpmError(`設定を読めません: ${project}`);
   const layered = layer?.sources ?? [];
   const all = [...layered, ...sources];
+  // infra を読む設定: 組織の守りの層と project の folder 自身だけ（clone の infra は読まない。local-13 の段 5）。mcp は渡す server を clone から読み続ける。
+  const guarding = [...layered, own];
   // 組織の層が宣言する環境の名。その名の持ち主は層（控え → 今の file）から、ほかの名は今までどおり project の folder 自身から読む（local-13 の review-6 の指摘 1）。
   const layerNames = new Set(layered.flatMap(s => Object.keys(s.config.infra)));
   const infra: Record<string, InfraEnv> = {};
-  for (const s of all) {
+  for (const s of guarding) {
     for (const [name, declared] of Object.entries(s.config.infra)) {
       const had = infra[name];
       const reads = layerNames.has(name) ? layered.includes(s) : s === own;
@@ -748,6 +752,16 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
 /** 読んだ設定と、それぞれの課題管理を 1 行に並べる（「この folder＝無い・roster＝jira」）。止まるときの文に添える。 */
 export function describeTrackers(sources: ConfigSource[]): string {
   return sources.map(s => `${sourceLabel(s)}＝${s.exists ? s.config.tracker : '無い'}`).join('・');
+}
+
+/**
+ * 課題管理を宣言した設定が無い時の 1 行（TPM 側の roster hello。local-13 の段 5）: folders を書いた班が、Jira を宣言した clone（roster・artifact-shelf・
+ * message-records）をみな外すと、Jira の形の Key の課題に記録を書かなくなる。folders を書かない形（新しく使う 1 班）では出さない。
+ */
+export function trackerNote(config: Pick<RolesConfig, 'trackers' | 'folders' | 'sources'>): string[] {
+  if (config.folders === undefined || config.trackers.jira.length > 0 || config.trackers.github.length > 0) return [];
+  const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
+  return [`⚠ 課題管理を宣言した設定がありません（読んだ設定: ${describeTrackers(config.sources)}）。Jira の形の Key（ABC-12）の課題には記録を書きません。Jira に書くなら ${own} に "tracker": "jira" を足してください`];
 }
 
 /** 集めた設定の skill-sets を足す（集めた順。重なりは除く）。 */

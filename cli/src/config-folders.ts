@@ -1,19 +1,18 @@
 // folders に書いた folder の控え（t-3sew・監査 3 の R17）。
-// 設定の無い folder は読み飛ばす（config.ts）が、前に設定を読めた folder の設定が消えた時は、その folder の守り（infra の手続き・mcp の protect）が
-// 黙って外れないよう、今までどおり止める。読み飛ばしは、初めて見た時に guard.jsonl へ 1 行だけ残す。
+// 設定の無い folder は読み飛ばし（config.ts）、⚠ を出す（skippedWarnings）。前は設定を読めた folder の設定が消えても止めない: clone の infra は
+// 守りに読まない（守りの宣言の正は組織の設定。local-13 の段 5）。読み飛ばしは、初めて見た時に guard.jsonl へ 1 行だけ残す。
 import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { RolesConfig } from './config.ts';
 import { actor } from './evidence.ts';
 import type { State } from './state.ts';
-import { TpmError } from './skill-sets.ts';
 
 /** 状態の folder の中の、控えの file の名（班ごと。班の project の folder の path から作る。組織の状態の folder に班がいくつも入るため。t-wr54）。 */
 export const configFoldersFile = (team: string): string => `config-folders/${team.replaceAll(/[^A-Za-z0-9._-]/g, '-')}.jsonc`;
 
 /** 控えの中身。どちらも folders に書いた path。 */
 interface ConfigFoldersMemo {
-  /** 設定を読めたことのある folder（folders から外すと忘れる）。 */
+  /** 設定を読めたことのある folder（folders から外すと忘れる。local-13 の段 5 から、消えても止めない。記録だけ）。 */
   read: string[]
   /** 読み飛ばしを guard.jsonl に書いた folder（設定が入るか folders から外すと忘れる。次にまた起きれば、また 1 行）。 */
   logged: string[]
@@ -63,12 +62,11 @@ function quietly(what: string, write: () => void): void {
 
 /**
  * folders に書いた folder の控えを合わせる（createContext が、どの命令でも呼ぶ）。
- * - 止めるのは、前に設定を読めた folder の設定が今は無い時だけ（TpmError。守りが開く側に倒さない）。控えが読めない・書けない時は止めない。
+ * - 止めない（前に設定を読めた folder の設定が消えても。clone の infra は守りに読まないので、守りは外れない。local-13 の段 5）。
  * - 初めて読み飛ばした folder は、guard.jsonl に 1 行残す。
  * - 控えの名は project の folder からの整えた path（web・./web・web/ は同じ）。folders の欄を消すと、控えも消す（後で書き直した時に、前の控えで止めない）。
  * - 控えは変わった時だけ書く。状態の folder がまだ無い時は何もしない（状態の folder を作らない）。
- * 並べて動くメンバーが同時に書けば、行が 2 つになる・控えの read から 1 つが抜けることがある。抜けた間にその folder の設定が消えると、
- * 止めずに読み飛ばす（守りが開く側の揺れ）が、次の命令で合うので、間は短い。
+ * 並べて動くメンバーが同時に書けば、行が 2 つになる・控えの read から 1 つが抜けることがある（次の命令で合う）。
  */
 export function settleConfigFolders(config: Pick<RolesConfig, 'folders' | 'skipped' | 'sources'>, state: State, env: NodeJS.ProcessEnv, now: Date = new Date()): void {
   if (!existsSync(state.dir)) return;
@@ -80,11 +78,6 @@ export function settleConfigFolders(config: Pick<RolesConfig, 'folders' | 'skipp
   }
   const key = (name: string): string => relative(project, resolve(project, name));
   const before = readMemo(state, file);
-  const vanished = config.skipped.filter(s => before.read.includes(key(s.name)));
-  if (vanished.length > 0) {
-    const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
-    throw new TpmError(`${own} の folders に書いた ${vanished.map(s => s.name).join('・')} は、前は設定を読めたのに、今は設定がありません（${vanished.map(s => s.file).join('・')}）。その folder の守り（infra の手続き・mcp の protect）が黙って外れないよう、止めています。設定を戻すか、folders から外してください`);
-  }
   const named = new Set(config.folders.map(key));
   const skippedKeys = config.skipped.map(s => key(s.name));
   const fresh = config.skipped.filter(s => !before.logged.includes(key(s.name)));

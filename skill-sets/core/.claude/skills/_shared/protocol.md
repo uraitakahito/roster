@@ -345,7 +345,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で CEO が起こす�
 
 ## 共有の環境
 
-環境（container・サーバーなど）を変えてよいかは、project の設定に書いた手続きで決まる。`roster infra list` が環境と手続きを出す（直下の folder の設定の宣言も合わせた物。どの folder で打った命令にも効く）。
+環境（container・サーバーなど）を変えてよいかは、project の設定に書いた手続きで決まる。`roster infra list` が環境と手続きを出す（組織の守りと project の folder の設定の宣言を合わせた物。直下の folder（clone）の宣言は読まない。どの folder で打った命令にも効く）。
 
 | 手続き | 困る人 | 変えてよいメンバー | 先に要ること |
 |---|---|---|---|

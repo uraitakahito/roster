@@ -5,7 +5,7 @@ import { basename } from 'node:path';
 import { assertSummary, briefPrNow } from '../brief.ts';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
-import { composeSkillSets, describeTrackers, OWN_LABEL, readConfigSources, readRolesConfig, rolesConfigFile, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
+import { composeSkillSets, describeTrackers, OWN_LABEL, readConfigSources, readRolesConfig, rolesConfigFile, trackerNote, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
 import { orgWarnings } from '../org-infra.ts';
 import type { Context } from '../context.ts';
 import { envOf, legacyEnvNotice } from '../env.ts';
@@ -66,7 +66,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const role = tpmRoleOf(ctx.env);
   if (key === undefined || role === undefined) throw new TpmError('Director と 1 班の TPM メンバーは CEO の roster start で、班の TPM メンバーは Director の roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします（$ROSTER_KEY と、役 tpm・director の $ROSTER_ROLE が無い session は、TPM メンバーとして名乗れません）');
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
-  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...orgWarnings(ctx.config), ...skippedWarnings(ctx.config)];
+  const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...orgWarnings(ctx.config), ...skippedWarnings(ctx.config), ...trackerNote(ctx.config)];
   // TPM メンバーの居場所は利用者が作るので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ。設定の transport ではない）に聞き、居場所の印と一緒に覚える（後の命令は道具に聞かない）。
   const runtime = ctx.ports.here(ctx.env).runtime;
   const address = runtime.self();
