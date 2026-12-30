@@ -52,7 +52,7 @@ import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { orgWarnings } from './org-infra.ts';
-import { infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies } from './org-adopt.ts';
+import { infraAdopt, infraDiff, infraDiffHead, infraHistoryDiff, infraLog, orgFileDenies } from './org-adopt.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
@@ -137,6 +137,8 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       // メンバーの居場所の中で打っても、そのメンバーの project と状態の folder を受け継がない（設定と状態は、渡した folder の物）。
       const contextOf = (): Context => createContext(withEnv(process.env, { PROJECT: dir, STATE: undefined, KEY: undefined, ROLE: undefined }), dir);
       let ctx = contextOf();
+      // clone の repo の宣言のうち、組織の守りに足りない数（local-13 の段 4。足りなければだけ）。
+      if (options.verbose) for (const line of infraDiffHead(ctx)) process.stderr.write(`roster: ${line}\n`);
       let start = await startTpm(ctx, lookup);
       const plan = copyPlan(ctx, lookup);
       // castlist と infra を設定していない警告と、MCP につながらない警告は、CEO の terminal で目立つよう強める（起こすのは止めない）。

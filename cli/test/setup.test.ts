@@ -1,17 +1,21 @@
 // roster setup（新しい環境の準備。t-85wv の plan-4）。外の命令は偽物（world の answers）で、本物の container・DNS には触らない。
 // container の出力は、roster を動かす環境の Apple Container 1.7.1 で取った本物の形（2026-12-03）。
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PassThrough } from 'node:stream';
 import { askFrom, DNS_CREATE, realDeps, serviceRuns, setup, type SetupDeps } from '../src/commands/setup.ts';
-import type { Context } from '../src/context.ts';
+import { rawConfig, readRolesConfig, rolesConfigFile } from '../src/config.ts';
+import { createContext, type Context } from '../src/context.ts';
 import type { ExecResult } from '../src/exec.ts';
 import { startedOf } from '../src/four-keys.ts';
 import { pinnedImage, type PinnedName } from '../src/images.ts';
+import { ORG_CHANGES, type InfraChange } from '../src/org-infra.ts';
+import { SHARED_INFRA } from '../src/shared-config.ts';
+import { State } from '../src/state.ts';
 import { carryEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
 
@@ -108,9 +112,19 @@ function fakes(answer = 'y', web = true): Fakes {
   };
 }
 
-function setupWorld(m: Machine, options: { worktree?: boolean, config?: Record<string, unknown>, env?: NodeJS.ProcessEnv } = {}): { w: World, ctx: Context } {
+/** 基盤の container の守りの宣言（roster の repo の設定と同梱の file。setup が組織の設定に無い名を書く。local-13 の段 4）。 */
+const SHARED_DECLS: Record<string, unknown> = (() => {
+  const own = (rawConfig(join(repo, '.claude', 'roles', 'config.jsonc')).infra ?? {}) as Record<string, unknown>;
+  const bundled = (rawConfig(join(repo, 'cli', 'shared-infra.jsonc')).infra ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(SHARED_INFRA.map(name => [name, own[name] ?? bundled[name]]));
+})();
+
+/** bare は、基盤の守りの宣言を設定に足さない（setup が書く道の試験）。 */
+function setupWorld(m: Machine, options: { worktree?: boolean, config?: Record<string, unknown>, env?: NodeJS.ProcessEnv, bare?: boolean } = {}): { w: World, ctx: Context } {
   // roster setup は CEO の terminal で打つ（roster が起こした TPM 側の居場所でない: Key も役も無い）。
-  const w = world(options.config ?? { castlist: CASTLIST }, { ROSTER_KEY: '', ROSTER_ROLE: '', ...options.env });
+  const given = options.config ?? { castlist: CASTLIST };
+  const config = options.bare === true ? given : { ...given, infra: { ...SHARED_DECLS, ...(given.infra as Record<string, unknown> | undefined) } };
+  const w = world(config, { ROSTER_KEY: '', ROSTER_ROLE: '', ...options.env });
   machine(w, m);
   return { w, ctx: { ...w.tpm, root: fakeRoot(options.worktree) } };
 }
@@ -1405,6 +1419,52 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       expect(w.printed).toContain('    注: authzdesk.box: 動いている v0.1.0、repo の新しい版 v0.2.0（release の workflow が通ってから）。版を上げる: https://example.test/authz.html');
       expect(w.calls.some(call => call.cmd === 'docker')).toBe(false);
     });
+
+    // clone が無い（組織の設定の version.repo だけ）か、clone の tag が読めなければ、GitHub の tag を読む（local-13 の段 4）。
+    const LS_REMOTE = 'git ls-remote --tags --refs https://github.com/owner/viewer.git refs/tags/v*';
+    const onGithub = (ctx: Context, repo?: string): Context => withInfra(ctx, {
+      viewer: { guard: 'tpm', match: ['--name viewer', 'container start viewer'], start: ['viewer'], version: { container: 'viewer', docs: 'https://example.test/run.html', github: 'owner/viewer', ...(repo === undefined ? {} : { repo }) } },
+    });
+    const remote = (w: World, stdout: string, status = 0): void => {
+      w.answers.set(LS_REMOTE, { status, stdout, stderr: status === 0 ? '' : 'fatal: unable to access' });
+      w.answers.set('container inspect viewer', box('viewer', 'running', 'ghcr.io/uraitakahito/viewer:v0.1.0'));
+    };
+
+    test('clone が無ければ、version.repo の GitHub の repo の tag を読む（rc を除き、版の順で最も新しい物）', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      remote(w, 'a1\trefs/tags/v0.1.2\nb2\trefs/tags/v0.1.10\nc3\trefs/tags/v0.2.0-rc.1\n');
+      await setup(onGithub(ctx), { check: true }, fakes());
+      expect(w.printed.join('\n')).toContain('    注: viewer: 動いている v0.1.0、repo の新しい版 v0.1.10。');
+      const call = w.calls.find(c => [c.cmd, ...c.args].join(' ') === LS_REMOTE);
+      expect(call?.options?.timeout).toBeGreaterThan(0);
+      expect(call?.options?.env?.GIT_TERMINAL_PROMPT).toBe('0');
+    });
+
+    test('clone の tag が読めなければ GitHub を読み、GitHub の方が古い時は pull を勧めない', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      w.answers.set('git -C /repo/viewer tag --list v*', { status: 128, stdout: '', stderr: 'fatal: not a git repository' });
+      remote(w, 'a1\trefs/tags/v0.0.9\n');
+      await setup(onGithub(ctx, '/repo/viewer'), { check: true }, fakes());
+      const text = w.printed.join('\n');
+      expect(text).toContain('viewer: 動いている v0.1.0 が、GitHub（owner/viewer）の tag の最も新しい版 v0.0.9 より新しい（宣言の version.repo が違う repo を指していないか見る）');
+      expect(text).not.toContain('git pull');
+    });
+
+    test('clone の tag が読めれば、GitHub は読まない', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      tags(w, 'v0.3.0\n');
+      await setup(onGithub(ctx, '/repo/viewer'), { check: true }, fakes());
+      expect(w.printed.join('\n')).toContain('viewer: 動いている v0.1.0、repo の新しい版 v0.3.0');
+      expect(w.calls.some(c => c.cmd === 'git' && c.args[0] === 'ls-remote')).toBe(false);
+    });
+
+    test('どちらも読めなければ、注を出さずに飛ばす', async () => {
+      const { w, ctx } = declaredWorld(RUNNING);
+      remote(w, '', 128);
+      const r = await setup(onGithub(ctx), { check: true }, fakes());
+      expect(r.status).toBe(0);
+      expect(w.printed.join('\n')).not.toMatch(/動いている v/);
+    });
   });
 });
 
@@ -1857,5 +1917,112 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
       expect(w.printed).toContain('    注: heptascope: roster の留め（v0.41.0）より新しい版 v0.42.0 で動いている。roster の留めを上げるのが先か見る。下げるなら運用の docs の heptascope の「戻す」を読む（下げる手順は出さない）');
       expect(w.printed.join('\n')).not.toContain('container run');
     });
+  });
+});
+
+describe('roster setup: 基盤の container の守りの宣言を、組織の設定に書く（local-13 の段 4）', () => {
+  /** 宣言の無い 1 班の形（project の設定に castlist だけ）。root に、roster の repo の設定と同梱の宣言を写す。 */
+  function bareWorld(m: Machine = PRESENT, config: Record<string, unknown> = { castlist: CASTLIST }): { w: World, ctx: Context } {
+    const { w, ctx } = setupWorld(m, { config, bare: true });
+    mkdirSync(join(ctx.root, '.claude', 'roles'), { recursive: true });
+    copyFileSync(join(repo, '.claude', 'roles', 'config.jsonc'), join(ctx.root, '.claude', 'roles', 'config.jsonc'));
+    mkdirSync(join(ctx.root, 'cli'), { recursive: true });
+    copyFileSync(join(repo, 'cli', 'shared-infra.jsonc'), join(ctx.root, 'cli', 'shared-infra.jsonc'));
+    w.answers.set(`git -C ${ctx.root} rev-parse HEAD`, ok('0123456789abcdef0123456789abcdef01234567\n'));
+    return { w, ctx };
+  }
+  const file = (ctx: Context): string => rolesConfigFile(ctx.project);
+  const adopted = (ctx: Context): InfraChange[] => ctx.state.lines<InfraChange>(ORG_CHANGES).filter(r => r.kind === 'adopt');
+
+  test('同梱の宣言は、roster の repo の設定と合わせて SHARED_INFRA の名をちょうど覆う（どの名も一方だけ）', () => {
+    const own = (rawConfig(join(repo, '.claude', 'roles', 'config.jsonc')).infra ?? {}) as Record<string, unknown>;
+    const bundled = Object.keys(readRolesConfig(join(repo, 'cli', 'shared-infra.jsonc')).infra);
+    const shared = SHARED_INFRA as readonly string[];
+    expect(bundled.filter(n => own[n] !== undefined)).toEqual([]);
+    expect(bundled.filter(n => !shared.includes(n))).toEqual([]);
+    expect(shared.filter(n => own[n] === undefined && !bundled.includes(n))).toEqual([]);
+  });
+
+  test('--check は無い名を出して 10 で終わり、設定を書かない', async () => {
+    const { w, ctx } = bareWorld();
+    const before = readFileSync(file(ctx), 'utf8');
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    const text = w.printed.join('\n');
+    expect(text).toContain(`宣言. 基盤の container の守り（組織の設定）: 無い名を書く（${file(ctx)}）: ${SHARED_INFRA.join('・')}`);
+    expect(text).toContain('作る・起こす物があります');
+    expect(readFileSync(file(ctx), 'utf8')).toBe(before);
+    expect(adopted(ctx)).toEqual([]);
+  });
+
+  test('y で無い名を書き（adopt の道: 記録の行と書く前の控え）、2 度目は聞かずに書かない', async () => {
+    const { w, ctx } = bareWorld();
+    const f = fakes();
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(0);
+    expect(f.asked).toEqual(['上の「書く」を書きますか [y/N] ']);
+    expect(w.printed).toContain(`    書く: 組織の設定に ${SHARED_INFRA.join('・')} の守りの宣言`);
+    const written = readRolesConfig(file(ctx)).infra;
+    expect(Object.keys(written).sort()).toEqual([...SHARED_INFRA].sort());
+    expect(written.castlist?.guard).toBe('ceo-only');
+    expect(readRolesConfig(file(ctx)).castlist).toBe(CASTLIST);
+    const [row] = adopted(ctx);
+    expect(row?.from).toContain('roster の同梱の宣言');
+    expect(row?.commit).toBe('0123456789abcdef0123456789abcdef01234567');
+    expect(row?.note).toContain('roster setup');
+    expect(existsSync(join(ctx.state.dir, 'infra-history', row?.history ?? 'x', 'config.jsonc'))).toBe(true);
+    expect(changes(w)).toEqual([]);
+    // 2 度目: みな在るので、行も問いも無い。
+    const again = await setup(ctx, { check: false }, fakes());
+    expect(again.status).toBe(0);
+    expect(adopted(ctx)).toHaveLength(1);
+  });
+
+  test('作る物と一緒なら、作る前に書く（問いは 1 度）', async () => {
+    const { w, ctx } = bareWorld({ system: 'running', domains: [] });
+    const f = fakes();
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(0);
+    expect(f.asked).toHaveLength(1);
+    expect(f.asked[0]).toMatch(/^上の「書く」を書き、上の「/);
+    const wrote = w.printed.findIndex(l => l.startsWith('取り込んだ（足すだけ）'));
+    const firstRun = w.printed.findIndex(l => l.startsWith('$ '));
+    expect(wrote).toBeGreaterThanOrEqual(0);
+    expect(wrote).toBeLessThan(firstRun);
+  });
+
+  test('N なら書かない', async () => {
+    const { ctx } = bareWorld();
+    const before = readFileSync(file(ctx), 'utf8');
+    const r = await setup(ctx, { check: false }, fakes('n'));
+    expect(r.status).toBe(1);
+    expect(readFileSync(file(ctx), 'utf8')).toBe(before);
+  });
+
+  test('在る名は書き替えない（無い名だけを書く）', async () => {
+    const own = { guard: 'ceo-only', match: ['container stop castlist.box', 'この班で足した項'] };
+    const { ctx } = bareWorld(PRESENT, { castlist: CASTLIST, infra: { castlist: own } });
+    await setup(ctx, { check: false }, fakes());
+    const written = readRolesConfig(file(ctx)).infra;
+    expect(written.castlist?.match).toEqual(own.match);
+    expect(Object.keys(written).sort()).toEqual([...SHARED_INFRA].sort());
+  });
+
+  test('1 班の形で setup → 手で減らす: 控えが守りを残す（plan-5 の 1 班の形）', async () => {
+    const { ctx } = bareWorld();
+    await setup(ctx, { check: false }, fakes());
+    const raw = rawConfig(file(ctx)) as { infra: Record<string, unknown> };
+    delete raw.infra.nats;
+    writeFileSync(file(ctx), JSON.stringify(raw));
+    const reread = createContext({ ...ctx.env, ROSTER_STATE: ctx.state.dir }, ctx.project);
+    expect(reread.config.infra.nats?.match).toContain('container stop roster-nats');
+  });
+
+  test('組織を決められない時（状態の folder が project の物でない）は、行を出さず書かない', async () => {
+    const { w, ctx } = bareWorld();
+    const other = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-other-')));
+    const r = await setup({ ...ctx, state: new State(other) }, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(w.printed.join('\n')).not.toContain('宣言. 基盤の container の守り');
   });
 });
