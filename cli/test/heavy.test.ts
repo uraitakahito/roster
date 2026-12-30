@@ -100,12 +100,61 @@ describe('roster heavy permit', () => {
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | build']);
   });
 
-  test('読めない行が在れば、空きと読まずに止まり、何も書かない', () => {
+  // 前は読めない行が在る間は書かずに止まり、直されるまで DevOps Engineer メンバーが割り当てを書けなかった（local-35。push の待ちの local-32 にそろえる）。
+  test('読めない行は飛ばして読んで書き、行は記録に残し、終わりに 1 行で知らせる（local-35）', () => {
     const { ctx, file } = setup();
-    const text = '- 14:00 まで t-xm8s に許した\n';
-    writeFileSync(file, text);
-    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(/読めない行があります。何も書いていません[\s\S]*- 14:00 まで t-xm8s に許した/);
-    expect(readFileSync(file, 'utf8')).toBe(text);
+    writeFileSync(file, `${PERMITS_HEAD}\n- 14:00 まで t-xm8s に許した\n- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n`);
+    const r = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
+    expect(r.code).toBe(0);
+    expect(r.lines[0]).toMatch(/^答え: 割り当てる: t-x7k2 の/);
+    // 過ぎた行は消し、読めない行は読めた行の後ろにそのまま残す（時刻を読めないので、過ぎたかも読めない）。
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | build', '- 14:00 まで t-xm8s に許した']);
+    expect(r.lines.filter(l => l.includes('読めない行'))).toEqual([`割り当ての記録（${file}）の読めない行 1 つを飛ばして読んだ（初めの行: - 14:00 まで t-xm8s に許した）。行は記録に残した。空きは読めた行だけで見たので、読めない行の割り当てとは重なりうる。roster heavy list の「読めない行」を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に手で直すか消す`]);
+    expect(r.lines.at(-1)).toBe(r.lines.find(l => l.includes('読めない行')));
+    // 次の permit でも行は 1 つのまま（書き直すたびに増やさない）。
+    expect(heavyPermit(ctx, 't-y8m3', { what: 'e2e', minutes: 10, start: '2026-12-23T14:10:00Z' }, LOAD).code).toBe(0);
+    expect(rows(file).filter(l => l === '- 14:00 まで t-xm8s に許した')).toHaveLength(1);
+    expect(readPermits(dirname(file)).bad).toEqual(['- 14:00 まで t-xm8s に許した']);
+  });
+
+  test('読めない行が在っても、重なる割り当ては今までどおり待たせ、待たせる答えにも 1 行で知らせる（local-35）', () => {
+    const { ctx, file } = setup();
+    writeFileSync(file, '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build\n- こわれた行\n- もう 1 つ\n');
+    const r = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
+    expect(r.code).toBe(HEAVY_BUSY);
+    expect(r.lines.at(-1)).toMatch(/の読めない行 2 つを飛ばして読んだ（初めの行: - こわれた行）。行は記録に残した。/);
+    expect(rows(file)).toEqual(['- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build', '- こわれた行', '- もう 1 つ']);
+  });
+
+  test('読めない行の知らせは、初めの行を 120 字で切る（push の待ちと同じ）', () => {
+    const { ctx, file } = setup();
+    const long = `- ${'あ'.repeat(200)}`;
+    writeFileSync(file, `${long}\n`);
+    const r = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
+    expect(r.lines.at(-1)).toContain(`（初めの行: ${long.slice(0, 120)}…）`);
+    expect(rows(file)).toContain(long);
+  });
+
+  test('end・cancel も読めない行を飛ばして消し、行は記録に残し、1 行で知らせる（local-35）', () => {
+    const { ctx, file } = setup();
+    writeFileSync(file, '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build\n- 2026-12-23T15:00:00Z 〜 2026-12-23T15:10:00Z | ai | t-later | e2e\n- こわれた行\n');
+    const ended = heavyEnd(ctx, 't-live', { from: '2026-12-23T13:50:00Z' });
+    expect(ended.slice(0, 2)).toEqual(['消した:', '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build']);
+    expect(ended.at(-1)).toMatch(/の読めない行 1 つを飛ばして読んだ（初めの行: - こわれた行）/);
+    expect(rows(file)).toEqual(['- 2026-12-23T15:00:00Z 〜 2026-12-23T15:10:00Z | ai | t-later | e2e', '- こわれた行']);
+    const cancelled = heavyCancel(ctx, 't-later', { from: '2026-12-23T15:00:00Z' });
+    expect(cancelled.at(-1)).toMatch(/の読めない行 1 つを飛ばして読んだ/);
+    expect(rows(file)).toEqual(['- こわれた行']);
+    // 合う行が無い時も、何も書き替えずに 1 行で知らせる。
+    const none = heavyEnd(ctx, 't-live', { from: '2026-12-23T13:50:00Z' });
+    expect(none[0]).toMatch(/何も消していない/);
+    expect(none.at(-1)).toMatch(/の読めない行 1 つを飛ばして読んだ/);
+  });
+
+  test('読めない行が無ければ、知らせの行は出さない', () => {
+    const { ctx } = setup();
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).lines.some(l => l.includes('読めない行'))).toBe(false);
+    expect(heavyEnd(ctx, 't-x7k2', { from: NOW }).some(l => l.includes('読めない行'))).toBe(false);
   });
 
   test.each([['software-engineer'], ['tpm'], [null]])('DevOps Engineer メンバーでなければ（%s）断り、何も書かない', (role) => {
@@ -146,12 +195,13 @@ describe('roster heavy permit', () => {
     ['実在しない日', '- 2026-02-30T13:50:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build'],
     ['いつまでが始まりより前', '- 2026-12-23T14:30:00Z 〜 2026-12-23T13:50:00Z | ai | t-live | build'],
     ['いつまでが始まりと同じ', '- 2026-12-23T14:30:00Z 〜 2026-12-23T14:30:00Z | ai | t-live | build'],
-  ])('時刻が UTC の形でない行（%s）は読めない行で、permit も end も書かずに止まる', (_, line) => {
+  ])('時刻が UTC の形でない行（%s）は読めない行で、過ぎたと読んで消さず、permit も end も飛ばして読む（local-35）', (_, line) => {
     const { ctx, file } = setup();
     writeFileSync(file, `${line}\n`);
-    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).toThrow(/読めない行があります。何も書いていません/);
-    expect(() => heavyEnd(ctx, 't-live', { from: '2026-12-23T13:50:00Z' })).toThrow(/読めない行があります。何も書いていません/);
-    expect(readFileSync(file, 'utf8')).toBe(`${line}\n`);
+    expect(heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD).lines.at(-1)).toMatch(/の読めない行 1 つを飛ばして読んだ/);
+    // 読めない行は割り当てと読まないので、end は消さない（行は残る）。
+    expect(heavyEnd(ctx, 't-live', { from: '2026-12-23T13:50:00Z' })[0]).toMatch(/何も消していない/);
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | build', line]);
   });
 
   test('秒の小数の付いた UTC の時刻の行は読む', () => {
@@ -287,7 +337,7 @@ describe('roster heavy list・end', () => {
     expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て: 無し', '今の load（1 分）: 3.21']);
     const live = '- 2026-12-23T13:50:00Z 〜 2026-12-23T14:20:00Z | ai | t-live | build';
     writeFileSync(file, `- 2026-12-23T12:00:00Z 〜 2026-12-23T12:30:00Z | ai | t-old1 | 古い\n${live}\n- 形の違う行\n`);
-    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', live, '読めない行（roster heavy permit は、これが在る間は書かない）:', '- 形の違う行', '今の load（1 分）: 3.21']);
+    expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', live, '読めない行（roster heavy permit・end・cancel は飛ばして読み、記録に残す。手で直すか消す）:', '- 形の違う行', '今の load（1 分）: 3.21']);
   });
 
   test('end は、Key と始まりの両方が合う行だけを消し、その後は次の許しが通る', () => {
