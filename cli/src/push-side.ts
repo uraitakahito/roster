@@ -13,7 +13,7 @@ export const CHECK_TIMEOUT_SECONDS = 600;
 /** 時間切れの終了コード（timeout(1) に合わせる）。 */
 export const TIMED_OUT = 124;
 
-/** 横の列を起こす時の 1 分の load の線。これ以上なら、横を起こさずに順に流す（並べて 40（ほかの push が待ち始める線）を越えないため）。 */
+/** 確かめを流し始める時の 1 分の load の線。これ以上なら、横を起こさずに順に流す（並べて 40（ほかの push が待ち始める線）を越えないため）。 */
 export const SIDE_LOAD_LIMIT = 20;
 
 /** 子が結果を置く file の名（push の log の folder の中）。 */

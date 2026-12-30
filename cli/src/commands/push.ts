@@ -783,8 +783,9 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     // 記録の repo（git の共通の folder。heavy run の行と同じ形。読めなければ書かない）。
     const commonDir = gitLine(ctx, root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     const recordRepo = commonDir === undefined || commonDir === '' ? undefined : commonDir;
-    // 横の列（local-28。push-side.ts）: lane: side の確かめを、主の列と同じ時に流す。流し方は、主の列の初めの確かめの待ちが済んだ所で決める
-    // （待つ間は何も流さない）。その時の 1 分の load が SIDE_LOAD_LIMIT 以上なら、横を起こさずに、みな設定の順に流す（今までと同じ流し方）。
+    // 横の列（local-28。push-side.ts）: lane: side の確かめを、主の列と同じ時に流す。流し方は、確かめを流し始める時の 1 分の load で決める:
+    // SIDE_LOAD_LIMIT 以上なら、横を起こさずに、みな設定の順に流す（今までと同じ流し方）。横の列は主の列の初めの確かめの待ちの前に起こすので、
+    // 主の列が重い確かめの重なりを待つ間も、横の列は流れる（今までも、試験の前の軽い確かめは待たずに流れていた）。
     const sideChecks = checks.filter(c => c.lane === 'side');
     const mainLane = checks.filter(c => c.lane !== 'side');
     const round = (n: number): number => Math.round(n * 100) / 100;
@@ -793,21 +794,25 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     /** 横の列を起こせなかったので、主の列の後に順に流す。 */
     let lateSide = false;
     const checksStart = Date.now();
-    const first = mainLane[0];
-    if (sideChecks.length > 0 && first !== undefined) {
-      const room = gate.room(first.name, waitKind(checkKind(first)));
-      if (room.kind === 'timedOut') waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
-      else {
-        const at = load();
-        twoLanes = at < SIDE_LOAD_LIMIT;
-        carried.lanes = { mode: twoLanes ? 'two' : 'sequential', side: sideChecks.map(c => c.name), loadStart: round(at), ...(twoLanes ? {} : { reason: `横の列を起こす時の 1 分の load が ${round(at)}（${SIDE_LOAD_LIMIT} 以上）` }) };
-      }
+    if (sideChecks.length > 0 && mainLane.length > 0) {
+      const at = load();
+      twoLanes = at < SIDE_LOAD_LIMIT;
+      carried.lanes = { mode: twoLanes ? 'two' : 'sequential', side: sideChecks.map(c => c.name), loadStart: round(at), ...(twoLanes ? {} : { reason: `確かめを流し始める時の 1 分の load が ${round(at)}（${SIDE_LOAD_LIMIT} 以上）` }) };
     }
     /** 確かめを順に流す。断る時だけ結果を返す（待ちで止めた時は、waitedOut・gaveUp に訳を残して undefined）。 */
     const runList = (list: PushCheck[]): PushResult | undefined => {
       for (const check of list) {
-      // 前に時間切れの確かめが在れば、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
-      // 直前より前の確かめの時間切れも添える（残り物は後の確かめの間も残りうる。t-7pju の review-4 の提案）。
+        // 横の列は、主の列の初めの確かめの待ちの前に起こす。
+        if (twoLanes && side === undefined && !lateSide) {
+          const s = startSide({ root, logDir, checks: sideChecks }, { sleep: waitSync, now: () => new Date() });
+          if ('error' in s) {
+            lateSide = true;
+            carried.lanes = { mode: 'sequential', side: sideChecks.map(c => c.name), loadStart: carried.lanes?.loadStart ?? 0, reason: `横の列を起こせなかった（${s.error}）` };
+          }
+          else side = s;
+        }
+        // 前に時間切れの確かめが在れば、待つ行にそう添える（spawnSync は直の子だけを止めるので、孫の vitest・cargo は親が替わって残り、ほかの物と数えられる。review-3 の指摘 2）。
+        // 直前より前の確かめの時間切れも添える（残り物は後の確かめの間も残りうる。t-7pju の review-4 の提案）。
         const kind = checkKind(check);
         // 前の確かめが落ちていれば（もう push しない）、待つ訳が出たら待たずに止める（local-11 の review-1 の指摘 1）。
         const room = gate.room(check.name, waitKind(kind), results.filter(r => r.timedOut === true).map(r => r.name), results.some(r => r.code !== 0));
@@ -831,15 +836,6 @@ export function push(ctx: Context, options: PushOptions): PushResult {
           }
           carried.touched = { ...touched, ...shared };
           lines.push(`touch した: 追われた file ${touched.files} つ${touched.skipped === 0 ? '' : `（木に無いので飛ばした ${touched.skipped} つ）`}。CARGO_TARGET_DIR が worktree の外の ${shared.targetDirs.join('・')} を指す（確かめ ${shared.checks.join('・')}）ので、共有の target の作り済みを使わせないため`);
-        }
-        // 横の列は、主の列の初めの確かめを流す直前に起こす（待ちと touch が済んだ後）。
-        if (twoLanes && side === undefined && !lateSide) {
-          const s = startSide({ root, logDir, checks: sideChecks }, { sleep: waitSync, now: () => new Date() });
-          if ('error' in s) {
-            lateSide = true;
-            carried.lanes = { mode: 'sequential', side: sideChecks.map(c => c.name), loadStart: carried.lanes?.loadStart ?? 0, reason: `横の列を起こせなかった（${s.error}）` };
-          }
-          else side = s;
         }
         const started = ctx.now();
         const loadAtStart = load();

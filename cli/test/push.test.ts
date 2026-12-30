@@ -731,16 +731,16 @@ describe('確かめを 2 列で流す（lane: side。local-28）', () => {
     expect(res.lines.join('\n')).toContain('落ちた: test（終了コード 3');
   });
 
-  test('横の列を起こす時の load が 20 以上なら、横を起こさずに設定の順に流し、記録に残す', () => {
+  test('確かめを流し始める時の load が 20 以上なら、横を起こさずに設定の順に流し、記録に残す', () => {
     const d = marks();
     // 順に流れるなら、lint は test より先に終わる（test の印はまだ無い）。
     const r = repo([{ name: 'lint', run: touches(join(d, 'lint')), lane: 'side' }, { name: 'test', run: waitsFor(join(d, 'lint')) }]);
     const res = push(r.ctx, { cwd: r.work, load: () => 25 });
     expect(res.code).toBe(PUSH_EXIT.pushed);
-    expect(res.lines.join('\n')).toContain('順に流した（横の列を起こさなかった）: 横の列を起こす時の 1 分の load が 25（20 以上）');
+    expect(res.lines.join('\n')).toContain('順に流した（横の列を起こさなかった）: 確かめを流し始める時の 1 分の load が 25（20 以上）');
     expect(res.lines.join('\n')).not.toContain('2 列で流した');
     const rec = r.records().at(-1);
-    expect(rec?.lanes).toEqual({ mode: 'sequential', side: ['lint'], loadStart: 25, reason: '横の列を起こす時の 1 分の load が 25（20 以上）' });
+    expect(rec?.lanes).toEqual({ mode: 'sequential', side: ['lint'], loadStart: 25, reason: '確かめを流し始める時の 1 分の load が 25（20 以上）' });
     expect(rec?.checks.every(c => c.lane === undefined)).toBe(true);
   });
 
