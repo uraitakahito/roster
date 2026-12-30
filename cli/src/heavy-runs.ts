@@ -3,7 +3,7 @@
 // メンバーの知らせに頼らずに roster heavy runs で読む（#2671 の「数を知らずに判じる」形を無くす）。短い物の判じ（30 分の数・前の回の長さ）と、
 // 流れている回の数え（鍵を放してから子が ps に出るまでの隙を埋める）も、この記録で引く。
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, PERMIT_KINDS, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
 import type { RunKind } from './heavy-kind.ts';
@@ -390,6 +390,25 @@ export function cargoTarget(cwd: string, worktree: string, env: NodeJS.ProcessEn
   if (env.CARGO_TARGET_DIR !== undefined && env.CARGO_TARGET_DIR !== '') return resolve(cwd, env.CARGO_TARGET_DIR);
   const lock = nearest(cwd, worktree, 'Cargo.lock', exists);
   return lock === undefined ? undefined : join(dirname(lock), 'target');
+}
+
+/**
+ * target の profile の folder に、cargo の作り物の指紋が在るか。前の形は `<profile>/.fingerprint/<crate>-<hash>`、
+ * Cargo 1.100 の形は `<profile>/build/<crate>/<hash>/fingerprint`（.fingerprint が無い。台帳 #2871・local-25）。どちらかに空でない指紋の folder が 1 つあれば作り済み。
+ * CACHEDIR.TAG だけの target・build script の出力だけの前の形の `build/<crate>-<hash>/` は、作り済みと見ない（review-9 の指摘 2・5）。
+ */
+export function cargoMade(profileDir: string): boolean {
+  const list = (path: string): string[] => {
+    try {
+      return readdirSync(path);
+    }
+    catch {
+      return [];
+    }
+  };
+  if (list(join(profileDir, '.fingerprint')).length > 0) return true;
+  const build = join(profileDir, 'build');
+  return list(build).some(crate => list(join(build, crate)).some(hash => list(join(build, crate, hash, 'fingerprint')).length > 0));
 }
 
 /** 読めれば中身、無ければ undefined。 */
