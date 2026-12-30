@@ -17,6 +17,8 @@ import { judgeDependabotScanner } from '../src/dependabot/scanner-guard.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 import { deadUrl } from './next-fake.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
+import { infraDiff } from '../src/org-adopt.ts';
+import { orgWarnings } from '../src/org-infra.ts';
 
 // hook の命令として bin/roster を実の process で起こす試験があるので、環境が混んでいる時は CPU の順番待ちで 5 秒を越える。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
@@ -1505,15 +1507,31 @@ describe('roster infra と roster guard', () => {
   });
 });
 
-describe('直下の folder の設定の infra', () => {
+describe('直下の folder の設定', () => {
   const hook = (command: string): string => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
   const store = { store: { guard: 'tpm', match: ['container stop store'] } };
 
-  test('上の folder で起きたメンバーにも、直下の folder の宣言が効く。止めた文と roster infra list に、宣言した設定を出す', async () => {
+  test('直下の folder の infra の宣言は守りに読まない（守りの宣言の正は組織の設定。local-13 の段 5）。project の folder 自身の宣言は効く', async () => {
     const w = world({}, {}, { skills: { infra: store }, web: {} });
-    const verdict = await guard({ ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('cd web && container stop store'));
-    expect(verdict).toEqual({ allow: false, reason: '環境 store（skills の設定） を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。' });
-    expect(infraList(w.tpm)).toEqual(['- store  TPM に相談（DevOps Engineer メンバーだけ）  match: "container stop store"  宣言: skills']);
+    const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
+    expect(await guard(member, hook('cd web && container stop store'))).toEqual({ allow: true });
+    // 層の無い形（前の「はじめる」の形）では、clone にだけ在る守りの数と直し方を頭に出す（review-13 の指摘 1）。
+    const lost = (n: number) => `⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${w.tpm.config.sources[0]!.file} にも無い ${n} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`;
+    expect(infraList(w.tpm)).toEqual([lost(1), '環境の宣言は無い（設定の infra に書く）']);
+    expect(infraDiff(w.tpm)).toEqual([
+      `組織の守り（${w.tpm.config.sources[0]!.file}）に足りない宣言: 1 件`,
+      `skills（${join(w.project, 'skills', '.claude', 'roles', 'config.jsonc')}）`,
+      `  store: 組織に宣言が無い（match 1 項・${store.store.guard}）`,
+      '取り込むのは持ち主の DevOps Engineer メンバー: roster infra adopt <環境> --from <repo の folder か owner/repo> --note "<訳>"（頼む時は、この出力を添えて roster ask tpm）',
+    ]);
+    const own = world({ infra: store }, {}, { skills: { infra: store }, web: {} });
+    expect(infraList(own.tpm)[0]).toMatch(/^- store /);
+    // 自身の設定に宣言が在っても（1 班で roster setup の後）、clone にだけ在る環境が残れば ⚠ を出す（review-14 の指摘 1）。
+    const left = world({ infra: store }, {}, { skills: { infra: store }, hepta: { infra: { hepta: { guard: 'ceo', match: ['container stop hepta', '--name hepta'] } } } });
+    expect(orgWarnings(left.tpm.config)).toEqual([lost(2).replace(w.tpm.config.sources[0]!.file, left.tpm.config.sources[0]!.file)]);
+    expect(orgWarnings(own.tpm.config)).toEqual([]);
+    const verdict = await guard({ ...own.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } }, hook('cd web && container stop store'));
+    expect(verdict).toEqual({ allow: false, reason: '環境 store を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。' });
   });
 
   test('gh issue の直打ちは、github を宣言した設定が直下に 1 つでもあれば止まる', async () => {
@@ -2821,19 +2839,16 @@ describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断
   const hits = (w: ReturnType<typeof world>) => w.tpm.state.lines<{ env: string, owner: string, project: string, via: string, command: string }>('owner-guard.jsonl')
     .map(h => [h.env, h.owner, h.project, h.via, h.command]);
 
-  test('持ち主の欄は project の folder 自身の設定だけを読み、repo の宣言の欄は読まずに知らせる', () => {
+  test('持ち主の欄は project の folder 自身の設定から読み、repo（直下の folder）の宣言は持ち主ごと読まない（local-13 の段 5 まで、repo の持ち主の欄は読まずに知らせていた）', () => {
     const w = world({ infra: { kit: shared.kit } }, {}, { lightboard: { infra: { hepta: { ...shared.hepta, owner: 'web-capture' } } } }, { name: 'ai' });
     expect(w.tpm.config.infra.kit?.owner).toBe('ai');
-    expect(w.tpm.config.infra.hepta?.owner).toBeUndefined();
-    expect(w.tpm.config.infra.hepta?.ownerIgnored).toEqual([{ owner: 'web-capture', from: 'lightboard' }]);
-    const list = infraList(w.tpm);
-    expect(list.find(l => l.startsWith('- hepta '))).toContain('持ち主: 欄なし（この project の DevOps が打てる）（lightboard の宣言の持ち主 web-capture は読まない）');
-    expect(list.find(l => l.startsWith('- kit '))).toContain('持ち主: ai');
+    expect(w.tpm.config.infra.hepta).toBeUndefined();
+    expect(infraList(w.tpm).find(l => l.startsWith('- kit '))).toContain('持ち主: ai');
   });
 
-  test('写しと repo の宣言が合わさっても、持ち主は自身の設定の物（lightboard・heptascope の形）', () => {
+  test('写しと repo の宣言の両方が在っても、読むのは自身の設定の写しだけ（lightboard・heptascope の形。local-13 の段 5）', () => {
     const w = world({ infra: { hepta: { guard: 'tpm', match: ['container stop fake-hepta'], owner: 'ai' } } }, {}, { hepta: { infra: { hepta: { guard: 'tpm', match: ['--name fake-hepta'] } } } }, { name: 'web-capture' });
-    expect(w.tpm.config.infra.hepta).toMatchObject({ owner: 'ai', match: ['container stop fake-hepta', '--name fake-hepta'] });
+    expect(w.tpm.config.infra.hepta).toMatchObject({ owner: 'ai', match: ['container stop fake-hepta'] });
   });
 
   test('持ち主の欄の形が違えば、ほかの欄と同じく設定の誤りにする。自由・CEO だけの欄は、効かないと出すだけ', () => {

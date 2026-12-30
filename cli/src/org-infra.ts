@@ -9,11 +9,11 @@
 //   班の設定の director の欄を消しても、読む先は替わらない。
 import { existsSync, linkSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { composeRolesConfig, declarationsConfig, GUARDS, rawConfig, rolesConfigFile, type ConfigSource, type FileConfig, type OrgLayer, type RolesConfig } from './config.ts';
+import { composeRolesConfig, declarationsConfig, GUARDS, rawConfig, rolesConfigFile, type ConfigSource, type FileConfig, type Guard, type OrgLayer, type RolesConfig } from './config.ts';
 import { actor } from './evidence.ts';
 import { envOf } from './env.ts';
 import { findOrg, orgStateDir } from './org.ts';
-import type { State } from './state.ts';
+import { State } from './state.ts';
 import { TpmError } from './skill-sets.ts';
 
 /** 組織の状態の folder の中の、守りの控え（最後に adopt の道を通った組織の守りの宣言）。 */
@@ -60,7 +60,7 @@ export interface InfraDiff {
 }
 
 /** 設定の mcp の守り（渡す server の deny・protect と、守りだけの項）を、名ごとに守りだけの項の形にする。 */
-export function mcpGuardRaw(config: FileConfig): Record<string, { deny: string[], protect?: string[] }> {
+export function mcpGuardRaw(config: Pick<FileConfig, 'mcp' | 'mcpGuard'>): Record<string, { deny: string[], protect?: string[] }> {
   const out: Record<string, { deny: string[], protect?: string[] }> = {};
   for (const [name, g] of [...Object.entries(config.mcp), ...Object.entries(config.mcpGuard)]) {
     const was = out[name];
@@ -320,5 +320,74 @@ export function composeWithOrg(project: string, state: State, env: NodeJS.Proces
   return composeRolesConfig(project, undefined, readOrgLayer(state, project, env, hint, now));
 }
 
-/** 組織の守りの ⚠ の行（roster hello・roster start・roster infra list の頭に出す）。 */
-export const orgWarnings = (config: Pick<RolesConfig, 'orgInfra'>): string[] => config.orgInfra?.notes ?? [];
+/**
+ * folder を、その folder の組織の守りを重ねて合わせる（状態の folder は、その folder から探した組織の物）。roster start が写す元を探す時に使う
+ * （段 5 から clone の infra を読まないので、写す元の共有の物の宣言は、組織の守りと写す元の folder 自身の設定から来る。local-13）。
+ */
+export function composeFolderWithOrg(dir: string, env: NodeJS.ProcessEnv): RolesConfig {
+  const org = findOrg(dir);
+  return composeWithOrg(dir, new State(orgStateDir(org, env)), env, org);
+}
+
+/** 照らす先の守り（環境ごとの宣言と、mcp の名ごとの守り）。 */
+export interface GuardTarget {
+  infra: Record<string, { guard: Guard, match: string[] }>
+  mcp: Record<string, { deny: string[], protect?: string[] }>
+}
+
+/**
+ * 設定 1 つの守りの宣言のうち、照らす先に足りない物の行（字下げ 2 つ）と数（roster infra diff と、層の無い形の ⚠ が使う。local-13）。
+ * 照らす先に無い環境・無い match の項・照らす先より厳しい手続き・（mcp を見る時）無い mcp の deny・protect。
+ */
+export function guardGaps(config: Pick<FileConfig, 'infra' | 'mcp' | 'mcpGuard'>, target: GuardTarget, options: { mcp: boolean }): { lines: string[], count: number } {
+  const lines: string[] = [];
+  let count = 0;
+  for (const [name, env] of Object.entries(config.infra)) {
+    const o = target.infra[name];
+    if (o === undefined) {
+      lines.push(`  ${name}: 組織に宣言が無い（match ${env.match.length} 項・${env.guard}）`);
+      count += env.match.length;
+      continue;
+    }
+    const gone = env.match.filter(m => !o.match.includes(m));
+    if (gone.length > 0) lines.push(`  ${name}: 組織に無い match ${gone.length} 項: ${gone.map(m => JSON.stringify(m)).join(' ')}`);
+    count += gone.length;
+    if (GUARDS.indexOf(env.guard) > GUARDS.indexOf(o.guard)) {
+      lines.push(`  ${name}: 手続きが組織（${o.guard}）より厳しい: ${env.guard}`);
+      count++;
+    }
+  }
+  if (!options.mcp) return { lines, count };
+  for (const [name, g] of Object.entries(mcpGuardRaw(config))) {
+    const o = target.mcp[name];
+    const deny = g.deny.filter(t => !(o?.deny ?? []).includes(t));
+    const protect = (g.protect ?? []).filter(p => !(o?.protect ?? []).includes(p));
+    if (deny.length > 0) lines.push(`  mcp.${name}: 組織に無い deny: ${deny.join('・')}`);
+    if (protect.length > 0) lines.push(`  mcp.${name}: 組織に無い protect: ${protect.join('・')}`);
+    count += deny.length + protect.length;
+  }
+  return { lines, count };
+}
+
+/**
+ * 集めた folder（clone）の infra の宣言のうち、効いている守り（合わせた設定の infra。組織の守りと project の folder 自身）に無い項の数
+ * （段 5 から clone の infra は読まないので、その分は効いていない。層の有無に依らない: 1 班で roster setup を打って層ができた後も、
+ * 基盤でない clone の環境が残れば数える。local-13 の review-13・14 の指摘 1）。mcp の守りは、今までどおり clone から読むので数えない。
+ */
+export function cloneOnlyGuards(config: Pick<RolesConfig, 'infra' | 'sources'>): number {
+  const target = { infra: config.infra, mcp: {} };
+  return config.sources.slice(1).reduce((n, s) => n + guardGaps(s.config, target, { mcp: false }).count, 0);
+}
+
+/**
+ * 組織の守りの ⚠ の行（roster hello・roster start・roster infra list の頭に出す）。clone にだけ守りの宣言があれば（効いていない）、その数と直し方の 1 行も
+ * （前の「はじめる」の形で clone を並べた install を上げた時・組織の設定への取り込みの漏れ。local-13 の段 5）。
+ */
+export function orgWarnings(config: Pick<RolesConfig, 'orgInfra' | 'sources' | 'infra'>): string[] {
+  const lost = cloneOnlyGuards(config);
+  const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
+  return [
+    ...config.orgInfra?.notes ?? [],
+    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${own} にも無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境は roster setup が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
+  ];
+}

@@ -32,19 +32,15 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する（1 班の形。探す範囲に、設定の欄 `org` が真の folder が無い前提）。
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
-2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に、使う repo を 5 つ clone する。`</your/workspace>` は、作る folder の path に読み替える。
+2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に roster を clone する。`</your/workspace>` は、作る folder の path に読み替える。
 
    ```sh
    mkdir -p </your/workspace>
    cd </your/workspace>
    git clone https://github.com/uraitakahito/roster.git
-   git clone https://github.com/uraitakahito/castlist.git
-   git clone https://github.com/uraitakahito/artifact-shelf.git
-   git clone https://github.com/uraitakahito/message-records.git
-   git clone https://github.com/uraitakahito/lightboard.git
    ```
 
-   動かすのは roster の clone だけ。ほかの 4 つは、build も起動もしない（container は、5 の `roster setup` が公開の image から作る）。clone しておくのは、各 repo の `.claude/roles/config.jsonc` にある、共有の container を守る宣言を roster が読むため（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)）。
+   castlist・artifact-shelf・message-records・lightboard は clone しない（container は、5 の `roster setup` が公開の image から作る）。それらの container を守る宣言（`guard`・`match`）も、5 の `roster setup` が project の folder の設定に書く（roster の repo が持つ写しから。[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)）。roster は直下の folder（clone）の設定から守りの宣言を読まないので、ほかの repo を clone しても守りは増えない（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)。repo の宣言を足す道は[設定の「組織の守り」](/configuration/#組織の守り)）。版の比べは、宣言の `version.repo` の GitHub の repo の tag を読む。
 3. 同じ folder に、roster の設定の file を作る。書くのは、セッションの台帳（castlist）の URL。これが無いと、5 の `roster setup` は何も作らずに断る。
 
    ```sh
@@ -77,7 +73,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 ```text
 <parent>/
 ├── engineering/   ← 組織: .claude/roles/config.jsonc に castlist と "org": true
-└── ai/            ← 班: .claude/roles/config.jsonc に "director": "engineering"（直下に roster ほかの clone）
+└── ai/            ← 班: .claude/roles/config.jsonc に "director": "engineering"（直下に roster の clone）
 ```
 
 1. 動いている TPM メンバーとメンバーを、みな閉じる。

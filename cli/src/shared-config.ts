@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { castlistUrl } from './castlist.ts';
-import { composeRolesConfig, GUARDS, OWNER_GUARDS, readRolesConfig, rolesConfigFile, strictest, type InfraEnv } from './config.ts';
+import { composeRolesConfig, GUARDS, OWNER_GUARDS, readConfigSources, readRolesConfig, rolesConfigFile, strictest, type InfraEnv, type RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
 import { editRolesConfig, type ConfigEdit, type InfraDecl } from './jsonc-edit.ts';
 import { parseJsonc } from './jsonc.ts';
@@ -50,7 +50,7 @@ export interface CopySource {
   /** 写す元の設定の file（出力に書く）。 */
   file: string
   castlist: string
-  /** 写す元の合わせた設定の infra（集める folder の宣言も入る）。 */
+  /** 写す元の合わせた設定の infra（組織の守りと写す元の folder 自身の宣言。段 5 から集める folder の宣言は入らない。local-13）。 */
   infra: Record<string, InfraEnv>
 }
 
@@ -70,8 +70,9 @@ const below = (home: string, dir: string): boolean => {
  * 写す元を探す: from（roster の repo の在り処の上の folder）から上へ順に見て、自分の設定に castlist の宛先を持ち、
  * 合わせた設定で SHARED_INFRA の名をみな宣言する、いちばん近い folder。上るのは home の 1 つ下まで（home を合わせると、直下の folder をみな読むため）。
  * 途中の設定が読めなければ（壊れた file・集める folder の誤り）、投げずに unreadable を返す（ほかの repo の設定の誤りで roster start を止めない）。
+ * compose は folder の合わせ方（roster start は、組織の守りを重ねる org-infra.ts の composeFolderWithOrg を渡す。既定は重ねない合わせ）。
  */
-export function findCopySource(from: string, home: string): SourceLookup {
+export function findCopySource(from: string, home: string, compose: (dir: string) => RolesConfig = composeRolesConfig): SourceLookup {
   const top = resolve(home);
   for (let dir = resolve(from); below(top, dir); dir = dirname(dir)) {
     const roles = join(dir, '.claude', 'roles');
@@ -80,7 +81,7 @@ export function findCopySource(from: string, home: string): SourceLookup {
     try {
       const castlist = readRolesConfig(rolesConfigFile(dir)).castlist;
       if (castlist === undefined) continue;
-      const { infra } = composeRolesConfig(dir);
+      const { infra } = compose(dir);
       if (!SHARED_INFRA.every(name => infra[name] !== undefined)) continue;
       return { kind: 'found', source: { dir, file, castlist, infra } };
     }
@@ -91,11 +92,18 @@ export function findCopySource(from: string, home: string): SourceLookup {
   return { kind: 'none' };
 }
 
-/** 写す元にあって SHARED_INFRA に無い名のうち、共有の物の repo の設定から来た物（一覧への足し忘れの見つけ。roster start --verbose が出す）。 */
+/**
+ * 写す元の集める folder のうち、共有の物の repo（SHARED_REPOS）の設定が宣言して、SHARED_INFRA に無い名（一覧への足し忘れの見つけ。roster start --verbose が出す）。
+ * 段 5 から clone の infra は守りに読まないので、写す元の合わせた設定でなく、repo の設定を直に読む（local-13）。読めなければ何も挙げない。
+ */
 export function extraSharedNames(source: CopySource): string[] {
-  return Object.entries(source.infra)
-    .filter(([name, env]) => !(SHARED_INFRA as readonly string[]).includes(name) && (env.from ?? []).some(f => SHARED_REPOS.includes(basename(f))))
-    .map(([name]) => name);
+  try {
+    const names = readConfigSources(source.dir).filter(s => s.name !== '' && SHARED_REPOS.includes(basename(s.dir))).flatMap(s => Object.keys(s.config.infra));
+    return [...new Set(names)].filter(name => !(SHARED_INFRA as readonly string[]).includes(name));
+  }
+  catch {
+    return [];
+  }
 }
 
 /** 足りない名（宣言が無い）と古い名（写す元の match の項目が無いか、手続きが写す元より弱いか、持ち主が写す元の宣言の owner と違う）。 */
@@ -162,7 +170,8 @@ export function copyPlan(ctx: Pick<Context, 'env' | 'config' | 'project'>, looku
 }
 
 const RULE = '━'.repeat(40);
-const MANUAL = '写す元の folder で roster infra list を打ち、共有の物の宣言を写す（docs の運用の「ほかの project で使う」）。';
+// 段 5 から clone の infra は読まないので、clone を並べた前の形では写す元が見つからない。基盤の名は roster setup が書き、ほかは adopt で取り込む（local-13 の review-13 の指摘 1）。
+const MANUAL = 'roster setup を打つ（組織の設定に無い基盤の環境の守りの宣言を書く）。ほかの環境は roster infra diff で見て roster infra adopt で取り込むか、写す元の folder で roster infra list を打って写す（docs の運用の「ほかの project で使う」）。';
 
 /**
  * 共有の物の守りが足りない・古い時に、roster start が出す警告の枠（無ければ空）。止めはしない。

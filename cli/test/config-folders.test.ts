@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { composeRolesConfig } from '../src/config.ts';
+import { composeRolesConfig, skippedWarnings } from '../src/config.ts';
 import { configFoldersFile, settleConfigFolders } from '../src/config-folders.ts';
 import { createContext } from '../src/context.ts';
 import { withoutRosterEnv } from '../src/env.ts';
@@ -62,17 +62,41 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
     expect(guardLines()).toHaveLength(1);
   });
 
-  test('前に設定を読めた folder の設定が消えたら、今までどおり止める。folders から外せば忘れて通す', () => {
-    settleConfigFolders(composeRolesConfig(project), state(), env);
+  test('前に設定を読めた folder の設定が消えても止めず、読み飛ばして 1 行残す（clone の infra は守りに読まない。local-13 の段 5）。folders から外せば忘れる', () => {
+    const at = new Date('2026-12-31T00:00:00Z');
+    settleConfigFolders(composeRolesConfig(project), state(), env, at);
     put('web', null);
-    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/folders に書いた web は、前は設定を読めたのに、今は設定がありません/);
-    // createContext（どの命令も通る所）も止まる。
-    expect(() => createContext({ ...withoutRosterEnv(process.env), ...env }, project)).toThrow(/前は設定を読めたのに/);
+    const config = composeRolesConfig(project);
+    expect(() => settleConfigFolders(config, state(), env, at)).not.toThrow();
+    expect(skippedWarnings(config).join('\n')).toContain('folders に書いた web に、設定がありません');
+    expect(guardLines().map(l => [l.kind, l.folder])).toEqual([['folder-skipped', '../glossary'], ['folder-skipped', 'web']]);
+    // createContext（どの命令も通る所）も止まらない。
+    expect(() => createContext({ ...withoutRosterEnv(process.env), ...env }, project)).not.toThrow();
     put('', { transport: 'file', folders: ['../glossary'] });
     settleConfigFolders(composeRolesConfig(project), state(), env);
     expect(state().read(configFoldersFile(project))).toEqual({ read: [], logged: ['../glossary'] });
     // 外した後にまた書けば、まだ読めていない folder として読み飛ばす。
     put('', { transport: 'file', folders: ['../glossary', 'web'] });
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
+  });
+
+  test('消えた folder の mcp の守りが、今の合わせた設定に無い時だけ止める（review-13 の指摘 2）。組織か自身の設定が同じ守りを持てば止めない', () => {
+    const guarded = { tracker: 'github', mcp: { gl: { deny: ['write_term'], protect: ['~/.config/gl/pw'] } } };
+    put('web', guarded);
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['web'], logged: ['../glossary'], mcp: { web: { gl: { deny: ['write_term'], protect: ['~/.config/gl/pw'] } } } });
+    put('web', null);
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/folders に書いた web は、前は設定を読めたのに、今は設定がありません.*mcp の守り（gl の deny write_term・gl の protect ~\/.config\/gl\/pw）/);
+    expect(() => createContext({ ...withoutRosterEnv(process.env), ...env }, project)).toThrow(/mcp の守り/);
+    // 自身の設定が同じ守りを持てば（組織の守りを取り込んだ後と同じ）、止めずに読み飛ばす。控えには前の守りが残る。
+    put('', { transport: 'file', folders: ['web', '../glossary'], mcp: { gl: { deny: ['write_term'], protect: ['~/.config/gl/pw'] } } });
+    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
+    // 戻せば今の守りに替わり、守りを消してから消しても止めない。
+    put('web', { tracker: 'github' });
+    put('', { transport: 'file', folders: ['web', '../glossary'] });
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['web'], logged: ['../glossary'] });
+    put('web', null);
     expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).not.toThrow();
   });
 
@@ -103,8 +127,8 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
   test('控えの名は整えた path で持つ（web を ./web や web/ に書き替えても、前に読めた folder のまま）', () => {
     settleConfigFolders(composeRolesConfig(project), state(), env);
     put('', { transport: 'file', folders: ['./web/', '../glossary'] });
-    put('web', null);
-    expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/前は設定を読めたのに/);
+    settleConfigFolders(composeRolesConfig(project), state(), env);
+    expect(state().read(configFoldersFile(project))).toEqual({ read: ['web'], logged: ['../glossary'] });
   });
 
   test('folders の欄が無い時と、状態の folder がまだ無い時は、何もしない（状態の folder を作らない）', () => {
@@ -118,13 +142,12 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
 
   describe('folders に書いた folder の名を替える（古い名に link を挟む。t-c9pw）', () => {
     const DECL = { infra: { box: { guard: 'tpm', match: ['--name box'] } } };
-    /** 合わせが止めずに通り、宣言 box が名指した folder から読めること。 */
+    /** 合わせが止めずに通り、名指した folder の設定を読むこと（infra は守りに読まないので、読んだ設定で見る。local-13 の段 5）。 */
     const settles = (from: string): void => {
       const config = composeRolesConfig(project);
       expect(() => settleConfigFolders(config, state(), env)).not.toThrow();
       expect(config.skipped).toEqual([]);
-      expect(Object.keys(config.infra)).toEqual(['box']);
-      expect(config.sources.slice(1).map(s => s.name)).toEqual([from]);
+      expect(config.sources.slice(1).map(s => [s.name, Object.keys(s.config.infra)])).toEqual([[from, ['box']]]);
     };
 
     beforeEach(() => {
@@ -173,9 +196,11 @@ describe('settleConfigFolders（folders に書いた folder の控え。t-3sew�
       expect(state().read(configFoldersFile(project))).toEqual({ read: ['../old'], logged: [] });
     });
 
-    test('link を挟まずに移すと、設定を替えるまで止める', () => {
+    test('link を挟まずに移しても止めず、設定を替えるまで読み飛ばす（local-13 の段 5 まで止めていた）', () => {
       renameSync(join(base, 'old'), join(base, 'new'));
-      expect(() => settleConfigFolders(composeRolesConfig(project), state(), env)).toThrow(/folders に書いた \.\.\/old は、前は設定を読めたのに、今は設定がありません/);
+      const config = composeRolesConfig(project);
+      expect(() => settleConfigFolders(config, state(), env)).not.toThrow();
+      expect(config.skipped.map(s => s.name)).toEqual(['../old']);
       put('', { transport: 'file', folders: ['../new'] });
       settles('../new');
     });
@@ -196,14 +221,12 @@ describe('roster guard（hook の命令。t-3sew）', () => {
     expect(guardLines().map(l => [l.kind, l.folder])).toEqual([['folder-skipped', '../glossary']]);
   });
 
-  test('前に読めた folder の設定が消えたら、今までどおり止めて、止めた回を guard.jsonl に残す', () => {
+  test('前に読めた folder の設定が消えても、命令を通し、読み飛ばしを guard.jsonl に 1 行残す（local-13 の段 5 まで止めていた）', () => {
     expect(guard('ls').status).toBe(0);
     put('web', null);
     const r = guard('ls -la');
-    expect(r.status).toBe(2);
-    expect(r.stderr).toContain('roster guard: guard が命令を見られません:');
-    expect(r.stderr).toContain('前は設定を読めたのに');
-    expect(guardLines().at(-1)).toMatchObject({ by: 't-x1', role: 'software-engineer', command: 'ls -la', reason: expect.stringContaining('guard が命令を見られません') as string });
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    expect(guardLines().map(l => [l.kind, l.folder])).toEqual([['folder-skipped', '../glossary'], ['folder-skipped', 'web']]);
   });
 
   test('主の設定が壊れていれば、今までどおり止める。状態の folder が無ければ、作らずに止めるだけ', () => {

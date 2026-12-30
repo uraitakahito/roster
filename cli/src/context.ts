@@ -136,7 +136,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   // 組織の守り（infra と mcp の守り）を重ねて読む。org は findOrg を呼んだ時だけ（メンバーは $ROSTER_STATE を受け取り、控えに書いた組織を読む。local-13）。
   const config = composeWithOrg(project, state, env, org);
   migrateLegacyJson(state.dir);
-  // folders に書いた folder の控え: 前に読めた設定が消えたら止め、初めての読み飛ばしを guard.jsonl に残す（t-3sew）。
+  // folders に書いた folder の控え: 初めての読み飛ばしを guard.jsonl に残す（t-3sew。前に読めた設定が消えても、local-13 の段 5 から止めない）。
   settleConfigFolders(config, state, env);
   // 居場所の口の表（宛先の頭 → 口）。herdr の口は、いつも持つ。試験の口（file）は、設定で選んだ時だけ持つ。
   // 新しい居場所は、設定の transport の口で起こす。前の版の口（cmux。宛先の頭は workspace）は外した: 名簿に残るその宛先は、口が無いので「居ない」と読む。

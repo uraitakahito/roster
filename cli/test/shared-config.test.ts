@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { serviceRuns } from '../src/commands/setup.ts';
-import { composeRolesConfig, type InfraEnv } from '../src/config.ts';
+import { composeRolesConfig, readConfigSources, type InfraEnv } from '../src/config.ts';
 import { parseJsonc } from '../src/jsonc.ts';
 import { absentOptionalNames, type CopySource, copyLines, copyPlan, extraSharedNames, findCopySource, OPTIONAL_SHARED_INFRA, SHARED_INFRA, sharedGaps, sharedInfraWarning, writeCopy, type SourceLookup } from '../src/shared-config.ts';
 
@@ -32,10 +32,16 @@ beforeEach(() => {
 describe('findCopySource（写す元を上へ探す）', () => {
   test('castlist を持ち、合わせた設定で共有の物をみな宣言する、いちばん近い folder', () => {
     const ai = join(home, 'projects', 'ai');
-    // 共有の物の宣言は、直下の repo（roster）の設定から集まる。
+    // 直下の repo（roster）の設定の宣言は、段 5 から infra に読まない（local-13）。組織の守りを重ねる合わせ（roster start が渡す）なら、そこから集まる。
     write(ai, { castlist: CASTLIST });
     write(join(ai, 'roster'), { infra: allShared() });
-    const r = findCopySource(join(ai, 'roster-worktrees'), home);
+    expect(findCopySource(join(ai, 'roster-worktrees'), home).kind).toBe('none');
+    // 組織の守りの層の代わりに、直下の folder の設定を層として重ねる（層の頭は控え。ここでは空の控えの代わりに project の folder 自身を置く）。
+    const withLayer = (d: string) => {
+      const sources = readConfigSources(d);
+      return composeRolesConfig(d, undefined, { project: d, notes: [], sources: [sources[0]!, ...sources.slice(1)] });
+    };
+    const r = findCopySource(join(ai, 'roster-worktrees'), home, withLayer);
     expect(r.kind).toBe('found');
     if (r.kind !== 'found') return;
     expect(r.source.dir).toBe(ai);
@@ -281,7 +287,7 @@ describe('sharedInfraWarning', () => {
   test('写す元が無ければ、手で写す手順を添える。読めなければ訳も', () => {
     const none = sharedInfraWarning(config({}), { kind: 'none' }).join('\n');
     expect(none).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');
-    expect(none).toContain('写す元が見つかりません。写す元の folder で roster infra list を打ち');
+    expect(none).toContain('写す元が見つかりません。roster setup を打つ（組織の設定に無い基盤の環境の守りの宣言を書く）');
     expect(sharedInfraWarning(config({}), { kind: 'unreadable', file: '/x/config.jsonc', reason: '壊れている' }).join('\n')).toContain('写す元を読めません（/x/config.jsonc: 壊れている）');
   });
   test('写す元が在れば、古い名も挙げ、w を案内する', () => {
@@ -302,8 +308,15 @@ describe('共有の物の一覧の漏れ', () => {
     expect(Object.keys(runs).map(envOf).filter(name => !(SHARED_INFRA as readonly string[]).includes(name))).toEqual([]);
   });
 
-  test('extraSharedNames: 写す元の、共有の物の repo から来た一覧に無い名', () => {
-    const source = { dir: '/s', file: '/s/c', castlist: CASTLIST, infra: { ...allShared(), 'mail-relay': { ...decl('x'), from: ['roster'] }, 'mine': { ...decl('y'), from: ['app'] } } as Record<string, InfraEnv> };
+  test('extraSharedNames: 写す元の直下の、共有の物の repo の設定が宣言して一覧に無い名（repo の設定を直に読む。local-13 の段 5）', () => {
+    const dir = join(home, 'extra');
+    write(dir, { castlist: CASTLIST, infra: { ...allShared(), own: decl('own') } });
+    write(join(dir, 'roster'), { infra: { 'mail-relay': decl('x'), 'nats': decl('nats') } });
+    write(join(dir, 'app'), { infra: { mine: decl('y') } });
+    const source = { dir, file: join(dir, '.claude', 'roles', 'config.jsonc'), castlist: CASTLIST, infra: allShared() as Record<string, InfraEnv> };
     expect(extraSharedNames(source)).toEqual(['mail-relay']);
+    // 読めなければ何も挙げない（roster start --verbose を止めない）。
+    writeFileSync(join(dir, 'roster', '.claude', 'roles', 'config.jsonc'), '{ "infra": ');
+    expect(extraSharedNames(source)).toEqual([]);
   });
 });
