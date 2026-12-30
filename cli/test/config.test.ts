@@ -434,3 +434,41 @@ describe('castlist-frame（castlist の frame に足す設定。HEXASCOPE-9）',
     expect(composeRolesConfig(tree({ '': {}, 'a': { 'castlist-frame': { 'glossary-url': 'http://127.0.0.1:9999' } } }))).not.toHaveProperty('castlistFrame');
   });
 });
+
+describe('four-keys の欄（local-27 の段 B）', () => {
+  test('URL の字だけの形は、URL を読み、送る環境は無し', () => {
+    const c = readRolesConfig(config('{ "four-keys": "http://127.0.0.1:8807/" }'));
+    expect(c.fourKeys).toBe('http://127.0.0.1:8807');
+    expect(c.fourKeysEnvs).toBeUndefined();
+  });
+
+  test('{ url, envs } の形は、URL と送る環境の名を読む（重ねは 1 つ・空の並びも受ける）', () => {
+    const c = readRolesConfig(config(JSON.stringify({ 'four-keys': { url: 'http://localhost:8807', envs: ['lightboard', 'heptascope', 'lightboard'] } })));
+    expect(c.fourKeys).toBe('http://localhost:8807');
+    expect(c.fourKeysEnvs).toEqual(['lightboard', 'heptascope']);
+    expect(readRolesConfig(config(JSON.stringify({ 'four-keys': { url: 'http://127.0.0.1:8807', envs: [] } }))).fourKeysEnvs).toEqual([]);
+    expect(readRolesConfig(config(JSON.stringify({ 'four-keys': { url: 'http://127.0.0.1:8807' } }))).fourKeysEnvs).toEqual([]);
+  });
+
+  test.each([
+    ['外の URL', 'http://four-keys.box:8080', /four-keys は \{ "url"/],
+    ['url の無い object', { envs: ['x'] }, /four-keys は \{ "url"/],
+    ['知らない欄', { url: 'http://127.0.0.1:8807', envs: [], repos: [] }, /知らない欄: repos/],
+    ['envs が字の並びでない', { url: 'http://127.0.0.1:8807', envs: 'lightboard' }, /envs は環境の名の字の並び/],
+    ['envs に空の名', { url: 'http://127.0.0.1:8807', envs: [''] }, /envs は環境の名の字の並び/],
+    ['並び', ['http://127.0.0.1:8807'], /four-keys は \{ "url"/],
+  ] as const)('誤り: %s', (_, value, message) => {
+    expect(() => readRolesConfig(config(JSON.stringify({ 'four-keys': value })))).toThrow(message);
+  });
+
+  test('合わせた設定は、project の folder 自身の欄だけを使う（直下の folder の欄は読まない）', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-config-fk-')));
+    mkdirSync(join(root, '.claude', 'roles'), { recursive: true });
+    mkdirSync(join(root, 'repo', '.claude', 'roles'), { recursive: true });
+    writeFileSync(rolesConfigFile(root), JSON.stringify({ 'four-keys': { url: 'http://127.0.0.1:8807', envs: ['heptascope'] } }));
+    writeFileSync(rolesConfigFile(join(root, 'repo')), JSON.stringify({ 'four-keys': { url: 'http://127.0.0.1:9999', envs: ['lightboard'] } }));
+    const c = composeRolesConfig(root);
+    expect(c.fourKeys).toBe('http://127.0.0.1:8807');
+    expect(c.fourKeysEnvs).toEqual(['heptascope']);
+  });
+});

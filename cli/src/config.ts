@@ -149,6 +149,8 @@ export interface FileConfig {
   castlistFrame?: CastlistFrame
   /** four-keys（開発の Four Keys を数えるサーバー）の URL。書かなければ、起こし直しを送らない。設定の欄の名は `four-keys`。 */
   fourKeys?: string
+  /** four-keys に起こし直しを送る環境の名（`four-keys` の欄の `envs`。URL だけの形では無い = どれも送らない。local-27 の段 B）。 */
+  fourKeysEnvs?: string[]
   /** 画面のサーバーを作る 1 行に渡す値（書いた欄だけ）。設定の欄の名は `board`。 */
   board?: BoardSettings
   /** メッセージを配る道（書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
@@ -202,6 +204,8 @@ export interface RolesConfig {
   castlistFrame?: CastlistFrame
   /** four-keys の URL（project の folder の設定だけ。$ROSTER_FOUR_KEYS_URL が勝つ。four-keys.ts の fourKeysUrl）。 */
   fourKeys?: string
+  /** four-keys に送る環境の名（project の folder の設定だけ。無ければ、どれも送らない。local-27 の段 B）。 */
+  fourKeysEnvs?: string[]
   /** 画面のサーバーを作る 1 行に渡す値（project の folder の設定だけ。書いた欄だけ）。 */
   board?: BoardSettings
   /** メッセージを配る道（project の folder の設定に書いた時だけ。書いても書かなくても、いつも NATS で配る）。 */
@@ -321,11 +325,26 @@ function messagesField(value: unknown, configFile: string): { messages?: Message
 /** castlist が受けるのは、roster と同じ host の中からだけ（Host が 127.0.0.1 か localhost）。 */
 const CASTLIST_URL = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/;
 
-/** four-keys の欄（castlist と同じく、roster と同じ host の中の URL だけを受ける。four-keys も Host が 127.0.0.1・localhost の要求だけを受ける）。 */
-function fourKeysField(value: unknown, configFile: string): Pick<FileConfig, 'fourKeys'> {
+/**
+ * four-keys の欄（castlist と同じく、roster と同じ host の中の URL だけを受ける。four-keys も Host が 127.0.0.1・localhost の要求だけを受ける）。
+ * 形は `{ "url": "<URL>", "envs": ["<環境>", …] }`（envs に名指した環境の起こし直しだけを送る）か、URL の字だけ（前の形。どの環境も送らない）。
+ * URL だけの形も誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らないため（local-27 の段 B）。
+ */
+function fourKeysField(value: unknown, configFile: string): Pick<FileConfig, 'fourKeys' | 'fourKeysEnvs'> {
   if (value === undefined) return {};
-  if (typeof value !== 'string' || !CASTLIST_URL.test(value)) throw new TpmError(`${configFile} の four-keys は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください`);
-  return { fourKeys: value.replace(/\/+$/, '') };
+  const shape = `${configFile} の four-keys は { "url": "http://127.0.0.1:<port>", "envs": ["<環境>", …] } の形にしてください（url は http://127.0.0.1:<port> か http://localhost:<port>）`;
+  const urlOf = (u: unknown): string => {
+    if (typeof u !== 'string' || !CASTLIST_URL.test(u)) throw new TpmError(shape);
+    return u.replace(/\/+$/, '');
+  };
+  if (typeof value === 'string') return { fourKeys: urlOf(value) };
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(shape);
+  const entry = value as Record<string, unknown>;
+  const unknown = Object.keys(entry).filter(k => k !== 'url' && k !== 'envs');
+  if (unknown.length > 0) throw new TpmError(`${shape}。知らない欄: ${unknown.join('・')}`);
+  const envs = entry.envs ?? [];
+  if (!Array.isArray(envs) || envs.some(e => typeof e !== 'string' || e === '')) throw new TpmError(`${shape}。envs は環境の名の字の並び`);
+  return { fourKeys: urlOf(entry.url), fourKeysEnvs: [...new Set(envs as string[])] };
 }
 
 function castlistField(value: unknown, configFile: string): Pick<FileConfig, 'castlist'> {
@@ -740,6 +759,7 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
     ...(own.config.castlist === undefined ? {} : { castlist: own.config.castlist }),
     ...(own.config.castlistFrame === undefined ? {} : { castlistFrame: own.config.castlistFrame }),
     ...(own.config.fourKeys === undefined ? {} : { fourKeys: own.config.fourKeys }),
+    ...(own.config.fourKeysEnvs === undefined ? {} : { fourKeysEnvs: own.config.fourKeysEnvs }),
     ...(own.config.board === undefined ? {} : { board: own.config.board }),
     ...(own.config.messages === undefined ? {} : { messages: own.config.messages }),
     ...(own.config.org === undefined ? {} : { org: own.config.org }),
