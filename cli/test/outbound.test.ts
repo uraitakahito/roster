@@ -1,6 +1,6 @@
 // 外へ出す字の当て（outbound.ts。AI-119 段 5・brief-41）。偽の local-issues を相手にする（出してよい owner・課題は作り物）。
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import type { Context } from '../src/context.ts';
 import { exec, type Exec } from '../src/exec.ts';
 import { localIssuesClient } from '../src/local-issues.ts';
 import { ALLOW_STAMP, chunks, CHUNK, outboundCalls, outboundGuard, outboundPush, outboundRecord, outboundTag, ownersNotice, readAllowStamp, repoOf } from '../src/outbound.ts';
-import { inputTexts, outboundTool, outboundToolGuard, PASS_TOOLS, workflowScript } from '../src/outbound-tools.ts';
+import { inputTexts, localSend, outboundTool, outboundToolGuard, PASS_TOOLS, workflowScript } from '../src/outbound-tools.ts';
 import { allowSet, ownerNames, ownerStatus } from '../src/commands/task-owner.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
@@ -523,6 +523,49 @@ describe('道具の入力の分（AI-119 の段 8・t-24xf）', () => {
     expect(await outboundToolGuard(c, call('mcp__claude_ai_Atlassian_Rovo__addOrEditJiraIssueComment', { body: 'local-3' }), [])).toBeUndefined();
     expect(await outboundToolGuard(c, call('Agent', { prompt: 'local-3' }), [])).toBeUndefined();
     expect(f.seen.length).toBe(before);
+  });
+
+  test('SendMessage は、宛先が手元のサブエージェントの id と写しで分かる時だけ当てない。名・読めない時は当てる（t-ga44）', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'roster-send-'));
+    try {
+      const parent = join(dir, 'example-session.jsonl');
+      writeFileSync(parent, '');
+      mkdirSync(join(dir, 'example-session', 'subagents'), { recursive: true });
+      const sub = join(dir, 'example-session', 'subagents', 'agent-a1b2c3d4e5f6a7b8.jsonl');
+      writeFileSync(sub, '');
+      const hook = (extra: Record<string, unknown>): string => JSON.stringify({ tool_name: 'SendMessage', ...extra });
+      // 親から手元の子へ（id と写し）。
+      expect(localSend({ to: 'a1b2c3d4e5f6a7b8' }, hook({ transcript_path: parent }))).toBe(true);
+      // 写しの無い id・名・[ref] 付き・transcript_path の無い入力は、当てる側。同じ名の folder・読めない file も手元と見ない。
+      mkdirSync(join(dir, 'example-session', 'subagents', 'agent-c1b2c3d4e5f6a7b8.jsonl'));
+      expect(localSend({ to: 'c1b2c3d4e5f6a7b8' }, hook({ transcript_path: parent }))).toBe(false);
+      const unreadable = join(dir, 'example-session', 'subagents', 'agent-d1b2c3d4e5f6a7b8.jsonl');
+      writeFileSync(unreadable, '');
+      chmodSync(unreadable, 0o000);
+      expect(localSend({ to: 'd1b2c3d4e5f6a7b8' }, hook({ transcript_path: parent }))).toBe(false);
+      chmodSync(unreadable, 0o600);
+      expect(localSend({ to: 'a0000000000000000' }, hook({ transcript_path: parent }))).toBe(false);
+      expect(localSend({ to: 'example-name' }, hook({ transcript_path: parent }))).toBe(false);
+      expect(localSend({ to: 'a1b2c3d4e5f6a7b8 [ref]' }, hook({ transcript_path: parent }))).toBe(false);
+      expect(localSend({ to: 'a1b2c3d4e5f6a7b8' }, hook({}))).toBe(false);
+      expect(localSend({ to: 'a1b2c3d4e5f6a7b8' }, 'not json')).toBe(false);
+      // 子から親（main）へは、自分がサブエージェントの時だけ。子から手元の兄弟へは、自分の写しの folder で見る。
+      expect(localSend({ to: 'main' }, hook({ transcript_path: sub, agent_id: 'a1b2c3d4e5f6a7b8' }))).toBe(true);
+      expect(localSend({ to: 'main' }, hook({ transcript_path: parent }))).toBe(false);
+      writeFileSync(join(dir, 'example-session', 'subagents', 'agent-b1b2c3d4e5f6a7b8.jsonl'), '');
+      expect(localSend({ to: 'b1b2c3d4e5f6a7b8' }, hook({ transcript_path: sub, agent_id: 'a1b2c3d4e5f6a7b8' }))).toBe(true);
+      // 手元への送りは local-issues に聞かずに通す（網に出ない）。手元でない送りは今どおり当てる。
+      const f = await started();
+      f.hits = ['local-3'];
+      const c = ctx(f.url);
+      const before = f.seen.length;
+      expect(await outboundToolGuard(c, hook({ transcript_path: parent, tool_input: { to: 'a1b2c3d4e5f6a7b8', message: 'local-3 の続き' } }), [])).toBeUndefined();
+      expect(f.seen.length).toBe(before);
+      expect((await outboundToolGuard(c, hook({ transcript_path: parent, tool_input: { to: 'example-name', message: 'local-3 の続き' } }), []))?.allow).toBe(false);
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('local-issues が応えない時は、当てる道具を止め、訳と直し方を出す。通す道具は止めない', async () => {
