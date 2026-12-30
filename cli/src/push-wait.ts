@@ -83,6 +83,27 @@ export function compilingUnder(rows: ProcRow[], pid: number): boolean {
   });
 }
 
+/** cargo の下で組む・取り寄せる道具として起きる、組んだ binary でない名（cargo run の binary の起きの見分けで外す）。 */
+const CARGO_HELPERS = new Set(['git', 'ssh', 'rustup', 'cargo-credential']);
+
+/**
+ * pid（heavy run）の下で、cargo run が組んだ binary が起きたか（review-13 の指摘 1・2）。
+ * pid の子と、cargo の名の process の子を辿り、cargo でも組む process でも取り寄せの道具でもない process が居れば起きたと見る
+ * （cargo が binary に exec で替わって子の名が変わった時と、cargo の子に binary が居る時の両方。rustc の子の linker・build script の子は辿らない）。
+ */
+export function binaryUnder(rows: ProcRow[], pid: number): boolean {
+  const children = new Map<number, ProcRow[]>();
+  for (const r of rows) children.set(r.ppid, [...(children.get(r.ppid) ?? []), r]);
+  const queue = [...(children.get(pid) ?? [])];
+  for (let i = 0; i < queue.length && i < 1000; i++) {
+    const r = queue[i] as ProcRow;
+    const head = nameOf(r.args.trim().split(/\s+/)[0] ?? '');
+    if (head === 'cargo' || (head.startsWith('cargo-') && !CARGO_HELPERS.has(head))) queue.push(...(children.get(r.pid) ?? []));
+    else if (!compiling(r.args) && !CARGO_HELPERS.has(head)) return true;
+  }
+  return false;
+}
+
 /** 語の名（path の最後の節）。 */
 const nameOf = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 

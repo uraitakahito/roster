@@ -15,7 +15,7 @@ import { repoScripts } from '../heavy-config.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
-import { cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
+import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
 
@@ -286,16 +286,16 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   for (const note of notes) deps.print(`roster heavy run: ${note}`);
   deps.print(`roster heavy run: ${start.mode === 'permit' ? `枠（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
   const began = Date.now();
-  // cargo run は、子の間 BUILT_POLL_MS おきに ps を見て、組み終えた（子孫に組む process が居なくなった）秒を覚える（review-11 の指摘 1）。
-  // 長さの覚えはこの秒を使う（起こしたままの server の長さで、次から短い物にならないのを避ける）。
+  // cargo run は、子の間 BUILT_POLL_MS おきに ps を見て、組んだ binary が起きた秒を覚える（review-11 の指摘 1）。
+  // 長さの覚えはこの秒を使う（起こしたままの server の長さで、次から短い物にならないのを避ける）。「組む process が居ない」で付けると、
+  // 組み始める前（依存の読み・鍵の待ち）や見回りの隙にも付くので、binary が起きた時だけ付ける（review-13 の指摘 1・2）。
   let built: number | undefined;
   const poll = kind === 'cargo' && cargoRuns(start.shape)
     ? setInterval(() => {
         try {
           const rows = deps.procs.list();
           if (rows === undefined) return;
-          if (compilingUnder(rows, deps.procs.self)) built = undefined;
-          else built ??= Math.round((Date.now() - began) / 100) / 10;
+          if (binaryUnder(rows, deps.procs.self)) built ??= Math.round((Date.now() - began) / 100) / 10;
         }
         catch {
         // ps が読めない回は見送る。

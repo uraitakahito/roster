@@ -17,8 +17,11 @@ import { rawCommands } from '../src/shell.ts';
 const NOW = '2026-12-27T12:00:00.000Z';
 const at = (minutesAgo: number): string => new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
 
-/** いちばん新しい setup の時計（偽の sleep が進める）。 */
-let currentClock = { now: new Date(NOW) };
+/**
+ * 試験の時計。1 つだけにして、どの setup の ctx もこれを読み、偽の sleep がこれを進める（setup ごとに時計を持つと、
+ * 1 つの試験で setup を 2 度呼んだ時に前の ctx の待ちの輪が終わらない。台帳 #2779・review-13 の指摘 4）。setup が NOW に戻す。
+ */
+const clock = { now: new Date(NOW) };
 
 /** 一時の folder に、project とその状態の folder と、worktree（Cargo.lock と target）を作る。base が記録と鍵を置く folder。 */
 function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' }) {
@@ -32,8 +35,7 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   mkdirSync(join(worktree, 'target', 'debug', '.fingerprint'), { recursive: true });
   writeFileSync(join(worktree, 'target', 'debug', '.fingerprint', 'x'), '');
   writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
-  const clock = { now: new Date(NOW) };
-  currentClock = clock;
+  clock.now = new Date(NOW);
   const ctx = { state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
   return { ctx, base, worktree, clock };
 }
@@ -55,7 +57,7 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
     gitRoot: () => worktree,
     print: line => lines.push(line),
     sleep: (ms) => {
-      currentClock.now = new Date(currentClock.now.getTime() + ms);
+      clock.now = new Date(clock.now.getTime() + ms);
       return Promise.resolve();
     },
     ...over,
@@ -395,7 +397,7 @@ describe('roster heavy run の判じ', () => {
       procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 3 ? [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] : [] },
       sleep: (ms) => {
         slept.push(ms);
-        currentClock.now = new Date(currentClock.now.getTime() + ms);
+        clock.now = new Date(clock.now.getTime() + ms);
         return Promise.resolve();
       },
     });
@@ -414,7 +416,7 @@ describe('roster heavy run の判じ', () => {
       procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] },
       sleep: (ms) => {
         waited += ms;
-        currentClock.now = new Date(currentClock.now.getTime() + ms);
+        clock.now = new Date(clock.now.getTime() + ms);
         return Promise.resolve();
       },
     });
@@ -452,7 +454,6 @@ describe('roster heavy run の判じ', () => {
   });
 
   test('始まりから 30 秒の内の cargo run は、組み始める前でも数える（review-12 の提案 2）', async () => {
-    // 偽の sleep は いちばん新しい setup の時計を進めるので、この試験は setup を 1 つだけ使う（2 つ使うと前の ctx の待ちが終わらない）。
     const { ctx, base, worktree } = setup();
     permit(ctx);
     seed(base, [startRow(worktree, { id: 'srv', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', shape: 'cargo run -p server', at: NOW })]);
@@ -462,22 +463,38 @@ describe('roster heavy run の判じ', () => {
     expect(early.lines.filter(l => l.includes('数え直して待つ'))).toHaveLength(1);
   });
 
-  test('cargo run は組み終えた秒を built に残し、長さの覚えはその秒を使う（server を signal で止めても組めた回と見る）', async () => {
+  test('cargo run は組んだ binary が起きた秒を built に残し、長さの覚えはその秒を使う（起きた後は終わり方を問わず組めた回と見る）', async () => {
     const { ctx, base, worktree } = setup();
     permit(ctx);
+    const cargo = { pid: 4300, ppid: 4242, args: 'cargo run -p server' };
+    // 組む間（rustc）の後に、cargo が binary に exec で替わる（子の名が cargo でなくなる）。
     let calls = 0;
     const f = fake(worktree, {
       pollMs: 1,
-      procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 2 ? [{ pid: 4300, ppid: 4242, args: 'rustc --crate-name server' }] : [] },
-      run: () => new Promise(done => setTimeout(() => done({ status: null, signal: 'SIGTERM' }), 40)),
+      procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 2 ? [cargo, { pid: 4301, ppid: 4300, args: 'rustc --crate-name server' }] : [{ ...cargo, args: '/w/target/debug/server' }] },
+      run: () => new Promise(done => setTimeout(() => done({ status: 1, signal: null }), 40)),
     });
     await heavyRun(ctx, ['cargo', 'run', '-p', 'server'], f.deps);
     const end = readRuns(base).ends.values().next().value as RunEnd;
     expect(typeof end.built).toBe('number');
+    // port の塞がりなどで 1 で終わった server も、組めた回（review-13 の指摘 2）。
     expect(lengthOf(end)).toEqual({ seconds: end.built, ok: true });
     expect(lengthOf({ type: 'end', id: 'x', end: NOW, seconds: 3, status: 1 })).toEqual({ seconds: 3, ok: false });
-    // 組む誤りで落ちた cargo run は、built が付いても ok にしない（review-12 の提案 1）。
-    expect(lengthOf({ type: 'end', id: 'x', end: NOW, seconds: 3, status: 101, built: 2 })).toEqual({ seconds: 2, ok: false });
+  });
+
+  test('組み始める前に signal で止めた cargo run には built が付かず、組めた回と見ない（review-13 の指摘 1）', async () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx);
+    // 依存の読み・鍵の待ちの間（cargo だけが居て、組む process も binary も居ない）に止める。
+    const f = fake(worktree, {
+      pollMs: 1,
+      procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 4300, ppid: 4242, args: 'cargo run -p server' }, { pid: 4302, ppid: 4300, args: 'git fetch --tags' }] },
+      run: () => new Promise(done => setTimeout(() => done({ status: null, signal: 'SIGINT' }), 40)),
+    });
+    await heavyRun(ctx, ['cargo', 'run', '-p', 'server'], f.deps);
+    const end = readRuns(base).ends.values().next().value as RunEnd;
+    expect(end.built).toBeUndefined();
+    expect(lengthOf(end).ok).toBe(false);
   });
 
   test('頭の代入は子の env に移して受ける（guard の止めの訳を写して打っても落ちない。review-11 の指摘 2）', async () => {
