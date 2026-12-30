@@ -392,7 +392,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     expect(upgradeNotice(ctx)).toContain(RESTORE_DOCS);
     const again = await castlistUpgrade(ctx, {}, deps);
     expect(again.status).toBe(UPGRADE_EXIT.refused);
-    expect(again.lines.at(-1)).toMatch(/前の版上げ（v4\.1\.0 → v7\.2\.0）が戻せずに止まっています/);
+    expect(again.lines.at(-1)).toMatch(/前の版上げ（v4\.1\.0 → v7\.3\.0）が戻せずに止まっています/);
   });
 
   test('上げた後に行が減ったら、移行があれば戻さずに 11（container は動いたまま）', async () => {
@@ -559,7 +559,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 断る（castlist.box に触
     const { ctx, deps, acts } = rig({ trialHealth: 'down' });
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.refused);
-    expect(r.lines.at(-1)).toMatch(/写しで v7\.2\.0 が起きません: \/healthz が 60 秒の内に/);
+    expect(r.lines.at(-1)).toMatch(/写しで v7\.3\.0 が起きません: \/healthz が 60 秒の内に/);
     expect(touches(acts())).toEqual([]);
     expect(acts().slice(-2)).toEqual([`stop ${TRY_CONTAINER}`, `rm ${TRY_CONTAINER}`]);
   });
