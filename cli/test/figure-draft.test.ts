@@ -172,7 +172,7 @@ describe('今の図が変わらない（t-vrqa。種類を足しても、前か�
       });
     }
     expect(`${JSON.stringify(json, null, 2)}\n`).toBe(text);
-    expect(meaningDiff(d, committed as never)).toEqual([]);
+    expect(meaningDiff(d, committed)).toEqual([]);
   });
 
   // 控え（*.tidy.svg）は、種類の表を入れる前（36ea1d21）の命令が出した字。整え方をわざと変えた時だけ、作り直す。
@@ -182,7 +182,7 @@ describe('今の図が変わらない（t-vrqa。種類を足しても、前か�
   ])('%s の SVG を整えた字は、控えと同じ', (type, prefix, json) => {
     const read = (ext: string): string => readFileSync(join(import.meta.dirname, 'fixtures', 'archify', `${type}-light${ext}`), 'utf8');
     const kind = drawKind({ ...json, diagram_type: type });
-    expect(kind.finish(tidySvg(read('.svg'), { prefix, version: 'v3.3.2', notes: kind.notes(json as never) }), json as never).svg).toBe(read('.tidy.svg'));
+    expect(kind.finish(tidySvg(read('.svg'), { prefix, version: 'v3.3.2', notes: kind.notes(json) }), json).svg).toBe(read('.tidy.svg'));
   });
 });
 
@@ -194,7 +194,7 @@ describe('意味の突き合わせ（meaningDiff）', () => {
     const json = base();
     Object.assign(json.edges?.[0] ?? {}, { labelDy: 20, route: 'bottom-channel' });
     Object.assign(json.nodes?.[1] ?? {}, { col: 2, yOffset: 8 });
-    expect(meaningDiff(draft, json as never)).toEqual([]);
+    expect(meaningDiff(draft, json)).toEqual([]);
   });
 
   test.each<[string, (j: Record<string, Record<string, unknown>[]>) => void]>([
@@ -217,7 +217,7 @@ describe('意味の突き合わせ（meaningDiff）', () => {
   ])('違う: %s', (_name, change) => {
     const json = base();
     change(json);
-    expect(meaningDiff(draft, json as never).length).toBeGreaterThan(0);
+    expect(meaningDiff(draft, json).length).toBeGreaterThan(0);
   });
 });
 

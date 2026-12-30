@@ -139,9 +139,9 @@ describe('時間の図の命令', () => {
     const ctx = world().tpm;
     expect(figureDraft(ctx, file).join('\n')).toContain('帯 2・点 4');
     const json = JSON.parse(readFileSync(join(dir, 'wait.json'), 'utf8')) as { events: { at: string }[] };
-    expect(meaningDiff(readDrafted(TIMELINE), json as never)).toEqual([]);
+    expect(meaningDiff(readDrafted(TIMELINE), json)).toEqual([]);
     json.events[0]!.at = '2026-11-28T09:01:00+09:00';
-    expect(meaningDiff(readDrafted(TIMELINE), json as never).join('\n')).toContain('09:01');
+    expect(meaningDiff(readDrafted(TIMELINE), json).join('\n')).toContain('09:01');
     expect(() => figureNudge(ctx, file, { list: true })).toThrow('この種類に位置の欄は無い');
   });
 });
