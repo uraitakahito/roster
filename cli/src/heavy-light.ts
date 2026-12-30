@@ -10,6 +10,8 @@ import type { RunKind } from './heavy-kind.ts';
 
 /** 軽い枠の vitest の並べの数の上限（--maxWorkers）。 */
 export const LIGHT_VITEST_WORKERS = 4;
+/** 軽い枠の cargo の並べの数の上限（-j・--jobs。CARGO_BUILD_JOBS と同じ 4）。 */
+export const LIGHT_CARGO_JOBS = 4;
 /** 軽い枠の playwright の並べの数の上限（--workers）。 */
 export const LIGHT_PLAYWRIGHT_WORKERS = 2;
 
@@ -127,8 +129,14 @@ export interface LightShape { problem?: string, target?: string }
  * 軽い枠の内で流してよい形か（共通の DevOps の線 (1)・Director の答え B・review-3 の 1・5・review-4 の 1）。words は heavy run の読んだ語
  * （前置きを含む）、env は子に渡す env、cwd は打った folder。受けない時は訳を返す（heavy run が 76 で断る）。
  */
-export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEnv, cwd: string, fs: LightFs): LightShape {
+export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEnv, cwd: string, fs: LightFs, script = false): LightShape {
+  // 子の env と語を、流す直前の argv と env から決められる形に限る: sh -c の中・前置きの代入・env・sudo・xargs の包みは、出力先や並べの数を
+  // heavy run の見ない所で替えうるので断る（頭の代入は heavy run の前に書けば、子の env に移して照らす。review-6 の 1）。
+  if (script) return { problem: '軽い枠では sh -c の中の命令を受けません（中の代入・包みで出力先や並べの数が替わりうる）。命令を直に打ってください' };
   const { at } = walkPrefix(words);
+  const prefix = words.slice(0, at);
+  const changing = prefix.filter(w => /^[A-Za-z_]\w*=/.test(w) || ['env', 'sudo', 'xargs'].includes(nameOf(w)));
+  if (changing.length > 0) return { problem: `軽い枠では、前置きで env を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
   const cmd = words.slice(at);
   if (kind === 'cargo') {
     if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い枠の cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い枠で）' };
@@ -138,6 +146,9 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
     const rest = (dashes < 0 ? all : all.slice(0, dashes)).filter(w => !w.startsWith('+'));
     const refused = rest.filter(w => CARGO_REFUSED_FLAGS.some(f => w === f || w.startsWith(`${f}=`)));
     if (refused.length > 0) return { problem: `軽い枠の cargo では ${refused.join('・')} を受けません（出力先・manifest・設定を替えうるので、重なる枠と出力先を照らせない）` };
+    // 並べの数（-j・--jobs）は 4 まで（CARGO_BUILD_JOBS=4 より引数が勝つ。review-6 の 1）。
+    const jobs = [...flagValues(rest, ['--jobs', '-j']), ...rest.filter(w => /^-j.+/.test(w) && !w.startsWith('-j=')).map(w => w.slice(2))];
+    if (jobs.some(j => j === undefined || !/^[1-9]\d*$/.test(j) || Number(j) > LIGHT_CARGO_JOBS)) return { problem: `軽い枠の cargo の並べの数（-j・--jobs）は 1〜${LIGHT_CARGO_JOBS} の整数にしてください（今 ${jobs.join('・')}。書かなければ CARGO_BUILD_JOBS=${LIGHT_CARGO_JOBS}）` };
     const plain = rest.filter(w => !w.startsWith('-'));
     const sub = plain[0];
     const test = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run');

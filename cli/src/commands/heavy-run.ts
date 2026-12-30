@@ -16,7 +16,7 @@ import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.t
 import { walkPrefix } from '../guard.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
-import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
 import { shellQuote } from '../shell.ts';
@@ -241,7 +241,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const id = randomUUID();
   // 軽い枠の内で流す時の形と出力先（local-5）。枠が軽い時だけ当てる。
   const lightFs = deps.lightFs ?? realLightFs(env);
-  const light = lightShape(kind, shape.words, env, deps.cwd, lightFs);
+  const light = lightShape(kind, shape.words, env, deps.cwd, lightFs, shape.words !== argv);
   const realWorktree = realish(worktree, lightFs);
   type Decision = { go: false, code: number, lines: string[], busy?: string, head?: string } | { go: true, start: RunStart, slot?: Permit };
   const decide = (): Decision => withRuns<Decision>(runsDir, ctx.now, (runs) => {
@@ -299,17 +299,17 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
             : `次に流せる時刻が枠の終わり（${slot.until}）より後なので、この枠ではもう流せません。続けるなら、${ask}`,
         ] } };
       }
-      if (load >= LOAD_LIMIT) {
-        return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
-          `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
-          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
-        ] } };
-      }
-      // 軽い枠が重なっている間は、各回の前に load が LIGHT_LOAD 未満かを見る（以上なら 10 分まで待つ。共通の DevOps の線 (3)）。
+      // 軽い枠が重なっている間は、各回の前に load が LIGHT_LOAD 未満かを見る（以上なら 10 分まで待つ。共通の DevOps の線 (3)）。50 以上の断りより先に見る（重なる間は 50 以上でも待つ。review-6 の 5）。
       if (slot.light === true && partner !== undefined && load >= LIGHT_LOAD) {
         const why = `  load（1 分）${load.toFixed(2)} が、軽い枠を重ねる間の線（${LIGHT_LOAD}）以上（重なる枠: ${partner.key} の ${partner.from} から）`;
         return { rows: [], answer: { go: false, code: RUN_BUSY, busy: why, head: `roster heavy run: 軽い枠が重なっていて load が線（${LIGHT_LOAD}）以上なので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
           why.trim(),
+          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
+        ] } };
+      }
+      if (load >= LOAD_LIMIT) {
+        return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
+          `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。許しの枠（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
           `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
         ] } };
       }
@@ -431,7 +431,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     deps.print(`roster heavy run: 重なる間に load が ${LIGHT_STOP_LOAD} を越えたので、後から始まったこの枠を止めた。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（軽い枠が重なる間に load ${stopLoad.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった枠なので止めた。重なる枠: ${stopLoad.partner.key} の ${stopLoad.partner.from} から）。受けた枠の始まり: ${mySlot.from}`)} --why "軽い枠の止め（protocol.md の「roster を動かす環境の負荷」）"`);
   }
   if (stuck.length > 0) {
-    deps.print(`roster heavy run: 止めきれない process が残っています（pid ${stuck.map(p => p.pid).join('・')}）。居る間は、この回を流れている回に数えます。pid を名指して止めてください（kill <pid>）`);
+    deps.print(`roster heavy run: 止めきれない process が残っています（${stuckText(stuck)}）。居る間は、この回を流れている回に数えます。${stuck.some(p => p.group !== true) ? 'pid を名指して止めてください（kill <pid>）' : ''}${stuck.some(p => p.group === true) ? `group の中は ps -A -o pid,pgid,command で見て、pid を名指して止めてください` : ''}`);
     return RUN_REFUSED;
   }
   return code;

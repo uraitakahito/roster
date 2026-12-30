@@ -1,7 +1,7 @@
-// 軽い枠の内の回を、process group ごと起こし・見張り・止める（local-5。plan-3 の 2 章 6）。
-// 直の子だけが先に終わり、pnpm・shell の下の試験が残ると、終わりの行の後にほかの回を通しうるので、止める時は group ごと SIGTERM を送り、
+// 軽い枠の内の回を、process group ごと起こし・見張り・止める（local-5。plan-3 の 2 章 6・8）。heavy run と roster chrome run が使う。
+// 直の子だけが先に終わり、pnpm・shell・Chrome の helper が残ると、終わりの行の後にほかの回を通しうるので、止める時は group ごと SIGTERM を送り、
 // TERM_WAIT_MS 待って残れば SIGKILL を送り、KILL_WAIT_MS 待っても残った pid は「止めきれない」として返す（記録の回は、それが居る間流れていると読む）。
-// 子が自分で終わった時も、group に残りが居れば同じ止め方で片付ける。
+// 子が自分で終わった時も、group に残りが居れば同じ止め方で片付ける。group の照会が読めない時は、残りを確かめられない印（group）を返す。
 import { execFileSync, spawn } from 'node:child_process';
 import type { StuckProc } from './heavy-runs.ts';
 
@@ -34,17 +34,20 @@ export interface GroupOps {
   sleep(ms: number): Promise<void>
 }
 
+/** process group の中の pid（ps が読めない時は undefined）。heavy run と撮りの記録の数え（RunProcs.group）も使う。 */
+export function groupMembers(pgid: number): number[] | undefined {
+  try {
+    const out = execFileSync('ps', ['-A', '-o', 'pid=,pgid='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
+    return out.split('\n').map(l => l.trim().split(/\s+/).map(Number)).filter(([pid, g]) => g === pgid && Number.isInteger(pid)).map(([pid]) => pid as number);
+  }
+  catch {
+    return undefined;
+  }
+}
+
 /** 本物の group の口。 */
 export const realGroupOps = (startedAt: (pid: number) => string | undefined): GroupOps => ({
-  members: (pgid) => {
-    try {
-      const out = execFileSync('ps', ['-A', '-o', 'pid=,pgid='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
-      return out.split('\n').map(l => l.trim().split(/\s+/).map(Number)).filter(([pid, g]) => g === pgid && Number.isInteger(pid)).map(([pid]) => pid as number);
-    }
-    catch {
-      return undefined;
-    }
-  },
+  members: groupMembers,
   signal: (pgid, sig) => {
     try {
       process.kill(-pgid, sig);
@@ -70,8 +73,8 @@ async function emptied(pgid: number, ops: GroupOps, waitMs: number): Promise<boo
 }
 
 /**
- * group を止める: 空いていなければ SIGTERM、TERM_WAIT_MS の後も残れば SIGKILL、KILL_WAIT_MS の後も残った pid（と始まった時刻）を返す
- * （ps が読めず残りを確かめられない時は、group の番号の pid を残りとして返す。消えたと読まない）。
+ * group を止める: 空いていなければ SIGTERM、TERM_WAIT_MS の後も残れば SIGKILL、KILL_WAIT_MS の後も残った pid（と始まった時刻）を返す。
+ * 照会が読めず残りを確かめられない時は、group の番号に印（group）を付けて返す（居る pid とは限らないので、kill の的に出さない。review-6 の 4）。
  */
 export async function settleGroup(pgid: number, ops: GroupOps): Promise<StuckProc[]> {
   const now = ops.members(pgid);
@@ -80,24 +83,39 @@ export async function settleGroup(pgid: number, ops: GroupOps): Promise<StuckPro
   if (await emptied(pgid, ops, TERM_WAIT_MS)) return [];
   ops.signal(pgid, 'SIGKILL');
   if (await emptied(pgid, ops, KILL_WAIT_MS)) return [];
-  const left = ops.members(pgid) ?? [pgid];
+  const left = ops.members(pgid);
+  if (left === undefined) return [{ pid: pgid, group: true }];
   return left.map((pid) => {
     const started = ops.startedAt(pid);
     return started === undefined ? { pid } : { pid, started };
   });
 }
 
-/** group で動かした結果。stopped は止めた訳（自分で終わったなら無し）、stuck は止めきれなかった process。 */
-export interface GroupResult { status: number | null, signal: string | null, stopped?: string, stuck: StuckProc[] }
+/**
+ * group で動かした結果。stopped は止めた訳（自分で終わったなら無し）、stuck は止めきれなかった process。stdout・stderr は capture の時だけ集めた字。
+ * 止めた・止めきれない回の status は、子が 0 で終わっても 0 にしない（1。review-6 の 3）。
+ */
+export interface GroupResult { status: number | null, signal: string | null, stopped?: string, stuck: StuckProc[], stdout?: string, stderr?: string }
+
+/** 起こし方。capture なら stdout・stderr を集めて返す（撮り。無ければ親の stdio をそのまま渡す）。 */
+export interface GroupStart { capture?: boolean }
 
 /**
- * 子を新しい process group で起こし（detached。stdio はそのまま渡す）、control の長さと check で見張り、止める時と終わった後に group を片付ける。
- * SIGINT・SIGTERM・SIGHUP を受けたら group へ送る。
+ * 子を新しい process group で起こし（detached）、control の長さと check で見張り、止める時と終わった後に group を片付ける。
+ * 結果は、子が終わって group を片付けた時か、止めても直の子が残った時（止めきれない）に 1 度だけ返す。SIGINT・SIGTERM・SIGHUP を受けたら group へ送る。
  */
-export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunControl, ops: GroupOps): Promise<GroupResult> {
+export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunControl, ops: GroupOps, how: GroupStart = {}): Promise<GroupResult> {
   return new Promise((done) => {
     const [cmd = '', ...args] = argv;
-    const child = spawn(cmd, args, { stdio: 'inherit', env, detached: true });
+    const child = spawn(cmd, args, { stdio: how.capture === true ? ['ignore', 'pipe', 'pipe'] : 'inherit', env, detached: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.setEncoding('utf8').on('data', (d: string) => {
+      stdout += d;
+    });
+    child.stderr?.setEncoding('utf8').on('data', (d: string) => {
+      stderr += d;
+    });
     const pgid = child.pid;
     const began = Date.now();
     let stopped: string | undefined;
@@ -106,11 +124,25 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
       if (pgid !== undefined) ops.signal(pgid, sig);
     };
     for (const sig of signals) process.on(sig, pass);
+    let finished = false;
+    let exited = false;
+    const finish = (status: number | null, signal: string | null, stuck: StuckProc[]): void => {
+      if (finished) return;
+      finished = true;
+      clearInterval(watch);
+      for (const sig of signals) process.off(sig, pass);
+      const failed = stopped !== undefined || stuck.length > 0;
+      done({ status: failed && (status === 0 || status === null) ? 1 : status, signal, ...(stopped === undefined ? {} : { stopped }), stuck, ...(how.capture === true ? { stdout, stderr } : {}) });
+    };
     let stopping: Promise<StuckProc[]> | undefined;
     const stop = (why: string): void => {
       if (stopping !== undefined || pgid === undefined) return;
       stopped = why;
       stopping = settleGroup(pgid, ops);
+      // 止めても直の子が残れば close は来ない。止めの結びで結果を決める（review-6 の 3）。
+      void stopping.then((stuck) => {
+        if (stuck.length > 0 && !exited) finish(null, 'SIGKILL', stuck);
+      });
     };
     const watch = setInterval(() => {
       if (Date.now() - began >= control.limitMs) {
@@ -125,22 +157,22 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
         // 見張りの読みが落ちた回は見送る。
       }
     }, control.everyMs);
-    let finished = false;
-    const finish = async (status: number | null, signal: string | null): Promise<void> => {
-      if (finished) return;
-      finished = true;
+    const settle = async (status: number | null, signal: string | null): Promise<void> => {
+      if (exited) return;
+      exited = true;
       clearInterval(watch);
-      // 子が終わった後も group に残り（pnpm・shell の下の試験）が居れば片付ける。止める途中なら、その結びを待つ。
+      // 子が終わった後も group に残り（pnpm・shell の下の試験・Chrome の helper）が居れば片付ける。止める途中なら、その結びを待つ。
       const stuck = stopping !== undefined ? await stopping : pgid === undefined ? [] : await settleGroup(pgid, ops);
-      for (const sig of signals) process.off(sig, pass);
-      done({ status, signal, ...(stopped === undefined ? {} : { stopped }), stuck });
+      finish(status, signal, stuck);
     };
     child.on('error', (e) => {
-      process.stderr.write(`${e.message}\n`);
-      void finish(127, null);
+      stderr += e.message;
+      if (how.capture !== true) process.stderr.write(`${e.message}\n`);
+      void settle(127, null);
     });
+    // close でなく exit で見る（group に残った孫が pipe を持つ間、close は来ない）。
     child.on('exit', (status, signal) => {
-      void finish(status, signal);
+      void settle(status, signal);
     });
   });
 }

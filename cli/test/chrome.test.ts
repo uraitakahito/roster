@@ -491,7 +491,7 @@ describe('軽い枠の内の撮り（local-5）', () => {
       asked.push(timeoutMs);
       load = 45;
       const stopped = control.check();
-      return Promise.resolve({ status: 143, stdout: '', stderr: '', timedOut: false, ...(stopped === undefined ? {} : { stopped }) });
+      return Promise.resolve({ status: 1, stdout: '', stderr: '', ...(stopped === undefined ? {} : { stopped }), stuck: [] });
     } };
     const r = await chromeRun(ctx, [URL], { bin: '/x/chromium', timeout: 900 }, ops);
     expect(asked).toEqual([300_000]);
@@ -519,6 +519,27 @@ describe('軽い枠の内の撮り（local-5）', () => {
     const ops = { ...fakeOps(), shot: { ...shot(), load: () => (calls += 1) <= 2 ? 25 : 5, sleep: (ms: number) => w.pass(ms) } };
     expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).status).toBe(0);
     expect(ops.runs).toHaveLength(1);
+  });
+
+  test('止めきれなかった撮りは終わりの行に残りを書き、残りが居る間は次の軽い枠の撮りを待たせる。消えれば撮る', async () => {
+    const { w, ctx } = pair();
+    let alive = true;
+    const procs = { self: 4242, startedAt: (pid: number) => pid === 777 && alive ? 'S' : 'T', list: () => alive ? [{ pid: 777, ppid: 1, args: 'chrome_crashpad_handler' }] : [] };
+    const ops = { ...fakeOps(), shot: { ...shot(), procs, sleep: (ms: number) => {
+      w.pass(ms);
+      alive = false;
+    } }, runWatched: () => Promise.resolve({ status: 1, stdout: '', stderr: '', stopped: '300 秒を越えた', stuck: [{ pid: 777, started: 'S' }] }) };
+    const r = await chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('止めきれない process が残っています（pid 777）');
+    const ends = readFileSync(join(dirname(ctx.state.dir), 'heavy-runs.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { type: string, stuck?: unknown, stopped?: string }).filter(e => e.type === 'end');
+    expect(ends[0]).toMatchObject({ stopped: '300 秒を越えた', stuck: [{ pid: 777, started: 'S' }] });
+    // 次の撮りは、残りが居る間は待ち（sleep の後に消える）、消えたら撮る。
+    const next = { ...ops, runWatched: () => Promise.resolve({ status: 0, stdout: '', stderr: '', stuck: [] }) };
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, next)).status).toBe(0);
+    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('軽い枠の撮りが流れている');
+    stderr.mockRestore();
   });
 
   test('2 つの軽い枠が重なる間は、枠の外の撮りを断る', async () => {

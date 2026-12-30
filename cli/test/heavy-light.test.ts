@@ -141,9 +141,9 @@ describe('process group の止め方（settleGroup）', () => {
     expect(g.slept()).toBe(TERM_WAIT_MS + KILL_WAIT_MS);
   });
 
-  test('ps が読めなければ空いたと読まず、group の番号を残りとして返す', async () => {
+  test('ps が読めなければ空いたと読まず、group の番号に「確かめられない」印を付けて返す（pid とは読まない）', async () => {
     const g = groupOps({ start: undefined, term: undefined, kill: undefined });
-    expect(await settleGroup(100, g.ops)).toEqual([{ pid: 100, started: 'T100' }]);
+    expect(await settleGroup(100, g.ops)).toEqual([{ pid: 100, group: true }]);
   });
 });
 
@@ -154,6 +154,14 @@ describe('止めきれなかった回の数え（stuckAlive）', () => {
     expect(stuckAlive([{ pid: 7, started: 'A' }], procs([7], { 7: 'A' }))).toBe(true);
     expect(stuckAlive([{ pid: 7, started: 'A' }], procs([7], { 7: 'B' }))).toBe(false);
     expect(stuckAlive([{ pid: 7, started: 'A' }, { pid: 8 }], procs([], {}))).toBe(false);
+  });
+
+  test('確かめられない group は、group の照会で空いたと読めるまで居る（親が消えて子だけ残っても・照会がまた落ちても）', () => {
+    const group = (members: number[] | undefined) => ({ startedAt: () => undefined, list: () => [], group: () => members });
+    expect(stuckAlive([{ pid: 100, group: true }], group(undefined))).toBe(true);
+    expect(stuckAlive([{ pid: 100, group: true }], group([101]))).toBe(true);
+    expect(stuckAlive([{ pid: 100, group: true }], group([]))).toBe(false);
+    expect(stuckAlive([{ pid: 100, group: true }], { startedAt: () => undefined })).toBe(true);
   });
 
   test('ps が読めない・始まりが読めない・list の口が無いなら居る（締まる側）', () => {
@@ -191,5 +199,27 @@ describe('本物の process group（runInGroup）', () => {
     let n = 0;
     const s = await runInGroup(['sleep', '30'], process.env, { limitMs: 60_000, everyMs: 50, check: () => (n += 1) >= 2 ? '止めの訳' : undefined }, ops);
     expect(s).toMatchObject({ stopped: '止めの訳', signal: 'SIGTERM', stuck: [] });
+  });
+
+  test('止めの合図を受けた子が後始末して 0 で終わっても、止めた回は 0 にしない', async () => {
+    const r = await runInGroup(['sh', '-c', `trap 'exit 0' TERM; sleep 37.${process.pid}3 & wait`], process.env, { limitMs: 300, everyMs: 50, check: () => undefined }, ops);
+    expect(r.stopped).toBe('0.3 秒を越えた');
+    expect(r.status).toBe(1);
+    expect(alive(`sleep 37.${process.pid}3`)).toBe('');
+  });
+
+  test('止めても直の子が残れば、止めの結びで結果を返し（status 1）、残りを返す', async () => {
+    // 合図を送らない口: 直の子（sleep）は止まらず、exit が来ない。
+    const stubborn: GroupOps = { ...ops, members: pgid => [pgid], signal: () => undefined, sleep: () => Promise.resolve() };
+    const r = await runInGroup(['sleep', '37.' + String(process.pid) + '4'], process.env, { limitMs: 100, everyMs: 20, check: () => undefined }, stubborn);
+    expect(r.status).toBe(1);
+    expect(r.stuck).toHaveLength(1);
+    process.kill(r.stuck[0]?.pid ?? 0, 'SIGKILL');
+  });
+
+  test('出力を集める形（撮り）は stdout・stderr を返す。group の孫が pipe を持っても、子が終われば片付けて返す', async () => {
+    const r = await runInGroup(['sh', '-c', `echo out; echo err >&2; sleep 37.${process.pid}5 &`], process.env, { limitMs: 60_000, everyMs: 50, check: () => undefined }, ops, { capture: true });
+    expect(r).toMatchObject({ status: 0, stdout: 'out\n', stderr: 'err\n', stuck: [] });
+    expect(alive(`sleep 37.${process.pid}5`)).toBe('');
   });
 });

@@ -64,7 +64,11 @@ export interface RunStart {
 }
 
 /** 止めきれなかった process（SIGKILL の後も残った pid と、その始まった時刻）。 */
-export interface StuckProc { pid: number, started?: string }
+/**
+ * 止めきれなかった process（local-5）。group は、group の照会が読めず残りの pid を確かめられなかった印で、pid はその group の番号
+ * （居る process の pid とは限らない。照会で group が空いたと読めるまで残りと読み、kill の的には出さない。review-6 の 4）。
+ */
+export interface StuckProc { pid: number, started?: string, group?: true }
 
 /** 終わりの行。 */
 export interface RunEnd {
@@ -92,6 +96,8 @@ export interface RunEnd {
 /** 長さの覚えに使う長さと、0 で終わった回と見るか（cargo run の組んだ binary が起きた回は、終わり方を問わず組めた回と見る）。 */
 export function lengthOf(end: RunEnd): { seconds: number, ok: boolean } {
   // built は組んだ binary が起きた時だけ付くので、built の在る回は終わり方を問わず組めた回（server の 1・130・panic の 101・signal も。review-13 の指摘 1・2）。
+  // 止めた回（5 分・load 40）と止めきれなかった回は、0 で終わっていても短く 0 で終えた回と見ない（review-6 の 3）。
+  if (end.stopped !== undefined || (end.stuck ?? []).length > 0) return { seconds: end.seconds, ok: false };
   return end.built === undefined ? { seconds: end.seconds, ok: end.status === 0 } : { seconds: end.built, ok: true };
 }
 
@@ -216,17 +222,26 @@ export interface RunProcs {
   startedAt(pid: number): string | undefined
   /** みなの process（1 つの写し）。ps が落ちた時は undefined。止めきれなかった回の残りを見るのに使う（無ければ、残りは居ると読む。締まる側）。 */
   list?(): ProcRow[] | undefined
+  /** process group の中の pid（照会が落ちた時は undefined）。照会できなかった group の残りを見るのに使う（無ければ居ると読む）。 */
+  group?(pgid: number): number[] | undefined
 }
+
+/** 止めきれなかった process の字（照会できなかった group は、pid でなく group の番号と書く。kill の的に読ませない）。 */
+export const stuckText = (stuck: StuckProc[]): string => stuck.map(p => p.group === true ? `group ${p.pid}（中を確かめられない）` : `pid ${p.pid}`).join('・');
 
 /**
  * 止めきれなかった process のどれかが居るか。ps の写しが読めない時は居ると読む（照会の落ちを消えたと読まない。review-5 の提案 2）。
  * 写しに pid が在り、始まった時刻が読めない（照会の落ち）か記録と合えば居る。写しに無ければ消えた。
  */
 export function stuckAlive(stuck: StuckProc[], procs: RunProcs): boolean {
+  // 照会できなかった group は、group が空いたと読めるまで居る（照会がまた落ちても居る）。
+  if (stuck.some(p => p.group === true && (procs.group?.(p.pid)?.length ?? 1) > 0)) return true;
+  const known = stuck.filter(p => p.group !== true);
+  if (known.length === 0) return false;
   const rows = procs.list?.();
   if (rows === undefined) return true;
   const pids = new Set(rows.map(r => r.pid));
-  return stuck.some((p) => {
+  return known.some((p) => {
     if (!pids.has(p.pid)) return false;
     const started = procs.startedAt(p.pid);
     return started === undefined || p.started === undefined || started === p.started;
@@ -373,7 +388,7 @@ function readOrUndefined(path: string): string | undefined {
 /** 終わりの行が無い回の、読み（流れている・長さ不明）。heavy runs の出力に使う。 */
 export const endText = (s: RunStart, runs: Runs, now: Date, procs: RunProcs): string => {
   const end = runs.ends.get(s.id);
-  if (end?.stuck !== undefined && end.stuck.length > 0 && stuckAlive(end.stuck, procs)) return `止めきれない（pid ${end.stuck.map(p => p.pid).join('・')} が残る。流れている回に数える）`;
+  if (end?.stuck !== undefined && end.stuck.length > 0 && stuckAlive(end.stuck, procs)) return `止めきれない（${stuckText(end.stuck)} が残る。流れている回に数える）`;
   if (end !== undefined) return `${end.seconds} 秒・終了 ${end.status ?? end.signal ?? '?'}${end.stopped === undefined ? '' : `（${end.stopped}）`}`;
   if (s.mode === 'raw') return '素で打った（長さは記録しない）';
   return running(s, runs, now, procs) ? '流れている' : '長さ不明（終わりの行が無い）';

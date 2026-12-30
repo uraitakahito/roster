@@ -111,7 +111,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
           'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）枠を roster ask devops --heavy で頼んでください',
         ] } };
       }
-      const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && s.pid !== deps.procs.self && running(s, runs, now, deps.procs));
+      const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && !(s.pid === deps.procs.self && !runs.ends.has(s.id)) && running(s, runs, now, deps.procs));
       if (other !== undefined) return { rows: [], answer: { wait: `  軽い枠の撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの枠を通じて Chrome は同時に 1 つ）` } };
       const partner = lightPartner(permits, slot, now);
       if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い枠を重ねる間の線（${LIGHT_LOAD}）以上（重なる枠: ${partner.key} の ${partner.from} から）` } };
@@ -193,8 +193,8 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */
-export function endShot(ctx: Context, shot: Shot, status: number): string | undefined {
-  const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status };
+export function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): string | undefined {
+  const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept };
   try {
     appendRun(shot.dir, ctx.now, end);
     return undefined;

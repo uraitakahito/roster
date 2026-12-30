@@ -787,6 +787,30 @@ describe('軽い枠の内の回（local-5）', () => {
     expect(f.grouped).toHaveLength(0);
   });
 
+  test('cargo の並べの数（-j・--jobs）は 4 まで。前置きの env・代入と sh -c の中は断る（頭の代入は heavy run の前に書く）', async () => {
+    const { ctx, worktree } = setup();
+    pair(ctx);
+    const f = lightFake(worktree);
+    for (const cmd of [['cargo', 'test', '--jobs=8'], ['cargo', 'test', '-j8'], ['cargo', 'test', '-j', '5'], ['env', 'CARGO_TARGET_DIR=/shared/t', 'cargo', 'test'], ['sh', '-c', 'CARGO_TARGET_DIR=/shared/t cargo test']]) {
+      expect(await heavyRun(ctx, cmd, f.deps)).toBe(RUN_SPENT);
+    }
+    expect(f.lines.join('\n')).toContain('-j・--jobs');
+    expect(f.lines.join('\n')).toContain('前置きで env を替える形');
+    expect(f.lines.join('\n')).toContain('sh -c の中の命令を受けません');
+    expect(await heavyRun(ctx, ['cargo', 'test', '-j4'], f.deps)).toBe(0);
+  });
+
+  test('重なる間は、load が 50 以上でも即座に断らず 20 未満まで待つ（50 から 19 へ下がれば流す・下がらなければ 10 分で 75）', async () => {
+    const { ctx, worktree } = setup();
+    pair(ctx);
+    let calls = 0;
+    const f = lightFake(worktree, { load: () => (calls += 1) <= 1 ? 55 : 19 });
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
+    const g = lightFake(worktree, { load: () => 55 });
+    expect(await heavyRun(ctx, ['cargo', 'test'], g.deps)).toBe(RUN_BUSY);
+    expect(g.lines.join('\n')).toContain('軽い枠を重ねる間の線（20）以上');
+  });
+
   test('相手の枠の回（終わった回も）と同じ worktree か同じ出力先なら 76 で断る。別の worktree・別の出力先なら流す', async () => {
     const { ctx, base, worktree } = setup();
     pair(ctx);

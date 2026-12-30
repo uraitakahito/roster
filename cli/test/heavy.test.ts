@@ -570,6 +570,12 @@ describe('軽い枠（--light。local-5）', () => {
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | t-a の試験 | 軽い | kind=cargo']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:30:00Z', project: 'web-capture', key: 't-a', what: 't-a の試験', light: true, kinds: ['cargo'] }]);
     expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 't-a の試験 | 軽い', limits: 'kind=cargo' });
+    // 種と回数の欄の在る行も、前の版が読んで書き直した字（「何を」 | 欄）は元の行と同じ（印を落とさない）。
+    heavyPermit(ctx, 't-b', { what: 'b', minutes: 10, kind: ['vitest'], runs: '2', light: true, start: '2026-12-23T14:00:01Z' }, LOAD);
+    const row = rows(file)[1] ?? '';
+    expect(row).toBe('- 2026-12-23T14:00:01Z 〜 2026-12-23T14:10:01Z | web-capture | t-b | b | 軽い | kind=vitest runs=2');
+    const old = oldRead(row);
+    expect(`- 2026-12-23T14:00:01Z 〜 2026-12-23T14:10:01Z | web-capture | t-b | ${old.what} | ${old.limits ?? ''}`).toBe(row);
   });
 
   test('別の Key の軽い枠 1 つとは重ね、3 つ目と重い枠・同じ Key は待たせる', () => {

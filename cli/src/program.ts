@@ -42,6 +42,7 @@ import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } f
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from './commands/heavy-run.ts';
+import { groupMembers } from './heavy-group.ts';
 import { assertNotSharedKey, assign, close, newKey, roles, type AssignOptions, type KeyOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { outboundTagGate, pushOutbound } from './outbound.ts';
@@ -400,9 +401,9 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exitCode = r.code;
     });
-  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）を、メンバーの側の線（自分の枠の内なら load ${LOAD_LIMIT} 未満、枠の外なら短い物。どちらもほかの同じ種が流れていない）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 枠の回数を使い切った・枠と種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 枠が無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
+  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）を、メンバーの側の線（自分の枠の内なら load ${LOAD_LIMIT} 未満、枠の外なら短い物。どちらもほかの同じ種が流れていない。軽い枠が重なる間は相手の枠と 1 本ずつで、各回の前に load 20 未満・1 回 5 分まで）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 枠の回数を使い切った・枠と種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 枠が無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
     .action(async (command: string[]) => {
-      process.exitCode = await heavyRun(createContext(), command, { load: realHeavyLoad, procs: realProcs, run: realRun, cwd: process.cwd(), gitRoot: realGitRoot, repoOf: realRepoOf, print: line => process.stdout.write(`${line}\n`) });
+      process.exitCode = await heavyRun(createContext(), command, { load: realHeavyLoad, procs: { ...realProcs, group: groupMembers }, run: realRun, cwd: process.cwd(), gitRoot: realGitRoot, repoOf: realRepoOf, print: line => process.stdout.write(`${line}\n`) });
     });
   heavy.command('runs').description('roster heavy run が流した記録を、Key ごとに読む（種・長さ・終了・流す前の load・枠の始まりと、枠ごと・短い物の数。読むだけ。既定は 60 分の内）')
     .option('--key <Key>', 'この Key の回だけ')
