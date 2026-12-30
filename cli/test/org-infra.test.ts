@@ -224,6 +224,8 @@ describe('組織の守りを重ねて読む', () => {
     fromAi();
     writeFileSync(join(state().dir, ORG_GOOD), JSON.stringify({ org: eng(), at: 'x' }));
     expect(() => member()).toThrow(/守りの宣言が無い/);
+    writeFileSync(join(state().dir, ORG_GOOD), JSON.stringify({ org: eng(), at: 'x', infra: {}, mcp: {} }));
+    expect(() => member()).toThrow(/守りの宣言が無い/);
   });
 
   test('$ROSTER_STATE の folder が、決めた組織の状態の folder と違えば、控えを作らない', () => {

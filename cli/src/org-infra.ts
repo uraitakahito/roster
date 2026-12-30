@@ -75,7 +75,7 @@ function guardDeclarations(file: string): { infra?: unknown, mcp?: unknown } {
 
 /** 守りの宣言を持つか（infra か mcp の守りがある）。 */
 const declares = (d: { infra?: unknown, mcp?: unknown }): boolean =>
-  (typeof d.infra === 'object' && d.infra !== null && Object.keys(d.infra).length > 0) || d.mcp !== undefined;
+  [d.infra, d.mcp].some(v => typeof v === 'object' && v !== null && Object.keys(v).length > 0);
 
 /** 重ねて読む設定 1 つ（守りの宣言だけを持つ）。 */
 const layerSource = (name: string, dir: string, file: string, config: FileConfig): ConfigSource => ({ name, dir, file, exists: true, written: ['infra', 'mcp'], config });
