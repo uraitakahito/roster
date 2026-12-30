@@ -23,22 +23,18 @@
         "container volume rm castlist-data*",
         "-v castlist-data*",
         "container v delete castlist-data*",
-        "container v rm castlist-data*"
-      ]
+        "container v rm castlist-data*",
+      ],
     },
     // 元: https://github.com/uraitakahito/castlist の .claude/roles/config.jsonc
     "castlist-upgrade": {
       "guard": "tpm",
-      "match": [
-        "roster castlist upgrade"
-      ]
+      "match": ["roster castlist upgrade"],
     },
     // 元: https://github.com/uraitakahito/castlist の .claude/roles/config.jsonc
     "castlist-migrate": {
       "guard": "tpm",
-      "match": [
-        "roster castlist upgrade --migrate"
-      ]
+      "match": ["roster castlist upgrade --migrate"],
     },
     // 元: https://github.com/uraitakahito/artifact-shelf の .claude/roles/config.jsonc
     "artifact-shelf": {
@@ -107,8 +103,8 @@
         "podman volume export artifact-shelf-data-*",
         "podman volume prune",
         "podman system prune",
-        "podman system reset"
-      ]
+        "podman system reset",
+      ],
     },
     // 元: https://github.com/uraitakahito/lightboard の .claude/roles/config.jsonc
     "lightboard": {
@@ -119,8 +115,8 @@
         "container stop lightboard",
         "container kill lightboard",
         "container delete lightboard",
-        "container rm lightboard"
-      ]
-    }
-  }
+        "container rm lightboard",
+      ],
+    },
+  },
 }

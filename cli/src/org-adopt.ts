@@ -127,7 +127,7 @@ const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.ind
 const RUN_FIELDS = ['start', 'healthz', 'healthzSeconds', 'ready', 'version'] as const;
 
 /** 1 つの環境の取り込み: 今の組織の宣言（無ければ undefined）に、元の宣言を足す（remove なら元の守りの欄に揃える）。替わった項の字も返す。 */
-function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, github: string | undefined): { env: InfraEnv, added: string[], removed: string[] } {
+function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, github: string | undefined): { env: InfraEnv, added: string[], removed: string[], runCopied: string[] } {
   const match = remove ? [...src.match] : [...new Set([...org?.match ?? [], ...src.match])];
   const guard = remove || org === undefined ? src.guard : strictest(org.guard, src.guard);
   const owner = org?.owner ?? src.owner;
@@ -146,7 +146,10 @@ function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, git
     ...(org?.owner === undefined && owner !== undefined ? [`owner ${owner}（元の宣言から写した）`] : []),
   ];
   const removed = (org?.match ?? []).filter(m => !match.includes(m)).map(m => `match ${JSON.stringify(m)}`);
-  return { env, added, removed };
+  // 運びの欄が替わったか（書く形で比べる。替わらない時に「写した」と出さない。local-13 の段 3 の数えの食い違い）。
+  const was = org === undefined ? {} : declOf(org);
+  const now = declOf(env);
+  return { env, added, removed, runCopied: RUN_FIELDS.filter(f => JSON.stringify(was[f]) !== JSON.stringify(now[f])) };
 }
 
 /** 取り込みの答え。 */
@@ -222,9 +225,10 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
       }
       continue;
     }
-    const { env, added, removed } = adoptEnv(effective(name), src, options.remove === true, source.github);
+    const { env, added, removed, runCopied } = adoptEnv(effective(name), src, options.remove === true, source.github);
     infraEdits[name] = declOf(env);
-    detail.push(`${name}: ${[...added.map(a => `+${a}`), ...removed.map(r => `-${r}`)].join(' ') || '守りの欄は同じ（運びの欄を写した）'}`);
+    const guards = [...added.map(a => `+${a}`), ...removed.map(r => `-${r}`)].join(' ');
+    detail.push(`${name}: ${guards === '' ? '守りの欄は同じ' : guards}${runCopied.length === 0 ? '' : `（運びの欄 ${runCopied.join('・')} を写した）`}`);
   }
   const mcpEdits: Record<string, unknown> = {};
   const orgMcp = mcpGuardRaw(before);
