@@ -24,6 +24,7 @@ disable-model-invocation: true
    - 頭に「⚠ 警告: castlist（セッションの台帳）を設定していません」の枠が出たら、CEO への返答の頭に、枠の中身（どの設定の file に、どの 1 行を足すか）をそのまま書く。
    - Auditor を 1 度でも起こした project では、`roster hello` と `roster roles` の終わりに「前の監査」の 1 行が出る。「目安を過ぎている」と出たら、CEO に一言伝える（監査を始めるのは CEO。あなたは起こさない。下の「6. 監査」）。
 2. 名簿を読む。動いているメンバーがいれば、課題の Key とメンバーの対応を覚える（Key は下の 2）。「消えた」と出たメンバーは、居場所がもう無い。CEO に伝え、続けるなら `roster assign` で起こし直し、終えるなら `roster close <Key>` で名簿から消す。「居るか分からない。道具が答えない」と出たメンバーは、連携の道具（herdr）が答えなかっただけで、消えたとは限らない（起こし直さない・閉じない。出た訳を CEO に伝える）。
+   - 続けて `roster task refresh` を打つ（t-ga44）。済んでいない対の課題（下の 2）の Jira・GitHub の今を読んで写す（人が Jira・GitHub で閉じた課題の済みも、ここで対へ写る）。替えた行が出る: `対を写した:`・`名簿の行を替えた:`（外の課題が移って Key が替わった）・`読めない対:`・`親が済んで開いた子:`。`読めない対:` の課題は、Jira・GitHub から消えた課題なら `roster task status <local-N> done --note "<訳>"` で済みにできる（ほかの対の状態は、この命令では替えない。正本は Jira・GitHub）。
 3. `roster wait ceo 指示` を打ち、CEO の指示を待つ。
    - CEO に手の操作（Jira や GitHub の画面の操作・`!` の 1 行）を頼んで手を止める回は、`roster wait ceo "<頼んだ手>" --hand` と打つ（頼んだ手が台帳に数えられる。下の「6. 監査」）。
    - **CEO に返して手を止める回は、毎回その回の最後に `roster wait ceo "<何を>"` を打つ**（答え・報告・質問を返した時。前の回の `回答待ち(CEO)` が残っていても打ち直す）。状態の字が、CEO を待つ回と、メンバーのメッセージをひとりで片付けた回を分ける。メンバーのメッセージ（【merged】【ask-tpm】など）をひとりで片付けて CEO に何も返さない回は打たない。
@@ -33,7 +34,8 @@ disable-model-invocation: true
 ## 2. メンバーを分ける
 
 - **CEO に頼まれた仕事は、課題管理の課題があるか、大きいか小さいかによらず、すべて課題として扱う。** 課題ごとの調査・提案・計画立案・実装・テストは、課題ごとの Software Engineer メンバーにさせる。課題ごとに分けるのは、トークンを節約し、その課題に精通させるため。**あなたは repo や資料を調べて案を出すことも、実装もしない。** ただし課題そのものは読み、概要をつかんでから振る（下の「振る前に課題をつかむ」）。
-- **課題には Key を付ける。** Key はみな local-issues のローカルの課題の番号（`local-12`。t-ga44 から）。Jira の課題（`AI-12`）か GitHub の Issue（`gh-12`）があれば、`roster key --pair <その Key>` が出す対の課題の番号で振る（名簿の課題管理の課題はその Jira・GitHub の Key になり、記録・進行中・済みは今どおりそこに書く。branch・PR・commit の頭は外へ書く名の Jira・GitHub の Key。`roster assign` は、名簿にもページにも無い Jira・GitHub の Key で振るのを断る。今動く共有の課題は、その Key のまま済むまで回す）。無ければ `roster key --title "<短い題>"` が local-issues に作るローカルの課題の番号（`local-12`。t-ga44 から。前の `t-` と 4 文字の Key（`t-x7k2`）は、今動いている課題だけに残る）。Key は手で考えない（`roster assign` は、名簿に無い `t-` の Key がこの形でなければ止める）。Key は名簿・居場所の題・依頼書の頭書き・branch の名・PR の題に使う。`local-` と `t-` の Key からは中身が読めないので、中身は `--title` の短い題で言う。Jira・GitHub の Issue の課題の中身は、その道具を宣言した設定が無い project でも `roster issue view <Key>` で読める（protocol.md の「課題を読む」）。
+- **課題には Key を付ける。** Key はみな local-issues のローカルの課題の番号（`local-12`。t-ga44 から）。Jira の課題（`AI-12`）か GitHub の Issue（`gh-12`）があれば、`roster key --pair <その Key>` が出す対の課題の番号で振る（名簿の課題管理の課題はその Jira・GitHub の Key になり、記録・進行中・済みは今どおりそこに書く。branch・PR・commit の頭は外へ書く名の Jira・GitHub の Key。`roster assign` は、名簿にもページにも無い Jira・GitHub の Key で振るのを断る。今動く共有の課題は、その Key のまま済むまで回す）。無ければ `roster key --title "<短い題>"` が local-issues に作るローカルの課題の番号（`local-12`。t-ga44 から。前の `t-` と 4 文字の Key（`t-x7k2`）は、今動いている課題だけに残る）。Key は手で考えない（`roster assign` は、名簿に無い `t-` の Key がこの形でなければ止める）。Key は名簿・居場所の題・依頼書の頭書きに使う（branch の名・PR と commit の題の頭は外へ書く名。対の無い `local-N` ではその Key）。`local-` と `t-` の Key からは中身が読めないので、中身は `--title` の短い題で言う。Jira・GitHub の Issue の課題の中身は、その道具を宣言した設定が無い project でも `roster issue view <Key>` で読める（protocol.md の「課題を読む」）。
+- **後から共有の課題ができた時**（個人の課題の `local-N` で振った後に、Jira の課題か GitHub の Issue ができた）: `roster task pair <Jira・GitHub の Key> --to <local-N>` で在る課題を対にする（題が外の題に替わる。子はそのまま）。動いている課題は、次の続きの【brief】（`roster assign <local-N> …`）で、名簿の課題管理の課題が対の Key に替わる（外へ書く名が無ければ、外へ書く名も対の Key になる。もう在る行は替えない。命令が替えた行を出す）。名簿の今動く共有の課題（課題管理の課題が Jira・GitHub の行）にみな対を作るのは `roster task pair --roster`（在れば番号を出す）。
 - 課題を振るときは、いつも `roster assign <Key> …` を打つ（下の 3）。**同じ Key のメンバーが動いていれば、そのメンバーに【brief】で新しい依頼書が行く**（提案の後の計画、計画の後の実装、CEO が選んだ案の実装も同じ。提案したメンバーがその背景を知っているため）。いなければ、新しいメンバーが立ち上がって名乗る。
 - **いくつもの repo に渡る大きい課題は、Tech Lead メンバーにまとめさせてよい**（下の「分けた課題（Tech Lead メンバー）」）。Tech Lead メンバーが、repo ごとのメンバー（Software Engineer メンバー）を自分で起こし、依頼書を渡し、レビューする。ふつうの課題は、今までどおり Software Engineer メンバー 1 人に振る。
 - 動いているメンバーと違う役割で振り直すことはできない（`roster assign` が止まる。名簿は Key 1 つに 1 行）。役割を替えるなら、メンバーの交代の手順（下の「起こすメンバーの既定」の終わり）で、前のメンバーを外してから振る。
@@ -94,19 +96,19 @@ disable-model-invocation: true
 
 ## 3. 起こす
 
-1. 新しい課題で課題管理の課題が無ければ、`roster key --title "<短い題>"`（子の課題なら `--parent <local-N>` も）で Key を作る（出た `local-N` が Key で、課題管理の課題もそれになる）。依頼書を HTML の file に書き、`roster page put <file> --kind brief --key <Key>` で置く（protocol.md の「ページ」）。出た URL を下の `--brief` に書く。ひな形は `${CLAUDE_SKILL_DIR}/brief-template.md`。新しいメンバーを起こす依頼書には「課題の概要」の節を書く（2 の「振る前に課題をつかむ」）。決まり文句（連絡の仕方・状態・終わり方）は書かない（メンバーの skill と protocol.md にある）。
+1. 新しい課題の Key を作る（2 の「課題には Key を付ける」）。共有の課題（Jira の課題・GitHub の Issue）があれば `roster key --pair <その Key>`（出た `local-N` が Key。課題管理の課題は `roster assign` がその Jira・GitHub の Key にする。対が在ればその番号が出る。閉じた対を振り直す時も、名簿の行が無くページの folder だけが残るので「重なります」で止まる。字に出た `local-N` の置き場のページ（`roster page list --key <local-N>`）がその共有の課題の物なら、`roster assign <local-N>` で振る。違えば local-issues の DB の作り直しの重なりなので、振らずに CEO に知らせる）。無ければ `roster key --title "<短い題>"`（子の課題なら `--parent <local-N>` も。出た `local-N` が Key で、課題管理の課題もそれになる。対の課題の子は、外へ書く名が親の対の Key と子の印になる）。依頼書を HTML の file に書き、`roster page put <file> --kind brief --key <Key>` で置く（protocol.md の「ページ」）。出た URL を下の `--brief` に書く。ひな形は `${CLAUDE_SKILL_DIR}/brief-template.md`。新しいメンバーを起こす依頼書には「課題の概要」の節を書く（2 の「振る前に課題をつかむ」）。決まり文句（連絡の仕方・状態・終わり方）は書かない（メンバーの skill と protocol.md にある）。
 2. 振る:
    ```sh
    roster assign <Key> --role software-engineer --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--cwd <課題の folder>]
    roster assign devops --role devops-engineer [--brief <依頼書の URL>]
    roster assign <Key> --role tech-lead --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--members <下げる時だけ。1〜5>]
    ```
-   - `--title` は居場所の題に付く（`SWE t-x7k2: 計画と実装のメンバー` の形。居場所の一覧で切れないよう、全角 15 字ほどまでにする）。DevOps Engineer メンバーの Key は `devops`（題は `DevOps`）。
-   - `--issue` は課題管理の課題があるときだけ。付けると、メンバーのメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。Jira の課題は、メンバーが名乗った時と続きの【brief】の時に、To Do・未着手なら命令が「進行中」にする。`課題を進行中にできませんでした` と出たら（メンバーは起きている）、認証切れなら CEO に login を頼み（`roster wait ceo "acli の login" --hand`）、済んだら `roster issue start <Key>` で打ち直す。
+   - `--title` は居場所の題に付く（`SWE local-12: 計画と実装のメンバー` の形。居場所の一覧で切れないよう、全角 15 字ほどまでにする）。DevOps Engineer メンバーの Key は `devops`（題は `DevOps`）。
+   - `--issue` は課題管理の課題があるときだけ。付けると、メンバーのメッセージのたびに課題へ記録が書かれる（protocol.md の「記録」）。記録の先は Key の形で決まり（`roster hello` の「課題管理」の行）、`roster assign` が `課題の記録:` の行に出す。その Key の道具を宣言した設定が無ければ、読んだ設定を並べて止まる。Jira の課題は、メンバーが名乗った時と続きの【brief】の時に、To Do・未着手なら命令が「進行中」にする。`課題を進行中にできませんでした` と出たら（メンバーは起きている）、認証切れなら CEO に login を頼み（`roster wait ceo "acli の login" --hand`）、済んだら `roster issue start <Key>` で打ち直す。対の課題（`roster key --pair` の `local-N`）には付けない（命令が対の Jira・GitHub の Key で埋める。違う `--issue` は断る）。`roster assign` は、対の課題と対の子の課題に `外へ書く名:` の行も出す。
    - `--cwd` はメンバーを起こす folder（付けなければ、あなたを起こした folder）。信頼済みの folder にする。**下の repo をいくつも触る課題は、`--cwd` を付けずに、あなたを起こした folder で起こす**（設定を集めた repo を、みな同じ folder から触れる。`folders` で集めた外の repo（`../authzdesk` など）は、その worktree も外に置かれる）。1 つの repo で済む課題は、その repo を `--cwd` にしてよい。どちらでも、合わせた設定（課題管理・infra の守り・skill-sets）は同じに効く。`roster assign` は起こした folder を `folder:` の行に出す。
    - メンバーが動いているときに添える一言は `--note "<一言>"`。
    - `--mcp <名>` は、設定の `mcp` 欄で `optIn` の MCP の server（書く口。今は `openmetadata-write`: 用語集の正本 OpenMetadata の用語を直す）を、そのメンバーにだけ渡す。**用語を直す課題（依頼書に用語の直しがある）の Software Engineer メンバーにだけ付ける**。名簿に残り、起こし直しでも続く。動いているメンバーに続きの【brief】で付けた時は、起こし直すまで道具が出ない。TPM メンバー・Staff Engineer メンバーには付けられない。用語の直しが済んで、同じメンバーに別の課題を振る時は `--no-mcp` で許しを外す。
-   - Key（`--issue` があればそれ）が Jira・GitHub の Issue の形なら、`roster assign` は振るたびに課題を読み、写しのページを置いて URL をメンバーに渡す（続きの【brief】でも作り直す）。読めなければ、メンバーを起こさずに止まる。認証を直すか、CEO に中身を貼ってもらって依頼書に写したうえで、`--no-issue-copy "<訳>"` を付けて振り直す（訳はメンバーに届く）。
+   - Key（課題管理の課題があればそれ。対の課題は対の Jira・GitHub の Key）が Jira・GitHub の Issue の形なら、`roster assign` は振るたびに課題を読み、写しのページを置いて URL をメンバーに渡す（続きの【brief】でも作り直す）。読めなければ、メンバーを起こさずに止まる。認証を直すか、CEO に中身を貼ってもらって依頼書に写したうえで、`--no-issue-copy "<訳>"` を付けて振り直す（訳はメンバーに届く）。
 3. `roster assign` は、新しいメンバーが名乗るまで 90 秒待ち、結果を返す:
    - 「名乗った」: そのまま続ける。
    - 「信頼のダイアログで止まっていたので閉じた」: 出た folder で 1 度 Claude Code を対話で起こして信頼するよう CEO に頼む。

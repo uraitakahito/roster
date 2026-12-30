@@ -9,7 +9,7 @@ TPM メンバーが Software Engineer メンバー・Tech Lead メンバー・De
 | 欄 | 中身 |
 |---|---|
 | 題 | 何をするか 1 行（例: 「案 2 の計画を立てる」） |
-| 頭書き | 課題の Key（`SKILL.md` の 2。Jira・GitHub の Issue の Key なら、メンバーは `roster issue view` で課題を読む）・repo か folder・前の依頼書や成果の URL |
+| 頭書き | 課題の Key（`SKILL.md` の 2。課題管理の課題が Jira・GitHub の Issue なら（対の課題も）、メンバーは `roster issue view` で課題を読む）・repo か folder・前の依頼書や成果の URL |
 | 課題の概要 | 新しいメンバーを起こす依頼書だけ。何が求められているか（あなたの言葉で 3〜8 行）・受け入れの条件（原文のまま）・わからない所（無ければ「なし」）。形は下の「課題の概要の節」 |
 | やること | 番号付きで。どこまでやるか（提案まで・計画まで・実装まで）をはっきり書く |
 | 前提 | その課題だけの決まり（破壊的でよいか・後方互換を考えるか・触ってはいけない物・使う model の指示）。レビューを必ず受けさせる課題は、渡す相手で書き分ける: Software Engineer メンバー・DevOps Engineer メンバーには「レビューを受ける: 計画と PR を Staff Engineer メンバーに頼む」、Tech Lead メンバー（分けた課題）には「レビューを受ける: Tech Lead メンバーの計画と PR は Staff Engineer メンバーに頼む。repo のメンバーの計画と PR は Tech Lead メンバーが見る」、Tech Lead メンバーが repo のメンバーに渡す依頼書には「レビューを受ける: 計画と PR を Tech Lead メンバーに頼む」（これは、必ず受けさせる課題に限らず、どの repo のメンバーの依頼書にも書く。`tech-lead/SKILL.md` の 4。`SKILL.md` の 2・protocol.md の「レビュー」） |
