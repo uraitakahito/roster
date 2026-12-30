@@ -52,6 +52,7 @@ const ROLE_ABBREV = {
   'devops-engineer': 'devops',
   'sustaining-engineer': 'sus',
   'staff-engineer': 'staff',
+  'visual-designer': 'design',
   'auditor': 'audit',
 } as const satisfies Record<RoleName, string>;
 

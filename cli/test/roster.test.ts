@@ -75,7 +75,7 @@ describe('居場所の色', () => {
     // TPM 側の役（tpm・director）は TPM メンバーの色（ROLES の頭の 2 つ）。メンバーの役は、互いと TPM メンバーと違う。
     expect([ROLES.tpm.color, ROLES.director.color]).toEqual([TPM_COLOR, TPM_COLOR]);
     const colors = [TPM_COLOR, ...Object.entries(ROLES).filter(([name]) => !isTpmRole(name)).map(([, r]) => r.color)];
-    expect(colors).toEqual(['Amber', 'Green', 'Red', 'Orange', 'Magenta', 'Purple', 'Olive']);
+    expect(colors).toEqual(['Amber', 'Green', 'Red', 'Orange', 'Magenta', 'Purple', 'Pink', 'Olive']);
     expect(new Set(colors).size).toBe(colors.length);
     for (const blue of ['Blue', 'Navy', 'Indigo', 'Aqua', 'Teal', 'Charcoal']) expect(colors).not.toContain(blue);
   });

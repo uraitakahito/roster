@@ -9,7 +9,8 @@
 箱 byceo.au: Auditor | /audit | 今 | @3
 箱 bydir.prog: Technical Program Manager | /tpm・班ごと | 今 | @1
 箱 bydir.de: DevOps Engineer | /devops-engineer・共通 | 今 | @3
-箱 bytpm.se: Software Engineer | /software-engineer | 今 | @0
+箱 bydir.vd: Visual Designer | 作品ごと | 今 | @2
+箱 bytpm.se: Software Engineer | /software-engineer | 今 | @1
 箱 bytpm.tl: Tech Lead | /tech-lead | 今 | @2
 箱 bytpm.su: Sustaining Engineer | /sustaining-engineer | 今 | @3
 箱 byrole.st: Staff Engineer | /staff-engineer | 今 | @1
@@ -18,6 +19,7 @@
 線 human.pm -> byceo.au: roster audit start
 線 byceo.dir -> bydir.prog: roster assign
 線 byceo.dir -> bydir.de: roster assign
+線 byceo.dir -> bydir.vd: roster assign
 線 bydir.prog -> bytpm.se: roster assign
 線 bydir.prog -> bytpm.tl: roster assign
 線 bydir.prog -> bytpm.su: /dependabot-triage

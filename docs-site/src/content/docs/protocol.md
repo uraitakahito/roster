@@ -283,6 +283,7 @@ TPM メンバーの居場所の題は、頭に project の folder の名が付�
 | DevOps Engineer メンバー | 🔧 |
 | Sustaining Engineer メンバー | 🔄 |
 | Staff Engineer メンバー | 🔍 |
+| Visual Designer メンバー | 🎨 |
 | Auditor | 🧾 |
 
 - 課題ごとに印を替えない（同じ課題のメンバーは、題の Key で分かる）。
