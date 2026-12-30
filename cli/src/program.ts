@@ -42,11 +42,11 @@ import { heavyCancel, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } f
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT } from './commands/heavy-run.ts';
-import { assign, close, newKey, roles, type AssignOptions, type KeyOptions } from './commands/tpm-side.ts';
+import { assertNotSharedKey, assign, close, newKey, roles, type AssignOptions, type KeyOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
 import { outboundTagGate, pushOutbound } from './outbound.ts';
 import { allowSet, ownerNames, ownerStatus } from './commands/task-owner.ts';
-import { type AddOptions, type ListOptions, taskAdd, taskLink, taskList, taskLower, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
+import { type AddOptions, type ListOptions, type PairOptions, taskAdd, taskLink, taskList, taskLower, taskPair, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
 import { findPushFlaky } from './commands/flaky.ts';
 import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, watchTag, type WatchResult } from './commands/watch.ts';
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
@@ -166,9 +166,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     });
 
   program.command('roles').description('名簿を、動いている居場所と突き合わせて出す').action(async () => print(await roles(createContext())));
-  program.command('key').description('個人の課題を local-issues に作り、その Key（local-N）を出す（TPM 側だけ。名簿の行・前に使った Key と重なれば止まる。新しい t- の Key は作らない）')
-    .requiredOption('--title <題>', '個人の課題の短い題（local-issues の課題の題になる）')
+  program.command('key').description('個人の課題か、共有の課題（Jira・GitHub）の対を local-issues に作り、その Key（local-N）を出す（TPM 側だけ。名簿の行・前に使った Key と重なれば止まる。新しい t- の Key は作らない）')
+    .option('--title <題>', '個人の課題の短い題（local-issues の課題の題になる）')
     .option('--parent <local-N>', '親の個人の課題（子の課題として作る）')
+    .option('--pair <Key>', '共有の課題（Jira の ABC-12・GitHub の owner/repo#12・gh-12）の対を出す（無ければ作り、在ればその番号。題は Jira・GitHub の題）')
     .action(async (options: KeyOptions) => {
       const made = await newKey(createContext(), options);
       for (const note of made.notes) console.error(`roster: ${note}`);
@@ -200,7 +201,10 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       if (!(ASSIGNABLE_ROLES as string[]).includes(options.role)) throw new TpmError(`--role は ${ASSIGNABLE_ROLES.join('・')} のどれかにしてください（Director は roster start が起こす。tpm は Director だけ）`);
       // commander は --no-issue-copy <訳> を issueCopy（既定 true・付けたら訳の字）にする。--no-cause も同じ（cause の既定は true）。
       const skip = issueCopy === true ? {} : { noIssueCopy: issueCopy };
-      print(await assign(createContext(), key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
+      const ctx = createContext();
+      // 共有の課題の Key をそのまま新しく振るのは断る（対の local-N で振る。今動く共有の課題は通す。t-ga44）。
+      assertNotSharedKey(ctx, key, options.role as RoleName);
+      print(await assign(ctx, key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
   program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す（【dismiss】で終えた t- の課題なら、part_of で結んだ個人の課題を済みにする）').action(async (key: string) => print(await close(createContext(), key)));
   const member = program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');
@@ -336,8 +340,13 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
   task.command('unlink <key> <target>').description('結びを外す')
     .option('--kind <種類>', 'related（既定）・part_of・blocked_by')
     .action(async (key: string, target: string, options: { kind?: string }) => print(await taskUnlink(createContext(), key, target, options.kind)));
-  task.command('status <key> <status>').description('状態を替える（todo・in_progress・waiting・done）')
-    .action(async (key: string, status: string) => print(await taskStatus(createContext(), key, status)));
+  task.command('status <key> <status>').description('状態を替える（todo・in_progress・waiting・done。対の課題は正本の Jira・GitHub で替えるので断る）')
+    .option('--note <訳>', '読めない印の付いた対の課題を done にする時の訳（本文の終わりに足す）')
+    .action(async (key: string, status: string, options: { note?: string }) => print(await taskStatus(createContext(), key, status, options.note)));
+  task.command('pair [key]').description('共有の課題（Jira・GitHub）の対にする（TPM 側だけ）: <Key> --to <local-N> は在る個人の課題を対にし、--roster は名簿の Jira・GitHub の課題管理の課題にみな対を作る')
+    .option('--to <local-N>', '対にする在る個人の課題')
+    .option('--roster', '名簿の Jira・GitHub の課題管理の課題に、みな対を作る（在れば番号を出す）')
+    .action(async (key: string | undefined, options: PairOptions) => print(await taskPair(createContext(), key, options)));
   task.command('raise <key>').description('先に始める物として上げる（CEO の手。session からは CEO の言葉を --ceo で写す。guard も止める）')
     .option('--ceo <言葉>', 'CEO の言葉（そのまま）')
     .option('--reason <訳>', '訳')

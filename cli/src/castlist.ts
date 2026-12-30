@@ -14,6 +14,7 @@ import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddlewa
 import type { RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
 import { type Cli, type RoleName } from './protocol.ts';
+import { outNameOf } from './out-name.ts';
 import { isRepoMember, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
 import { envOf } from './env.ts';
@@ -205,6 +206,11 @@ export interface SessionInput {
   settings?: { model: string, effort: string }
   /** セッションを動かす CLI（castlist 6.1.0 から。castlist は、セッションを新しく作った時だけ書き、在るセッションでは読まない）。 */
   cli?: Cli
+  /**
+   * 外へ書く名（castlist 7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`。名簿の行の外へ書く名。t-ga44）。castlist は新しく作った時だけ書く。
+   * heptascope と lightboard が、名簿の Key（ラベル `tpm.key`）と別に、git の branch の頭の Key と使用量を結ぶのに読む。
+   */
+  externalKey?: string
 }
 
 /**
@@ -617,6 +623,8 @@ export interface Member {
   subject?: string
   /** 名簿の行の boss（じかの上の行の Key か ceo。t-wr54）。行が無い・boss の無い前の版の行は無い。画面（lightboard）が組織の上下を描くのに使う（t-rjfm）。 */
   boss?: string
+  /** 外へ書く名（名簿の行の物。Staff Engineer メンバーと repo のメンバーは親の課題の行の物。無ければ無い。t-ga44）。 */
+  externalKey?: string
 }
 
 /**
@@ -636,7 +644,8 @@ export function memberOf(ctx: Context): Member {
     const subject = record?.subject;
     // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーがみな同じ名になる）。
     const from = record !== undefined && isRepoMember(record) ? key : subject ?? key;
-    return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }), ...(boss === undefined ? {} : { boss }) };
+    const externalKey = record === undefined ? undefined : outNameOf(ctx, record).externalKey;
+    return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }), ...(boss === undefined ? {} : { boss }), ...(externalKey === undefined ? {} : { externalKey }) };
   }
   // TPM 側の行（役 tpm・director）は、班の名と役で名を作り、名簿の Key も印に残す（組織に TPM 側の行がいくつも在るので、Key で引く。t-wr54）。
   const tpmRole = tpmRoleOf(ctx.env) ?? 'tpm';

@@ -2,6 +2,7 @@
 // PR を作った直後に番号を書き違えて、別の課題の PR（merge 済みの物も）にレビューを頼み・見張りを起こす誤りが続いたため（台帳 #759・#808・#848・#849・#868）。
 // 判じるのは judgeOwnPr（gh を打たない）。PR を読めない時（gh が応えない・branch の名が返らない）は止めない（頼みと見張りを、GitHub の揺れで止めない）。
 import type { Context } from './context.ts';
+import { outHeads, outNameOf, type OutName } from './out-name.ts';
 import type { RoleName } from './protocol.ts';
 import { parsePullName, type PullName } from './reviews.ts';
 import { readRole } from './roster.ts';
@@ -20,10 +21,12 @@ export interface OwnPrView {
   url?: string
 }
 
-/** メンバー（名簿の Key と役）。 */
+/** メンバー（名簿の Key と役と、外へ書く名。t-ga44）。 */
 export interface PrActor {
   key: string
   role: RoleName
+  /** 名簿の行の外へ書く名（out-name.ts の outNameOf）。無ければ名簿の Key だけで見る。 */
+  out?: OutName
 }
 
 /** 名指した PR が、命令に合う状態か（ask review・watch pr は開いた PR、watch main は merge 済みの PR を見る）。 */
@@ -33,6 +36,8 @@ export type WantState = 'OPEN' | 'MERGED';
  * PR がメンバーの物かを判じる（gh を打たない）。メンバーの物なら undefined、違えば訳。
  * - Sustaining Engineer メンバー（名簿の Key が `<repo>#<番号>`）: repo が同じで、番号が同じか head が `dependabot/` の PR（group の PR は作り直されて番号が替わる）。
  * - ほかのメンバー: head の branch が `<課題の Key を小文字に>/` で始まるか（repo のメンバーは親の課題の Key でも）、PR の題に課題の Key がある。
+ *   外へ書く名を持つ行（t-ga44）は、その頭の branch も自分の物: 対の課題は `<対の頭>/` で始まり `<対の頭>/sub-` で始まらない branch、
+ *   子は `<対の頭>/sub-<印>-` で始まる branch。題は名簿の Key だけで見る（対の Key は親と子の両方の題に入るので、題では見分けない）。
  */
 export function judgeOwnPr(actor: PrActor, pull: Pick<PullName, 'repo' | 'number'>, pr: OwnPrView): string | undefined {
   if (actor.role === 'sustaining-engineer') {
@@ -43,7 +48,10 @@ export function judgeOwnPr(actor: PrActor, pull: Pick<PullName, 'repo' | 'number
     if (Number(n) === pr.number || pr.headRefName.startsWith('dependabot/')) return undefined;
     return `受け持ちの PR（${actor.key}）でも、Dependabot の PR でもありません（head: ${pr.headRefName}）`;
   }
-  return ownBranch(actor.key, pr) ? undefined : `head の branch（${pr.headRefName}）が ${branchPrefixes(actor.key).map(p => `${p}/`).join('・')} で始まらず、題にも ${actor.key} がありません（別の課題の PR）`;
+  const out = outHeads(actor.out ?? {});
+  const heads = [...branchPrefixes(actor.key).map(p => `${p}/`), ...out.heads];
+  const but = out.excluded.length === 0 ? '' : `（${out.excluded.join('・')} は除く）`;
+  return ownBranch(actor.key, pr, actor.out) ? undefined : `head の branch（${pr.headRefName}）が ${heads.join('・')}${but} で始まらず、題にも ${actor.key} がありません（別の課題の PR）`;
 }
 
 /** メンバーの branch の頭（課題の Key の小文字。repo のメンバー `<課題>.<名>` は、親の課題の Key も）。 */
@@ -53,11 +61,13 @@ export function branchPrefixes(key: string): string[] {
   return parent === lower ? [lower] : [lower, parent];
 }
 
-/** PR がメンバーの課題の物か（branch の頭か、題の Key）。 */
-function ownBranch(key: string, pr: Pick<OwnPrView, 'headRefName' | 'title'>): boolean {
+/** PR がメンバーの課題の物か（branch の頭か、題の Key）。外へ書く名の頭は、除く頭（子の sub-）で始まる branch を入れない。 */
+function ownBranch(key: string, pr: Pick<OwnPrView, 'headRefName' | 'title'>, outName: OutName = {}): boolean {
   const branch = pr.headRefName.toLowerCase();
   const prefixes = branchPrefixes(key);
   if (prefixes.some(p => branch.startsWith(`${p}/`))) return true;
+  const out = outHeads(outName);
+  if (out.heads.some(h => branch.startsWith(h)) && !out.excluded.some(e => branch.startsWith(e))) return true;
   // 題の Key は、前後が Key の字（英数字・-）でない所だけを見る（AI-4 が AI-47 に当たらないように）。
   const title = pr.title.toLowerCase();
   return prefixes.some((p) => {
@@ -109,12 +119,14 @@ function candidates(ctx: Context, actor: PrActor, pull: PullName): OwnPrView[] {
   }
 }
 
-/** 打ったメンバー（名簿の Key と役）。メンバーでなければ（TPM メンバー・CEO の手元）undefined。 */
+/** 打ったメンバー（名簿の Key と役と外へ書く名）。メンバーでなければ（TPM メンバー・CEO の手元）undefined。 */
 export function prActor(ctx: Context): PrActor | undefined {
   const key = keyOf(ctx.env);
   if (key === undefined) return undefined;
-  const role = readRole(ctx, key)?.role;
-  return role === undefined ? undefined : { key, role };
+  const row = readRole(ctx, key);
+  if (row === undefined) return undefined;
+  const out = outNameOf(ctx, row);
+  return { key, role: row.role, ...(out.externalKey === undefined ? {} : { out }) };
 }
 
 /** assertOwnPr の旗。 */

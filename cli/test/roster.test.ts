@@ -399,9 +399,9 @@ describe('個人の課題を振る（roster assign local-N。t-ga44）', () => {
     expect(requireRole(w.tpm, 'local-1').issue).toBe('EXAMPLE-1');
   });
 
-  test('無い個人の課題は、写しを作れずにメンバーを起こさない', async () => {
+  test('無い個人の課題は、読めずにメンバーを起こさない（対を持つかが分からないため）', async () => {
     const w = world();
-    await expect(assign(w.tpm, 'local-9', SE)).rejects.toThrow(/local-9 の課題の写しを作れませんでした: .*404/);
+    await expect(assign(w.tpm, 'local-9', SE)).rejects.toThrow(/local-9 を local-issues から読めません（.*404.*対を持つかが分からないので、メンバーは起こしていません/);
     expect(readRole(w.tpm, 'local-9')).toBeUndefined();
   });
 });

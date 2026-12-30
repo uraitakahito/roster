@@ -184,6 +184,8 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
     ],
     ...(fresh ? { settings: { model, effort } } : {}),
     cli,
+    // 外へ書く名（castlist 7.3.0 の欄。名簿の Key と別に、branch の頭の Key で使用量と変更を結ぶため。t-ga44）。
+    ...(member.externalKey === undefined ? {} : { externalKey: member.externalKey }),
   });
   if (reply.kind === 'down' || reply.kind === 'busy') return reply.kind;
   if (reply.kind === 'refused') {

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { codexSkillPath } from '../codex.ts';
 import { createContext, type Context } from '../context.ts';
+import { outHeads, outNameOf } from '../out-name.ts';
 import { branchPrefixes } from '../own-pr.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
 import { isStaffKey, readRole, subjectOfStaffKey, type RoleRecord } from '../roster.ts';
@@ -43,19 +44,20 @@ const header = (paths: string[], tool = 'Read'): string[] => [`文脈を圧縮�
 const codexHeader = (record: RoleRecord, paths: string[]): string[] => header([codexSkillPath(record.cwd, record.role), ...paths.slice(1)], 'shell の `cat`');
 
 /** 開いた PR を探す gh の引数（答えない時は、同じ検索をメンバーが自分で打つ）。 */
-const searchArgs = (prefix: string): string[] => ['search', 'prs', '--author', '@me', '--state', 'open', '--json', 'url,title', '--', `head:${prefix}/`];
+const searchArgs = (head: string): string[] => ['search', 'prs', '--author', '@me', '--state', 'open', '--json', 'url,title', '--', `head:${head}`];
 
 /**
- * 自分の開いた PR（own-pr.ts と同じ branch の頭: 課題の Key の小文字と `/`。repo のメンバーは親の課題の Key も）。
+ * 自分の開いた PR（own-pr.ts と同じ branch の頭: 課題の Key の小文字と `/`。repo のメンバーは親の課題の Key も。外へ書く名を持つ行は、その頭も。t-ga44）。
+ * 対の課題の行の頭（`<対の頭>/`）は子の `sub-` の branch にも当たるが、検索は除く頭を書けないので、そのまま出す。
  * own-pr.ts は名指した PR の repo で gh pr list を打つが、ここでは repo が分からない（メンバーの居場所の folder は repo でないことが多い）ので、GitHub の検索の head: で repo をまたいで探す。
  * gh には PR_TIMEOUT_MS の上限を付け、越えた・読めない時は、引き直しの 1 行だけを出す。
  */
 function openPrLines(ctx: Context, record: RoleRecord, timeout: number): string[] {
   if (record.role === 'sustaining-engineer') return [`受け持ちの PR: ${record.key}`];
-  const prefixes = branchPrefixes(isStaffKey(record.key) ? subjectOfStaffKey(record.key) : record.key);
+  const heads = [...branchPrefixes(isStaffKey(record.key) ? subjectOfStaffKey(record.key) : record.key).map(p => `${p}/`), ...outHeads(outNameOf(ctx, record)).heads];
   const found: { url: string, title: string }[] = [];
-  for (const prefix of prefixes) {
-    const r = ctx.exec('gh', searchArgs(prefix), { timeout });
+  for (const head of heads) {
+    const r = ctx.exec('gh', searchArgs(head), { timeout });
     let list: unknown;
     try {
       list = r.status === 0 ? JSON.parse(r.stdout) : undefined;
@@ -63,7 +65,7 @@ function openPrLines(ctx: Context, record: RoleRecord, timeout: number): string[
     catch {
       list = undefined;
     }
-    if (!Array.isArray(list)) return [`開いた PR は gh search prs --author @me --state open -- "head:${prefix}/" で引き直す`];
+    if (!Array.isArray(list)) return [`開いた PR は gh search prs --author @me --state open -- "head:${head}" で引き直す`];
     for (const p of list as { url?: unknown, title?: unknown }[]) {
       if (typeof p.url === 'string' && !found.some(f => f.url === p.url)) found.push({ url: p.url, title: typeof p.title === 'string' ? p.title : '' });
     }
