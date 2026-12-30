@@ -521,13 +521,17 @@ export function infraLog(ctx: Pick<Context, 'state'>, since?: string): string[] 
 /** guard が書き込み・消しを止める組織の守りの file（組織の設定・控え・記録と、書く前の控えの folder）。 */
 export const guardedOrgPaths = (files: OrgFiles): { files: string[], dirs: string[] } => ({ files: [files.config, files.good, files.changes], dirs: [files.history] });
 
-/** permissions.deny に足す、組織の守りの file への Edit・Write（持ち主の DevOps Engineer メンバーには付けない）。 */
+/**
+ * permissions.deny に足す、組織の守りの file への Edit の rule（持ち主の DevOps Engineer メンバーには付けない）。
+ * Claude Code は file を書く道具（Edit・Write・NotebookEdit）の手を、みな Edit(path) の rule で照らす。Write(path) の rule は当たらず、起こす時に
+ * 「Deny rule Write(…) never matches · use Edit(…)」と出る（docs の permissions の「Write(path), Glob(path), and Grep(path) rules don't match」。local-26）。
+ */
 export function orgFileDenies(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>, role: RoleName | undefined): string[] {
   const files = orgFiles(ctx);
   if (ctx.config.orgInfra === undefined || files === undefined || (role === 'devops-engineer' && realOf(ctx.project) === realOf(files.org))) return [];
   const rule = (p: string): string => `/${p}`;
   const { files: paths, dirs } = guardedOrgPaths(files);
-  return [...paths.flatMap(p => [`Edit(${rule(p)})`, `Write(${rule(p)})`]), ...dirs.flatMap(d => [`Edit(${rule(d)}/**)`, `Write(${rule(d)}/**)`])];
+  return [...paths.map(p => `Edit(${rule(p)})`), ...dirs.map(d => `Edit(${rule(d)}/**)`)];
 }
 
 /** 消す・移す命令（的が守りの file を含む folder でも当てる）。 */

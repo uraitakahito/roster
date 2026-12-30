@@ -120,7 +120,7 @@ export interface MemberMcp {
   missing?: string[]
 }
 
-/** 組織の守りの file への Edit・Write の止め（org-adopt.ts の orgFileDenies）を、settings の permissions.deny に足す（local-13）。 */
+/** 組織の守りの file への Edit の rule（Edit・Write の道具の手をみな止める。org-adopt.ts の orgFileDenies）を、settings の permissions.deny に足す（local-13・local-26）。 */
 export const withOrgDenies = (mcp: MemberMcp, denies: string[]): MemberMcp => ({ ...mcp, deny: [...mcp.deny, ...denies] });
 
 /**

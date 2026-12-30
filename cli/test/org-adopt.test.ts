@@ -265,10 +265,13 @@ describe('組織の守りの file への書き込みの止め', () => {
     expect(as('software-engineer', ai()).config.infra.nats?.guard).toBe('tpm');
   });
 
-  test('Edit・Write の止めは、持ち主の DevOps のほかに付ける', () => {
+  test('Edit の止めは、持ち主の DevOps のほかに付ける。Write(path) の rule は書かない（Claude Code は Write の道具も Edit(path) で照らし、Write(path) は当たらずに起こす時に警告する。local-26）', () => {
     const member = as('software-engineer', ai());
     const files = orgFiles(member)!;
-    expect(orgFileDenies(member, 'software-engineer')).toEqual(expect.arrayContaining([`Edit(/${files.config})`, `Write(/${files.good})`, `Edit(/${files.history}/**)`]));
+    // 絶対の path は `//` を頭に（Claude Code の permissions の「How path patterns match」）。
+    expect(orgFileDenies(member, 'software-engineer')).toEqual([`Edit(/${files.config})`, `Edit(/${files.good})`, `Edit(/${files.changes})`, `Edit(/${files.history}/**)`]);
+    expect(orgFileDenies(member, 'software-engineer').every(r => r.startsWith('Edit(//'))).toBe(true);
+    expect(orgFileDenies(member, 'software-engineer').filter(r => /^(Write|NotebookEdit|MultiEdit|Glob|Grep)\((?!\*\))/.test(r))).toEqual([]);
     expect(orgFileDenies(ownerDevops(), 'devops-engineer')).toEqual([]);
     expect(orgFileDenies(as('devops-engineer', ai()), 'devops-engineer')).not.toEqual([]);
   });
