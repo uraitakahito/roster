@@ -1,6 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ALWAYS_FLAGS, chromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../src/chrome.ts';
 import { CHROME_RECORD, chromeExpire, EXPIRE_LOG, chromeList, chromeRun, chromeStart, chromeStop, START_MINUTES, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
@@ -406,5 +406,55 @@ describe('roster chrome run', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('3 秒を過ぎたので止めました');
     await expect(chromeRun(ctx, ['--password-store=keychain'], { bin: '/x/chromium' }, fakeOps())).rejects.toThrow('--password-store=keychain は使えません');
+  });
+});
+
+describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 の PR 2）', () => {
+  const shot = (load = 3) => ({ load: () => load, procs: { self: 4242, startedAt: () => 'T' }, ports: () => [8801, 7080] });
+  const runsOf = (ctx: Context): string[] => {
+    const file = join(dirname(ctx.state.dir), 'heavy-runs.jsonl');
+    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
+  };
+
+  test('共有の口の撮りは、始めと終わりの行を書き、3 回まで通して 4 回目を断る（Chrome を起こさない）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: shot() };
+    for (let i = 0; i < 3; i += 1) expect((await chromeRun(ctx, ['--screenshot=/tmp/a.png', 'http://127.0.0.1:8801/x.html'], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    // 記録は書き足す時に始めの行・終わりの行の順へ並べ直す（heavy-runs.ts の withRuns）ので、数で見る
+    expect(runsOf(ctx).map(l => (JSON.parse(l) as { type: string }).type).sort()).toEqual(['end', 'end', 'end', 'start', 'start', 'start']);
+    expect(JSON.parse(runsOf(ctx)[0] ?? '{}')).toMatchObject({ kind: 'shot', key: 't-x', mode: 'short', shape: 'chrome 8801' });
+    await expect(chromeRun(ctx, ['http://localhost:7080/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('30 分の内に、枠の外で 3 回');
+    expect(ops.runs).toHaveLength(3);
+  });
+
+  test('load が 20 以上なら断り、--load の待ち方を出す（start も）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: shot(20) };
+    await expect(chromeStart(ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('--load --until');
+    expect(ops.procs.size).toBe(0);
+  });
+
+  test('file://・一覧に無い口の撮りは数えない（load を見ない）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: shot(99) };
+    expect((await chromeRun(ctx, ['file:///a.html'], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    expect((await chromeRun(ctx, ['http://127.0.0.1:18810/'], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    expect(runsOf(ctx)).toEqual([]);
+  });
+
+  test('Chrome が無い・使わせない旗の打ち違えは、数える前に断る（30 分の数を使わない。review-7 の指摘 3）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: shot() };
+    await expect(chromeRun(ctx, ['http://127.0.0.1:8801/'], { bin: '/x/missing/chromium' }, ops)).rejects.toThrow('Chrome がありません');
+    await expect(chromeRun(ctx, ['-password-store=keychain', 'http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('使えません');
+    await expect(chromeStart(ctx, ['-password-store=keychain', 'http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('使えません');
+    expect(runsOf(ctx)).toEqual([]);
+  });
+
+  test('起こせなかった start は終わりの行（1）を書く', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps({ writesPort: false }), shot: shot() };
+    await expect(chromeStart(ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('CDP の口を開きませんでした');
+    expect(runsOf(ctx).map(l => JSON.parse(l) as { type: string, status?: number }).map(r => [r.type, r.status])).toEqual([['start', undefined], ['end', 1]]);
   });
 });

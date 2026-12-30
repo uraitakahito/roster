@@ -2,6 +2,7 @@
 // 表は protocol.md の「roster を動かす環境の負荷」の一覧（cargo・vitest・Playwright・gen の script・CPU負荷が高い build）と、
 // roster push の数え（push-wait.ts の CARGO_SUBCOMMANDS）に揃える。撮り（共有の口を開く roster chrome run・start）は roster の命令なので、ここでは見ず、
 // roster chrome の中で数える。字で見るので、当たらない形（`pnpm run <test でない名>` の中身・Makefile・並べない script）は素通りする（guard と同じく「うっかり」まで）。
+import { resolve } from 'node:path';
 import { walkPrefix } from './guard.ts';
 import { cargoBuilds } from './push-wait.ts';
 import { rawCommands, SHELLS } from './shell.ts';
@@ -42,9 +43,10 @@ function binKind(name: string, rest: string[]): RunKind | undefined {
 
 /**
  * 単純な命令（書いたままの語。前置き・頭の代入は walkPrefix で辿る）の型の種。当たらなければ undefined。
- * scripts は repo の設定に並べた重い script の path（worktree の根からの相対。段 1 の PR 2 で読む。無ければ空）。
+ * scripts は repo の設定に並べた重い script の path（無ければ空）。cwd を渡せば、scripts は絶対の path で、語も cwd から絶対の path にして比べる
+ * （`/…/ci/a.sh`・`ci//a.sh`・`../ci/a.sh` も当たる。review-7 の指摘 4）。渡さなければ、頭の `./` を外した字で比べる。
  */
-export function runKindOf(words: string[], scripts: readonly string[] = []): RunKind | undefined {
+export function runKindOf(words: string[], scripts: readonly string[] = [], cwd?: string): RunKind | undefined {
   const { at } = walkPrefix(words);
   const name = nameOf(words[at]);
   const rest = words.slice(at + 1);
@@ -63,12 +65,13 @@ export function runKindOf(words: string[], scripts: readonly string[] = []): Run
     const binAt = RUNNER_WORDS.has(word) ? firstPlain(rest, k + 1, RUNNER_VALUE_FLAGS) : k;
     return binKind(nameOf(rest[binAt]), rest.slice(binAt + 1));
   }
-  const listed = new Set(scripts.map(scriptPath));
+  const norm = (path: string): string => cwd === undefined ? scriptPath(path) : resolve(cwd, path);
+  const listed = new Set(scripts.map(p => cwd === undefined ? scriptPath(p) : resolve(p)));
   if (listed.size === 0) return undefined;
-  if (listed.has(scriptPath(words[at] ?? ''))) return 'script';
+  if (listed.has(norm(words[at] ?? ''))) return 'script';
   if (SHELLS.has(name)) {
     const file = rest.find(w => !w.startsWith('-'));
-    if (file !== undefined && listed.has(scriptPath(file))) return 'script';
+    if (file !== undefined && listed.has(norm(file))) return 'script';
   }
   return undefined;
 }
@@ -98,10 +101,10 @@ export interface RunShape {
  * heavy run に渡された argv を読む。argv は shell を通らずにそのまま動かすので、argv 自体は単純な命令 1 つ。
  * `sh -c '<字>'` の形は中を開き、中が単純な命令 1 つの時だけ simple（2 つ以上をまとめると、長さと数えが 1 回にまとまるため。plan-3 の review-4 の提案 2）。
  */
-export function readRun(argv: string[], scripts: readonly string[] = []): RunShape {
+export function readRun(argv: string[], scripts: readonly string[] = [], cwd?: string): RunShape {
   const script = shellScriptOf(argv);
-  if (script === undefined) return { kind: runKindOf(argv, scripts), simple: true, words: argv };
+  if (script === undefined) return { kind: runKindOf(argv, scripts, cwd), simple: true, words: argv };
   const inner = rawCommands(script);
   const words = inner[0] ?? [];
-  return { kind: inner.length === 1 ? runKindOf(words, scripts) : undefined, simple: inner.length === 1, words };
+  return { kind: inner.length === 1 ? runKindOf(words, scripts, cwd) : undefined, simple: inner.length === 1, words };
 }

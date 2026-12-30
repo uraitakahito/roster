@@ -902,7 +902,7 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 
 `roster heavy run -- <命令…>`（t-mjns の段 1）は、メンバーが push の外で手で流す重い命令を、メンバーの側の線（[メンバーのあいだの決まり](/protocol/)の「roster を動かす環境の負荷」）に当ててから流し、流した物を記録に残す。人の手でしていた数え（流す前の load・ほかの cargo・30 分の回数・流した数の書き出し）を、命令に移す。許す・待たせるの判じは、今までどおり DevOps Engineer メンバーの `permit`・`hold` に残る（道具は「流さない」向きにだけ判じる）。
 
-- **流してよい命令の型**（`cli/src/heavy-kind.ts`）: cargo の build を伴う命令（`test`・`clippy`・`build`・`check`・`run`・`doc`・`bench`・`nextest` と略名。roster push の数えと同じ表）・vitest（`npx`・`pnpm exec`・`pnpm test`・`npm test`・`pnpm run test` の形も）・`playwright test`・`container build`。型に当たらない命令は断る（heavy run は guard を通らずに子を動かすので、何でも流す口にしない）。`sh -c '<字>'` は、中が単純な命令 1 つの時だけ受ける。guard は、`roster heavy run --` の後ろの命令にも今の規則をみな当てる（素の `git push`・`pkill`・AI の CLI・merge の直打ち・builder を作り直す旗の付いた `container build` などは止まる）。
+- **流してよい命令の型**（`cli/src/heavy-kind.ts`）: cargo の build を伴う命令（`test`・`clippy`・`build`・`check`・`run`・`doc`・`bench`・`nextest` と略名。roster push の数えと同じ表）・vitest（`npx`・`pnpm exec`・`pnpm test`・`npm test`・`pnpm run test` の形も）・`playwright test`・`container build`。repo の設定の `heavy.scripts` に並べた script（[設定](/configuration/#手で流す重い命令と撮りの数えheavy)）も。型に当たらない命令は断る（heavy run は guard を通らずに子を動かすので、何でも流す口にしない）。`sh -c '<字>'` は、中が単純な命令 1 つの時だけ受ける。guard は、`roster heavy run --` の後ろの命令にも今の規則をみな当てる（素の `git push`・`pkill`・AI の CLI・merge の直打ち・builder を作り直す旗の付いた `container build` などは止まる）。
 - **線**（値は `cli/src/heavy.ts` の `LOAD_LIMIT` の隣。持ち主は DevOps Engineer メンバーで、替える時は protocol.md と同じ PR で替える。試験が protocol.md の字と照らす）:
   - ほかの同じ種（cargo・vitest は ps の根と記録の流れている回、ほかの種は記録の流れている回）が 1 本以上流れていれば、待たずに 75 で断る（`roster wait heavy … --queue` の打ち方を出す）。
   - 自分の Key の始まった枠の内なら、1 分の load が 50 以上で 75 で断る（`--load` の打ち方を出す）。
@@ -911,6 +911,7 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 - **鍵**: 判じと始めの行の書き足しは、記録の隣の鍵（`heavy-runs.lock`）の中で 1 手にする。鍵を放してから子が ps に出るまでの間も、後の者は始めの行（流れている回）で数える。
 - **記録**（`~/.local/state/roster/heavy-runs.jsonl`。許しの記録の隣）: 1 回に始めの行（時刻・pid と、その始まった時刻・project・Key・役・種・命令・worktree・打った folder・型・指紋・流す前の load・流し方（`permit` 枠の内・`short` 短い物・`raw` 素で打つ印の枠で素で打った物）・枠の始まり）と、終わりの行（時刻・秒・終了コード・signal）。終わりの行が無く、pid が居て始まった時刻が合い、始まりから 90 分の内の回を「流れている」と読む（ほかは長さ不明）。7 日より古い行は書き足す時に落とし、型ごとのいちばん新しい 0 で終えた回と 60 秒以上の回は残す。壊れた行は読み飛ばす。
 - **終了コード**: 子の物をそのまま返す（signal で終われば 128＋番号）。命令が断った時だけ 75・77・1（受けない形）で、最後の行に「roster heavy run が断った（流していない）」と出す。1 分を越えそうな物は、Bash の `run_in_background` で起こす（前で打って Claude Code に切られると、SIGTERM で子を止めて終わりの行を書く）。
+- **撮り**: 共有の口（組織の設定の `heavy.shared-ports`）を開く `roster chrome run`・`start` も、短い物の 30 分の数と load に入る（長さの線と本数は当てない）。越えていれば `roster chrome` が Chrome を起こさずに断る。記録の種は `shot`。
 - **素で打つ印**: `heavy permit --raw` の枠の間は、heavy run が落ちて流せない時に素で打てる（段 1 の PR 3 で guard が素の重い命令を止めるようになった後の逃げ道。印を付けるのは DevOps Engineer メンバーで、メンバーが自分で外す旗は無い）。
 
 ## レビューの container（roster-review）

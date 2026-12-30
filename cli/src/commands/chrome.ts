@@ -3,10 +3,12 @@
 // 裏で起こした物は state の chrome.jsonl に、起こした行と止めた行を足していく（台帳 #402・#403・#404）。
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeChromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
+import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
+import { realProcs } from '../mail.ts';
 import { TpmError } from '../skill-sets.ts';
 import { keyOf } from '../self.ts';
 
@@ -43,6 +45,8 @@ export interface ChromeOps {
   timer(seconds: number, command: string[], options: { cwd: string, env: NodeJS.ProcessEnv, log: string }): number | undefined
   /** 時計を止める（command line に marker がある時だけ。時計の process group ごと）。 */
   stopTimer(pid: number, marker: string): void
+  /** 撮りの数え（共有の口を開く撮りを、短い物の 30 分の数と load に入れる。t-mjns）。無ければ数えない（試験の替えの口）。 */
+  shot?: ShotDeps
 }
 
 /** 正規表現の特別な字を逃がす（pgrep -f に字のまま当てるため）。 */
@@ -129,6 +133,7 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
+  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid) }, ports: realShotPorts },
 };
 
 /** 起こした行・止めた行。 */
@@ -148,6 +153,16 @@ export interface ChromeOptions {
   timeout?: number
   /** start の時限（分）。過ぎたら時計が止める。 */
   minutes?: number
+}
+
+/**
+ * 撮りを数える前の確かめ（Chrome の在り処と、使わせない旗）。数えてから断ると、打ち違えでも 30 分の数を使うため（review-7 の指摘 3）。
+ * prepare も同じ物を見る（ここは数えの前に、folder を作らずに見るだけ）。
+ */
+function precheck(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number): void {
+  const exe = resolveChrome(options.bin, ctx.env);
+  if (!ops.exists(exe)) throw new TpmError(`Chrome がありません: ${exe}（--bin か $ROSTER_CHROME で在り処を渡す）`);
+  checkChromeArgs({ args, ...(options.headed === true ? { headed: true } : {}), ...(port === undefined ? {} : { port }), profile: options.profile === undefined ? tmpdir() : resolve(options.profile) });
 }
 
 /** 起こす前の支度: Chrome を選んで在るかを見る・使わせない旗を見る・profile を決める（渡されなければ一時の folder を作り、roster が片付ける）。 */
@@ -196,6 +211,22 @@ export async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own:
 
 /** roster chrome run: 前で動かし、終わるまで待つ（撮り・--dump-dom）。Chrome の出力と終了コードを返す。 */
 export async function chromeRun(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<{ status: number, stdout: string, stderr: string }> {
+  if (ops.shot !== undefined) precheck(ctx, args, options, ops);
+  const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome run', args, ops.shot);
+  let status = 1;
+  try {
+    const r = await runChrome(ctx, args, options, ops);
+    status = r.status;
+    return r;
+  }
+  finally {
+    const note = shot === undefined ? undefined : endShot(ctx, shot, status);
+    if (note !== undefined) process.stderr.write(`${note}\n`);
+  }
+}
+
+/** chromeRun の中身（撮りの数えの内側）。 */
+async function runChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps): Promise<{ status: number, stdout: string, stderr: string }> {
   const { exe, profile, own, full } = prepare(ctx, args, options, ops);
   try {
     const seconds = options.timeout ?? RUN_TIMEOUT_SECONDS;
@@ -232,6 +263,24 @@ export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] 
 export async function chromeStart(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<string[]> {
   const minutes = options.minutes ?? START_MINUTES;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > START_MINUTES_MAX) throw new TpmError(`--minutes は 1 から ${String(START_MINUTES_MAX)} の整数（分）: ${String(options.minutes)}`);
+  // 撮りの数えは始めの行だけ（裏で動く Chrome の長さは測らない）。起こせなかった時は終わりの行（1）を書く。
+  if (ops.shot !== undefined) {
+    const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
+    precheck(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));
+  }
+  const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome start', args, ops.shot);
+  try {
+    return await startChrome(ctx, args, options, ops, minutes);
+  }
+  catch (e) {
+    const note = shot === undefined ? undefined : endShot(ctx, shot, 1);
+    if (note !== undefined) process.stderr.write(`${note}\n`);
+    throw e;
+  }
+}
+
+/** chromeStart の中身（撮りの数えの内側）。 */
+async function startChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, minutes: number): Promise<string[]> {
   // --port が無く、メンバーが Chrome の引数に口を書いていれば、その口を使う（0 を足さない。review-3 の指摘 4）。
   const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
   const { exe, profile, own, full } = prepare(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));

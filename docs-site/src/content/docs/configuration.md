@@ -223,6 +223,26 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
 
+### 手で流す重い命令と撮りの数え（`heavy`）
+
+`roster heavy run`（[運用](/operations/#手で流す重い命令roster-heavy-run)）が型に足す script と、`roster chrome run`・`start` が数える共有の口を書く（t-mjns の段 1 の PR 2）。持ち主は DevOps Engineer メンバー（線の一覧の持ち主）。どちらも書かなければ空（script は足さず、撮りは数えない）。前の版の roster は top の知らない欄を読み飛ばすので、欄を足しても壊れない。
+
+| 欄 | 書く所 | 中身 |
+|---|---|---|
+| `scripts` | その repo の `.claude/roles/config.jsonc`（打った folder の git の根の物を読む） | 重い script の path の並び（repo の根からの相対。`..` と絶対の path は受けない）。`roster heavy run -- ./ci/gen.sh`・`sh ci/gen.sh`・`bash ci/gen.sh` の形が型 `script` に当たる。中で `cargo build --release`・clippy・image の build をする script を並べる（protocol.md の「script は名でなく中身で判じる」） |
+| `shared-ports` | 組織の project（Director の folder。設定の `org` が真の folder）の `.claude/roles/config.jsonc`。組織が無ければ、起こした project の物 | 撮りを数える共有の口の並び（1〜65535 の整数）。Chrome の引数の手元の URL（`http(s)://127.0.0.1`・`localhost`・`[::1]`）の口がこれに在れば、`roster chrome run`・`start` は起こす前に、短い物の 30 分の数（種を合わせて 3 回まで）と load（自分の Key の始まった枠の内なら 50 未満、枠の外なら 20 未満）を見て、越えていれば起こさずに断る。通せば流した記録（`heavy-runs.jsonl`）に種 `shot` の行を書く（run は終わりの行も）。file:// と一覧に無い口（手元の試しの口・`roster figure` の写し）は数えない。名簿の Key の無い terminal（TPM メンバー・CEO）の撮りも数えない |
+
+```jsonc
+{
+  "heavy": {
+    "scripts": ["ci/build-web.sh"],
+    "shared-ports": [8800, 8801, 8802, 7070, 7080],
+  },
+}
+```
+
+- 欄の形が違う時は、その欄を使う物だけを断る（通す向きには判じない）。`roster heavy run` は、型の表に当たる命令（cargo・vitest など）を設定を読まずに流し、並べた script を流す時だけ断る。`roster chrome` は、手元の URL の撮りを（共有の口かを決められないので）起こさずに断る。直すのは欄の持ち主で、メンバーは `roster ask devops` で頼む。
+
 ### メンバーに渡す MCP の server（`mcp`）
 
 TPM メンバーと、roster が起こすメンバーみなに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、メンバーから読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster がメンバーを起こすたびに、合わせた設定から渡す。
