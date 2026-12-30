@@ -1,4 +1,4 @@
-// setup の段 8（設定が宣言した container）の、版を上げる 1 行を、今の container の inspect から組む（t-vrwz）。
+// setup の段 9（設定が宣言した container）の、版を上げる 1 行を、今の container の inspect から組む（t-vrwz）。
 // 1 行は画面と log に残るので、写す欄を許す一覧で決める: 1 行が写す下の欄（名・口・mount・resources・env・image）のほかは、
 // 既定の値と同じ時だけ通し、違う欄・知らない欄（Apple Container の版が上がって増えた欄も）が在れば組まずに訳を返す。
 // env は、許す名（CARRY_ENV。roster が 1 か所で持ち、足すには roster の PR と Staff のレビューが要る。Director の決め）の物だけを写す。
@@ -22,7 +22,7 @@ export interface ImageDefaults {
 export type DeclaredRun = { kind: 'ok', argv: string[] } | { kind: 'refused', why: string[] };
 
 /**
- * image の名（tag と digest を除いた物）ごとの、1 行に写してよい env の名（2026-12-27 に、段 8 の 8 つの container の inspect で読んだ名と、
+ * image の名（tag と digest を除いた物）ごとの、1 行に写してよい env の名（2026-12-27 に、段 9 の 8 つの container の inspect で読んだ名と、
  * 各 repo の run.md が書く設定の名。秘密を持たない物だけ）。ここに無い image・名は写さない（その環境は 1 行を出さない）。
  */
 export const CARRY_ENV: Readonly<Record<string, readonly string[]>> = {

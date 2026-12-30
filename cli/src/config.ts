@@ -52,7 +52,7 @@ export interface InfraEnv {
   match: string[]
   /**
    * host を起こし直した後に roster setup が起こす container の名（書いた順に起こす。t-cqm7）。
-   * 守りの内か（起こす手が guard でこの環境に当たるか）は、roster setup の段 8 が guard の touched で見る（守りの外の名は起こさない）。
+   * 守りの内か（起こす手が guard でこの環境に当たるか）は、roster setup の段 9 が guard の touched で見る（守りの外の名は起こさない）。
    */
   start?: string[]
   /** start の物を起こした後に、roster setup の確かめが GET する URL（http://127.0.0.1:<port> か http://localhost:<port> に path を続けた物）。 */

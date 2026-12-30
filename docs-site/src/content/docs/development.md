@@ -113,6 +113,13 @@ castlist・artifact-shelf・message-records などの画面をまとめるサー
 - **lightboard を上げる時**: lightboard で release を出す（lightboard の文書の「[版を出す](https://uraitakahito.github.io/lightboard/release.html)」。メンバーは、そこの tag の `git push origin v<版>` を `roster push --tag v<版>` で打つ）→ この repo で `.lightboard-version` を新しい版と digest にする PR を出す → [運用](/operations/#画面のサーバーlightboard)の「版を上げる」で container を作り直す。上流の版も上がる時は、その版の file の PR と起こし直しを先に済ませる。
 - **画面の URL**: セッションのパネル（時系列の画面）の URL（`roster castlist …` と `roster incident timeline` が出す）は、画面のサーバーの物（`<画面のサーバー>/timeline?session=<id>`。`cli/src/castlist.ts` の `callboardUrl`・`cli/src/commands/castlist-read.ts` の `sessionUrl`。既定は `http://127.0.0.1:8803`、`$ROSTER_CALLBOARD_URL` で替えられる。関数と変数の名は前の画面のサーバーの名のまま（替えると使う側の設定が切れる）。口と path は、時系列の画面（`/timeline`）のほかは callboard から引き継いだ）。castlist は 2.0.0 から画面を持たない。メッセージの記録の画面（`http://127.0.0.1:8803/messages`）とページの一覧（`http://127.0.0.1:8803/pages/`。Key の画面は `/pages/?project=<状態の folder の名>&key=<Key>`）も、画面のサーバーの物。pagetray は 2.0.0 から画面を持たず、前の画面の URL（`http://127.0.0.1:8801/`・`/<project>/`・`/<project>/<Key>/`・`/messages`）は 404 を返す。この repo の docs と skill と命令の字は、lightboard の画面を指す。置いたページの URL（`http://127.0.0.1:8801/<状態の folder の名>/<Key>/…`）は、artifact-shelf が持つ物で、変わらない（AI-59 の前は pagetray が同じ口で持っていた）。
 
+## local-issues（ローカルの課題）の版
+
+ローカルの課題を持つサーバーは、別の repo [local-issues](https://github.com/uraitakahito/local-issues) にある（[ローカルの課題](/local-issues/)）。roster は API を `cli/src/local-issues.ts` で読む。
+
+- **合わせる版**: `.local-issues-version` に、起こす local-issues の版を `v<版>@<image の digest>` の形で書く（digest は local-issues の release にある。`roster image digest` でも照らす）。この file は `roster setup` が読む（段 8 が作る 1 行と、動いている版と比べた「版が違う」。local-27）。
+- **local-issues を上げる時**: local-issues で release を出す → この repo で `.local-issues-version` を新しい版と digest にする PR を merge する → DevOps Engineer メンバーが `roster setup --check` の「版を上げる手順」で上げる（[運用の「ローカルの課題（local-issues）」](/operations/#ローカルの課題local-issues)）。組織の設定の宣言の `version`（GitHub の tag と比べる注）は、段 9 が local-issues を見なくなったので効かない。
+
 ## Archify（図を描く道具）とのつなぎ
 
 文書の流れ図（「流れ」「前と後」）・時間の図（時系列・時間割）・関わりの図（やりとり・状態）・置き場所の図は、[Archify](https://github.com/tt-a1i/archify)（Apache-2.0。Node の CLI）で描く。メンバーが図の意味を下書き（`*.draft`）に書き、`roster figure draft` が JSON にし、`roster figure embed` が Archify で SVG にし、文書の図の決まり（`skill-sets/core/.claude/skills/_shared/figures.md`）の形に整えて埋める（AI-43・t-p9s6）。見た目の確かめと位置の直しは、skill `figure-fix` が agent type figure-fixer（`skill-sets/core/.claude/agents/figure-fixer.md`。Haiku・ツールは Read と Bash・`omitClaudeMd`）で、文書の図の写し（`roster figure shot`）を見てする（置き場所で直すのは線だけ。時系列・時間割・やりとり・状態は位置の欄が無いので、傷を返すだけ）。

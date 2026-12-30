@@ -1,5 +1,5 @@
 // roster setup: 新しい環境で、CEO が 1 度打つ準備の命令（t-85wv の plan-4）。
-// container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・画面のサーバー（lightboard。board.ts）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
+// container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・画面のサーバー（lightboard。board.ts）・ローカルの課題（local-issues。local-27）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは roster start を打つ project の folder（組織があれば組織の folder。config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
 //   #1 打てるのは CEO の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
@@ -7,10 +7,10 @@
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
 //   #5 image は版の file の版と digest で名指す（images.ts）。
-//   #6 NATS・artifact-shelf・message-records・画面のサーバーを作る手と、設定が宣言した container（infra.<環境>.start。段 8。t-cqm7）を起こす手は、
+//   #6 NATS・artifact-shelf・message-records・画面のサーバー・local-issues を作る手と、設定が宣言した container（infra.<環境>.start。段 9。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
-// 段 8 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
-//   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜7 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
+// 段 9 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
+//   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜8 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
 // --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。打つ 1 行（roster setup）を先頭に出し、段は名と状態だけを並べる（個々の命令は、roster setup が y の前に見せる。t-8xwt）。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -20,6 +20,7 @@ import { createInterface } from 'node:readline';
 import { BOARD, type Board } from '../board.ts';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
+import { localIssuesUrl } from '../local-issues.ts';
 import { envLabel, type DeclaredVersion, type ReadyProbe } from '../config.ts';
 import { DEFAULT_NATS_URL, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
@@ -137,9 +138,9 @@ interface Row {
   legacy?: string
   /** 止めた記録があり、「注: … が止めた」を付けた（t-5x4n）。 */
   held?: boolean
-  /** 段 8 で、宣言した container に無い物がある（setup は作らない。t-cqm7）。 */
+  /** 段 9 で、宣言した container に無い物がある（setup は作らない。t-cqm7）。 */
   absent?: boolean
-  /** 段 8 の環境に守りの外の名があり、起こさない（終わりの文に注を添える。review-10 の指摘 1）。 */
+  /** 段 9 の環境に守りの外の名があり、起こさない（終わりの文に注を添える。review-10 の指摘 1）。 */
   outside?: boolean
   /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
@@ -280,7 +281,7 @@ export function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { v
     const label = config?.Labels?.['org.opencontainers.image.version'];
     const strings = (v: unknown): string[] | undefined => v === undefined || v === null ? [] : Array.isArray(v) && v.every(x => typeof x === 'string') ? v : undefined;
     const env = Array.isArray(config?.Env) ? config.Env.filter((e): e is string => typeof e === 'string') : undefined;
-    // 段 8 の 1 行（t-vrwz）が、起こす手と env を image の既定と比べる。どれかの形が読めなければ出さない（1 行を組まない）。
+    // 段 9 の 1 行（t-vrwz）が、起こす手と env を image の既定と比べる。どれかの形が読めなければ出さない（1 行を組まない）。
     const entrypoint = strings(config?.Entrypoint);
     const cmd = strings(config?.Cmd);
     const user = config?.User ?? '';
@@ -304,9 +305,9 @@ function inspectVolume(ctx: Pick<Context, 'exec'>, name: string): Probe<true> {
   return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container volume inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
 }
 
-/** 段 2〜7 の物（段 9 の確かめが、どれが動いているかを見るのに使う名。dns は DNS の domain box）。 */
-type CoreKey = 'dns' | 'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name;
-const CORE_LABEL: Record<CoreKey, string> = { 'dns': 'DNS の domain box', 'castlist': 'castlist', 'nats': 'NATS', 'artifact-shelf': 'artifact-shelf', 'message-records': 'message-records', [BOARD.name]: BOARD.name };
+/** 段 2〜8 の物（段 10 の確かめが、どれが動いているかを見るのに使う名。dns は DNS の domain box）。 */
+type CoreKey = 'dns' | 'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name | 'local-issues';
+const CORE_LABEL: Record<CoreKey, string> = { 'dns': 'DNS の domain box', 'castlist': 'castlist', 'nats': 'NATS', 'artifact-shelf': 'artifact-shelf', 'message-records': 'message-records', [BOARD.name]: BOARD.name, 'local-issues': 'local-issues' };
 
 /** container 1 つの作り方。 */
 interface Service {
@@ -394,18 +395,27 @@ const isWorktree = (root: string): boolean => {
 };
 
 /**
- * 段 3〜6 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
+ * 段 3〜8 の container を作って起こす命令の語。運用の docs の「起こす」と同じ形（docs の 1 行と同じかは、試験 setup.test.ts が docs の字を読んで当てる）。
  * castlist は castlist.ts の castlistRunArgs（roster castlist upgrade と同じ在り処）。
  */
-export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name, string[]> {
+export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, url: string): Record<'castlist' | 'nats' | 'artifact-shelf' | 'message-records' | typeof BOARD.name | 'local-issues', string[]> {
   return {
     'castlist': castlistRunArgs(ctx, url),
     'nats': ['container', 'run', '-d', '--name', 'roster-nats', '-p', '127.0.0.1:4222:4222', '-v', 'roster-nats-data:/data', '-v', `${join(ctx.root, 'nats')}:/etc/nats:ro`, pinnedImage(ctx.root, 'nats'), '-c', '/etc/nats/nats-server.conf'],
     'artifact-shelf': ['container', 'run', '-d', '--name', 'artifact-shelf.box', ...SHELF_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'artifact-shelf-data-v1:/data', '-m', '200M', '-c', '1', '-e', `ARTIFACT_SHELF_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'artifact-shelf')],
     'message-records': ['container', 'run', '-d', '--name', MESSAGE_RECORDS_CONTAINER, '-p', `127.0.0.1:${MESSAGE_RECORDS_PORT}:8080`, '-v', `${MESSAGE_RECORDS_VOLUME}:/data`, '-m', '200M', '-c', '1', '-e', `MESSAGE_RECORDS_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'message-records')],
     [BOARD.name]: boardRun(ctx, BOARD),
+    // ローカルの課題（local-27）。-e LOCAL_ISSUES_ALLOWED_OWNERS は付けない: 一覧の行がまだ無い時に、その名が初めの値として入り、CEO の
+    // roster task allow-owners を通らずに、当てずに出す owner になる（別の機械で見つかった。一覧は CEO が後で allow-owners で入れる。空なら、どの repo へ出す字も当てる）。
+    'local-issues': ['container', 'run', '-d', '--name', LOCAL_ISSUES_CONTAINER, '-p', `127.0.0.1:${LOCAL_ISSUES_PORT}:8080`, '-v', `${LOCAL_ISSUES_VOLUME}:/data`, '-m', '200M', '-c', '1', pinnedImage(ctx.root, 'local-issues')],
   };
 }
+
+/** ローカルの課題の container・volume・host の口（local-issues の docs の「初めて起こす」と同じ）。 */
+const LOCAL_ISSUES_CONTAINER = 'local-issues.box';
+const LOCAL_ISSUES_VOLUME = 'local-issues-data-v1';
+const LOCAL_ISSUES_PORT = 8811;
+const LOCAL_ISSUES_TITLE = '8. local-issues（ローカルの課題）';
 
 /**
  * 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く link の頭（lightboard 1.10.0 の `<頭>_STOPWATCH_VIEW_LINK_URL`。t-qfuc）。
@@ -507,7 +517,7 @@ export function boardNotes(config: Pick<Context['config'], 'board'>): string[] {
   ];
 }
 
-/** 設定が宣言した、起こし直す container の環境 1 つ（段 8。t-cqm7）。 */
+/** 設定が宣言した、起こし直す container の環境 1 つ（段 9。t-cqm7）。 */
 interface Declared {
   /** 環境の名と、宣言した設定（envLabel の字）。 */
   env: string
@@ -519,19 +529,19 @@ interface Declared {
   /** 受け付けるのを待つ物（container の名 → 見方）。 */
   ready: Record<string, ReadyProbe>
   version?: DeclaredVersion
-  /** 段 8 で起こさない名の注（ほかの段か前の環境が見る名・守りの外の名）。 */
+  /** 段 9 で起こさない名の注（ほかの段か前の環境が見る名・守りの外の名）。 */
   skipped: string[]
   /** 守りの外の名がある（無い物と同じく、その環境は起こさない。review-10 の指摘 1）。 */
   outside: boolean
   /** 無い container がある（setup は作らず、起こさず、確かめもしない）。 */
   absent: boolean
-  /** 止まっている物がある（--check は起こさないので、段 9 で確かめない。t-53kq）。 */
+  /** 止まっている物がある（--check は起こさないので、段 10 で確かめない。t-53kq）。 */
   waiting?: boolean
 }
 
 /**
  * project の設定が集めた infra の宣言のうち、start を持つ環境（環境の名の順）。
- * 段 3〜7 と前の環境が見る名は除く（2 度起こさない。review-2 の提案 4）。
+ * 段 3〜8 と前の環境が見る名は除く（2 度起こさない。review-2 の提案 4）。
  * 起こす手が guard でその環境に当たらない名（守りの外）も除く。当て方は guard が止める時と同じ touched で見る（review-2 の提案 3・review-6 の指摘 2）。
  */
 function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>): Array<Omit<Declared, 'absent'>> {
@@ -576,7 +586,7 @@ function declarationRow(ctx: Context): Row[] {
   return [{ title, state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: [...notes, '書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names }];
 }
 
-/** 段 3〜7 の container の名（前の名も）→ 見る段（2 度起こさない。review-2 の提案 4）。 */
+/** 段 3〜8 の container の名（前の名も）→ 見る段（2 度起こさない。review-2 の提案 4）。 */
 function coreNames(services: Service[]): Map<string, string> {
   const taken = new Map<string, string>();
   for (const s of services) {
@@ -658,7 +668,7 @@ function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): str
 const hostArch = (): string => process.arch === 'x64' ? 'amd64' : process.arch;
 
 /**
- * 段 8 の、名が 1 つの環境の版を上げる 1 行（t-vrwz）。目当ての版:
+ * 段 9 の、名が 1 つの環境の版を上げる 1 行（t-vrwz）。目当ての版:
  * - container の名が版の file を持つ名（PinnedName。heptascope）なら、その file の版と digest（registry は読まない）。
  *   動いている版が file より新しければ、1 行を出さず注だけ（下げる手順は出さない）。repo の tag が file より新しければ、file を先に上げる注。
  * - ほかは、宣言した repo の最も新しい release の tag と、registry のその tag の digest。版の注が出る時だけ registry を読む。
@@ -734,12 +744,12 @@ function inspectConfiguration(ctx: Pick<Context, 'exec'>, name: string): { value
 }
 
 /**
- * 段 8 の 1 行（環境 1 つ）: 止まっている物だけを、宣言の順に起こす。無い物があれば、その環境は起こさない（順に依る物を、欠けたまま起こさない）。
+ * 段 9 の 1 行（環境 1 つ）: 止まっている物だけを、宣言の順に起こす。無い物があれば、その環境は起こさない（順に依る物を、欠けたまま起こさない）。
  * 作らない・版を上げない（#3）。ready を書いた物は、受け付けるのを待ってから後ろの物を起こす（もう動いている物も待つ。t-gc23）。
- * ready を書かない物は待たない（落ちたら段 9 が知らせ、もう 1 度 setup。t-cqm7 の confirm-3 の項目 3）。
+ * ready を書かない物は待たない（落ちたら段 10 が知らせ、もう 1 度 setup。t-cqm7 の confirm-3 の項目 3）。
  */
 function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
-  const row: Row = { title: `8. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [...d.skipped] };
+  const row: Row = { title: `9. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [...d.skipped] };
   // 守りの外の名が 1 つでもあれば、その環境は起こさない（順に依る物を、欠けたまま起こさない。無い物と同じ扱い。review-10 の指摘 1）。
   if (d.outside) {
     row.notes.push('守りの外の名があるので、この環境は起こさない');
@@ -820,7 +830,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     return { rows, deferred: false };
   }
   const domains = dns.stdout.split('\n').map(l => l.trim()).filter(l => l !== '' && l !== 'DOMAIN');
-  /** 作る・起こす物（--check は打たないので、段 9 で確かめない。t-53kq）→ 今の様子。 */
+  /** 作る・起こす物（--check は打たないので、段 10 で確かめない。t-53kq）→ 今の様子。 */
   const waiting = new Map<CoreKey, string>();
   // box が無ければ、画面のサーバーの入口は container の名を引けない（入口を確かめない。review-1 の指摘 3）。
   if (!domains.includes('box')) waiting.set('dns', '無い');
@@ -854,6 +864,8 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     // message-records（4.x までの名 pagetray）は 3.0.0 からメッセージの記録だけを持つ（AI-59）。4.x の pagetray.box は前の名として「在る」と読む（入れ替えは運用の頁。AI-110）。
     { key: 'message-records', title: '6. message-records（メッセージの記録）', name: MESSAGE_RECORDS_CONTAINER, legacy: LEGACY_MESSAGE_RECORDS_CONTAINER, volume: MESSAGE_RECORDS_VOLUME, pinned: 'message-records', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['message-records'], base: messagesUrl(ctx.env) },
     { key: BOARD.name, title: `7. ${BOARD.name}（画面）`, name: BOARD.name, pinned: BOARD.name, env: BOARD.name, precheck: reaches(CASTLIST_CONTAINER, MESSAGE_RECORDS_CONTAINER), run: () => runs[BOARD.name] },
+    // ローカルの課題（local-27）。無いと roster key で Key を作れず、外へ出す命令（roster push など）も止まる。ほかの container に名でつながない。
+    { key: 'local-issues', title: LOCAL_ISSUES_TITLE, name: LOCAL_ISSUES_CONTAINER, volume: LOCAL_ISSUES_VOLUME, pinned: 'local-issues', env: 'local-issues', run: () => runs['local-issues'], base: localIssuesUrl(ctx) },
   ];
   let blocked = false;
   const taken = coreNames(services);
@@ -868,10 +880,13 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       break;
     }
   }
-  // 段 8: 前の段が「止まる」時は見ない（castlist が読めないのに、段 8 だけを打たないため。review-1 の指摘 9）。
+  // 段 9: 前の段が「止まる」時は見ない（castlist が読めないのに、段 9 だけを打たないため。review-1 の指摘 9）。
   const declared: Declared[] = [];
   if (!blocked) {
-    for (const d of declaredEnvs(ctx, taken)) {
+    // 起こす名をみな段 3〜8 に譲った環境（組織の設定が local-issues の運びの欄を持つ時など）は、行も確かめも出さない（その段が作り、確かめる。
+    // local-27 の plan-3 の review-2 の提案 3）。前の環境に譲った名がある環境は、今までどおり行に注を出す。
+    const core = (env: string): boolean => (ctx.config.infra[env]?.start ?? []).every(name => taken.has(name));
+    for (const d of declaredEnvs(ctx, taken).filter(d => !core(d.env))) {
       const { row, declared: one } = declaredRow(ctx, d);
       rows.push(row);
       declared.push(one);
@@ -905,7 +920,7 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
     for (const n of r.notes) out.push(`    注: ${n}`);
     if (r.blocked !== undefined) out.push(`    止まる: ${r.blocked}`);
   }
-  if (deferred) out.push(`2〜8: container system が止まっている間は見られない。${check ? '上の 1 行が' : 'y なら'}、container system を起こしてから見て、止まっている物を続けて起こす（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞く）`);
+  if (deferred) out.push(`2〜9: container system が止まっている間は見られない。${check ? '上の 1 行が' : 'y なら'}、container system を起こしてから見て、止まっている物を続けて起こす（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞く）`);
   out.push(...steps);
   return out;
 }
@@ -949,7 +964,7 @@ async function waitReady(ctx: Context, deps: SetupDeps, w: Wait): Promise<string
 const HEALTHZ_RETRIES = 10;
 
 /**
- * 段 8 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名をみな inspect し直して running かを見る
+ * 段 9 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名をみな inspect し直して running かを見る
  * （container start は起きた所で返り、後ろの物が前の物を待たずに落ちても、healthz は通りうるため。review-1 の指摘 3）。
  * seconds は healthz を待つ上限（t-gc23）。起こした物が止まっていたら、待っても答えないので、そこでやめる。無ければ HEALTHZ_RETRIES 回だけ見直す。
  */
@@ -993,7 +1008,7 @@ interface Look {
 const AFTER_SETUP = 'roster setup が起こした後に確かめる';
 
 /**
- * 確かめ（段 9。読むだけ）。起こしたばかりの物は、少し待つ。
+ * 確かめ（段 10。読むだけ）。起こしたばかりの物は、少し待つ。
  * raised は、この回で物を起こした環境の名: healthzSeconds の長い待ちは、その環境だけにする（--check と、みな在る時は長く待たない。t-gc23 の review-1 の指摘 1）。
  * waiting は --check で作る・起こす物（t-53kq）: その物と、それに依る確かめは「確かめていない」と出して、通る・通らないに数えない。動いている物は今までどおり確かめる。
  */
@@ -1015,6 +1030,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   const castlist = new URL('/healthz', url).toString();
   const shelf = `${pagesUrl(ctx.env)}/healthz`;
   const records = `${messagesUrl(ctx.env)}/healthz`;
+  const issues = `${localIssuesUrl(ctx)}/healthz`;
   const entranceUrl = `${callboardUrl(ctx)}${BOARD.entrance.path}`;
   const checks: Array<{ key: CoreKey, name: string, label?: string, url: string, needs: CoreKey[], look: () => Promise<Look>, want: string }> = [
     { key: 'castlist', name: 'castlist の /healthz', url: castlist, needs: ['castlist'], look: http(castlist, status200), want: '200' },
@@ -1032,6 +1048,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     },
     { key: 'artifact-shelf', name: 'artifact-shelf の /healthz', url: shelf, needs: ['artifact-shelf'], look: http(shelf, status200), want: '200' },
     { key: 'message-records', name: 'message-records の /healthz', url: records, needs: ['message-records'], look: http(records, status200), want: '200' },
+    { key: 'local-issues', name: 'local-issues の /healthz', url: issues, needs: ['local-issues'], look: http(issues, status200), want: '200' },
     {
       key: BOARD.name,
       name: `${BOARD.name} の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）`,
@@ -1069,13 +1086,13 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     if (c.key === BOARD.name) entrance = r.res;
     lines.push(`    ${r.pass ? '通った' : '通らない'}: ${c.name}（${c.url}・${r.now}${r.pass ? '' : `・見たい物: ${c.want}`}）`);
   }
-  // 段 8 の環境（無い物のある環境は、起こしていないので見ない）。roster の物と案内を分ける（review-1 の指摘 2）。
+  // 段 9 の環境（無い物のある環境は、起こしていないので見ない）。roster の物と案内を分ける（review-1 の指摘 2）。
   const failed: Declared[] = [];
   for (const d of declared) {
     if (d.absent) {
-      // --check の段 9 では、見ない環境も 1 行出す（heptascope を確かめたかを段 9 で読めるように。t-53kq の review-1 の指摘 4）。
+      // --check の段 10 では、見ない環境も 1 行出す（heptascope を確かめたかを段 10 で読めるように。t-53kq の review-1 の指摘 4）。
       if (waiting !== undefined) {
-        lines.push(`    確かめていない: ${d.env}（setup が起こさない環境。上の段 8 の注）`);
+        lines.push(`    確かめていない: ${d.env}（setup が起こさない環境。上の段 9 の注）`);
         skipped++;
       }
       continue;
@@ -1090,7 +1107,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
     lines.push(v.line);
     if (!v.ok) failed.push(d);
   }
-  lines.unshift(skipped === 0 ? '9. 確かめ:' : `9. 確かめ（動いている物だけ。止まっている・無い物は、${AFTER_SETUP}）:`);
+  lines.unshift(skipped === 0 ? '10. 確かめ:' : `10. 確かめ（動いている物だけ。止まっている・無い物は、${AFTER_SETUP}）:`);
   if (ok && failed.length > 0) {
     lines.push(...failed.map(d => `    ${d.env} の確かめが通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
     return { lines, ok: false, checked, skipped };
@@ -1107,11 +1124,17 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   return { lines, ok: ok && failed.length === 0, checked, skipped };
 }
 
-/** 段 8 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
+/** 段 9 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
 const absentNote = (rows: Row[]): string[] => [
   ...rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [],
   ...rows.some(r => r.outside === true) ? ['宣言の match の守りの外の名がある環境は、起こしていません（上の注）'] : [],
 ];
+
+/**
+ * この回で local-issues を作った時の、終わりの文の 1 行（local-27）。作る 1 行は出してよい owner の一覧を入れないので、一覧は空のまま
+ * （どの repo へ出す字も当てる。安全の側）。入れるのは CEO の roster task allow-owners だけ。
+ */
+const ownersNote = (rows: Row[]): string[] => rows.some(r => r.title === LOCAL_ISSUES_TITLE && r.state.startsWith('無い')) ? ['local-issues を作りました。出してよい owner の一覧は空です（どの repo へ出す字も、ローカルの課題に照らす。課題の字があれば止まる）。ローカルの課題の字を出してよい個人の repo の owner があれば、CEO が Claude Code の外の terminal で roster task allow-owners <owner> を打ちます（PATH に roster が無ければ <roster の clone>/cli/bin/roster の道で）'] : [];
 
 /** #0: project の folder か。 */
 function requireProject(ctx: Context): string {
@@ -1189,7 +1212,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       // 宣言を書く物があれば、打つ前に書く（local-13 の段 4）。
       const writing = writes.length === 0 ? '' : '上の「書く」を書き、';
       const question = deferred
-        ? `${writing}上の「${ACTION_HEAD}」を打ち、続けて 2〜8 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
+        ? `${writing}上の「${ACTION_HEAD}」を打ち、続けて 2〜9 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
         : todo.length === 0
           ? `上の「書く」を書きますか [y/N] `
           : `${writing}上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
@@ -1247,9 +1270,9 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
     if (!deferred) {
       const v = await verify(ctx, deps, url, legacy, declared, raised);
-      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows), ...ownersNote(rows)], status: v.ok ? 0 : 1 };
     }
-    // container system を起こした: 2〜8 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
+    // container system を起こした: 2〜9 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
   }
   return { lines: ['container system を起こしても、一覧が進みません。container system status を見てください'], status: 1 };
 }

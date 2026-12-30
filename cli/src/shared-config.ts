@@ -22,6 +22,12 @@ export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate',
  */
 export const OPTIONAL_SHARED_INFRA = ['heptascope', 'actions-stopwatch', 'four-keys', 'openmetadata', 'authzdesk', 'stopwatch-view', 'four-keys-view', 'token-usage-view', 'local-issues', 'local-issues-view'] as const;
 
+/**
+ * roster setup が作り、守りの宣言を組織の設定に書く名（local-27）: 基盤の名と、setup の段 8 が作るローカルの課題（local-issues）。
+ * local-issues は OPTIONAL_SHARED_INFRA に残す（SHARED_INFRA に入れると、findCopySource が local-issues の無い folder を写す元と見なくなり、基盤の写しが止まる）。
+ */
+export const SETUP_INFRA = [...SHARED_INFRA, 'local-issues'] as const;
+
 /** 写す名: 基盤の名と、在れば写す名のうち写す元に在る物。 */
 const copiedNames = (source: Record<string, InfraEnv> | undefined): string[] =>
   [...SHARED_INFRA, ...OPTIONAL_SHARED_INFRA.filter(name => source?.[name] !== undefined)];

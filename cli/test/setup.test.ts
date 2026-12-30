@@ -15,7 +15,7 @@ import { startedOf } from '../src/four-keys.ts';
 import { pinnedImage, type PinnedName } from '../src/images.ts';
 import { infraAdopt } from '../src/org-adopt.ts';
 import { ORG_CHANGES, type InfraChange } from '../src/org-infra.ts';
-import { SHARED_INFRA } from '../src/shared-config.ts';
+import { SETUP_INFRA } from '../src/shared-config.ts';
 import { orgStateDir } from '../src/org.ts';
 import { State } from '../src/state.ts';
 import { carryEnv } from '../src/upgrade-steps.ts';
@@ -27,7 +27,7 @@ const repo = join(import.meta.dirname, '..', '..');
 /** 試験用の roster の repo（版の file だけを写す）。worktree なら .git を file にする。 */
 function fakeRoot(worktree = false): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-root-')));
-  for (const name of ['castlist', 'artifact-shelf', 'message-records', 'lightboard', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
+  for (const name of ['castlist', 'artifact-shelf', 'message-records', 'lightboard', 'local-issues', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
   if (worktree) writeFileSync(join(root, '.git'), 'gitdir: /x/.git/worktrees/y\n');
   else mkdirSync(join(root, '.git'));
   return root;
@@ -38,8 +38,8 @@ const box = (name: string, state: 'running' | 'stopped', reference: string, addr
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
-const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'pagetray.box', 'lightboard'];
-const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'message-records-data-v1'];
+const CONTAINERS = ['castlist.box', 'castlist', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'pagetray.box', 'lightboard', 'local-issues.box'];
+const VOLUMES = ['castlist-data-v1', 'roster-nats-data', 'artifact-shelf-data-v1', 'message-records-data-v1', 'local-issues-data-v1'];
 const REFS: Record<string, string> = {
   'castlist.box': 'ghcr.io/uraitakahito/castlist:v7.3.0',
   'roster-nats': 'nats:2.15.3',
@@ -47,6 +47,7 @@ const REFS: Record<string, string> = {
   'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.1.3',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
   'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.31.3',
+  'local-issues.box': 'ghcr.io/uraitakahito/local-issues:v0.3.0',
 };
 
 /** lightboard の入口（/api/home）の答え（1.17.0 の上流の 4 つ）。states は上流の id → 状態（書かない上流は up）。 */
@@ -66,7 +67,7 @@ interface Machine {
 const PRESENT: Machine = {
   system: 'running',
   domains: ['box', 'waggle'],
-  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running' },
+  containers: { 'castlist.box': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running', 'local-issues.box': 'running' },
   volumes: VOLUMES,
 };
 
@@ -118,7 +119,7 @@ function fakes(answer = 'y', web = true): Fakes {
 const SHARED_DECLS: Record<string, unknown> = (() => {
   const own = (rawConfig(join(repo, '.claude', 'roles', 'config.jsonc')).infra ?? {}) as Record<string, unknown>;
   const bundled = (rawConfig(join(repo, 'cli', 'shared-infra.jsonc')).infra ?? {}) as Record<string, unknown>;
-  return Object.fromEntries(SHARED_INFRA.map(name => [name, own[name] ?? bundled[name]]));
+  return Object.fromEntries(SETUP_INFRA.map(name => [name, own[name] ?? bundled[name]]));
 })();
 
 /** bare は、基盤の守りの宣言を設定に足さない（setup が書く道の試験）。 */
@@ -283,7 +284,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
   });
 
   test('前の名の container だけが在れば「在る」と読み、新しい名で作らない（止まっていれば前の名で起こす）', async () => {
-    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running' } });
+    const { w, ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'stopped', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running', 'local-issues.box': 'running' } });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual(['container start castlist']);
@@ -324,12 +325,18 @@ describe('roster setup: 新しい環境', () => {
       'container volume create message-records-data-v1',
       `container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data -m 200M -c 1 -e MESSAGE_RECORDS_CASTLIST_URL=http://castlist.box:8080 ${img('message-records')}`,
       `container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821 -e LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822 -e LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823 -e LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL=http://127.0.0.1:8824 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-20T12:00:00Z ${img('lightboard')}`,
+      // ローカルの課題（local-27）。出してよい owner の一覧の初めの値（-e LOCAL_ISSUES_ALLOWED_OWNERS）は渡さない。
+      'container volume create local-issues-data-v1',
+      `container run -d --name local-issues.box -p 127.0.0.1:8811:8080 -v local-issues-data-v1:/data -m 200M -c 1 ${img('local-issues')}`,
     ]);
-    for (const n of ['castlist', 'artifact-shelf', 'message-records', 'lightboard', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
+    for (const n of ['castlist', 'artifact-shelf', 'message-records', 'lightboard', 'local-issues', 'nats'] as const) expect(img(n)).toMatch(/:[0-9v.]+@sha256:[0-9a-f]{64}$/);
+    expect(changes(w).join('\n')).not.toContain('LOCAL_ISSUES_ALLOWED_OWNERS');
     const records = infraLines(ctx);
-    expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard']);
+    expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard', 'local-issues', 'local-issues']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
-    expect(r.lines.at(-1)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
+    expect(r.lines.at(-2)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
+    // 作った時は、一覧が空である事と、CEO の roster task allow-owners を言う。
+    expect(r.lines.at(-1)).toMatch(/^local-issues を作りました。出してよい owner の一覧は空です.*roster task allow-owners <owner>/);
   });
 
   test('設定の castlist-frame を書いた時: 「打つ:」と打った後の行は、写して shell で打てるよう語ごとに引用する（HEXASCOPE-9 の review-10）', async () => {
@@ -375,20 +382,20 @@ describe('roster setup: 新しい環境', () => {
     expect(r.status).toBe(0);
     expect(f.ttyCalls).toEqual([['container', 'system', 'start'], [...DNS_CREATE]]);
     expect(f.asked).toEqual([
-      '上の「y で打つ」を打ち、続けて 2〜8 の止まっている物も起こしますか（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞きます） [y/N] ',
+      '上の「y で打つ」を打ち、続けて 2〜9 の止まっている物も起こしますか（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞きます） [y/N] ',
       '上の「y で打つ」を順に打ちますか [y/N] ',
     ]);
     expect(w.printed).toContain('作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」のどれかが見つかったので、もう 1 度聞きます');
   });
 
   test('container system が止まっていて、起こした後が起こすだけなら、聞き直さずに続けて起こす（y は 1 度。t-8xwt）', async () => {
-    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped' } });
+    const { ctx, w, f } = systemStopped({ ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped', 'local-issues.box': 'stopped' } });
     const r = await setup(ctx, { check: false }, f);
     expect(f.asked).toHaveLength(1);
-    expect(w.printed).toContain('2〜8: container system が止まっている間は見られない。y なら、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）');
+    expect(w.printed).toContain('2〜9: container system が止まっている間は見られない。y なら、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）');
     expect(w.printed).toContain('起こすだけなので、聞き直さずに続けます');
     expect(f.ttyCalls).toEqual([['container', 'system', 'start']]);
-    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'lightboard'].map(n => `container start ${n}`));
+    expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'lightboard', 'local-issues.box'].map(n => `container start ${n}`));
     expect(r.status).toBe(0);
   });
 
@@ -407,7 +414,7 @@ describe('roster setup: 新しい環境', () => {
     expect(changes(w)).toEqual([]);
   });
 
-  test('--check で container system が止まっていれば、先頭に 1 行を出し、2〜8 は上の 1 行が起こしてから見ると言う（材料の A。t-8xwt）', async () => {
+  test('--check で container system が止まっていれば、先頭に 1 行を出し、2〜9 は上の 1 行が起こしてから見ると言う（材料の A。t-8xwt）', async () => {
     const { w, ctx } = setupWorld({ ...PRESENT, system: 'stopped' });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r).toEqual({ lines: [], status: 10 });
@@ -418,7 +425,7 @@ describe('roster setup: 新しい環境', () => {
       '0. Apple Container: 在る（container CLI version 1.7.1 (build: release, commit: unspeci)）',
       '1. container system: 止まっている（起こす）',
       '    注: 初めての時は、kernel を入れるかを端末で聞かれることがある',
-      '2〜8: container system が止まっている間は見られない。上の 1 行が、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）',
+      '2〜9: container system が止まっている間は見られない。上の 1 行が、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）',
     ]);
   });
 
@@ -546,7 +553,7 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
   });
 
   test('前の名が在って確かめが通らない時は、案内で前の名を先に挙げる', async () => {
-    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running' } });
+    const { ctx } = setupWorld({ ...PRESENT, containers: { 'castlist': 'running', 'roster-nats': 'running', 'artifact-shelf.box': 'running', 'message-records.box': 'running', 'lightboard': 'running', 'local-issues.box': 'running' } });
     const f = fakes();
     f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ castlist: 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
@@ -563,7 +570,7 @@ describe('roster setup: 前の名と、確かめの URL・[y/N] の読み（revi
       return Promise.resolve(url.endsWith(':9803/api/home') ? { status: 200, body: home() } : { status: 200, body: '{}' });
     };
     expect((await setup(ctx, { check: true }, f)).status).toBe(0);
-    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9806/healthz', 'http://127.0.0.1:9803/api/home']);
+    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:9801/healthz', 'http://127.0.0.1:9806/healthz', 'http://127.0.0.1:8811/healthz', 'http://127.0.0.1:9803/api/home']);
   });
 
   test('[y/N] で入力が終わった（Ctrl-D）時は N と読む（何も打たない）', async () => {
@@ -592,18 +599,19 @@ describe('roster setup: --check で止まった物があっても、動いてい
     const r = await setup(ctx, { check: true }, f);
     expect(r).toEqual({
       lines: [
-        '9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
+        '10. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
         '    通った: castlist の /healthz（http://127.0.0.1:8802/healthz・状態 200）',
         '    通った: NATS の JetStream（nats://127.0.0.1:4222・答えた）',
         '    通った: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・状態 200）',
         '    確かめていない: message-records の /healthz（message-records が止まっている。roster setup が起こした後に確かめる）',
+        '    通った: local-issues の /healthz（http://127.0.0.1:8811/healthz・状態 200）',
         '    確かめていない: lightboard の入口（message-records が止まっている。roster setup が起こした後に確かめる）',
         '動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる',
       ],
       status: 10,
     });
     // 止まっている物には聞かない（聞くと「通らない」と出て、止まっている訳と混ざる）。
-    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:8801/healthz']);
+    expect(seen).toEqual(['http://127.0.0.1:8802/healthz', 'http://127.0.0.1:8801/healthz', 'http://127.0.0.1:8811/healthz']);
     expect(changes(w)).toEqual([]);
   });
 
@@ -633,7 +641,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
     f.get = url => url.endsWith(':8803/api/home') ? Promise.reject(new Error('聞いてはいけない')) : get(url);
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(10);
-    expect(r.lines[0]).toBe('9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:');
+    expect(r.lines[0]).toBe('10. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:');
     expect(r.lines).toContain('    確かめていない: lightboard の入口（DNS の domain box が無い。roster setup が起こした後に確かめる）');
     expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
@@ -711,6 +719,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
     ['castlist', 'castlist.box', ['127.0.0.1:8802:8080', '127.0.0.1:<port>:8080']],
     ['artifact-shelf', 'artifact-shelf.box', []],
     ['message-records', 'message-records.box', []],
+    ['local-issues', 'local-issues.box', []],
     ['nats', 'roster-nats', [`${join(ctx.root, 'nats')}:/etc/nats:ro`, '<この repo の checkout>/nats:/etc/nats:ro']],
   ] as const)('%s', (key, name, swap) => {
     const doc = docRun(name);
@@ -1179,7 +1188,7 @@ describe('roster setup: 断る（何も作らない）', () => {
   });
 });
 
-describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', () => {
+describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', () => {
   /** heptascope・authzdesk の宣言（infra.<環境>.start・healthz）。 */
   const DECLARED = {
     castlist: CASTLIST,
@@ -1221,12 +1230,12 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
 
   const RUNNING = { 'heptascope': 'running', 'authzdesk-pg.box': 'running', 'authzdesk-openfga.box': 'running', 'authzdesk.box': 'running' } as const;
 
-  test('宣言が無ければ段 8 の行は出ず、確かめの番号だけが 9 になる', async () => {
+  test('宣言が無ければ段 9 の行は出ず、確かめの番号だけが 10 になる', async () => {
     const { w, ctx } = setupWorld(PRESENT);
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(0);
-    expect(w.printed.join('\n')).not.toContain('8. 設定が宣言した');
-    expect(r.lines[0]).toBe('9. 確かめ:');
+    expect(w.printed.join('\n')).not.toContain('9. 設定が宣言した');
+    expect(r.lines[0]).toBe('10. 確かめ:');
   });
 
   test('みな動いていれば何も打たず、確かめで healthz と container の様子を見て 0', async () => {
@@ -1234,8 +1243,8 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 在る（動いている）');
-    expect(w.printed).toContain('8. 設定が宣言した container（heptascope）: 在る（動いている）');
+    expect(w.printed).toContain('9. 設定が宣言した container（authzdesk）: 在る（動いている）');
+    expect(w.printed).toContain('9. 設定が宣言した container（heptascope）: 在る（動いている）');
     expect(r.lines).toContain('    通った: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 200）');
     expect(r.lines).toContain('    通った: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200）');
     expect(r.lines.at(-1)).toBe('みな在ります。何も打っていません');
@@ -1246,27 +1255,28 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(changes(w)).toEqual([]);
-    const at = w.printed.indexOf('8. 設定が宣言した container（heptascope）: 止まっている（起こす）');
+    const at = w.printed.indexOf('9. 設定が宣言した container（heptascope）: 止まっている（起こす）');
     expect(at).toBeGreaterThan(w.printed.indexOf('7. lightboard（画面）: 在る（動いている）'));
     expect(w.printed[0]).toMatch(/^起こす物があります/);
     const asked = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     await setup(asked.ctx, { check: false }, fakes(''));
-    const row = asked.w.printed.indexOf('8. 設定が宣言した container（heptascope）: 止まっている（起こす）');
+    const row = asked.w.printed.indexOf('9. 設定が宣言した container（heptascope）: 止まっている（起こす）');
     expect(asked.w.printed[row + 1]).toBe('    y で打つ: container start heptascope');
   });
 
   test('--check で 11 個がみな止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
-    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped' } };
+    const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped', 'local-issues.box': 'stopped' } };
     const { w, ctx } = declaredWorld({ 'heptascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
     const r = await setup(ctx, { check: true }, fakes());
     // みな止まっていれば、どれも確かめない（t-53kq の案 A）。
     expect(r).toEqual({
       lines: [
-        '9. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
+        '10. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
         '    確かめていない: castlist の /healthz（castlist が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: NATS の JetStream（NATS が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: artifact-shelf の /healthz（artifact-shelf が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: message-records の /healthz（message-records が止まっている。roster setup が起こした後に確かめる）',
+        '    確かめていない: local-issues の /healthz（local-issues が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: lightboard の入口（castlist が止まっている・artifact-shelf が止まっている・message-records が止まっている・lightboard が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）',
@@ -1286,8 +1296,9 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       '5. artifact-shelf（ページの置き場）: 止まっている（起こす）',
       '6. message-records（メッセージの記録）: 止まっている（起こす）',
       '7. lightboard（画面）: 止まっている（起こす）',
-      '8. 設定が宣言した container（authzdesk）: 止まっている（起こす: authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box）',
-      '8. 設定が宣言した container（heptascope）: 止まっている（起こす）',
+      '8. local-issues（ローカルの課題）: 止まっている（起こす）',
+      '9. 設定が宣言した container（authzdesk）: 止まっている（起こす: authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box）',
+      '9. 設定が宣言した container（heptascope）: 止まっている（起こす）',
     ]);
   });
 
@@ -1314,7 +1325,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const { w, ctx } = declaredWorld({ 'heptascope': 'running', 'authzdesk-pg.box': 'stopped', 'authzdesk.box': 'stopped' });
     const check = await setup(ctx, { check: true }, fakes());
     expect(check.status).toBe(0);
-    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 無い（setup は作らない）');
+    expect(w.printed).toContain('9. 設定が宣言した container（authzdesk）: 無い（setup は作らない）');
     expect(w.printed).toContain('    注: 無い: authzdesk-openfga.box。宣言した repo の docs の「動かす」で作る（宣言: authzdesk）。この環境は起こさない');
     expect(check.lines.at(-1)).toBe('宣言した container で無い物があります（setup は作りません。上の注）');
     expect(check.lines.some(l => l.includes('authzdesk（'))).toBe(false);
@@ -1332,12 +1343,12 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
 
-  test('--check で起こす物がある時は、無い物のある環境も段 9 に 1 行出す（review-1 の指摘 4）', async () => {
+  test('--check で起こす物がある時は、無い物のある環境も段 10 に 1 行出す（review-1 の指摘 4）', async () => {
     const { ctx } = declaredWorld({ ...RUNNING, 'heptascope': 'stopped', 'authzdesk-openfga.box': undefined });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）');
-    expect(r.lines).toContain('    確かめていない: authzdesk（setup が起こさない環境。上の段 8 の注）');
+    expect(r.lines).toContain('    確かめていない: authzdesk（setup が起こさない環境。上の段 9 の注）');
   });
 
   test('止めた手が infra.jsonl の最後の container には、名を添えて注を付ける', async () => {
@@ -1367,12 +1378,12 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(r.lines).toContain('    通らない: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200・動いていない: authzdesk-openfga.box）');
   });
 
-  test('前の段が「止まる」時は段 8 を見ず、打たない', async () => {
+  test('前の段が「止まる」時は段 9 を見ず、打たない', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     w.answers.set('container inspect castlist.box', { status: 1, stdout: '', stderr: 'Error: XPC connection error' });
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
-    expect(w.printed.join('\n')).not.toContain('8. 設定が宣言した');
+    expect(w.printed.join('\n')).not.toContain('9. 設定が宣言した');
     expect(changes(w)).toEqual([]);
   });
 
@@ -1393,7 +1404,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     const r = await setup(c, { check: true }, fakes());
     expect(changes(w)).toEqual([]);
     expect(r.status).toBe(0);
-    expect(w.printed).toContain('8. 設定が宣言した container（authzdesk）: 起こさない（守りの外の名がある）');
+    expect(w.printed).toContain('9. 設定が宣言した container（authzdesk）: 起こさない（守りの外の名がある）');
     expect(w.printed).toContain('    注: authzdesk-pg.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
     expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
   });
@@ -1415,7 +1426,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(changes(w)).toEqual(['container start heptascope']);
   });
 
-  test('lightboard の宣言が守りだけ（lightboard #58 の形。start・healthz・version が無い）なら、段 8 に行が出ず、段 9 も 8810 番を見ない', async () => {
+  test('lightboard の宣言が守りだけ（lightboard #58 の形。start・healthz・version が無い）なら、段 9 に行が出ず、段 10 も 8810 番を見ない', async () => {
     const { w, ctx } = declaredWorld(RUNNING);
     const seen: string[] = [];
     const f = fakes();
@@ -1434,7 +1445,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(seen.filter(u => u.includes(':8810'))).toEqual([]);
   });
 
-  test('段 3〜7 の名と、前の環境の名は、段 8 で 2 度起こさず注を出す（review-2 の提案 4）', async () => {
+  test('段 3〜8 の名と、前の環境の名は、段 9 で 2 度起こさず注を出す（review-2 の提案 4）', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     const c = withInfra(ctx, {
       heptascope: { guard: 'tpm', match: ['--name heptascope', '--name lightboard'], start: ['lightboard', 'heptascope'] },
@@ -1444,13 +1455,25 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
     expect(r.status).toBe(1);
     const text = w.printed.join('\n');
     expect(text).toContain('    注: lightboard は 段 7 で見るので、ここでは起こさない');
-    expect(text).toContain('8. 設定が宣言した container（zzz）: 起こす物が無い（上の注）');
+    expect(text).toContain('9. 設定が宣言した container（zzz）: 起こす物が無い（上の注）');
     expect(text).toContain('    注: heptascope は 環境 heptascope で見るので、ここでは起こさない');
     expect(text.match(/y で打つ: container start heptascope/g)).toHaveLength(1);
     expect(text).not.toContain('y で打つ: container start lightboard');
   });
 
-  // 版の file を持たない環境（viewer）。heptascope は版の file を持つので、t-vrwz から別の見方（下の「段 8 の版を上げる 1 行」）。
+  test('起こす名をみな段 3〜8 に譲った環境（local-issues の運びの欄を持つ組織の設定）は、段 9 の行も段 10 の確かめも出さない（local-27）', async () => {
+    const { w, ctx } = declaredWorld(RUNNING);
+    const c = withInfra(ctx, { 'local-issues': { guard: 'tpm', match: ['--name local-issues.box', 'container start local-issues.box'], start: ['local-issues.box'], healthz: 'http://127.0.0.1:8811/healthz' } });
+    const r = await setup(c, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    const text = [...w.printed, ...r.lines].join('\n');
+    expect(text).toContain('8. local-issues（ローカルの課題）: 在る（動いている）');
+    expect(text).not.toContain('設定が宣言した container（local-issues）');
+    expect(r.lines).toContain('    通った: local-issues の /healthz（http://127.0.0.1:8811/healthz・状態 200）');
+    expect(r.lines.filter(l => l.includes('local-issues'))).toHaveLength(1);
+  });
+
+  // 版の file を持たない環境（viewer）。heptascope は版の file を持つので、t-vrwz から別の見方（下の「段 9 の版を上げる 1 行」）。
   describe('版の注（t-cqm7）', () => {
     const versioned = (ctx: Context): Context => withInfra(ctx, {
       viewer: { guard: 'tpm', match: ['--name viewer', 'container start viewer'], start: ['viewer'], version: { container: 'viewer', docs: 'https://example.test/run.html', repo: '/repo/viewer' } },
@@ -1466,7 +1489,7 @@ describe('roster setup: 設定が宣言した container（段 8。t-cqm7）', ()
       const r = await setup(versioned(ctx), { check: true }, fakes());
       expect(r.status).toBe(0);
       expect(changes(w)).toEqual([]);
-      // 1 行を組むには registry の digest が要る（偽の docker は読めない答えを返す。組めた時は下の「段 8 の版を上げる 1 行」）。
+      // 1 行を組むには registry の digest が要る（偽の docker は読めない答えを返す。組めた時は下の「段 9 の版を上げる 1 行」）。
       expect(w.printed.join('\n')).toContain('    注: viewer: 動いている v0.1.0、repo の新しい版 v0.1.10。版を上げる 1 行は出さない（ghcr.io/uraitakahito/viewer:v0.1.10 の digest: registry を読めない（');
       expect(w.printed.join('\n')).toContain('）。版を上げる: https://example.test/run.html');
     });
@@ -1729,7 +1752,7 @@ describe('roster setup: 受け付けるのを待って起こす（infra の read
   test('--check は止まっている物を出して 10。待つ物は出さず、見にも行かない', async () => {
     const { w, ctx, f, log } = appWorld(STOPPED);
     expect((await setup(ctx, { check: true }, f)).status).toBe(10);
-    expect(w.printed).toContain('8. 設定が宣言した container（app）: 止まっている（起こす: app-db.box・app-search.box・app.box）');
+    expect(w.printed).toContain('9. 設定が宣言した container（app）: 止まっている（起こす: app-db.box・app-search.box・app.box）');
     expect(w.printed.join('\n')).not.toContain('待つ:');
     expect(log).toEqual([]);
   });
@@ -1754,7 +1777,7 @@ describe('realDeps.reach（TCP でつながるか。t-gc23）', () => {
   });
 });
 
-describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
+describe('roster setup: 段 9 の版を上げる 1 行（t-vrwz）', () => {
   const ARCH = process.arch === 'x64' ? 'amd64' : process.arch;
   const D_NEW = `sha256:${'a'.repeat(64)}`;
   const D_OLD = `sha256:${'b'.repeat(64)}`;
@@ -1792,7 +1815,7 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
   const single = (digest: string): string => JSON.stringify({ Descriptor: { digest, platform: { os: 'linux', architecture: ARCH } }, OCIManifest: { config: { size: 1 }, layers: [] } });
 
   /**
-   * 段 8 の環境 1 つ（名 name・宣言の repo /repo/<env>）を足した環境。docker は、最後の引数（と --verbose）で答える偽物。
+   * 段 9 の環境 1 つ（名 name・宣言の repo /repo/<env>）を足した環境。docker は、最後の引数（と --verbose）で答える偽物。
    * registry は、docker の答え（無ければ単一の manifest で D_NEW）。
    */
   function declaredUp(o: { env: string, name: string, running: string, tags: string, c: Record<string, unknown>, state?: 'running' | 'stopped', image?: ExecResult, docker?: Record<string, ExecResult> }): { w: World, ctx: Context, docker: string[][] } {
@@ -2023,10 +2046,10 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
   const file = (ctx: Context): string => rolesConfigFile(ctx.project);
   const adopted = (ctx: Context): InfraChange[] => ctx.state.lines<InfraChange>(ORG_CHANGES).filter(r => r.kind === 'adopt');
 
-  test('同梱の宣言は、roster の repo の設定と合わせて SHARED_INFRA の名をちょうど覆う（どの名も一方だけ）', () => {
+  test('同梱の宣言は、roster の repo の設定と合わせて SETUP_INFRA の名をちょうど覆う（どの名も一方だけ）', () => {
     const own = (rawConfig(join(repo, '.claude', 'roles', 'config.jsonc')).infra ?? {}) as Record<string, unknown>;
     const bundled = Object.keys(readRolesConfig(join(repo, 'cli', 'shared-infra.jsonc')).infra);
-    const shared = SHARED_INFRA as readonly string[];
+    const shared = SETUP_INFRA as readonly string[];
     expect(bundled.filter(n => own[n] !== undefined)).toEqual([]);
     expect(bundled.filter(n => !shared.includes(n))).toEqual([]);
     expect(shared.filter(n => own[n] === undefined && !bundled.includes(n))).toEqual([]);
@@ -2038,7 +2061,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
-    expect(text).toContain(`宣言. 基盤の container の守り（組織の設定）: 無い名を書く（${file(ctx)}）: ${SHARED_INFRA.join('・')}`);
+    expect(text).toContain(`宣言. 基盤の container の守り（組織の設定）: 無い名を書く（${file(ctx)}）: ${SETUP_INFRA.join('・')}`);
     expect(text).toContain('作る・起こす物があります');
     expect(readFileSync(file(ctx), 'utf8')).toBe(before);
     expect(adopted(ctx)).toEqual([]);
@@ -2050,9 +2073,9 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(0);
     expect(f.asked).toEqual(['上の「書く」を書きますか [y/N] ']);
-    expect(w.printed).toContain(`    書く: 組織の設定に ${SHARED_INFRA.join('・')} の守りの宣言`);
+    expect(w.printed).toContain(`    書く: 組織の設定に ${SETUP_INFRA.join('・')} の守りの宣言`);
     const written = readRolesConfig(file(ctx)).infra;
-    expect(Object.keys(written).sort()).toEqual([...SHARED_INFRA].sort());
+    expect(Object.keys(written).sort()).toEqual([...SETUP_INFRA].sort());
     expect(written.castlist?.guard).toBe('ceo-only');
     expect(readRolesConfig(file(ctx)).castlist).toBe(CASTLIST);
     const [row] = adopted(ctx);
@@ -2094,7 +2117,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     await setup(ctx, { check: false }, fakes());
     const written = readRolesConfig(file(ctx)).infra;
     expect(written.castlist?.match).toEqual(own.match);
-    expect(Object.keys(written).sort()).toEqual([...SHARED_INFRA].sort());
+    expect(Object.keys(written).sort()).toEqual([...SETUP_INFRA].sort());
   });
 
   test('1 班の形で setup → 手で減らす: 控えが守りを残す（plan-5 の 1 班の形）', async () => {
@@ -2119,7 +2142,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     expect(() => infraAdopt(ctx, ['nats'], { from: ctx.root, note: 'x' })).toThrow(/DevOps Engineer メンバーだけ/);
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
-    expect(Object.keys(readRolesConfig(rolesConfigFile(org)).infra).sort()).toEqual([...SHARED_INFRA].sort());
+    expect(Object.keys(readRolesConfig(rolesConfigFile(org)).infra).sort()).toEqual([...SETUP_INFRA].sort());
     expect(readRolesConfig(file(team)).infra).toEqual({});
     expect(adopted(ctx)).toHaveLength(1);
   });

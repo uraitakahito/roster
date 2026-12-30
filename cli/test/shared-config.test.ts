@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { serviceRuns } from '../src/commands/setup.ts';
 import { composeRolesConfig, readConfigSources, type InfraEnv } from '../src/config.ts';
 import { parseJsonc } from '../src/jsonc.ts';
-import { absentOptionalNames, type CopySource, copyLines, copyPlan, extraSharedNames, findCopySource, OPTIONAL_SHARED_INFRA, SHARED_INFRA, sharedGaps, sharedInfraWarning, writeCopy, type SourceLookup } from '../src/shared-config.ts';
+import { absentOptionalNames, type CopySource, copyLines, copyPlan, extraSharedNames, findCopySource, OPTIONAL_SHARED_INFRA, SETUP_INFRA, SHARED_INFRA, sharedGaps, sharedInfraWarning, writeCopy, type SourceLookup } from '../src/shared-config.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
 // match の字は作り物（試験の字が、共有の物を止める命令に見えないように）。
@@ -299,13 +299,23 @@ describe('sharedInfraWarning', () => {
 });
 
 describe('共有の物の一覧の漏れ', () => {
-  test('roster setup が作る物は、みな SHARED_INFRA に在る', () => {
+  test('roster setup が作る物は、みな SETUP_INFRA に在る（local-issues は OPTIONAL_SHARED_INFRA に残す。local-27）', () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-shared-setup-')));
     const root = join(import.meta.dirname, '..', '..');
     const runs = serviceRuns({ root, now: () => new Date(), project: dir, config: composeRolesConfig(dir) }, CASTLIST);
     // メッセージの記録の環境の名は、前の名の物を片付けるまで pagetray のまま（AI-110）。
     const envOf = (name: string): string => name === 'message-records' ? 'pagetray' : name;
-    expect(Object.keys(runs).map(envOf).filter(name => !(SHARED_INFRA as readonly string[]).includes(name))).toEqual([]);
+    expect(Object.keys(runs).map(envOf).filter(name => !(SETUP_INFRA as readonly string[]).includes(name))).toEqual([]);
+    // setup の作る名でも、local-issues は基盤の名（写す元を探す時に、みな要る名）に入れない。入れると local-issues の無い folder を写す元と見なくなる。
+    expect(SETUP_INFRA.filter(name => !(SHARED_INFRA as readonly string[]).includes(name))).toEqual(['local-issues']);
+    expect(OPTIONAL_SHARED_INFRA).toContain('local-issues');
+  });
+
+  test('local-issues の宣言の無い写す元も、findCopySource は見つける（local-27）', () => {
+    const dir = join(home, 'no-local-issues');
+    write(dir, { castlist: CASTLIST, infra: allShared() });
+    const r = findCopySource(join(dir, 'roster-worktrees'), home);
+    expect(r.kind).toBe('found');
   });
 
   test('extraSharedNames: 写す元の直下の、共有の物の repo の設定が宣言して一覧に無い名（repo の設定を直に読む。local-13 の段 5）', () => {
