@@ -71,6 +71,15 @@ describe('roster infra diff', () => {
 });
 
 describe('roster infra adopt', () => {
+  test('運びの欄を写したと出すのは、替わった欄がある時だけ（local-13 の段 3 の数えの食い違い）', () => {
+    infraAdopt(ownerDevops(), [], { from: clone(), note: '1 度目', all: true });
+    const first = records().at(-1)?.detail ?? [];
+    expect(first).toContain('builder: +match "container builder stop"（運びの欄 start・version を写した）');
+    expect(first.find(d => d.startsWith('nats:'))).not.toContain('運びの欄');
+    infraAdopt(ownerDevops(), [], { from: clone(), note: '2 度目', all: true });
+    expect(records().at(-1)?.detail).toEqual(expect.arrayContaining(['nats: 守りの欄は同じ', 'builder: 守りの欄は同じ']));
+  });
+
   test('持ち主の DevOps だけが打てる（ほかの班の DevOps・ほかの役・組織の形の CEO の terminal は断る）', () => {
     const options = { from: clone(), note: 'x', all: true };
     expect(() => infraAdopt(as('devops-engineer', ai()), [], options)).toThrow(/持ち主（engineering）の DevOps Engineer メンバーだけ/);

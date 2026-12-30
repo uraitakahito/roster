@@ -30,6 +30,7 @@ import { isPinnedName, pinnedImage, readPinned, sameImage, type PinnedName } fro
 import { tagDigest } from './image.ts';
 import { CARRY_ENV, declaredRun, type ImageDefaults } from '../declared-run.ts';
 import type { Probe, Read } from '../probe.ts';
+import { infraDiffHead, missingSharedInfra, writeSharedInfra } from '../org-adopt.ts';
 import { ROLES } from '../protocol.ts';
 import { CLI_NAMES, insideCli } from '../session.ts';
 import { shellQuote } from '../shell.ts';
@@ -142,6 +143,8 @@ interface Row {
   outside?: boolean
   /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
+  /** 組織の設定に書く、基盤の container の守りの宣言の名（y で、作る手の前に書く。local-13 の段 4）。 */
+  declare?: string[]
 }
 
 /** メッセージの記録の container の名（AI-110 で pagetray.box から替えた）。 */
@@ -558,6 +561,21 @@ function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>):
     });
 }
 
+/**
+ * 基盤の守りの宣言の行（local-13 の段 4）: setup が作る基盤の container（SHARED_INFRA）の守りの宣言が、組織の設定（1 班の形なら project の設定）に
+ * 無ければ、y で作る手の前に書く（足すだけ。roster infra adopt と同じ道で、記録の行と書く前の控えが残る）。clone の repo の宣言が組織に足りなければ、数を注に出す。
+ */
+function declarationRow(ctx: Context): Row[] {
+  const missing = missingSharedInfra(ctx);
+  // 組織を決められない時（状態の folder が組織・project の物でない）は、行を出さない（書かない側に倒す。--check を打つメンバーの $ROSTER_STATE など）。
+  if (missing === undefined) return [];
+  const title = '宣言. 基盤の container の守り（組織の設定）';
+  const notes = infraDiffHead(ctx);
+  // みな在れば、clone の差の注がある時だけ行を出す（一覧を長くしない）。
+  if (missing.names.length === 0) return notes.length === 0 ? [] : [{ title, state: `在る（${missing.files.config}）`, actions: [], notes }];
+  return [{ title, state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: [...notes, '書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names }];
+}
+
 /** 段 3〜7 の container の名（前の名も）→ 見る段（2 度起こさない。review-2 の提案 4）。 */
 function coreNames(services: Service[]): Map<string, string> {
   const taken = new Map<string, string>();
@@ -572,13 +590,54 @@ function coreNames(services: Service[]): Map<string, string> {
 /** 新しい版の tag の形（rc などを除く。review-6 の指摘 6）。 */
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 
-/** 宣言した repo の本体の checkout の、最も新しい release の tag（読めなければ undefined）。 */
-function latestTag(ctx: Context, v: DeclaredVersion): string | undefined {
-  if (v.repo === undefined) return undefined;
-  const tags = ctx.exec('git', ['-C', v.repo, 'tag', '--list', 'v*']);
-  if (tags.status !== 0) return undefined;
-  return tags.stdout.split('\n').map(t => t.trim()).filter(t => RELEASE_TAG.test(t)).sort(compare).at(-1);
+/** 最も新しい release の tag と、読んだ元（clone の folder か GitHub の owner/repo）。 */
+interface LatestTag {
+  tag: string
+  /** clone なら folder の path、GitHub なら owner/repo。 */
+  from: string
+  github: boolean
 }
+
+/** tag の名の並びから、最も新しい release の tag。 */
+const newestRelease = (names: string[]): string | undefined => names.filter(t => RELEASE_TAG.test(t)).sort(compare).at(-1);
+
+/** GitHub の tag を読む上限（ミリ秒。setup --check を長く止めない）。 */
+const GITHUB_TAGS_TIMEOUT_MS = 15_000;
+
+/**
+ * 最も新しい release の tag（local-13 の段 4）: 宣言した repo の clone（本体の checkout）が在ればその tag、読めなければ version.repo の GitHub の repo の tag
+ * （git ls-remote。公開の repo なら認証は要らない）。どちらも読めなければ undefined（版の注を出さずに飛ばす）。
+ */
+function latestTag(ctx: Context, v: DeclaredVersion): LatestTag | undefined {
+  // 1 回の setup の中で、同じ元は 1 度だけ読む（declaredUpgrade と versionNoteOf が同じ環境で続けて呼ぶ。読めなかった答えも覚える。review-11 の提案 2）。
+  const key = `${v.repo ?? ''}\u0000${v.github ?? ''}`;
+  if (tagCache.has(key)) return tagCache.get(key);
+  const found = readLatestTag(ctx, v);
+  tagCache.set(key, found);
+  return found;
+}
+
+/** latestTag の覚え（setup の始めに空にする）。 */
+const tagCache = new Map<string, LatestTag | undefined>();
+
+/** 元を読んで、最も新しい release の tag（latestTag の覚えの裏）。 */
+function readLatestTag(ctx: Context, v: DeclaredVersion): LatestTag | undefined {
+  if (v.repo !== undefined) {
+    const tags = ctx.exec('git', ['-C', v.repo, 'tag', '--list', 'v*']);
+    const tag = tags.status === 0 ? newestRelease(tags.stdout.split('\n').map(t => t.trim())) : undefined;
+    if (tag !== undefined) return { tag, from: v.repo, github: false };
+  }
+  if (v.github === undefined) return undefined;
+  const remote = ctx.exec('git', ['ls-remote', '--tags', '--refs', `https://github.com/${v.github}.git`, 'refs/tags/v*'], { timeout: GITHUB_TAGS_TIMEOUT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  if (remote.status !== 0) return undefined;
+  const tag = newestRelease(remote.stdout.split('\n').map(l => l.split('\t')[1]?.replace(/^refs\/tags\//, '') ?? ''));
+  return tag === undefined ? undefined : { tag, from: v.github, github: true };
+}
+
+/** 動いている版が、読んだ tag より新しい時の注（clone なら pull を勧め、GitHub なら repo の名を確かめる）。 */
+const aheadNote = (name: string, running: string, latest: LatestTag): string => latest.github
+  ? `${name}: 動いている ${running} が、GitHub（${latest.from}）の tag の最も新しい版 ${latest.tag} より新しい（宣言の version.repo が違う repo を指していないか見る）`
+  : `${name}: 動いている ${running} が、repo（${latest.from}）の tag の最も新しい版 ${latest.tag} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`;
 
 /**
  * 版の注（t-cqm7）: 動いている版（tag か image の label）と、宣言した repo の本体の checkout の最も新しい release の tag を比べる。
@@ -586,12 +645,12 @@ function latestTag(ctx: Context, v: DeclaredVersion): string | undefined {
  */
 function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): string | undefined {
   const running = tagVersion(reference) ?? inspectImage(ctx, reference).version;
-  const latest = latestTag(ctx, v);
-  if (running === undefined || latest === undefined) return undefined;
-  const order = compare(running, latest);
+  const found = latestTag(ctx, v);
+  if (running === undefined || found === undefined) return undefined;
+  const order = compare(running, found.tag);
   // tag は image より先に在る（release は tag の push で起きる）ので「通ってから」を添える（review-6 の指摘 4）。
-  if (order < 0) return `${v.container}: 動いている ${running}、repo の新しい版 ${latest}（release の workflow が通ってから）。版を上げる: ${v.docs}`;
-  if (order > 0) return `${v.container}: 動いている ${running} が、repo（${v.repo}）の tag の最も新しい版 ${latest} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`;
+  if (order < 0) return `${v.container}: 動いている ${running}、repo の新しい版 ${found.tag}（release の workflow が通ってから）。版を上げる: ${v.docs}`;
+  if (order > 0) return aheadNote(v.container, running, found);
   return undefined;
 }
 
@@ -610,7 +669,8 @@ function declaredUpgrade(ctx: Context, d: Omit<Declared, 'absent'>, v: DeclaredV
   const name = v.container;
   const image = inspectImage(ctx, reference);
   const running = tagVersion(reference) ?? image.version;
-  const latest = latestTag(ctx, v);
+  const found = latestTag(ctx, v);
+  const latest = found?.tag;
   const notes: string[] = [];
   let target: { version: string, image: string } | undefined;
   if (isPinnedName(name)) {
@@ -624,9 +684,9 @@ function declaredUpgrade(ctx: Context, d: Omit<Declared, 'absent'>, v: DeclaredV
     target = { version: pinned.version, image: pinnedImage(ctx.root, name) };
   }
   else {
-    if (running === undefined || latest === undefined) return undefined;
+    if (running === undefined || found === undefined || latest === undefined) return undefined;
     const order = compare(running, latest);
-    if (order > 0) return { notes: [`${name}: 動いている ${running} が、repo（${v.repo ?? ''}）の tag の最も新しい版 ${latest} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`] };
+    if (order > 0) return { notes: [aheadNote(name, running, found)] };
     if (order === 0) return undefined;
     const repo = imageRepo(reference);
     const read = tagDigest(repo, latest, ctx.exec, ctx.env);
@@ -741,7 +801,7 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
 
 /** 段の一覧を作る（読むだけ）。container system が止まっていれば、その先は起こしてから見る。 */
 function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, legacy?: string[], steps?: string[], declared?: Declared[], waiting?: Map<CoreKey, string> } {
-  const rows: Row[] = [];
+  const rows: Row[] = declarationRow(ctx);
   const version = exec(ctx, ['--version']);
   if (version.status !== 0) {
     rows.push({ title: '0. Apple Container', state: '無い', actions: [], notes: [], blocked: 'container の命令がありません。Apple Container を入れてから（https://github.com/apple/container/releases の installer。管理者のパスワードを聞かれる）、もう 1 度 roster setup を打ってください' });
@@ -833,6 +893,7 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
   for (const r of rows) {
     out.push(`${r.title}: ${r.state}`);
     if (!check) {
+      if (r.declare !== undefined) out.push(`    書く: 組織の設定に ${r.declare.join('・')} の守りの宣言`);
       for (const a of r.actions) {
         for (const w of a.after ?? []) out.push(`    待つ: ${waitLabel(w)}`);
         out.push(`    ${ACTION_HEAD}: ${a.argv.map(shellQuote).join(' ')}`);
@@ -1091,6 +1152,7 @@ function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
 export async function setup(ctx: Context, options: { check: boolean }, deps: SetupDeps = realDeps): Promise<{ lines: string[], status: number }> {
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
+  tagCache.clear();
   /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
   let startsAllowed = false;
   const raised = new Set<string>();
@@ -1098,9 +1160,10 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     const { rows, deferred, legacy = [], steps = [], declared = [], waiting = new Map<CoreKey, string>() } = survey(ctx, url);
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
+    const writes = rows.flatMap(r => r.declare ?? []);
     const held = rows.some(r => r.held === true);
-    if (options.check && blocked === undefined && todo.length > 0) {
-      ctx.print([...setupHint(ctx, { creates: !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
+    if (options.check && blocked === undefined && (todo.length > 0 || writes.length > 0)) {
+      ctx.print([...setupHint(ctx, { creates: writes.length > 0 || !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
       // container system が止まっている間は、どれも見られない。
       if (deferred) return { lines: absentNote(rows), status: 10 };
       // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
@@ -1111,22 +1174,34 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       };
     }
     ctx.print(render(rows, deferred, steps, options.check));
-    if (todo.length === 0 && blocked === undefined) {
+    if (todo.length === 0 && writes.length === 0 && blocked === undefined) {
       const v = await verify(ctx, deps, url, legacy, declared);
       return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows)], status: v.ok ? 0 : 1 };
     }
     if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
-    if (blocked !== undefined && todo.length === 0) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
-    if (startsAllowed && blocked === undefined && !held && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
+    if (blocked !== undefined && todo.length === 0 && writes.length === 0) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
+    if (startsAllowed && blocked === undefined && !held && writes.length === 0 && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
     else {
       if (startsAllowed) ctx.print([`${ASK_AGAIN}のどれかが見つかったので、もう 1 度聞きます`]);
+      // 宣言を書く物があれば、打つ前に書く（local-13 の段 4）。
+      const writing = writes.length === 0 ? '' : '上の「書く」を書き、';
       const question = deferred
-        ? `上の「${ACTION_HEAD}」を打ち、続けて 2〜8 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
-        : `上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
+        ? `${writing}上の「${ACTION_HEAD}」を打ち、続けて 2〜8 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
+        : todo.length === 0
+          ? `上の「書く」を書きますか [y/N] `
+          : `${writing}上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
       const answer = await deps.ask(question);
       if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません'], status: 1 };
     }
     startsAllowed = deferred;
+    if (writes.length > 0) {
+      try {
+        ctx.print(writeSharedInfra(ctx, writes));
+      }
+      catch (e) {
+        return { lines: [`書けなかった: 組織の設定の基盤の守りの宣言: ${(e as Error).message}`, REST_UNDONE], status: 1 };
+      }
+    }
     for (const a of todo) {
       for (const w of a.after ?? []) {
         ctx.print([`待っています: ${waitLabel(w)}`]);

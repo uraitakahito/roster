@@ -12,6 +12,7 @@ import { mcpGuardRaw, ORG_CHANGES, ORG_GOOD, type InfraChange } from './org-infr
 import { orgStateDir } from './org.ts';
 import { roleOf, selfOf } from './self.ts';
 import { scanCommand, splitCommands } from './shell.ts';
+import { SHARED_INFRA } from './shared-config.ts';
 import { TpmError } from './skill-sets.ts';
 import type { RoleName } from './protocol.ts';
 
@@ -126,7 +127,7 @@ const strictest = (a: Guard, b: Guard): Guard => GUARDS.indexOf(a) >= GUARDS.ind
 const RUN_FIELDS = ['start', 'healthz', 'healthzSeconds', 'ready', 'version'] as const;
 
 /** 1 つの環境の取り込み: 今の組織の宣言（無ければ undefined）に、元の宣言を足す（remove なら元の守りの欄に揃える）。替わった項の字も返す。 */
-function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, github: string | undefined): { env: InfraEnv, added: string[], removed: string[] } {
+function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, github: string | undefined): { env: InfraEnv, added: string[], removed: string[], runCopied: string[] } {
   const match = remove ? [...src.match] : [...new Set([...org?.match ?? [], ...src.match])];
   const guard = remove || org === undefined ? src.guard : strictest(org.guard, src.guard);
   const owner = org?.owner ?? src.owner;
@@ -145,7 +146,10 @@ function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, git
     ...(org?.owner === undefined && owner !== undefined ? [`owner ${owner}（元の宣言から写した）`] : []),
   ];
   const removed = (org?.match ?? []).filter(m => !match.includes(m)).map(m => `match ${JSON.stringify(m)}`);
-  return { env, added, removed };
+  // 運びの欄が替わったか（書く形で比べる。替わらない時に「写した」と出さない。local-13 の段 3 の数えの食い違い）。
+  const was = org === undefined ? {} : declOf(org);
+  const now = declOf(env);
+  return { env, added, removed, runCopied: RUN_FIELDS.filter(f => JSON.stringify(was[f]) !== JSON.stringify(now[f])) };
 }
 
 /** 取り込みの答え。 */
@@ -180,7 +184,14 @@ export function infraAdopt(ctx: Context, names: string[], options: AdoptOptions)
   if (refused !== undefined) throw new TpmError(refused);
   if (options.note.trim() === '') throw new TpmError('--note に取り込む訳を書いてください（--remove なら、減らすと決めた Director の言葉。組織の無い 1 班の形では CEO の言葉）');
   if (!options.all && names.length === 0 && (options.mcp ?? []).length === 0) throw new TpmError('取り込む環境の名か --mcp <名>、または --all を書いてください');
-  const source = readDeclSource(ctx, options.from);
+  return adoptFrom(ctx, files, readDeclSource(ctx, options.from), names, options);
+}
+
+/**
+ * 取り込みの本体（打てる者の確かめは呼ぶ側。infraAdopt と roster setup の基盤の宣言の書き込み）: 控えの守りを戻し、元の宣言を足し、
+ * 書いた後の設定を確かめてから、書く前の控え・組織の設定・控え・記録の行の順に書く。
+ */
+function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: string[], options: Omit<AdoptOptions, 'from'>): string[] {
   const envNames = options.all ? Object.keys(source.config.infra) : names;
   const srcMcp = mcpGuardRaw(source.config);
   const mcpNames = options.all ? Object.keys(srcMcp) : options.mcp ?? [];
@@ -214,9 +225,10 @@ export function infraAdopt(ctx: Context, names: string[], options: AdoptOptions)
       }
       continue;
     }
-    const { env, added, removed } = adoptEnv(effective(name), src, options.remove === true, source.github);
+    const { env, added, removed, runCopied } = adoptEnv(effective(name), src, options.remove === true, source.github);
     infraEdits[name] = declOf(env);
-    detail.push(`${name}: ${[...added.map(a => `+${a}`), ...removed.map(r => `-${r}`)].join(' ') || '守りの欄は同じ（運びの欄を写した）'}`);
+    const guards = [...added.map(a => `+${a}`), ...removed.map(r => `-${r}`)].join(' ');
+    detail.push(`${name}: ${guards === '' ? '守りの欄は同じ' : guards}${runCopied.length === 0 ? '' : `（運びの欄 ${runCopied.join('・')} を写した）`}`);
   }
   const mcpEdits: Record<string, unknown> = {};
   const orgMcp = mcpGuardRaw(before);
@@ -287,6 +299,40 @@ export function infraAdopt(ctx: Context, names: string[], options: AdoptOptions)
     `  書く前の控え: ${historyDir}`,
     `  戻す: CEO が Claude Code の外の terminal で、${join(historyDir, 'config.jsonc')} を ${files.config} へ、${join(historyDir, ORG_GOOD)} を ${files.good} へ写す（2 つとも）`,
   ];
+}
+
+/** roster setup が組織の設定に書く、基盤の container の守りの宣言の同梱の file（roster の repo の設定に無い物。local-13 の段 4）。 */
+export const sharedInfraFile = (root: string): string => join(root, 'cli', 'shared-infra.jsonc');
+
+/**
+ * 基盤の container（SHARED_INFRA）の守りの宣言の元: roster の repo の設定のうち SHARED_INFRA の名と、同梱の file（cli/shared-infra.jsonc）を合わせた物。
+ * どの名も、どちらか一方だけが宣言する（試験が見る）。
+ */
+export function sharedInfraSource(ctx: Pick<Context, 'exec' | 'root'>): DeclSource {
+  const own = readRolesConfig(rolesConfigFile(ctx.root));
+  const bundled = readRolesConfig(sharedInfraFile(ctx.root));
+  const infra = Object.fromEntries((SHARED_INFRA as readonly string[]).flatMap((name) => {
+    const env = own.infra[name] ?? bundled.infra[name];
+    return env === undefined ? [] : [[name, env]];
+  }));
+  const commit = ctx.exec('git', ['-C', ctx.root, 'rev-parse', 'HEAD']);
+  return { label: `roster の同梱の宣言（${rolesConfigFile(ctx.root)} と ${sharedInfraFile(ctx.root)}）`, config: { ...bundled, infra, mcp: {} }, ...(commit.status === 0 ? { commit: commit.stdout.trim() } : {}) };
+}
+
+/** 組織の設定に無い基盤の container の守りの宣言（roster setup が書く名）。組織を決められなければ undefined。 */
+export function missingSharedInfra(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): { files: OrgFiles, names: string[] } | undefined {
+  const files = orgFiles(ctx);
+  if (files === undefined) return undefined;
+  const declared = existsSync(files.config) ? readRolesConfig(files.config).infra : {};
+  return { files, names: SHARED_INFRA.filter(name => declared[name] === undefined) };
+}
+
+/**
+ * roster setup（CEO の terminal。打てる者は setup が確かめる）が、組織の設定に無い基盤の container の守りの宣言を、adopt と同じ道で書く
+ * （足すだけ。記録の行と書く前の控えが残る。local-13 の段 4）。
+ */
+export function writeSharedInfra(ctx: Context, names: string[]): string[] {
+  return adoptFrom(ctx, requireOrgFiles(ctx), sharedInfraSource(ctx), names, { note: 'roster setup: 組織の設定に無い基盤の container の守りの宣言を書いた（無い名だけ）' });
 }
 
 /** 控えを、守りの宣言の設定として読む（無ければ undefined）。 */
@@ -411,6 +457,21 @@ export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'e
     ...lines,
     ...(count === 0 ? [] : ['取り込むのは持ち主の DevOps Engineer メンバー: roster infra adopt <環境> --from <repo の folder か owner/repo> --note "<訳>"（頼む時は、この出力を添えて roster ask tpm）']),
   ];
+}
+
+/**
+ * roster infra diff の 1 行目を、足りない時だけ（roster setup --check の注と roster start --verbose の 1 行。local-13 の段 4）。
+ * 組織の守りを重ねて読んでいない時と、読めない時は出さない。
+ */
+export function infraDiffHead(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): string[] {
+  if (ctx.config.orgInfra === undefined) return [];
+  try {
+    const [head = ''] = infraDiff(ctx);
+    return /足りない宣言: \d+ 件/.test(head) ? [`${head}（roster infra diff で見る。取り込むのは持ち主の DevOps Engineer メンバー）`] : [];
+  }
+  catch {
+    return [];
+  }
 }
 
 /** 組織の層（控え・今の組織の設定）だけを合わせた infra と mcp の守り。 */
