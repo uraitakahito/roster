@@ -7,7 +7,7 @@ import { createContext } from '../src/context.ts';
 import { touched } from '../src/guard.ts';
 import { mcpDenies, memberServers, touchesProtected } from '../src/mcp.ts';
 import { orgStateDir } from '../src/org.ts';
-import { composeFolderWithOrg, ORG_CHANGES, ORG_GOOD, type InfraChange } from '../src/org-infra.ts';
+import { composeFolderWithOrg, ORG_CHANGES, readOrgLayer, ORG_GOOD, type InfraChange } from '../src/org-infra.ts';
 import { findCopySource, SHARED_INFRA } from '../src/shared-config.ts';
 import { State } from '../src/state.ts';
 
@@ -256,7 +256,7 @@ describe('書かない読み方の層（roster start が写す元を探す時。
     expect(files()).toEqual([ORG_CHANGES, ORG_GOOD].sort());
   });
 
-  test('控えが在る時に、組織の設定を手で減らしても・控えと組織が違っても、記録の行を足さない（控えで守るのは同じ）', () => {
+  test('控えが在る時に、組織の設定を手で減らしても・組織の設定が読めなくても、記録の行を足さない（控えで守るのは同じ）', () => {
     fromAi();
     const before = records();
     put('engineering', { org: true, infra: { nats: { guard: 'free', match: ['nats'], owner: 'engineering' } } });
@@ -264,9 +264,9 @@ describe('書かない読み方の層（roster start が写す元を探す時。
     expect(c.infra.castlist).toMatchObject({ guard: 'ceo-only' });
     expect(c.orgInfra?.notes[0]).toMatch(/控えより減っています/);
     expect(records()).toEqual(before);
-    // 組織の設定が読めない時（控えだけで守る）も書かない。
+    // 組織の設定が読めない時（控えだけで守る）も書かない。組織を探す findOrg は読めない設定を組織と見ないので、組織の状態の folder を名指して読む。
     put('engineering', '{ "org": true, "infra": ');
-    expect(composeFolderWithOrg(ai(), env).orgInfra?.notes[0]).toMatch(/読めません/);
+    expect(readOrgLayer(state(), ai(), env, undefined, new Date(), false)?.notes[0]).toMatch(/読めません/);
     expect(records()).toEqual(before);
     // 書く読み方なら、同じ差を記録に残す（試験の照らし）。
     put('engineering', { org: true, infra: { nats: { guard: 'free', match: ['nats'], owner: 'engineering' } } });
