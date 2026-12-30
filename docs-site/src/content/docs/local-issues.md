@@ -44,6 +44,6 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 
 ## 外へ出す字の守り
 
-ローカルの課題の番号と題は、会社の repo・gist へ出さない。`gh pr create` などの外へ出す命令と `roster push` は、出す字を local-issues の `CheckOutbound` に照らし、当たれば止める。MCP の道具と字を外へ送る道具（`SendMessage`・cloud で起こす `Agent` など）の入力も、書く先を読めないので、出してよい owner の一覧に依らず当てる（GitHub に届かないと確かめた道具は名で通す）。課題管理が GitHub の Issue の project では、roster の命令が Issue へ書く記録も書く前に当てる。メンバーの shell から `claude`・`codex` を起こす命令は guard が止める（起こした CLI に守りが効かないため）。**CEO が自分で起こす Claude Code には守りが無い**（hook は roster が起こす claude にだけ付く）。細目は [メンバーのあいだの決まり](/protocol/#守りごとの細目) の「ローカルの課題の字を外へ出す命令」と「local-issues の口へ直に書く命令」。
+ローカルの課題の番号と題は、会社の repo・gist へ出さない。`gh pr create` などの外へ出す命令と `roster push` は、出す字を local-issues の `CheckOutbound` に照らし、当たれば止める。MCP の道具と字を外へ送る道具（`SendMessage`・cloud で起こす `Agent` など）の入力も、書く先を読めないので、出してよい owner の一覧に依らず当てる（GitHub に届かないと確かめた道具は名で通す。`SendMessage` は、宛先が手元のサブエージェントの id と写しで分かる時だけ通す）。課題管理が GitHub の Issue の project では、roster の命令が Issue へ書く記録も書く前に当てる。メンバーの shell から `claude`・`codex` を起こす命令は guard が止める（起こした CLI に守りが効かないため）。**CEO が自分で起こす Claude Code には守りが無い**（hook は roster が起こす claude にだけ付く）。細目は [メンバーのあいだの決まり](/protocol/#守りごとの細目) の「ローカルの課題の字を外へ出す命令」と「local-issues の口へ直に書く命令」。
 
 公開の repo の試験と例には、作り物の番号と名（`local-1`・`EXAMPLE-1`・`example-org/repo#3`）だけを使う。

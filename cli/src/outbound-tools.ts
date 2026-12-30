@@ -3,9 +3,10 @@
 // 通すのは、GitHub に届かないと確かめた道具（PASS_TOOLS。道具の名で並べる。server まるごとでは通さない）と、設定の mcp 欄で宣言した server
 // （127.0.0.1・localhost だけ。mcp.ts の MCP_URL）の道具。CEO の決め（t-24xf の confirm-1 の項目 2「B. 確かめた道具は名で通す」）。
 // local-issues が応えない時は、当てる道具を止める（今の outboundGuard と同じ。CEO の添え「JiraやGitHubの機能は利用できなくなって問題ないです」）。
-import { readFileSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
+import { subagentTranscript } from './fork-agent-guard.ts';
 import { OUTBOUND_TOOLS, type Verdict } from './guard.ts';
 import { judgeTarget, unknownReason } from './outbound.ts';
 
@@ -145,6 +146,32 @@ export function outboundTool(toolName: string, input: Record<string, unknown>, m
   return (OUTBOUND_TOOLS as readonly string[]).includes(toolName);
 }
 
+/** harness が付けるサブエージェントの id の形（名・`[ref]` 付きの名と分ける）。 */
+const AGENT_ID = /^[a-z0-9]{8,64}$/;
+
+/**
+ * SendMessage の宛先が、この session の手元のサブエージェントと確かに分かるか（t-ga44。remote でない Agent の prompt を当てない決まりと揃える）。
+ * 手元と見るのは 2 つだけ: 宛先が id で、この session の写しの folder に subagents/agent-（id）.jsonl が在る時と、
+ * 自分がサブエージェント（hook の入力に agent_id が在る）で、宛先が main の時。名では見分けない（名は相手の session が自分で付ける札で、
+ * 同じ名の別の session・cloud の session に解かれうる）。読めない・形の違う時は当てる側に倒す（fork-agent-guard の、読めなければ通す形とは逆）。
+ */
+export function localSend(input: Record<string, unknown>, stdin: string): boolean {
+  const to = input.to;
+  if (typeof to !== 'string') return false;
+  let hook: { transcript_path?: unknown, agent_id?: unknown };
+  try {
+    hook = JSON.parse(stdin) as typeof hook;
+  }
+  catch {
+    return false;
+  }
+  if (to === 'main') return typeof hook.agent_id === 'string' && hook.agent_id !== '';
+  if (!AGENT_ID.test(to) || typeof hook.transcript_path !== 'string' || hook.transcript_path === '') return false;
+  // 自分がサブエージェントなら、transcript_path は自分の写し（…/subagents/agent-（自分の id）.jsonl）で、手元の兄弟は同じ folder に在る。
+  const own = typeof hook.agent_id === 'string' && basename(hook.transcript_path) === `agent-${hook.agent_id}.jsonl`;
+  return existsSync(own ? join(dirname(hook.transcript_path), `agent-${to}.jsonl`) : subagentTranscript(hook.transcript_path, to));
+}
+
 /** 止める訳（字が当たった）。 */
 const MATCHED = (tool: string, keys: string[]): string =>
   `${tool} の入力に、ローカルの課題（local-issues）の ${keys.join('・')} が在ります。この道具は書く先を字で読めないので、出してよい owner の一覧に依らず当てます。ローカルの課題の番号・題・中身を、会社の repo へ届きうる道具へ渡さないでください（protocol.md の「ローカルの課題の字を外へ写さない」）。字を除いてから打ち直します。subagent に渡す字なら、番号と題を除くか、file に書いて path で渡します（remote でない Agent の prompt は当てません）。`;
@@ -159,6 +186,7 @@ export async function outboundToolGuard(ctx: Pick<Context, 'env' | 'clients'>, s
   const input = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   const script = tool === 'Workflow' ? workflowScript(input, typeof cwd === 'string' ? cwd : undefined) : undefined;
   if (!outboundTool(tool, input, mcpServers, script)) return undefined;
+  if (tool === 'SendMessage' && localSend(input, stdin)) return undefined;
   const text = [...inputTexts(input), ...(typeof script === 'string' ? [script] : [])].join('\n');
   if (text.trim() === '') return { allow: true };
   const judged = await judgeTarget(ctx, { text, gist: true });
