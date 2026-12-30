@@ -34,7 +34,7 @@ import { stopChromesOf } from './chrome.ts';
 import { chromePatrol } from './chrome-patrol.ts';
 import { hourMinute, minutesSince, staleMail, stuckByName } from './stale-mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
-import { doneParts, makePair, openParts, pairKeyOf, syncPairOf, trackerIssueOf } from './task.ts';
+import { doneParts, makePair, type MadePair, openParts, pairKeyOf, syncPairOf, trackerIssueOf } from './task.ts';
 import { newSubMark, outNameLine, type OutName } from '../out-name.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
 import { assertBriefAsks, assertRead, assertSettled, brief, briefCause, issueCopyLine, recordLaunchAsk } from './messages.ts';
@@ -272,16 +272,31 @@ export async function newKey(ctx: Context, options: KeyOptions): Promise<NewKey>
 /**
  * 共有の課題（Jira・GitHub）の対を出す（roster key --pair。t-ga44 の plan-7 の「2.」）: Jira・GitHub を読み（acli・gh。読めなければ作らない）、対が無ければ作り
  * （題は外の題の頭の 200 字）、在ればその番号を出す（同じ Key に 2 つ作らない）。TPM メンバーは出た local-N で roster assign を打つ。
- * 新しく作った番号が名簿の行か置き場のページの folder と重なれば止まる（newKey と同じ）。
+ * 番号が名簿の行か置き場のページの folder と重なれば止まる（newKey と同じ。在った番号は、今動く対の課題の行なら通す。clashes）。
  */
 async function pairKey(ctx: Context, key: string): Promise<NewKey> {
   if (insideJiraFence(ctx.env)) throw new TpmError('Codex CLI の囲いの中では、外の課題を読めないので対を作れません（TPM メンバーが打つ）');
   const counterpart = await pairKeyOf(ctx, key);
   const made = await makePair(ctx, counterpart);
-  if (made.made && (readRole(ctx, made.key) !== undefined || existsSync(pageFolder(ctx, made.key)))) {
-    throw new TpmError(`${made.key} を ${counterpart} の対として作りましたが、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${made.key} では振らずに CEO に知らせてください`);
+  if (await clashes(ctx, made)) {
+    throw new TpmError(`${made.key} は ${made.counterpart} の対${made.made ? 'として作りました' : 'としてもう在りました'}が、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${made.key} では振らずに CEO に知らせてください`);
   }
-  return { key: made.key, notes: [made.made ? `対を作った: ${made.key} ↔ ${counterpart}` : `対はもう在った: ${made.key} ↔ ${counterpart}`, ...made.lines] };
+  return { key: made.key, notes: [made.made ? `対を作った: ${made.key} ↔ ${made.counterpart}` : `対はもう在った: ${made.key} ↔ ${made.counterpart}`, ...made.lines] };
+}
+
+/**
+ * 対の番号が、名簿の行か置き場のページの folder（前に使った Key）と重なるか。新しく作った番号は、どちらかが在れば重なる。
+ * 在った番号（409）は、名簿の行の課題管理の課題が対の Key（trackerIssueOf の値）なら、今動く対の課題を引き直しただけなので重ならない。
+ * 行が違う課題を持つか、行が無くページの folder だけが在れば重なる。
+ */
+async function clashes(ctx: Context, made: MadePair): Promise<boolean> {
+  const row = readRole(ctx, made.key);
+  if (made.made || row === undefined) return row !== undefined || existsSync(pageFolder(ctx, made.key));
+  const issue = await trackerIssueOf(ctx, made.counterpart).catch((e: unknown) => {
+    if (!(e instanceof TpmError)) throw e;
+    return undefined;
+  });
+  return issue === undefined || row.issue !== issue;
 }
 
 /** Jira・GitHub の共有の課題の Key の形か（Jira の ABC-12・GitHub の gh-12・owner/repo#12。個人の課題の LOCAL-12 は除く）。 */
@@ -358,8 +373,9 @@ async function localIssueOf(ctx: Context, key: string, given: string | undefined
 }
 
 /**
- * 続きの【brief】で、個人の課題が後から対になっていれば（roster task pair）、名簿の課題管理の課題と外へ書く名を対の Key に替える（t-ga44 の plan-7 の
- * 「個人の課題が先の時」）。違う --issue は断る。local-issues を読めない時は替えずに 1 行出す（続きの依頼書は止めない）。替えた行・出す行を返す。
+ * 続きの【brief】で、個人の課題が後から対になっていれば（roster task pair）、名簿の課題管理の課題を対の Key に替え、外へ書く名が無ければ対の Key にする
+ * （t-ga44 の plan-7 の「個人の課題が先の時」。在る外へ書く名は替えない）。違う --issue は断る。local-issues を読めない時・対の Key を課題管理の課題に
+ * できない時は替えずに 1 行出す（続きの依頼書は止めない）。替えた行・出す行を返す。
  */
 async function repairLocal(ctx: Context, existing: RoleRecord, given: string | undefined): Promise<string[]> {
   let paired: PairedOf;
@@ -371,14 +387,28 @@ async function repairLocal(ctx: Context, existing: RoleRecord, given: string | u
     return [`対を確かめられなかった: ${existing.key}（${e.message}）。名簿の課題管理の課題は替えていない`];
   }
   if (paired.own === undefined) return [];
-  const issue = await trackerIssueOf(ctx, paired.own);
+  let issue: string;
+  try {
+    issue = await trackerIssueOf(ctx, paired.own);
+  }
+  catch (e) {
+    if (!(e instanceof TpmError)) throw e;
+    return [`対の Key を課題管理の課題にできなかった: ${existing.key}（${e.message}）。名簿の課題管理の課題と外へ書く名は替えていない`];
+  }
   if (given !== undefined && given !== issue) throw new TpmError(`${existing.key} は ${paired.own} の対の課題なので、課題管理の課題は ${issue} です（--issue ${given} と食い違う）。--issue を外して打ち直してください`);
-  if (existing.issue === issue && existing.externalKey === paired.own) return [];
+  // 外へ書く名がもう在る行（対の子だった・外の課題が移った）は、名を替えない（開いた PR の branch の頭と食い違わないように）。
+  const kept = existing.externalKey;
+  if (existing.issue === issue && kept !== undefined) return [];
   const before = existing.issue;
   existing.issue = issue;
-  existing.externalKey = paired.own;
-  delete existing.subMark;
-  return [`課題管理の課題を替えた: ${existing.key}（${before ?? '無し'} → ${issue}。対にしたため）`, outNameLine(existing.key, { externalKey: paired.own })];
+  if (kept === undefined) {
+    existing.externalKey = paired.own;
+    delete existing.subMark;
+  }
+  return [
+    `課題管理の課題を替えた: ${existing.key}（${before ?? '無し'} → ${issue}。対にしたため）`,
+    kept === undefined ? outNameLine(existing.key, { externalKey: paired.own }) : `  外へ書く名 ${kept} は替えていない（動いている課題の名）`,
+  ];
 }
 
 /** `roster assign` の旗。 */

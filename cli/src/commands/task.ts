@@ -545,16 +545,17 @@ export async function syncPairOf(ctx: Ctx & Pick<Context, 'tracker'>, issue: str
   }
 }
 
-/** 外の課題が移った時: 名簿の行の課題管理の課題と外へ書く名を、今の Key に替える（記録・閉じる道は名簿のその欄で動くため）。替えた行を返す。 */
+/**
+ * 外の課題が移った時: 名簿の行の課題管理の課題を、今の Key に替える（記録・閉じる道は名簿のその欄で動くため）。替えた行を返す。
+ * 外へ書く名（子の行の物も）は替えない（assign の時に覚えた名。替えると、開いた PR の branch の頭と食い違い、own-pr の照らしで止まる）。
+ */
 function movedRows(ctx: Pick<Context, 'state'>, from: string, to: string): string[] {
   const lines: string[] = [];
   for (const row of allRoles(ctx)) {
-    const fields = [row.issue === from ? '課題管理の課題' : undefined, row.externalKey === from ? '外へ書く名' : undefined].filter(v => v !== undefined);
-    if (fields.length === 0) continue;
-    if (row.issue === from) row.issue = to;
-    if (row.externalKey === from) row.externalKey = to;
+    if (row.issue !== from) continue;
+    row.issue = to;
     writeRole(ctx, row);
-    lines.push(`名簿の行を替えた: ${row.key}（${fields.join('・')} ${from} → ${to}）`);
+    lines.push(`名簿の行を替えた: ${row.key}（課題管理の課題 ${from} → ${to}${row.externalKey === undefined ? '' : `。外へ書く名 ${row.externalKey} は替えていない`}）`);
   }
   return lines;
 }
@@ -569,6 +570,8 @@ function openChildren(issues: Issue[]): string[] {
 export interface MadePair {
   key: string
   made: boolean
+  /** 対の今の Key（外の課題が移っていれば、移った先）。 */
+  counterpart: string
   lines: string[]
 }
 
@@ -580,7 +583,12 @@ export async function makePair(ctx: Ctx, counterpart: string): Promise<MadePair>
   const read = readExternal(ctx, counterpart);
   if (read.movedTo !== undefined) {
     const old = await findPair(ctx, read.key);
-    if (old?.key !== undefined) return { key: old.key, made: false, lines: (await writePair(ctx, old, read)).lines };
+    if (old?.key !== undefined) {
+      // 書けなければ対の Key は前のままなので、名簿の行も替えない。
+      const moved = await writePair(ctx, old, read);
+      const rows = moved.movedTo === undefined ? [] : movedRows(ctx, read.key, moved.movedTo);
+      return { key: old.key, made: false, counterpart: moved.movedTo ?? read.key, lines: [...moved.lines, ...rows] };
+    }
   }
   const now = read.movedTo ?? read.key;
   const created = await call(ctx, 'CreateIssue', (c, api, o) => c.send(new api.CreateIssueCommand({ title: pairTitle(read.title), counterpart: now, actor: actorOf(ctx.env) }), o).then(
@@ -593,7 +601,9 @@ export async function makePair(ctx: Ctx, counterpart: string): Promise<MadePair>
   ), 'counterpart を付けた CreateIssue は打ち直してよい（作れていれば、在る番号が返る）');
   if (!LOCAL_KEY.test(created.key)) throw new TpmError(`local-issues の答えの番号が local-12 の形ではありません（${created.key === '' ? '無い' : created.key}）。roster task list で作れたかを見て、roster ask tpm で知らせてください`);
   const written = await writePair(ctx, { key: created.key, counterpart: now, ...(created.made ? { status: 'todo' } : {}) }, { ...read, key: now, movedTo: undefined });
-  return { ...created, lines: written.lines };
+  // 移った先の Key で対を作った（か在った）時は、前の Key のままの名簿の行を今の Key に替える（後の report end・close の写しが対を引けるように）。
+  const moved = read.movedTo === undefined ? [] : [`  ${read.key} は ${read.movedTo} に移った（対は ${read.movedTo} で持つ）`, ...movedRows(ctx, read.key, read.movedTo)];
+  return { ...created, counterpart: now, lines: [...written.lines, ...moved] };
 }
 
 /** roster task pair の旗。 */
@@ -624,6 +634,14 @@ export async function taskPair(ctx: Context, key: string | undefined, options: P
   const head = await notice(ctx);
   const read = readExternal(ctx, counterpart);
   const now = read.movedTo ?? read.key;
+  // 名簿に行が在れば（動いている課題）、続きの【brief】が課題管理の課題を対の Key に替えられるかを、対にする前に確かめる（通らなければ止める）。
+  const row = readRole(ctx, to);
+  const issue = row === undefined
+    ? undefined
+    : await trackerIssueOf(ctx, now).catch((e: unknown) => {
+        if (!(e instanceof TpmError)) throw e;
+        throw new TpmError(`${to} を ${now} の対にしていません（名簿に ${to} の行が在り、続きの【brief】で課題管理の課題を対の Key にできないため）: ${e.message}`);
+      });
   const paired = await call(ctx, 'PairIssue', (c, api, o) => c.send(new api.PairIssueCommand({ key: to, counterpart: now, title: read.title.trim(), actor: actorOf(ctx.env) }), o).then(
     out => ({ status: out.issue?.status }),
     (e: unknown) => {
@@ -634,13 +652,18 @@ export async function taskPair(ctx: Context, key: string | undefined, options: P
   ));
   if ('existing' in paired) throw new TpmError(`${now} の対がもう在るか、${to} がもう別の対を持ちます（local-issues の答えの番号: ${paired.existing}）。roster task show ${paired.existing} で見る`);
   const written = await writePair(ctx, { key: to, counterpart: now, ...(paired.status === undefined ? {} : { status: paired.status }) }, { ...read, key: now, movedTo: undefined });
-  const row = readRole(ctx, to);
   return [
     ...head,
     `対にした: ${to} ↔ ${now}  ${pairTitle(read.title)}`,
     ...written.lines,
-    ...(row === undefined ? [] : [`動いている課題: 次の続きの【brief】（roster assign ${to} --role ${row.role} --brief <URL>）で、名簿の課題管理の課題と外へ書く名が ${now} に替わる`]),
+    ...(row === undefined ? [] : [`動いている課題: 次の続きの【brief】（roster assign ${to} --role ${row.role} --brief <URL>）で、${hintOf(issue ?? now, now, row.externalKey)}`]),
   ];
+}
+
+/** task pair --to の後の続きの【brief】で替わる欄（repairLocal と同じ。在る外へ書く名は替えない）。 */
+function hintOf(issue: string, counterpart: string, kept: string | undefined): string {
+  if (kept !== undefined) return `名簿の課題管理の課題が ${issue} に替わる（外へ書く名 ${kept} は替えない）`;
+  return issue === counterpart ? `名簿の課題管理の課題と外へ書く名が ${counterpart} に替わる` : `名簿の課題管理の課題が ${issue}、外へ書く名が ${counterpart} に替わる`;
 }
 
 /** 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（在れば番号を出す）。 */
@@ -652,7 +675,7 @@ async function pairRoster(ctx: Context): Promise<string[]> {
       const counterpart = await counterpartOf(ctx, issue);
       if (counterpart === undefined) continue;
       const made = await makePair(ctx, counterpart);
-      lines.push(made.made ? `対を作った: ${made.key} ↔ ${counterpart}` : `対はもう在った: ${made.key} ↔ ${counterpart}`, ...made.lines);
+      lines.push(made.made ? `対を作った: ${made.key} ↔ ${made.counterpart}` : `対はもう在った: ${made.key} ↔ ${made.counterpart}`, ...made.lines);
     }
     catch (e) {
       if (!(e instanceof TpmError)) throw e;

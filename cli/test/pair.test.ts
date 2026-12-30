@@ -79,6 +79,25 @@ describe('roster key --pair（対を出す）', () => {
     expect((await newKey(w.tpm, { pair: 'Example/Repo#1' })).key).toBe('local-1');
     expect(w.localIssues.issues[0]?.counterpart).toBe('example/repo#1');
   });
+
+  test('在った番号（409）も、名簿の行が違う課題を持つか、行が無くページの folder だけが在れば止まる。今動く対の課題の行なら通す', async () => {
+    const w = await jiraWorld();
+    w.answers.set(VIEW, jira('作り物の共有の課題'));
+    w.localIssues.add({ title: '作り物の共有の課題', counterpart: 'EXAMPLE-1' });
+    const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
+    // 前の DB の番号の行（課題管理の課題が別の物）と重なる
+    writeRole(w.tpm, { ...row, key: 'local-1', issue: 'local-1' });
+    await expect(newKey(w.tpm, { pair: 'EXAMPLE-1' })).rejects.toThrow('local-1 は EXAMPLE-1 の対としてもう在りましたが、名簿の行か置き場のページの folder（前に使った Key）と重なります');
+    // 今動く対の課題の行（課題管理の課題が対の Key）は、引き直しなので通す
+    writeRole(w.tpm, { ...row, key: 'local-1', issue: 'EXAMPLE-1', externalKey: 'EXAMPLE-1' });
+    expect(await newKey(w.tpm, { pair: 'EXAMPLE-1' })).toMatchObject({ key: 'local-1', notes: ['対はもう在った: local-1 ↔ EXAMPLE-1', expect.stringMatching(/^対を写した: local-1 ← EXAMPLE-1 /)] });
+    // 行が無く、ページの folder だけが在る
+    const v = await jiraWorld();
+    v.answers.set(VIEW, jira('作り物の共有の課題'));
+    v.localIssues.add({ title: '作り物の共有の課題', counterpart: 'EXAMPLE-1' });
+    mkdirSync(join(v.tpm.env.ROSTER_PAGES_DIR ?? '', basename(v.tpm.state.dir), 'local-1'), { recursive: true });
+    await expect(newKey(v.tpm, { pair: 'EXAMPLE-1' })).rejects.toThrow(/local-1 は EXAMPLE-1 の対としてもう在りましたが、名簿の行か置き場のページの folder/);
+  });
 });
 
 describe('roster assign（対の Key を課題管理の課題に・外へ書く名）', () => {
@@ -142,6 +161,47 @@ describe('roster assign（対の Key を課題管理の課題に・外へ書く�
     const out = await assign(w.tpm, 'local-1', { role: 'software-engineer', brief: 'http://127.0.0.1:8801/p/local-1/brief-2.html', wait: 0, noIssueCopy: '試験' });
     expect(out).toContain('課題管理の課題を替えた: local-1（local-1 → EXAMPLE-1。対にしたため）');
     expect(requireRole(w.tpm, 'local-1')).toMatchObject({ issue: 'EXAMPLE-1', externalKey: 'EXAMPLE-1' });
+  });
+
+  test('続きの【brief】で対の Key を課題管理の課題にできなければ、名簿を替えずに 1 行出し、依頼書は送る', async () => {
+    const w = await jiraWorld();
+    w.localIssues.add({ title: '作り物の個人の課題' });
+    await assign(w.tpm, 'local-1', SE);
+    await finish(w, 'local-1', 'file:1');
+    // github を宣言していない世界で、GitHub の Issue の対になった（作り物。task pair の確かめの前に対にされた時）
+    const issue = w.localIssues.issues[0];
+    if (issue !== undefined) issue.counterpart = 'example/repo#1';
+    const out = await assign(w.tpm, 'local-1', { role: 'software-engineer', brief: 'http://127.0.0.1:8801/p/local-1/brief-2.html', wait: 0, noIssueCopy: '試験' });
+    expect(out.find(l => l.startsWith('対の Key を課題管理の課題にできなかった: local-1（'))).toMatch(/github を宣言した設定の repo が 無い.*名簿の課題管理の課題と外へ書く名は替えていない$/);
+    expect(out.some(l => l.startsWith('送った: 【brief】→ file:1'))).toBe(true);
+    expect(requireRole(w.tpm, 'local-1').issue).toBe('local-1');
+    expect(requireRole(w.tpm, 'local-1').externalKey).toBeUndefined();
+  });
+
+  test('続きの【brief】で対の Key に替える時も、外へ書く名がもう在る行（対の子だった）は名を替えない', async () => {
+    const w = await jiraWorld();
+    w.localIssues.add({ title: '作り物の共有の課題', counterpart: 'EXAMPLE-1' });
+    w.localIssues.add({ title: '作り物の子', parent: 'local-1' });
+    await assign(w.tpm, 'local-2', SE);
+    await finish(w, 'local-2', 'file:1');
+    const mark = requireRole(w.tpm, 'local-2').subMark;
+    // 子が後から自分の対を持った（作り物）
+    const child = w.localIssues.issues[1];
+    if (child !== undefined) child.counterpart = 'EXAMPLE-2';
+    const out = await assign(w.tpm, 'local-2', { role: 'software-engineer', brief: 'http://127.0.0.1:8801/p/local-2/brief-2.html', wait: 0, noIssueCopy: '試験' });
+    expect(out).toContain('課題管理の課題を替えた: local-2（local-2 → EXAMPLE-2。対にしたため）');
+    expect(out).toContain('  外へ書く名 EXAMPLE-1 は替えていない（動いている課題の名）');
+    expect(requireRole(w.tpm, 'local-2')).toMatchObject({ issue: 'EXAMPLE-2', externalKey: 'EXAMPLE-1', subMark: mark });
+  });
+
+  test('task pair --to は、名簿に行が在り課題管理の課題を対の Key にできなければ、対にする前に止まる', async () => {
+    const w = await jiraWorld();
+    w.localIssues.add({ title: '作り物の個人の課題' });
+    await assign(w.tpm, 'local-1', SE);
+    w.answers.set(GH_VIEW, { status: 0, stdout: JSON.stringify({ title: '作り物の Issue', state: 'open', url: 'https://example.com/example/repo/issues/1' }), stderr: '' });
+    await expect(taskPair(w.tpm, 'example/repo#1', { to: 'local-1' })).rejects.toThrow(/local-1 を example\/repo#1 の対にしていません（名簿に local-1 の行が在り.*github を宣言した設定の repo が 無い/);
+    expect(ops(w)).not.toContain('PairIssue');
+    expect(w.localIssues.issues[0]?.counterpart).toBeUndefined();
   });
 
   test('共有の課題の Key をそのまま新しく振るのは断る。今動く共有の課題（名簿の行・前に使った Key）と、ほかの形・役は通す', async () => {
@@ -229,16 +289,20 @@ describe('済みの写し', () => {
     expect(w.localIssues.sent.find(s => s.op === 'SyncCounterpart')?.input).toMatchObject({ counterpart: 'EXAMPLE-1', url: URL1, lost: true });
   });
 
-  test('移った Jira の課題は、対の Key と、動いている名簿の行の課題管理の課題・外へ書く名を今の Key に替え、替えた行を出す', async () => {
+  test('移った Jira の課題は、対の Key と、動いている名簿の行の課題管理の課題を今の Key に替え、替えた行を出す。外へ書く名（子の行の物も）は替えない', async () => {
     const w = await jiraWorld();
     w.localIssues.add({ title: '作り物の対', status: 'in_progress', counterpart: 'EXAMPLE-1' });
-    writeRole(w.tpm, { key: 'local-1', role: 'software-engineer', title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', issue: 'EXAMPLE-1', externalKey: 'EXAMPLE-1' });
+    const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
+    writeRole(w.tpm, { ...row, key: 'local-1', issue: 'EXAMPLE-1', externalKey: 'EXAMPLE-1' });
+    writeRole(w.tpm, { ...row, key: 'local-2', issue: 'local-2', externalKey: 'EXAMPLE-1', subMark: 'x7k2' });
     w.answers.set(VIEW, jira('作り物の移った課題', 'indeterminate', '作り物の進行中', 'EXAMPLE-9'));
     const out = await taskRefresh(w.tpm, undefined);
     expect(out).toContain('  EXAMPLE-1 は EXAMPLE-9 に移った（対の Key を EXAMPLE-9 に替えた）');
-    expect(out).toContain('名簿の行を替えた: local-1（課題管理の課題・外へ書く名 EXAMPLE-1 → EXAMPLE-9）');
+    expect(out.filter(l => l.startsWith('名簿の行を替えた: '))).toEqual(['名簿の行を替えた: local-1（課題管理の課題 EXAMPLE-1 → EXAMPLE-9。外へ書く名 EXAMPLE-1 は替えていない）']);
     expect(w.localIssues.issues[0]?.counterpart).toBe('EXAMPLE-9');
-    expect(requireRole(w.tpm, 'local-1')).toMatchObject({ issue: 'EXAMPLE-9', externalKey: 'EXAMPLE-9' });
+    // 外へ書く名は assign の時の物のまま（開いた PR の branch の頭 example-1/… と食い違わない）
+    expect(requireRole(w.tpm, 'local-1')).toMatchObject({ issue: 'EXAMPLE-9', externalKey: 'EXAMPLE-1' });
+    expect(requireRole(w.tpm, 'local-2')).toMatchObject({ issue: 'local-2', externalKey: 'EXAMPLE-1', subMark: 'x7k2' });
   });
 });
 
@@ -265,6 +329,25 @@ describe('roster task status と task pair', () => {
     expect(await taskPair(w.tpm, undefined, { roster: true })).toContain('対を作った: local-1 ↔ EXAMPLE-1');
     expect(await taskPair(w.tpm, undefined, { roster: true })).toContain('対はもう在った: local-1 ↔ EXAMPLE-1');
     expect(w.localIssues.issues.map(i => i.counterpart)).toEqual(['EXAMPLE-1']);
+  });
+
+  test('task pair --roster: 名簿の行が移る前の Key の時は、対を今の Key で作り、行の課題管理の課題を替える（後の report end の写しが対を引ける）', async () => {
+    const w = await jiraWorld();
+    await assign(w.tpm, 'EXAMPLE-1', { ...SE, issue: 'EXAMPLE-1' });
+    await finish(w, 'EXAMPLE-1', 'file:1');
+    await dismiss(w.tpm, 'EXAMPLE-1', { handover: false });
+    w.answers.set(VIEW, jira('作り物の移った課題', 'indeterminate', '作り物の進行中', 'EXAMPLE-9'));
+    const out = await taskPair(w.tpm, undefined, { roster: true });
+    expect(out).toContain('対を作った: local-1 ↔ EXAMPLE-9');
+    expect(out).toContain('  EXAMPLE-1 は EXAMPLE-9 に移った（対は EXAMPLE-9 で持つ）');
+    expect(out).toContain('名簿の行を替えた: EXAMPLE-1（課題管理の課題 EXAMPLE-1 → EXAMPLE-9）');
+    expect(w.localIssues.issues.map(i => i.counterpart)).toEqual(['EXAMPLE-9']);
+    expect(requireRole(w.tpm, 'EXAMPLE-1').issue).toBe('EXAMPLE-9');
+    w.answers.set('acli jira workitem view EXAMPLE-9 --fields summary,status --json', jira('作り物の移った課題', 'done', '作り物の完了', 'EXAMPLE-9'));
+    const end = await reportEnd(w.role('EXAMPLE-1', 'file:1'), { url: 'http://127.0.0.1:8801/p/EXAMPLE-1/result-1.html', prs: [], removed: [], left: 'なし' });
+    expect(end).toContain('課題を閉じた: EXAMPLE-9');
+    expect(end).toContain('対を写した: local-1 ← EXAMPLE-9  作り物の移った課題（作り物の完了・対を 済み に）');
+    expect(w.localIssues.issues[0]?.status).toBe('done');
   });
 
   test('task pair は TPM 側だけで、形を打ち違えれば送らずに止まる', async () => {
