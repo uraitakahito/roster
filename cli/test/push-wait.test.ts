@@ -156,7 +156,7 @@ function fake(rows: ProcRow[] = [], permits: Permit[] = []) {
     },
     print: line => void state.printed.push(line),
   });
-  return { gate, state, writeSlots };
+  return { gate, state, writeSlots, dir };
 }
 
 const vitests = (n: number): ProcRow[] => Array.from({ length: n }, (_, i) => ({ pid: 1000 + i, ppid: 1, args: 'vitest run' }));
@@ -297,21 +297,61 @@ describe('待つ輪', () => {
     expect(r.waitedMs).toBe(70 * 60_000);
   });
 
-  test('読めない行が在れば、空きと読まずに待つ', () => {
-    const { gate, state, writeSlots } = fake();
-    writeSlots([], ['- こわれた行']);
-    state.onSleep = () => writeSlots([]);
-    const r = gate.room('one');
-    expect(r.kind).toBe('room');
-    expect(state.printed[0]).toContain('割り当ての記録の読めない行 1 つ');
+  test('読めない行は飛ばして読み、待たずに流す。push 1 回に 1 度だけ、数と初めの行を 1 行で出す（local-32）', () => {
+    const { gate, state, writeSlots, dir } = fake();
+    writeSlots([], ['- こわれた行', '- 2026-12-23T14:00:00Z 〜']);
+    state.onSleep = () => {
+      throw new Error('待った');
+    };
+    expect(gate.room('one')).toEqual({ kind: 'room', waitedMs: 0, lines: [] });
+    expect(gate.room('two', 'vitest').kind).toBe('room');
+    expect(state.printed).toEqual([`割り当ての記録（${join(dir, PERMITS_FILE)}）の読めない行 2 つを飛ばして読む（初めの行: - こわれた行）。push を待たせる印は読めた行だけで見る。DevOps Engineer メンバーに roster heavy list の「読めない行」を直してもらう`]);
+    expect(gate.lines).toEqual(state.printed);
   });
 
-  test('欄の読めない許しの行（runs=1５ など）も読めない行で、みなの push を待たせる（t-mjns 段 2。review-15 の提案）', () => {
+  test('欄の読めない許しの行（runs=1５ など）も飛ばし、読めた印の付いた割り当ては今までどおり待つ（local-32。前は t-mjns 段 2 の review-15 の提案で、読めない行でみなの push を待たせた）', () => {
     const { gate, state, writeSlots } = fake();
-    writeSlots([], ['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | p | t-a | cargo test | runs=1５']);
-    state.onSleep = () => writeSlots([]);
-    expect(gate.room('one').kind).toBe('room');
-    expect(state.printed[0]).toContain('割り当ての記録の読めない行 1 つ');
+    writeSlots([slot({})], ['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | p | t-a | cargo test | runs=1５']);
+    state.onSleep = () => {
+      if (state.now >= NOW + 60_000) writeSlots([], ['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | p | t-a | cargo test | runs=1５']);
+    };
+    const r = gate.room('one');
+    expect(r).toMatchObject({ kind: 'room', waitedMs: 60_000 });
+    expect(state.printed[0]).toMatch(/^割り当ての記録（.*）の読めない行 1 つを飛ばして読む（初めの行: - 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z \| p \| t-a \| cargo test \| runs=1５）/);
+    expect(state.printed[1]).toMatch(/^待つ: 他人の割り当て（t-e2e の/);
+    expect(state.printed).toHaveLength(3);
+  });
+
+  test('長い読めない行は、初めの 120 字で切って出す', () => {
+    const { gate, state, writeSlots } = fake();
+    writeSlots([], [`- ${'x'.repeat(300)}`]);
+    gate.room('one');
+    expect(state.printed[0]).toContain(`（初めの行: - ${'x'.repeat(118)}…）`);
+  });
+
+  test('いつまでを書き違えた印の付いた割り当て（始まりから 60 分を越える行）は、読めない行と同じに飛ばす（local-32。前は 1 年先のいつまでまで延ばして待った）', () => {
+    // 先に数で 10 分待たせ、その後に書き違えた枠が見える。
+    const { gate, state, writeSlots } = fake(vitests(1));
+    const wrong = slot({ from: at(5), until: '2027-12-27T12:00:00Z' });
+    state.onSleep = () => {
+      if (state.now === NOW + 10 * 60_000) {
+        state.rows = [];
+        writeSlots([wrong]);
+      }
+    };
+    const r = gate.room('cli-test', 'vitest');
+    expect(r).toMatchObject({ kind: 'room', waitedMs: 10 * 60_000 });
+    expect(state.printed.filter(l => l.includes('読めない行'))).toEqual([expect.stringContaining(`の読めない行 1 つを飛ばして読む（初めの行: ${permitRow(wrong)}）`)]);
+  });
+
+  test('始まりからちょうど 60 分の印の付いた割り当ては読める枠で、待つ（local-32）', () => {
+    const { gate, state, writeSlots } = fake([], [slot({ from: at(-10), until: at(50) })]);
+    state.onSleep = () => {
+      if (state.now >= NOW + 50 * 60_000) writeSlots([]);
+    };
+    const r = gate.room('one');
+    expect(r).toMatchObject({ kind: 'room', waitedMs: 50 * 60_000 });
+    expect(state.printed.some(l => l.includes('読めない行'))).toBe(false);
   });
 
   test('ps が読めない時は、push 1 回に 1 度だけそう出し、数えずに流す（割り当てと load は見る）', () => {
