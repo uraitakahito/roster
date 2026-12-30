@@ -140,13 +140,13 @@ describe('組織の通しの流れ', () => {
     const sub = w.role('tpm/ai', 'file:1', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: ai });
     await hello(sub, TPM);
     // 部下の TPM メンバーが打つと、その班の行になるので断る。
-    await expect(assign(sub, 'local-9', { role: 'visual-designer', brief: BRIEF, wait: 0 })).rejects.toThrow(/Visual Designer メンバー.*Director だけ/);
-    expect(readRole(w.tpm, 'local-9')).toBeUndefined();
+    await expect(assign(sub, 't-vd12', { role: 'visual-designer', brief: BRIEF, wait: 0 })).rejects.toThrow(/Visual Designer メンバー.*Director だけ/);
+    expect(readRole(w.tpm, 't-vd12')).toBeUndefined();
     // Director が作品の課題の Key で振る: 班は組織（engineering）、上は Director。題・印・最初の入力は役の表から。
-    await assign(w.tpm, 'local-9', { role: 'visual-designer', title: '置物のモデル', brief: BRIEF, wait: 0 });
-    expect(readRole(w.tpm, 'local-9')).toMatchObject({ role: 'visual-designer', team: w.project, boss: 'director', title: 'Design local-9: 置物のモデル' });
-    expect(w.wire.command('file:2')).toContain(`run-role local-9 --project ${w.project}`);
+    await assign(w.tpm, 't-vd12', { role: 'visual-designer', title: '置物のモデル', brief: BRIEF, wait: 0 });
+    expect(readRole(w.tpm, 't-vd12')).toMatchObject({ role: 'visual-designer', team: w.project, boss: 'director', title: 'Design t-vd12: 置物のモデル' });
+    expect(w.wire.command('file:2')).toContain(`run-role t-vd12 --project ${w.project}`);
     expect(w.wire.look('file:2')?.color).toBe('Pink');
-    expect(claudeArgs(readRole(w.tpm, 'local-9')!, '/r').at(-1)).toBe('/visual-designer');
+    expect(claudeArgs(readRole(w.tpm, 't-vd12')!, '/r').at(-1)).toBe('/visual-designer');
   });
 });
