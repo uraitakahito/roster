@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { loadavg } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
 import { HAND_LIMIT, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { walkPrefix } from '../guard.ts';
@@ -124,15 +124,19 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   if (key === undefined) return refuse(RUN_REFUSED, ['roster heavy run は、名簿の Key を持つメンバーの命令です（TPM メンバー・CEO の terminal は、流した数を Key で数えられない）']);
   if (argv.length === 0) return refuse(RUN_REFUSED, ['流す命令を -- の後ろに書いてください（例: roster heavy run -- cargo test -p x）']);
   const worktree = deps.gitRoot(deps.cwd) ?? deps.cwd;
-  let scripts: string[];
-  try {
-    // 設定に並べた script の path は worktree の根からの相対。打った folder からの path に直して比べる。
-    scripts = repoScripts(worktree).map(p => relative(deps.cwd, join(worktree, p)));
+  // 型の表に当たる命令は、設定を読まずに決める（設定の heavy の欄の誤り 1 つで cargo・vitest まで断らない。review-7 の指摘 1）。
+  // 当たらない時だけ、repo の設定の heavy.scripts を読む（読めなければ、その時に断る）。
+  let shape = readRun(argv);
+  if (shape.simple && shape.kind === undefined) {
+    let scripts: string[];
+    try {
+      scripts = repoScripts(worktree).map(p => resolve(worktree, p));
+    }
+    catch (e) {
+      return refuse(RUN_REFUSED, [`repo の設定の heavy.scripts を読めません（${e instanceof Error ? e.message : String(e)}）。並べた script を流すなら、設定の欄を直してください（docs-site の設定のページの「heavy」）`]);
+    }
+    shape = readRun(argv, scripts, deps.cwd);
   }
-  catch (e) {
-    return refuse(RUN_REFUSED, [`設定の heavy の欄を読めません（${e instanceof Error ? e.message : String(e)}）。直すか、roster ask devops で素で打つ印の枠を頼んでください`]);
-  }
-  const shape = readRun(argv, scripts);
   if (!shape.simple) return refuse(RUN_REFUSED, ['sh -c の中に命令を 2 つ以上つないでいます。1 回の長さと数えが 1 つにまとまるので、命令ごとに roster heavy run で打ってください']);
   const kind = shape.kind;
   if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);

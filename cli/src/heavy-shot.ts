@@ -31,12 +31,32 @@ export interface Shot {
 /** 待ち直しの時刻の目安（分）。 */
 const RETRY_MINUTES = 10;
 
-/** Chrome の引数の、手元の URL（127.0.0.1・localhost・[::1]）の口（書かなければ http は 80・https は 443）。 */
+/** host が手元（loopback: localhost・127.0.0.0/8・0.0.0.0・::1・IPv4 を写した ::ffff:127.x）か。URL の hostname の形（IPv6 は [] 付き）で受ける。 */
+function loopback(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h === '0.0.0.0' || h === '[::1]' || h === '[::]') return true;
+  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  // new URL は [::ffff:127.0.0.1] を [::ffff:7f00:1] に書き替える（7f00:0〜7fff:ffff が 127.0.0.0/8）。
+  return /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(h);
+}
+
+/**
+ * Chrome の引数の、手元の URL の口（書かなければ http は 80・https は 443）。引数そのものと、旗の値（`--app=<URL>` の = の後ろ）の URL を
+ * new URL で読む（userinfo の在る URL・ほかの loopback も。`127.0.0.1.evil` は手元でない。review-7 の指摘 2）。
+ */
 export function localPorts(args: string[]): number[] {
   const ports = args.flatMap((arg) => {
-    const m = /^(https?):\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?(?:[/?#]|$)/i.exec(arg);
-    if (m === null) return [];
-    return [m[2] === undefined ? (m[1]?.toLowerCase() === 'https' ? 443 : 80) : Number(m[2])];
+    const eq = arg.startsWith('-') ? arg.indexOf('=') : -1;
+    const text = eq === -1 ? arg : arg.slice(eq + 1);
+    let url: URL;
+    try {
+      url = new URL(text);
+    }
+    catch {
+      return [];
+    }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !loopback(url.hostname)) return [];
+    return [url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port)];
   });
   return [...new Set(ports)];
 }
@@ -55,7 +75,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
     shared = deps.ports(ctx.project);
   }
   catch (e) {
-    throw new TpmError(`撮りを数える共有の口の設定（heavy.shared-ports）を読めません（${e instanceof Error ? e.message : String(e)}）。直すか、roster ask devops で頼んでください`);
+    throw new TpmError(`撮りを数える共有の口の設定（組織の project の heavy.shared-ports）を読めません（${e instanceof Error ? e.message : String(e)}）。手元の URL の撮りは、共有の口かを決められないので起こしません。設定の持ち主（DevOps Engineer メンバー）に roster ask devops で直しを頼んでください（docs-site の設定のページの「heavy」）`);
   }
   const hits = asked.filter(p => shared.includes(p));
   if (hits.length === 0) return undefined;

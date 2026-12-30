@@ -229,10 +229,15 @@ describe('roster heavy run の判じ', () => {
     mkdirSync(sub);
     expect(await heavyRun(ctx, ['../ci/gen.sh'], fake(worktree, { cwd: sub }).deps)).toBe(0);
     expect(await heavyRun(ctx, ['sh', 'ci/other.sh'], fake(worktree).deps)).toBe(1);
+    // 絶対の path・重ねた / も同じ script（review-7 の指摘 4）
+    expect(await heavyRun(ctx, [join(worktree, 'ci', 'gen.sh')], fake(worktree, { cwd: sub }).deps)).toBe(0);
+    expect(await heavyRun(ctx, ['bash', 'ci//gen.sh'], fake(worktree).deps)).toBe(0);
     writeFileSync(join(worktree, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ heavy: { scripts: '/x' } }));
+    // 型の表に当たる命令は設定を読まずに流す（review-7 の指摘 1）。並べた script だけが、読めない時に断られる
+    expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
     const f = fake(worktree);
-    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(1);
-    expect(f.lines.join('\n')).toContain('設定の heavy の欄を読めません');
+    expect(await heavyRun(ctx, ['sh', 'ci/gen.sh'], f.deps)).toBe(1);
+    expect(f.lines.join('\n')).toContain('heavy.scripts を読めません');
   });
 
   test('cargo の target が無い（clean の後・新しい worktree）なら初回', async () => {

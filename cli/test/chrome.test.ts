@@ -442,6 +442,15 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
     expect(runsOf(ctx)).toEqual([]);
   });
 
+  test('Chrome が無い・使わせない旗の打ち違えは、数える前に断る（30 分の数を使わない。review-7 の指摘 3）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: shot() };
+    await expect(chromeRun(ctx, ['http://127.0.0.1:8801/'], { bin: '/x/missing/chromium' }, ops)).rejects.toThrow('Chrome がありません');
+    await expect(chromeRun(ctx, ['-password-store=keychain', 'http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('使えません');
+    await expect(chromeStart(ctx, ['-password-store=keychain', 'http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('使えません');
+    expect(runsOf(ctx)).toEqual([]);
+  });
+
   test('起こせなかった start は終わりの行（1）を書く', async () => {
     const ctx = world().role('t-x', 'file:x');
     const ops = { ...fakeOps({ writesPort: false }), shot: shot() };

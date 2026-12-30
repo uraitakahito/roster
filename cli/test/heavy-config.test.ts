@@ -41,6 +41,11 @@ describe('読む folder', () => {
 });
 
 describe('localPorts', () => {
+  test('旗の値の中・userinfo・ほかの loopback の URL も読む（review-7 の指摘 2）', () => {
+    expect(localPorts(['--app=http://localhost:8801/', 'http://u:p@127.0.0.1:8802/', 'http://127.0.0.2:8803/', 'http://0.0.0.0:8804/', 'http://[::ffff:127.0.0.1]:8805/', 'http://127.1:8806/', 'http://LOCALHOST.:8807/'])).toEqual([8801, 8802, 8803, 8804, 8805, 8806, 8807]);
+    expect(localPorts(['http://128.0.0.1:8801/', 'http://[::ffff:10.0.0.1]:8801/', '--x=file:///a', 'not a url'])).toEqual([]);
+  });
+
   test('手元の URL の口（書かなければ 80・443）。ほかの host・file:// は無い', () => {
     expect(localPorts(['--screenshot=/a.png', 'http://127.0.0.1:8801/x', 'http://localhost/', 'https://[::1]/a', 'https://example.com:8801/', 'file:///a.html', 'http://127.0.0.1.evil:8801/'])).toEqual([8801, 80, 443]);
   });

@@ -155,6 +155,16 @@ export interface ChromeOptions {
   minutes?: number
 }
 
+/**
+ * 撮りを数える前の確かめ（Chrome の在り処と、使わせない旗）。数えてから断ると、打ち違えでも 30 分の数を使うため（review-7 の指摘 3）。
+ * prepare も同じ物を見る（ここは数えの前に、folder を作らずに見るだけ）。
+ */
+function precheck(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number): void {
+  const exe = resolveChrome(options.bin, ctx.env);
+  if (!ops.exists(exe)) throw new TpmError(`Chrome がありません: ${exe}（--bin か $ROSTER_CHROME で在り処を渡す）`);
+  checkChromeArgs({ args, ...(options.headed === true ? { headed: true } : {}), ...(port === undefined ? {} : { port }), profile: options.profile === undefined ? tmpdir() : resolve(options.profile) });
+}
+
 /** 起こす前の支度: Chrome を選んで在るかを見る・使わせない旗を見る・profile を決める（渡されなければ一時の folder を作り、roster が片付ける）。 */
 function prepare(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number): { exe: string, profile: string, own: boolean, full: string[] } {
   const exe = resolveChrome(options.bin, ctx.env);
@@ -201,6 +211,7 @@ export async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own:
 
 /** roster chrome run: 前で動かし、終わるまで待つ（撮り・--dump-dom）。Chrome の出力と終了コードを返す。 */
 export async function chromeRun(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<{ status: number, stdout: string, stderr: string }> {
+  if (ops.shot !== undefined) precheck(ctx, args, options, ops);
   const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome run', args, ops.shot);
   let status = 1;
   try {
@@ -253,6 +264,10 @@ export async function chromeStart(ctx: Context, args: string[], options: ChromeO
   const minutes = options.minutes ?? START_MINUTES;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > START_MINUTES_MAX) throw new TpmError(`--minutes は 1 から ${String(START_MINUTES_MAX)} の整数（分）: ${String(options.minutes)}`);
   // 撮りの数えは始めの行だけ（裏で動く Chrome の長さは測らない）。起こせなかった時は終わりの行（1）を書く。
+  if (ops.shot !== undefined) {
+    const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
+    precheck(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));
+  }
   const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome start', args, ops.shot);
   try {
     return await startChrome(ctx, args, options, ops, minutes);
