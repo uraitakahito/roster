@@ -9,7 +9,7 @@ skill は skill セットに分けてあり、`--add-dir` で足した skill セ
 
 | skill セット | 入るとき | skill |
 |---|---|---|
-| core | いつも（`roster start` と、メンバーを起こす `roster assign`・`roster audit start` が `--add-dir` で渡す） | `/tpm`・`/software-engineer`・`/tech-lead`・`/devops-engineer`・`/staff-engineer`・`/audit`・`audit-evidence`・`figure-fix`・`_shared/protocol.md`・`_shared/audit-charter.md`・`_shared/audit.md`・`_shared/figures.md`・`_shared/figures-time.md` |
+| core | いつも（`roster start` と、メンバーを起こす `roster assign`・`roster audit start` が `--add-dir` で渡す） | `/tpm`・`/director`・`/software-engineer`・`/tech-lead`・`/devops-engineer`・`/staff-engineer`・`/audit`・`audit-evidence`・`figure-fix`・`_shared/protocol.md`・`_shared/audit-charter.md`・`_shared/audit.md`・`_shared/figures.md`・`_shared/figures-time.md` |
 | dependabot | 起こす folder の `.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` と書いたとき（[設定](/configuration/)）。`roster assign` は、設定に書いた skill セットを起こすメンバーにも渡す | `/dependabot-triage`・`dependabot-scan`・`/sustaining-engineer` |
 
 skill セット `<名前>` の skill は `skill-sets/<名前>/.claude/skills/` に置く。skill セットは `skill-sets/` の下に兄弟の folder で置く（入れ子にすると、外側の skill セットを足したセッションが内側の skill セットの folder を触ったときに、内側の skill まで見つかりうるため）。
@@ -114,10 +114,11 @@ Claude Code は知らせずに `general-purpose`（親の model。メンバー�
 
 | skill | 起こす人 | メンバー | すること |
 |---|---|---|---|
-| `/tpm` | CEO（`roster start` を打つ。claude を起動し、最初のプロンプトとして `/tpm` を送る） | TPM（Technical Program Manager） | CEO を助け、課題ごとにメンバーを割り当てる |
+| `/tpm` | 1 班の形: CEO（`roster start` を打つ。claude を起動し、最初のプロンプトとして `/tpm` を送る）。組織の形: Director（`roster assign tpm/<班> --role tpm --cwd <班の folder>`。班ごとに 1 人。[はじめる](/getting-started/#形を選ぶ)） | TPM（Technical Program Manager） | CEO を助け、課題ごとにメンバーを割り当てる |
+| `/director` | CEO（組織の形。設定の欄 `org` が真の folder を `roster start` が見つけた時に、その folder で claude を起動し、最初のプロンプトとして `/director` を送る） | Director（Director of Engineering） | いくつもの project（班）の TPM メンバーの上に立ち、project にまたがる優先・順・枠と共有の環境の頼みを決め、班の TPM メンバーと共通の DevOps Engineer メンバーを起こす。`/tpm` を読んで従い、食い違う所だけを読み替える |
 | `/software-engineer` | TPM（`roster assign <Key> --role software-engineer`）。分けた課題では Tech Lead メンバー（`roster member add <名>`。repo のメンバー） | Software Engineer | 課題 1 つを受け持つ。`roster hello` で依頼書の URL を受け取り、調査・提案・計画・実装・テストを worktree で進め、成果をページ（置き場の HTML）と PR で出す（PR はみなレビューを受け、`roster ship` で merge する）。TPM メンバーが【dismiss】を送るまで、同じ課題の続きを同じメンバーが受ける |
 | `/tech-lead` | TPM（`roster assign <Key> --role tech-lead`） | Tech Lead | いくつもの repo に渡る課題 1 つの全体をまとめる。計画（並べられる仕事の組・分けるかの見立て・メンバーの数）と repo の境の取り決めを書き、repo ごとのメンバー（Software Engineer メンバー）を `roster member add` で起こして依頼書を渡し、その計画と PR をレビューし、repo をまたぐ合わせの PR を出す。自分では repo を受け持たない。repo のメンバーとのやりとりは、TPM メンバーを通らず、じかに届く |
-| `/devops-engineer` | TPM（`roster assign devops --role devops-engineer`） | DevOps Engineer | project の設定に書いた環境のビルド・デプロイ・整備と、ページの置き場（環境 `artifact-shelf`）とメッセージの記録（環境 `pagetray`）と画面のサーバー（環境 `lightboard`）と使用量を見る画面（環境 `heptascope`）を起こして保つこと。共有の環境を変える前に、環境ごとの手続きに従って、TPM メンバーへの相談か CEO の承認を取る |
+| `/devops-engineer` | 1 班の形: TPM。組織の形: Director（共通の DevOps Engineer メンバー）。どちらも `roster assign devops --role devops-engineer` | DevOps Engineer | project の設定に書いた環境のビルド・デプロイ・整備と、ページの置き場（環境 `artifact-shelf`）とメッセージの記録（環境 `pagetray`）と画面のサーバー（環境 `lightboard`）と使用量を見る画面（環境 `heptascope`）を起こして保つこと。共有の環境を変える前に、環境ごとの手続きに従って、TPM メンバーへの相談か CEO の承認を取る |
 | `/staff-engineer` | 課題のメンバーの `roster ask review`（Staff Engineer メンバーが居なければ、命令が起こす。依頼書は、命令がレビューの頼みから作る。TPM メンバーの `roster assign <課題の Key> --role staff-engineer` は起こし直し） | Staff Engineer | 課題のメンバーが頼んだ計画・提案のページや PR を、書いた者から離れた目で見て、判定（Approved・Concerns・Needs changes・Not assessed）と指摘をレビューのページで、頼んだメンバーへじかに返す（TPM メンバーを通らない）。Staff Engineer メンバーは課題ごとに、課題のメンバーの隣に立つ。見て助言するだけで、直さない・決めない（読むだけの守りが掛かる）。受けるかは課題のメンバーが決める。詳しい進め方は「[運用](/operations/#レビューstaff-engineer-メンバー)」 |
 | `/audit` | CEO（`roster audit start` で Auditor を起こし、その居場所で `/audit`・`/audit <件の番号…>` を呼ぶ） | Auditor | メンバーの仕組み（`roster`・skill・決まり・ページの置き場）を証拠で調べ、指摘と勧告を CEO へじかに報告する。台帳の出来事の見直し・原因の調べ・追いかけをする。TPM メンバーの回し方も見る。直さない・決めない（監査の規程は `_shared/audit-charter.md`）。詳しい進め方は「[運用](/operations/#監査auditor)」 |
 | `audit-evidence` | `/audit`（「調べる」の段で、件ごとに Skill tool で呼ぶ。`user-invocable: false` なので / の一覧に出ない） | Auditor が呼ぶ subagent（`context: fork`・`agent: audit-reader` の subagent。`audit-reader` は Opus で動く読むだけの subagent。[agent type の定義](#agent-type-の定義claudeagents)） | 台帳の件 1 つについて、時系列のページと関わる記録を読み、事実と証拠の在り処と字を返す。原因・勧告・扱いは出さない。Auditor は指摘に使う証拠を自分で開いて確かめる |

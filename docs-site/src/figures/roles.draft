@@ -1,23 +1,26 @@
 題: メンバーを起こす道
 帯 human: 人
-帯 bypm: CEO が起こす
+帯 byceo: CEO が起こす
+帯 bydir: Director が起こす（組織）
 帯 bytpm: TPM が起こす
 帯 byrole: メンバーが起こす
 箱 human.pm: CEO | 人 | 今 | @2
-箱 bypm.prog: Technical Program Manager | /tpm | 今 | @1
-箱 bypm.au: Auditor | /audit | 今 | @3
+箱 byceo.dir: Director of Engineering | /director | 今 | @1
+箱 byceo.au: Auditor | /audit | 今 | @3
+箱 bydir.prog: Technical Program Manager | /tpm・班ごと | 今 | @1
+箱 bydir.de: DevOps Engineer | /devops-engineer・共通 | 今 | @3
 箱 bytpm.se: Software Engineer | /software-engineer | 今 | @0
-箱 bytpm.de: DevOps Engineer | /devops-engineer | 今 | @1
 箱 bytpm.tl: Tech Lead | /tech-lead | 今 | @2
 箱 bytpm.su: Sustaining Engineer | /sustaining-engineer | 今 | @3
 箱 byrole.st: Staff Engineer | /staff-engineer | 今 | @1
 箱 byrole.rs: Software Engineer | repo ごと・/software-engineer | 今 | @2
-線 human.pm -> bypm.prog: roster start
-線 human.pm -> bypm.au: roster audit start
-線 bypm.prog -> bytpm.se: roster assign
-線 bypm.prog -> bytpm.de: roster assign
-線 bypm.prog -> bytpm.tl: roster assign
-線 bypm.prog -> bytpm.su: /dependabot-triage
+線 human.pm -> byceo.dir: roster start
+線 human.pm -> byceo.au: roster audit start
+線 byceo.dir -> bydir.prog: roster assign
+線 byceo.dir -> bydir.de: roster assign
+線 bydir.prog -> bytpm.se: roster assign
+線 bydir.prog -> bytpm.tl: roster assign
+線 bydir.prog -> bytpm.su: /dependabot-triage
 線 bytpm.tl -> byrole.rs: roster member add
 線 bytpm.tl -> byrole.st: roster ask review
 線 bytpm.se -> byrole.st: roster ask review
