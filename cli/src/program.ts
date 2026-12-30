@@ -345,7 +345,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
     .action(async (key: string, status: string, options: { note?: string }) => print(await taskStatus(createContext(), key, status, options.note)));
   task.command('pair [key]').description('共有の課題（Jira・GitHub）の対にする（TPM 側だけ）: <Key> --to <local-N> は在る個人の課題を対にし、--roster は名簿の Jira・GitHub の課題管理の課題にみな対を作る')
     .option('--to <local-N>', '対にする在る個人の課題')
-    .option('--roster', '名簿の Jira・GitHub の課題管理の課題に、みな対を作る（在れば番号を出す）')
+    .option('--roster', '名簿の Jira・GitHub の課題管理の課題に、みな対を作る（在れば番号を出す。部下の TPM メンバーは自分の班の行だけ）')
     .action(async (key: string | undefined, options: PairOptions) => print(await taskPair(createContext(), key, options)));
   task.command('raise <key>').description('先に始める物として上げる（CEO の手。session からは CEO の言葉を --ceo で写す。guard も止める）')
     .option('--ceo <言葉>', 'CEO の言葉（そのまま）')
