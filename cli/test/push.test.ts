@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { checkKind, gitReason, parsePushChecks, push as pushNow, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushOptions, type PushRecord, type PushResult } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
@@ -777,6 +778,94 @@ describe('確かめを 2 列で流す（lane: side。local-28）', () => {
     const names = exec('find', [dir, '-type', 'f']).stdout.trim().split('\n').map(f => f.split('/').at(-1) ?? '');
     expect(names).toContain('side.jsonc');
     expect(names.filter(n => n.endsWith('.json'))).toEqual([]);
+  });
+
+  test('横の列も、起こす前に待ちの門を通る: 1 分の load が 40 以上の間は、横の列を起こさずに待つ（review-9 の指摘 1）', () => {
+    const d = marks();
+    const r = repo([{ name: 'lint', run: touches(join(d, 'lint')), lane: 'side' }, { name: 'test', run: PASS }]);
+    const w = r.w as World;
+    let load = 55;
+    let startedWhileWaiting = false;
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => load,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+        startedWhileWaiting = existsSync(join(d, 'lint'));
+        load = 12;
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(startedWhileWaiting).toBe(false);
+    expect(w.printed[0]).toMatch(/^待つ: 環境が混んでいる（1 分の load 55。40 以上の間は待つ）。次の確かめ lint の前。/);
+    expect(r.records().at(-1)).toMatchObject({ lanes: { mode: 'two', loadStart: 12 }, waited: { seconds: 30 } });
+  });
+
+  test('横の列の確かめが落ちた後は、主の列が待つ訳に当たっても上限まで待たずに止める（review-9 の指摘 2）', () => {
+    const r = repo([{ name: 'lint', run: FAIL, lane: 'side' }, vitestCheck('test')]);
+    const w = r.w as World;
+    w.procs.listed = [{ pid: 9000, ppid: 1, args: 'vitest run' }];
+    let sleeps = 0;
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => 1,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        // 待つ間に、横の列の lint が落ちる。
+        if (++sleeps === 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(sleeps).toBe(1);
+    expect(res.lines.join('\n')).toContain('落ちた: lint（終了コード 3');
+    expect(res.lines.join('\n')).toContain('残りの確かめ 1 つは、前の確かめが落ちた後に待つ訳');
+    expect(r.records().at(-1)).toMatchObject({ result: 'failed', checks: [{ name: 'lint', code: 3, lane: 'side' }] });
+  });
+
+  /** pid の process が居なくなるまで待つ（5 秒まで）。 */
+  const goneSoon = (pid: number): boolean => {
+    const gone = (): boolean => exec('ps', ['-o', 'stat=', '-p', String(pid)]).stdout.trim().replace(/^Z.*/, '') === '';
+    for (let i = 0; i < 50 && !gone(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    return gone();
+  };
+
+  test('主の列が待ちの上限で止まったら、横の列を group ごと止め、終わっていた分だけを結果にする（review-9 の提案 4）', () => {
+    const d = marks();
+    const pidFile = join(d, 'pid');
+    const r = repo([{ name: 'fast', run: PASS, lane: 'side' }, { name: 'slow', run: ['sh', '-c', `sleep 60 & echo $! > ${pidFile}; wait`], lane: 'side' }, vitestCheck('test')]);
+    const w = r.w as World;
+    w.procs.listed = [{ pid: 9000, ppid: 1, args: 'vitest run' }];
+    let sleeps = 0;
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => 1,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        // 初めの眠りで、横の列が fast を終えて slow に入るのを待つ。
+        if (++sleeps === 1) for (let i = 0; i < 50 && !existsSync(pidFile); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.waitedOut);
+    expect(res.lines.join('\n')).toContain('注意: 横の列を途中で止めた（主の列が待ちで止まった）');
+    expect(r.records().at(-1)).toMatchObject({ result: 'waited-out', checks: [{ name: 'fast', code: 0, lane: 'side' }] });
+    expect(r.records().at(-1)?.checks).toHaveLength(1);
+    expect(goneSoon(Number(readFileSync(pidFile, 'utf8').trim()))).toBe(true);
+  });
+
+  test('roster push（親）が居なくなったら、横の列の子が気づいて、自分の group ごと止まる（review-9 の提案 4）', () => {
+    const d = marks();
+    const pidFile = join(d, 'pid');
+    const spec = join(d, 'side-spec.jsonc');
+    writeFileSync(spec, JSON.stringify({ root: d, logDir: d, checks: [{ name: 'slow', run: ['sh', '-c', `sleep 60 & echo $! > ${pidFile}; wait`] }] }));
+    const runner = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'push-side-run.ts');
+    // 偽の親: 子を新しい group で起こし、子の pid を出して、すぐ終わる。
+    const parent = exec(process.execPath, ['-e', `const c=require('child_process').spawn(process.execPath,[${JSON.stringify(runner)},${JSON.stringify(spec)}],{detached:true,stdio:'ignore'});c.unref();console.log(c.pid);setTimeout(()=>process.exit(0),1500)`]);
+    const child = Number(parent.stdout.trim());
+    expect(child).toBeGreaterThan(0);
+    expect(existsSync(pidFile)).toBe(true);
+    expect(goneSoon(child)).toBe(true);
+    expect(goneSoon(Number(readFileSync(pidFile, 'utf8').trim()))).toBe(true);
   });
 
   test('みな横の列（主の列が無い）なら、列に分けずに順に流す', () => {

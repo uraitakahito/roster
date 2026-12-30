@@ -305,7 +305,9 @@ export class PushWait {
    * timedOutBefore は、この push で前に時間切れで止めた確かめの名（直前の物に限らない。t-7pju の review-4 の提案）。
    * giveUp は、前の確かめが落ちた（もう push しない）印。待つ訳が在れば待たずに gaveUp を返す（時間切れの孫 1 本の残り物でも 60 分待ってから 10 を返さないため。local-11 の review-1 の指摘 1）。
    */
-  room(next: string, kind?: HeavyKind, timedOutBefore: string[] = [], giveUp = false): WaitResult {
+  room(next: string, kind?: HeavyKind, timedOutBefore: string[] = [], giveUp: boolean | (() => boolean) = false): WaitResult {
+    // giveUp が関数なら、待つ間も数え直すたびに見る（横の列の確かめが、主の列の待ちの間に落ちることがある。local-28 の review-9 の指摘 2）。
+    const given = (): boolean => typeof giveUp === 'function' ? giveUp() : giveUp;
     // ps が読めない時は、待たずに流し、push 1 回に 1 度だけそう出す（黙って数えずに流すと、重なっても訳を追えない。review-3 の提案 3）。
     // 待たない訳: ps が壊れたままだと、みなの push が止まる。CPU の割り当ては見る。
     const unread = (): void => {
@@ -326,7 +328,7 @@ export class PushWait {
     };
     let reason = looked();
     if (reason === undefined) return { kind: 'room', waitedMs: 0, lines: [] };
-    if (giveUp) return { kind: 'gaveUp', waitedMs: 0, lines: [...this.lines], reason: reason.text };
+    if (given()) return { kind: 'gaveUp', waitedMs: 0, lines: [...this.lines], reason: reason.text };
     const start = this.deps.now().getTime();
     let shown: string | undefined;
     let shownAt = 0;
@@ -361,6 +363,11 @@ export class PushWait {
         return { kind: 'room', waitedMs: waited, lines: [...this.lines] };
       }
       reason = again;
+      if (typeof giveUp === 'function' && giveUp()) {
+        const waited = after - start;
+        this.waitedMs += waited;
+        return { kind: 'gaveUp', waitedMs: waited, lines: [...this.lines], reason: reason.text };
+      }
     }
   }
 }

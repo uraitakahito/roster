@@ -85,6 +85,8 @@ export interface SideRun {
   wait: () => SideOutcome
   /** 今すぐ group ごと止め、終わっていた分だけを返す。 */
   stop: (why: string) => SideOutcome
+  /** 今までに終わった確かめに、落ちた物が在るか（主の列の待ちが、もう push しないと知るため）。 */
+  failed: () => boolean
 }
 
 /** log に書く行: dir が木に無い（主の列の runCheck と、横の列の子が同じ字を書く）。 */
@@ -226,5 +228,6 @@ export function startSide(spec: SideSpec, deps: SideDeps): SideRun | { error: st
       const done = new Map((state?.results ?? []).map(r => [r.name, r]));
       return { results: spec.checks.flatMap(c => done.get(c.name) ?? []), ...(state === undefined ? {} : { loadMax: state.loadMax }), cut: why };
     },
+    failed: () => (readState(file)?.results ?? []).some(r => r.code !== 0),
   };
 }
