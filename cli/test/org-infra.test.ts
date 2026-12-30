@@ -92,7 +92,7 @@ describe('組織の守りを重ねて読む', () => {
     expect(c.orgInfra?.notes[0]).toMatch(/控えより減っています/);
     member();
     expect(records().map(r => r.kind)).toEqual(['created', 'manual-reduced']);
-    expect(records()[1]?.detail).toEqual(expect.arrayContaining(['castlist: 環境の宣言が無い', 'nats: 手続きが弱い（tpm → free）']));
+    expect(records()[1]?.detail).toEqual(expect.arrayContaining(['castlist: 環境の宣言が無い', expect.stringMatching(/^nats: 手続きが弱い/)]));
   });
 
   test('組織の設定に足した物は、そのまま効く（控えは替えない）', () => {

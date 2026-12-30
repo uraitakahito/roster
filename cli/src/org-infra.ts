@@ -79,8 +79,9 @@ const declares = (d: { infra?: unknown, mcp?: unknown }): boolean =>
 /** 重ねて読む設定 1 つ（守りの宣言だけを持つ）。 */
 const layerSource = (name: string, dir: string, file: string, config: FileConfig): ConfigSource => ({ name, dir, file, exists: true, written: ['infra', 'mcp'], config });
 
-/** 控えの呼び名と、今の組織の設定の呼び名（infra list の「宣言:」に出る）。 */
+/** 控えの呼び名（infra list の「宣言:」に出る。控えだけが宣言する環境だけ）。 */
 export const GOOD_LABEL = '組織の控え';
+/** 今の組織の設定の呼び名（infra list の「宣言:」に出る）。 */
 export const ORG_LABEL = '組織の設定';
 
 /** 1 つしか取れない欄（控えの値を使う）。 */
