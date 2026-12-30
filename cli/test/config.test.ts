@@ -357,7 +357,7 @@ describe('composeRolesConfig', () => {
       'good': {},
       'a': { infra: { app: { ...app, version: { container: 'app', docs: 'https://a.test/' } } } },
       'b': { infra: { app: { ...app, version: { container: 'app', docs: 'https://b.test/' } } } },
-      '': { infra: { app, own: { ...app, version: { container: 'own', docs: 'https://own.test/' } } } },
+      '': { infra: { app, own: { ...app, match: ['container start own'], start: ['own'], version: { container: 'own', docs: 'https://own.test/' } } } },
     });
     const { infra } = composeLayered(project, ['a', 'b']);
     // 組織の層の version は git の repo の folder でないので repo を持たない。後で読む project の folder 自身が同じ環境の version を書けば、その folder を補う（下の org-adopt の試験）。
