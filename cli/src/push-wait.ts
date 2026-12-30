@@ -1,8 +1,10 @@
 // roster push の待ち（t-7pju）: 確かめを 1 つ流す直前ごとに、ほかの重い確かめ（vitest・cargo）の重なりを数え、
 // push を待たせる印の付いた他人の割り当てを見て、多ければ・在れば待つ。数えと push を同じ回に並べる人の手の誤り（台帳 #2571）を、命令で防ぐ。
+// local-11（Director の線）: cargo・vitest は環境で 1 本ずつ。確かめの種と同じ種のほかの物が 1 本でも流れていれば待ち、種の違う物とは並ぶ。
+// 確かめを流す前ごとに 1 分の load も見て、PUSH_LOAD_LIMIT 以上なら待つ。
 // 数えるのは「本」: 当たった process のうち、親をたどって同じ種の当たりが無い物（根）だけ。vitest の worker・cargo-clippy の下の cargo check・
 // rustup の proxy の下の toolchain の cargo は、1 本に畳む。この roster push の先祖と子孫（自分の確かめ）は数えない。
-// load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
+// 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
 import { WRAPPERS as PREFIXES } from './guard.ts';
 import { permitOpen, type Permit, permitRow, permitStarted, readPermits } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
@@ -10,8 +12,13 @@ import type { ProcRow, Procs } from './mail.ts';
 /** 数える種。 */
 export type HeavyKind = 'vitest' | 'cargo';
 
-/** 待つ本数の線（ほかの物がこの数以上なら待つ。種ごと。Director の決め「同時に 2 本まで」）。替える時は protocol.md と同じ PR で替える。 */
-export const HEAVY_LIMIT: Record<HeavyKind, number> = { vitest: 2, cargo: 2 };
+/**
+ * 待つ本数の線（確かめと同じ種のほかの物がこの数以上なら待つ。Director の決め「cargo は環境で 1 本ずつ。vitest も同じく 1 本ずつ」。local-11。
+ * 前は t-7pju の「同時に 2 本まで」で、種を問わず数えていた）。替える時は protocol.md と同じ PR で替える。
+ */
+export const HEAVY_LIMIT: Record<HeavyKind, number> = { vitest: 1, cargo: 1 };
+/** 確かめを流す前の 1 分の load がこの数以上なら待つ（Director の決め。local-11。12-30 に push の clippy 2 本が重なって 86 に届いた）。 */
+export const PUSH_LOAD_LIMIT = 40;
 /** 数え直しの間（ms）。 */
 export const RECOUNT_MS = 30_000;
 /** push 1 回の待ちの上限（ms。待った長さを合わせて）。印の付いた枠のいつまでが先なら、1 度だけそこまで延ばす。 */
@@ -183,6 +190,8 @@ export interface PushWaitDeps {
   permitsDir: string
   /** 自分の Key（無ければ TPM メンバー）。 */
   key: string | undefined
+  /** 今の 1 分の load（試験で替える）。 */
+  load: () => number
   /** 今の時刻（試験で替える）。 */
   now: () => Date
   /** 手を止めて待つ（push は sync なので、sync に待つ）。 */
@@ -209,17 +218,30 @@ function span(ms: number): string {
   return s >= 60 ? `${Math.floor(s / 60)} 分${s % 60 === 0 ? '' : ` ${s % 60} 秒`}` : `${s} 秒`;
 }
 
-/** 今、待つ訳を見る。unread は、process を読めなかった（ps が答えない。数えは 0 本として流す）。 */
-function look(deps: PushWaitDeps, onUnread: () => void): Reason | undefined {
-  const rows = deps.procs.list();
-  if (rows === undefined) onUnread();
-  const count = countHeavy(rows ?? [], deps.procs.self);
+/** load の字（小数 1 桁まで）。 */
+const loadText = (load: number): string => `${Math.round(load * 10) / 10}`;
+
+/**
+ * 今、待つ訳を見る。kind は次の確かめの種（cargo・vitest でなければ undefined で、本数は数えない。ps も読まない）。
+ * unread は、process を読めなかった（ps が答えない。数えは 0 本として流す）。
+ */
+function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => void): Reason | undefined {
   const parts: string[] = [];
   const signs: string[] = [];
-  const over = (Object.keys(count) as HeavyKind[]).filter(k => count[k].length >= HEAVY_LIMIT[k]);
-  if (over.length > 0) {
-    parts.push(`ほかの重い確かめ（${over.map(k => `${k} ${count[k].length} 本: pid ${count[k].join('・')}`).join('／')}）`);
-    signs.push(...over.map(k => `${k}:${count[k].join(',')}`));
+  if (kind !== undefined) {
+    const rows = deps.procs.list();
+    if (rows === undefined) onUnread();
+    const others = countHeavy(rows ?? [], deps.procs.self)[kind];
+    if (others.length >= HEAVY_LIMIT[kind]) {
+      parts.push(`ほかの重い確かめ（${kind} ${others.length} 本: pid ${others.join('・')}。${kind} は環境で 1 本ずつ）`);
+      signs.push(`${kind}:${others.join(',')}`);
+    }
+  }
+  // load は字に数を出すが、比べる字には入れない（30 秒ごとに数が動くたびに待つ行を出し直さない）。
+  const load = deps.load();
+  if (load >= PUSH_LOAD_LIMIT) {
+    parts.push(`環境が混んでいる（1 分の load ${loadText(load)}。${PUSH_LOAD_LIMIT} 以上の間は待つ）`);
+    signs.push('load');
   }
   const { permits, bad } = readPermits(deps.permitsDir);
   const at = deps.now();
@@ -238,8 +260,8 @@ function look(deps: PushWaitDeps, onUnread: () => void): Reason | undefined {
   return { text: parts.join('・'), sign: signs.join('|'), ...(slotUntil === undefined ? {} : { slotUntil }) };
 }
 
-/** 待った結果。room は空いた（待たなかったも）、timedOut は上限を過ぎた。lines は出した行（記録に残す）。 */
-export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | { kind: 'timedOut', waitedMs: number, lines: string[], reason: string };
+/** 待った結果。room は空いた（待たなかったも）、timedOut は上限を過ぎた、gaveUp は待つ訳が在ったが待たなかった（前の確かめが落ちた push）。lines は出した行（記録に残す）。 */
+export type WaitResult = { kind: 'room', waitedMs: number, lines: string[] } | { kind: 'timedOut' | 'gaveUp', waitedMs: number, lines: string[], reason: string };
 
 /**
  * push 1 回の待ち。確かめ 1 つの前ごとに room を呼ぶ。待ちの上限は、push 1 回で待った長さを合わせて WAIT_LIMIT_MS。
@@ -268,8 +290,12 @@ export class PushWait {
     this.deps.print(line);
   }
 
-  /** 次の確かめ（名）を流してよくなるまで待つ。 */
-  room(next: string, timedOutBefore?: string): WaitResult {
+  /**
+   * 次の確かめ（名・種）を流してよくなるまで待つ。kind は確かめの種（cargo・vitest。ほかは undefined で、load と割り当てだけを見る）。
+   * timedOutBefore は、この push で前に時間切れで止めた確かめの名（直前の物に限らない。t-7pju の review-4 の提案）。
+   * giveUp は、前の確かめが落ちた（もう push しない）印。待つ訳が在れば待たずに gaveUp を返す（時間切れの孫 1 本の残り物でも 60 分待ってから 10 を返さないため。local-11 の review-1 の指摘 1）。
+   */
+  room(next: string, kind?: HeavyKind, timedOutBefore: string[] = [], giveUp = false): WaitResult {
     // ps が読めない時は、待たずに流し、push 1 回に 1 度だけそう出す（黙って数えずに流すと、重なっても訳を追えない。review-3 の提案 3）。
     // 待たない訳: ps が壊れたままだと、みなの push が止まる。CPU の割り当ては見る。
     const unread = (): void => {
@@ -277,13 +303,14 @@ export class PushWait {
       this.unreadSaid = true;
       this.say(`process を数えられなかった（ps が答えない）。vitest・cargo は数えずに、次の確かめ ${next} を流す（push を待たせる割り当ては見る）`);
     };
-    const hint = timedOutBefore === undefined ? '' : `（前の確かめ ${timedOutBefore} は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）`;
+    const hint = timedOutBefore.length === 0 ? '' : `（前の確かめ ${timedOutBefore.join('・')} は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）`;
     const looked = (): Reason | undefined => {
-      const r = look(this.deps, unread);
+      const r = look(this.deps, kind, unread);
       return r === undefined || hint === '' || !r.text.startsWith('ほかの重い確かめ') ? r : { ...r, text: `${r.text}${hint}` };
     };
     let reason = looked();
     if (reason === undefined) return { kind: 'room', waitedMs: 0, lines: [] };
+    if (giveUp) return { kind: 'gaveUp', waitedMs: 0, lines: [...this.lines], reason: reason.text };
     const start = this.deps.now().getTime();
     let shown: string | undefined;
     let shownAt = 0;

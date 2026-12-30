@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { gitReason, parsePushChecks, push, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushRecord } from '../src/commands/push.ts';
+import { gitReason, parsePushChecks, push as pushNow, PUSH_EXIT, PUSH_LOG, pushRetryable, type PushOptions, type PushRecord, type PushResult } from '../src/commands/push.ts';
 import type { Context } from '../src/context.ts';
 import { exec } from '../src/exec.ts';
+import { permitsDir } from '../src/heavy.ts';
+import { readRuns } from '../src/heavy-runs.ts';
 import { type World, world } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
 
@@ -39,7 +41,18 @@ function sh(cwd: string, ...args: string[]): string {
   return r.stdout.trim();
 }
 
+/** 試験の push は、本物の load を読まない（混んだ時に本当に 30 秒眠らないように。load を見る試験は load を渡す。local-11）。 */
+const push = (ctx: Context, options: PushOptions): PushResult => pushNow(ctx, { load: () => 0, ...options });
+
 const PASS = ['node', '-e', ''];
+/** 型の表で vitest と読む確かめ（`vitest run`）。PATH の頭に置いた作り物の vitest（すぐ 0 で終わる）を流す（local-11。待ちは確かめの種で数える）。 */
+let fakeBin = '';
+beforeAll(() => {
+  fakeBin = mkdtempSync(join(tmpdir(), 'roster-push-bin-'));
+  writeFileSync(join(fakeBin, 'vitest'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(fakeBin, 'vitest'), 0o755);
+});
+const vitestCheck = (name: string): Record<string, unknown> => ({ name, run: ['vitest', 'run'], env: { PATH: `${fakeBin}:${process.env.PATH ?? ''}` } });
 const FAIL = ['node', '-e', 'console.log("boom-line"); process.exit(3)'];
 
 /** 確かめの宣言（push の欄）を持つ config.jsonc の字。checks が undefined なら push の欄を書かない。 */
@@ -695,20 +708,21 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
   const vitests = (n: number) => Array.from({ length: n }, (_, i) => ({ pid: 9000 + i, ppid: 1, args: 'vitest run' }));
   const worldOf = (r: Repo): World => r.w as World;
 
-  test('ほかの vitest が 2 本の間は確かめを流さずに待ち、減ったら流して push する（待つ行はその場で出し、記録に残す）', () => {
-    const r = repo([{ name: 'one', run: PASS }, { name: 'two', run: PASS }]);
+  test('ほかの vitest が 1 本でも在る間は vitest の確かめを流さずに待ち、無くなったら流して push する（待つ行はその場で出し、記録に残す。local-11）', () => {
+    const r = repo([vitestCheck('one'), vitestCheck('two')]);
     const w = worldOf(r);
-    w.procs.listed = vitests(2);
+    w.procs.listed = vitests(1);
     let slept = 0;
     const res = push(r.ctx, {
       cwd: r.work,
+      load: () => 1,
       waitSleep: (ms) => {
         w.pass(ms);
-        if (++slept === 2) w.procs.listed = vitests(1);
+        if (++slept === 2) w.procs.listed = [];
       },
     });
     expect(res.code).toBe(PUSH_EXIT.pushed);
-    expect(w.printed[0]).toMatch(/^待つ: ほかの重い確かめ（vitest 2 本: pid 9000・9001）。次の確かめ one の前。/);
+    expect(w.printed[0]).toMatch(/^待つ: ほかの重い確かめ（vitest 1 本: pid 9000。vitest は環境で 1 本ずつ）。次の確かめ one の前。/);
     expect(w.printed[1]).toBe('空いた: 1 分待った。one を流す');
     expect(res.lines.some(l => l.startsWith('待つ:'))).toBe(false);
     expect(r.records()[0]).toMatchObject({ result: 'pushed', waited: { seconds: 60, lines: [w.printed[0], w.printed[1]] } });
@@ -716,28 +730,85 @@ describe('重い確かめの重なりを待つ（t-7pju）', () => {
   });
 
   test('待ちの上限を過ぎたら、push せずに 20 で終わる', () => {
-    const r = repo([{ name: 'one', run: PASS }, { name: 'two', run: PASS }]);
+    const r = repo([vitestCheck('one'), vitestCheck('two')]);
     const w = worldOf(r);
     w.procs.listed = vitests(3);
-    const res = push(r.ctx, { cwd: r.work, waitSleep: ms => w.pass(ms) });
+    const res = push(r.ctx, { cwd: r.work, load: () => 1, waitSleep: ms => w.pass(ms) });
     expect(res.code).toBe(PUSH_EXIT.waitedOut);
     expect(res.lines.at(-1)).toMatch(/^push していない: 待ちの上限を過ぎた（この push で 60 分待った。/);
     expect(r.records()[0]).toMatchObject({ result: 'waited-out', code: 20, checks: [], waited: { seconds: 3600 } });
     expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
   });
 
-  test('前の確かめが落ちた後に待ちが上限を過ぎたら、落ちを捨てずに 10 で返し、流していない確かめの数を出す', () => {
-    const r = repo([{ name: 'one', run: FAIL }, { name: 'two', run: PASS }, { name: 'three', run: PASS }]);
+  test('前の確かめが落ちた後に待つ訳が出たら、待たずに 10 で返し、流していない確かめの数と訳を出す（local-11 の review-1 の指摘 1）', () => {
+    const r = repo([{ name: 'one', run: FAIL }, vitestCheck('two'), vitestCheck('three')]);
     const w = worldOf(r);
-    // one の前は空き、その後は vitest が 3 本のまま。
-    let calls = 0;
-    w.procs.list = () => (++calls === 1 ? [] : vitests(3));
-    const res = push(r.ctx, { cwd: r.work, waitSleep: ms => w.pass(ms) });
+    // one（重い種でない）は数えずに流し、その後は vitest が 1 本のまま（時間切れの孫の残り物など）。
+    w.procs.listed = vitests(1);
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => 1,
+      waitSleep: () => {
+        throw new Error('待った');
+      },
+    });
     expect(res.code).toBe(PUSH_EXIT.failed);
-    expect(res.lines).toContain('残りの確かめ 2 つは、重い確かめの重なりを待つ上限を過ぎたので流していない');
+    expect(res.lines).toContain('残りの確かめ 2 つは、前の確かめが落ちた後に待つ訳（ほかの重い確かめ（vitest 1 本: pid 9000。vitest は環境で 1 本ずつ））が出たので、待たずに流していない');
     expect(res.lines.at(-1)).toMatch(/^push していない: 確かめ 1 つが落ちた（one）/);
-    expect(res.lines.some(l => l.startsWith('push していない: 待ちの上限'))).toBe(false);
-    expect(r.records()[0]).toMatchObject({ result: 'failed', code: 10, checks: [{ name: 'one', code: 3 }], waited: { seconds: 3600 } });
+    expect(r.records()[0]).toMatchObject({ result: 'failed', code: 10, checks: [{ name: 'one', code: 3 }] });
+    expect(r.records()[0]?.waited).toBeUndefined();
+  });
+
+  test('前の確かめが通っていれば、待ちが上限を過ぎた後の 20 のまま（落ちた確かめが無い push は待つ）', () => {
+    const r = repo([{ name: 'one', run: PASS }, vitestCheck('two')]);
+    const w = worldOf(r);
+    w.procs.listed = vitests(1);
+    const res = push(r.ctx, { cwd: r.work, load: () => 1, waitSleep: ms => w.pass(ms) });
+    expect(res.code).toBe(PUSH_EXIT.waitedOut);
+    expect(r.records()[0]).toMatchObject({ result: 'waited-out', checks: [{ name: 'one', code: 0 }], waited: { seconds: 3600 } });
+  });
+
+  test('種の違う確かめは並ぶ: vitest が流れていても、重い種でない確かめは待たない（cargo の確かめが vitest で待たないのは push-wait.test.ts の room の試験）', () => {
+    const r = repo([{ name: 'lint', run: PASS }]);
+    worldOf(r).procs.listed = vitests(3);
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => 1,
+      waitSleep: () => {
+        throw new Error('待った');
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+  });
+
+  test('1 分の load が 40 以上の間は、どの確かめの前でも待つ（local-11）', () => {
+    const r = repo([{ name: 'lint', run: PASS }]);
+    const w = worldOf(r);
+    let load = 55;
+    const res = push(r.ctx, {
+      cwd: r.work,
+      load: () => load,
+      waitSleep: (ms) => {
+        w.pass(ms);
+        load = 12;
+      },
+    });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(w.printed[0]).toMatch(/^待つ: 環境が混んでいる（1 分の load 55。40 以上の間は待つ）。次の確かめ lint の前。/);
+    expect(r.records()[0]).toMatchObject({ waited: { seconds: 30 } });
+  });
+
+  test('重い種の確かめの回を、流した重い命令の記録（roster heavy runs）に push の流し方で書く。重い種でない確かめは書かない（local-11）', () => {
+    const r = repo([{ name: 'lint', run: PASS }, vitestCheck('test'), { name: 'bad', ...vitestCheck('bad'), run: ['vitest', 'nope'], env: { PATH: '/nonexistent' } }]);
+    const res = push(r.ctx, { cwd: r.work, load: () => 7.256 });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    const runs = readRuns(permitsDir(r.ctx));
+    expect(runs.starts.map(s => s.command)).toEqual(['vitest run', 'vitest nope']);
+    const [ok, bad] = runs.starts;
+    expect(ok).toMatchObject({ type: 'start', mode: 'push', kind: 'vitest', key: 't-x', load: 7.26, dir: '.', shape: 'vitest run', worktree: realpathSync(r.work) });
+    expect(ok?.pid).toBeUndefined();
+    expect(runs.ends.get(ok?.id ?? '')).toMatchObject({ type: 'end', status: 0 });
+    expect(runs.ends.get(bad?.id ?? '')).toMatchObject({ status: 127 });
   });
 
   test('確かめを流さない push（宣言の無い repo の --no-checks）は待たない', () => {
@@ -800,7 +871,7 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
   });
 
   test('touch は初めの確かめの待ちが済んだ後にする（待つ間にほかの worktree が同じ target を組んでも、作り済みより新しくなる。review-1 の指摘 1）', () => {
-    const r = aged([{ name: 'one', run: PASS }]);
+    const r = aged([vitestCheck('one')]);
     const w = r.w as World;
     w.procs.listed = Array.from({ length: 2 }, (_, i) => ({ pid: 9000 + i, ppid: 1, args: 'vitest run' }));
     process.env.CARGO_TARGET_DIR = outside();
@@ -831,7 +902,7 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
   });
 
   test('touch が落ちたら、確かめを流さずに断る（終了 1。待った記録も残す。review-2 の指摘 2）', () => {
-    const r = aged([{ name: 'one', run: PASS }]);
+    const r = aged([vitestCheck('one')]);
     const w = r.w as World;
     w.procs.listed = Array.from({ length: 2 }, (_, i) => ({ pid: 9000 + i, ppid: 1, args: 'vitest run' }));
     const ctx: Context = { ...r.ctx, exec: (cmd, args, opts) => args.includes('--recurse-submodules') ? { status: 128, stdout: '', stderr: 'fatal: boom\n' } : exec(cmd, args, opts) };
