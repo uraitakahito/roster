@@ -96,7 +96,7 @@ disable-model-invocation: true
 
 ## 3. 起こす
 
-1. 新しい課題の Key を作る（2 の「課題には Key を付ける」）。共有の課題（Jira の課題・GitHub の Issue）があれば `roster key --pair <その Key>`（出た `local-N` が Key。課題管理の課題は `roster assign` がその Jira・GitHub の Key にする。対が在ればその番号が出る）。無ければ `roster key --title "<短い題>"`（子の課題なら `--parent <local-N>` も。出た `local-N` が Key で、課題管理の課題もそれになる。対の課題の子は、外へ書く名が親の対の Key と子の印になる）。依頼書を HTML の file に書き、`roster page put <file> --kind brief --key <Key>` で置く（protocol.md の「ページ」）。出た URL を下の `--brief` に書く。ひな形は `${CLAUDE_SKILL_DIR}/brief-template.md`。新しいメンバーを起こす依頼書には「課題の概要」の節を書く（2 の「振る前に課題をつかむ」）。決まり文句（連絡の仕方・状態・終わり方）は書かない（メンバーの skill と protocol.md にある）。
+1. 新しい課題の Key を作る（2 の「課題には Key を付ける」）。共有の課題（Jira の課題・GitHub の Issue）があれば `roster key --pair <その Key>`（出た `local-N` が Key。課題管理の課題は `roster assign` がその Jira・GitHub の Key にする。対が在ればその番号が出る。閉じた対を振り直す時も、名簿の行が無くページの folder だけが残るので「重なります」で止まる。字に出た `local-N` の置き場のページ（`roster page list --key <local-N>`）がその共有の課題の物なら、`roster assign <local-N>` で振る。違えば local-issues の DB の作り直しの重なりなので、振らずに CEO に知らせる）。無ければ `roster key --title "<短い題>"`（子の課題なら `--parent <local-N>` も。出た `local-N` が Key で、課題管理の課題もそれになる。対の課題の子は、外へ書く名が親の対の Key と子の印になる）。依頼書を HTML の file に書き、`roster page put <file> --kind brief --key <Key>` で置く（protocol.md の「ページ」）。出た URL を下の `--brief` に書く。ひな形は `${CLAUDE_SKILL_DIR}/brief-template.md`。新しいメンバーを起こす依頼書には「課題の概要」の節を書く（2 の「振る前に課題をつかむ」）。決まり文句（連絡の仕方・状態・終わり方）は書かない（メンバーの skill と protocol.md にある）。
 2. 振る:
    ```sh
    roster assign <Key> --role software-engineer --title "<短い題>" --brief <依頼書の URL> [--issue <課題管理の課題>] [--cwd <課題の folder>]
