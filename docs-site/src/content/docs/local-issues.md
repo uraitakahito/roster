@@ -21,7 +21,7 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task lower <番号>` | 上げた印を外す（上げた時の言葉も消えるので、下げた時の言葉は状態の folder の `local-issues-lowered.jsonl` に番号と一緒に残す） | CEO（`raise` と同じ） |
 | `roster task refresh [番号]` | 結んだ外の課題（Jira・GitHub）を読み、Key・URL・題・状態だけを写す。対の課題も読み直し、対の題と状態を書く（済んだ対は番号を名指した時だけ）。番号を書かなければ、みなの結びと済んでいない対を写し、親が済んで開いた子も挙げる | 誰でも（Codex CLI の囲いの中では断る） |
 | `roster task pair <Key> --to <local-N>` | 在る個人の課題を、共有の課題（`roster key --pair` と同じ形の Key）の対にする（個人の課題が先の時。題を外の題に替え、子はそのまま）。動いている課題は、次の続きの【brief】で名簿の課題管理の課題が対の Key に替わる（外へ書く名が無ければ、外へ書く名も対の Key になる。もう在る行は替えない） | TPM 側（Codex CLI の囲いの中では断る） |
-| `roster task pair --roster` | 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（在れば番号を出す。今動く共有の課題を対に載せる） | TPM 側（同じ） |
+| `roster task pair --roster` | 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（在れば番号を出す。今動く共有の課題を対に載せる）。部下の TPM メンバーが打つと自分の班の行だけで、ほかの班の Key は 1 行で出す（その班の TPM メンバーが打つ）。Director と CEO の terminal は、みなの行 | TPM 側（同じ） |
 | `roster task allow-owners <名…>` | 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（残す名をみな打つ）。中で `container exec local-issues.box /local-issues-server allowed-owners set <名…>` を打ち（local-issues の host の口には書く操作が無い）、今の一覧と、足した名・外した名を出す | CEO の terminal だけ（Claude Code の外。session からは guard が止め、命令も断る。`local-issues.box` への `container exec` も、役割に依らず guard が止める） |
 | `roster task owners` | 出してよい owner の一覧と、最後に変えた時刻・道（`admin-socket` か、起こす時の初めの値 `LOCAL_ISSUES_ALLOWED_OWNERS`）を出す | 誰でも |
 

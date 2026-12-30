@@ -220,12 +220,17 @@ export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role'
 }
 
 /**
- * 部下の TPM メンバー（役 tpm）が打つ TPM 側の命令は、的の行が自分の班の時だけ通す（t-wr54 の決め事 11）。Director と、行の無い session（CEO の terminal）は、どの行にも打てる。
- * 行の班が無い（前の版の行）時は通す。
+ * 行が、この session の打てる班の物か（t-wr54 の決め事 11）。部下の TPM メンバー（役 tpm）には自分の班の行だけで、Director と、行の無い session（CEO の terminal）には、みなの行。
+ * 行の班が無い（前の版の行）時は打てる物と見る。
+ */
+export const inOwnTeam = (ctx: Context, record: Pick<RoleRecord, 'team'>): boolean =>
+  record.team === undefined || tpmRoleOf(ctx.env) !== 'tpm' || resolve(record.team) === resolve(ctx.project);
+
+/**
+ * 部下の TPM メンバー（役 tpm）が打つ TPM 側の命令は、的の行が自分の班の時だけ通す（上の inOwnTeam）。
  */
 export function assertOwnTeam(ctx: Context, record: Pick<RoleRecord, 'key' | 'team'> | undefined, command: string): void {
-  if (record?.team === undefined || tpmRoleOf(ctx.env) !== 'tpm') return;
-  if (resolve(record.team) === resolve(ctx.project)) return;
+  if (record?.team === undefined || inOwnTeam(ctx, record)) return;
   recordGateStop(ctx, 'tpm-only', command);
   throw new TpmError(`${command} ${record.key}: ${record.key} は、ほかの班（${basename(record.team)}）の行です。部下の TPM メンバーは、自分の班（${basename(ctx.project)}）の行にだけ打てます。ほかの班のことは roster ask director で Director に頼んでください`);
 }

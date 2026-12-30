@@ -11,7 +11,7 @@ import type { Context } from '../context.ts';
 import { actorOf, allowedOwners, callLocalIssues as call, isLocalKey, LOCAL_KEY, STATUS_LABEL as STATUS } from '../local-issues.ts';
 import { ownersNotice } from '../outbound.ts';
 import { isTpmRole } from '../protocol.ts';
-import { allRoles, readRole, requireTpmSide, writeRole } from '../roster.ts';
+import { allRoles, inOwnTeam, readRole, requireTpmSide, writeRole } from '../roster.ts';
 import { rowKeyOf } from '../self.ts';
 import { insideCli } from '../session.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -618,6 +618,7 @@ export interface PairOptions {
  * 対にする（TPM 側だけ。外を読むので Codex CLI の囲いの中では断る）。
  * - `roster task pair <Key> --to local-N`: 在る課題を対にする（PairIssue。個人の課題が先の時。題を外の題に替え、子はそのまま）。
  * - `roster task pair --roster`: 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（使い始めの 1 度。今動く共有の課題を画面に載せる）。
+ *   部下の TPM メンバーは自分の班の行だけ（inOwnTeam。ほかの班の Key は 1 行で出す）。Director と CEO の terminal は、みなの行。
  */
 export async function taskPair(ctx: Context, key: string | undefined, options: PairOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster task pair');
@@ -668,7 +669,10 @@ function hintOf(issue: string, counterpart: string, kept: string | undefined): s
 
 /** 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（在れば番号を出す）。 */
 async function pairRoster(ctx: Context): Promise<string[]> {
-  const issues = [...new Set(allRoles(ctx).filter(r => !isTpmRole(r.role) && r.issue !== undefined && !isLocalKey(r.issue)).map(r => r.issue ?? ''))].sort();
+  const shared = allRoles(ctx).filter(r => !isTpmRole(r.role) && r.issue !== undefined && !isLocalKey(r.issue));
+  const own = shared.filter(r => inOwnTeam(ctx, r));
+  const issues = [...new Set(own.map(r => r.issue ?? ''))].sort();
+  const others = [...new Set(shared.filter(r => !inOwnTeam(ctx, r)).map(r => r.issue ?? ''))].sort();
   const lines: string[] = [];
   for (const issue of issues) {
     try {
@@ -682,5 +686,7 @@ async function pairRoster(ctx: Context): Promise<string[]> {
       lines.push(`対を作れなかった: ${issue}（${e.message}）`);
     }
   }
-  return lines.length === 0 ? ['名簿に Jira・GitHub の課題管理の課題は無い'] : lines;
+  if (lines.length === 0) lines.push('名簿の自分の班の行に Jira・GitHub の課題管理の課題は無い');
+  if (others.length > 0) lines.push(`ほかの班の行は見ていない: ${others.join('・')}（その班の TPM メンバーが打つ。部下の TPM メンバーは自分の班の行だけ）`);
+  return lines;
 }

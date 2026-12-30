@@ -331,6 +331,22 @@ describe('roster task status と task pair', () => {
     expect(w.localIssues.issues.map(i => i.counterpart)).toEqual(['EXAMPLE-1']);
   });
 
+  test('task pair --roster: 部下の TPM メンバーは自分の班の行だけに対を作り、ほかの班の Key を 1 行で出す。Director の側はみなの行', async () => {
+    const w = await jiraWorld();
+    const other = join(w.project, '..', 'example-team');
+    const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
+    writeRole(w.tpm, { ...row, key: 'EXAMPLE-1', issue: 'EXAMPLE-1', team: w.project });
+    writeRole(w.tpm, { ...row, key: 'EXAMPLE-2', issue: 'EXAMPLE-2', cwd: other, team: other });
+    w.answers.set(VIEW, jira('作り物の共有の課題'));
+    w.answers.set('acli jira workitem view EXAMPLE-2 --fields summary,status --json', jira('作り物のほかの班の課題', 'new', '作り物の未着手', 'EXAMPLE-2'));
+    const out = await taskPair(w.tpm, undefined, { roster: true });
+    expect(out).toContain('対を作った: local-1 ↔ EXAMPLE-1');
+    expect(out).toContain('ほかの班の行は見ていない: EXAMPLE-2（その班の TPM メンバーが打つ。部下の TPM メンバーは自分の班の行だけ）');
+    expect(w.localIssues.issues.map(i => i.counterpart)).toEqual(['EXAMPLE-1']);
+    const director = w.role('director', 'file:1', { ROSTER_ROLE: 'director' });
+    expect(await taskPair(director, undefined, { roster: true })).toContain('対を作った: local-2 ↔ EXAMPLE-2');
+  });
+
   test('task pair --roster: 名簿の行が移る前の Key の時は、対を今の Key で作り、行の課題管理の課題を替える（後の report end の写しが対を引ける）', async () => {
     const w = await jiraWorld();
     await assign(w.tpm, 'EXAMPLE-1', { ...SE, issue: 'EXAMPLE-1' });
