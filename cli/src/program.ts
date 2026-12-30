@@ -399,7 +399,7 @@ export function buildProgram(readStdin: () => string = () => readFileSync(0, 'ut
       print(r.lines);
       process.exitCode = r.code;
     });
-  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）を、メンバーの側の線（自分の枠の内なら load ${LOAD_LIMIT} 未満、枠の外なら短い物。どちらもほかの同じ種が流れていない）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 枠の回数を使い切った・枠と種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 枠が無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
+  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）を、メンバーの側の線（自分の枠の内なら load ${LOAD_LIMIT} 未満、枠の外なら短い物。どちらもほかの同じ種が流れていない）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 枠の回数を使い切った・枠と種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 枠が無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
     .action(async (command: string[]) => {
       process.exitCode = await heavyRun(createContext(), command, { load: realHeavyLoad, procs: realProcs, run: realRun, cwd: process.cwd(), gitRoot: realGitRoot, repoOf: realRepoOf, print: line => process.stdout.write(`${line}\n`) });
     });

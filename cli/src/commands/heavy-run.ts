@@ -13,7 +13,7 @@ import type { Context } from '../context.ts';
 import { HAND_LIMIT, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { walkPrefix } from '../guard.ts';
 import { repoScripts } from '../heavy-config.ts';
-import { readRun, type RunKind } from '../heavy-kind.ts';
+import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
 import { cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
@@ -176,7 +176,8 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   }
   if (!shape.simple) return refuse(RUN_REFUSED, ['sh -c の中に命令を 2 つ以上つないでいます。1 回の長さと数えが 1 つにまとまるので、命令ごとに roster heavy run で打ってください']);
   const kind = shape.kind;
-  if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・container build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
+  if (kind === undefined && isTrunkServe(shape.words)) return refuse(RUN_REFUSED, [TRUNK_SERVE_REASON]);
+  if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
   const dir = relative(worktree, deps.cwd) || '.';
   const print = fingerprint(deps.cwd, worktree);
   const env: NodeJS.ProcessEnv = { ...process.env, ...assigns };

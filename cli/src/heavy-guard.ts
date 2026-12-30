@@ -10,7 +10,7 @@ import type { Context } from './context.ts';
 import type { Verdict } from './guard.ts';
 import { walkPrefix } from './guard.ts';
 import { repoScripts } from './heavy-config.ts';
-import { readRun, type RunKind, runKindOf, shellScriptOf } from './heavy-kind.ts';
+import { isTrunkServe, readRun, type RunKind, runKindOf, shellScriptOf, TRUNK_SERVE_REASON } from './heavy-kind.ts';
 import { type RunStart, slotUse, spentOf, withRuns } from './heavy-runs.ts';
 import { permitOpen, permitsDir, permitStarted, readPermits } from './heavy.ts';
 import { keyOf, roleOf } from './self.ts';
@@ -55,8 +55,8 @@ function mayBeScript(words: string[]): boolean {
   return name.includes('/') || name.endsWith('.sh') || SHELLS.has(basename(name));
 }
 
-/** 型に当たった単純な命令（種と語）。 */
-export interface HeavyHit { kind: RunKind, words: string[] }
+/** 型に当たった単純な命令（種と語）。serve は素の trunk serve（型の表に無いが guard が止める。素で打つ印の枠では種 cargo で通す。local-5）。 */
+export interface HeavyHit { kind: RunKind, words: string[], serve?: true }
 
 /**
  * 素で打った命令の、型に当たる単純な命令をみな（t-mjns 段 2。review-14 の指摘 2）。hits は頭を整えない形の並びで当たった物（止めの訳に代入を写すため、初めの物を使う）、
@@ -64,6 +64,7 @@ export interface HeavyHit { kind: RunKind, words: string[] }
  */
 export function heavyAll(command: string, cwd: string, scripts: () => string[]): { hits: HeavyHit[], count: number, each: HeavyHit[], kinds: RunKind[] } {
   const hitOf = (words: string[]): HeavyHit | undefined => {
+    if (isTrunkServe(words)) return { kind: 'cargo', words, serve: true };
     const kind = runKindOf(words) ?? (mayBeScript(words) ? runKindOf(words, scripts(), cwd) : undefined);
     return kind === undefined ? undefined : { kind, words };
   };
@@ -150,6 +151,8 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
     }
     return undefined;
   }
+  // 素の trunk serve は heavy run でも流せないので、打ち方でなく trunk build で見る道を出す（DevOps の判じ。local-5）。
+  if (all.hits.some(h => h.serve === true)) return { allow: false, reason: `${TRUNK_SERVE_REASON}。` };
   // 頭の代入は roster heavy run の前に出す（heavy run の後ろに置くと命令の名に読まれる。heavy run も受けるが、打ち方は前に揃える）。
   // timeout・env などの前置きは外す（heavy run の中では流さない形）。review-11 の指摘 2。
   const { at } = walkPrefix(hit.words);

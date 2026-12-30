@@ -108,13 +108,26 @@ describe('型の表（runKindOf・readRun）', () => {
     ['maturin build -r', 'cargo'],
     ['docker build -t x .', 'image'],
     ['docker buildx build .', 'image'],
+    ['maturin develop --release', 'cargo'],
+    ['trunk --config Trunk.toml build --release', 'cargo'],
+    ['docker -H unix:///x.sock build .', 'image'],
+    ['docker buildx --builder b build .', 'image'],
+    ['docker image build -t x .', 'image'],
+    ['docker builder build .', 'image'],
+    ['docker compose build', 'image'],
+    ['docker compose -f a.yml -p p build web', 'image'],
+    ['docker compose up --build -d', 'image'],
+    ['docker compose run --build web', 'image'],
+    ['docker-compose build', 'image'],
+    ['docker-compose -f a.yml up -d --build', 'image'],
+    ['podman compose build', 'image'],
     ['podman build .', 'image'],
     ['./ci/build-web.sh', 'script'],
     ['sh ci/build-web.sh', 'script'],
     ['bash -e ci/build-web.sh', 'script'],
   ])('%s は %s', (src, want) => expect(kind(src)).toBe(want));
 
-  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test', 'wasm-pack test', 'trunk serve', 'docker run x', 'docker buildx ls'])('%s は型に当たらない', (src) => {
+  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test', 'wasm-pack test', 'trunk serve', 'trunk --config Trunk.toml serve', 'maturin new x', 'docker run x', 'docker buildx ls', 'docker image ls', 'docker compose up -d', 'docker compose -f build.yml up', 'docker-compose ps', 'docker compose logs build'])('%s は型に当たらない', (src) => {
     expect(kind(src)).toBeUndefined();
   });
 
@@ -164,6 +177,14 @@ describe('roster heavy run の判じ', () => {
     expect(await heavyRun(m.ctx, ['sh', '-c', 'cargo test; cargo build'], g.deps)).toBe(1);
     expect(f.ran.length + g.ran.length).toBe(0);
     expect(g.lines.at(-1)).toBe(`${REFUSED_HEAD}: 終了コード 1`);
+  });
+
+  test('trunk serve は型に無いので流さず、trunk build を heavy run で流して dist を別の静かな server で見る訳を出す（local-5）', async () => {
+    const { ctx, worktree } = setup();
+    const f = fake(worktree);
+    expect(await heavyRun(ctx, ['trunk', 'serve', '--port', '8080'], f.deps)).toBe(1);
+    expect(f.ran).toEqual([]);
+    expect(f.lines.join('\n')).toContain('枠の内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
   });
 
   test('枠が無く、前の回を知らない（初回）なら 77 で断り、頼み方を出す', async () => {
