@@ -2258,6 +2258,31 @@ describe('roster setup: clone の宣言の、組織の守りに足りない守�
     expect(adopted(ctx)).toEqual([]);
   });
 
+  test('組織の形: 班の設定の宣言は数えず、clone の守りの欄は組織の設定に書き、班の設定は替えない（review-7 の指摘 2）', async () => {
+    const own = { team: { guard: 'tpm', match: ['container stop team.box'] } };
+    const { w, ctx: made, dir } = cloneWorld({ own });
+    // 班の folder で打つ CEO の terminal: 組織の守りの層は隣の組織の folder（基盤の宣言は在る。班の宣言 team は組織に無い）。
+    const org = join(made.project, '..', 'engineering');
+    mkdirSync(join(org, '.claude', 'roles'), { recursive: true });
+    const infra = { ...(rawConfig(file(made)).infra ?? {}) } as Record<string, unknown>;
+    delete infra.team;
+    writeFileSync(rolesConfigFile(org), JSON.stringify({ castlist: CASTLIST, org: true, transport: 'file', infra }));
+    const state = orgStateDir(org, { ...made.env, ROSTER_STATE: undefined });
+    mkdirSync(state, { recursive: true });
+    const ctx: Context = { ...made, state: new State(state), config: { ...made.config, orgInfra: { project: org, notes: [] } } };
+    const team = readFileSync(file(ctx), 'utf8');
+    const checked = await setup(ctx, { check: true }, fakes());
+    expect(checked.status).toBe(10);
+    expect(w.printed).toContain(`⚠ 守りが効いていない宣言: 3 件（clone の設定にだけ在り、${rolesConfigFile(org)} に無い。roster は clone の infra を守りに読まない）`);
+    expect(w.printed.join('\n')).not.toContain('team（match');
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(readRolesConfig(rolesConfigFile(org)).infra.app).toEqual({ guard: 'tpm', match: APP.match });
+    expect(readRolesConfig(rolesConfigFile(org)).infra.team).toBeUndefined();
+    expect(readFileSync(file(ctx), 'utf8')).toBe(team);
+    expect(adopted(ctx).map(row => row.from)).toEqual([realpathSync(dir)]);
+  });
+
   test('clone の宣言が組織の守りと同じなら、⚠ の行を出さない', async () => {
     // 運びの欄の無い宣言（段 9 の起こしと確かめに当てない）。組織と同じ守りなら、足りない物は無い。
     const app = { guard: 'tpm', match: APP.match };

@@ -284,9 +284,20 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
     throw e;
   }
   // 書く前の控え: 組織の設定の字と控えを、そのまま写す（戻す時は CEO の terminal で 2 つとも戻す）。
-  const history = stamp(now);
+  // 同じ ms に続けて書いても（roster setup は clone ごとに書く）前の控えを上書きしないよう、在れば連番を足す（local-27 の review-7 の提案 1）。
+  mkdirSync(files.history, { recursive: true });
+  let history = stamp(now);
+  for (let n = 2; ; n++) {
+    try {
+      mkdirSync(join(files.history, history));
+      break;
+    }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      history = `${stamp(now)}-${n}`;
+    }
+  }
   const historyDir = join(files.history, history);
-  mkdirSync(historyDir, { recursive: true });
   writeFileSync(join(historyDir, 'config.jsonc'), text);
   if (existsSync(files.good)) writeFileSync(join(historyDir, ORG_GOOD), readFileSync(files.good, 'utf8'));
   renameSync(tmp, existsSync(files.config) ? realpathSync(files.config) : files.config);
