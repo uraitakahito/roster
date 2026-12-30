@@ -74,8 +74,11 @@ export interface HandRecipe {
   restore: (current: string) => string
   /** 戻せない移行を越える時に、作り直す前に試すこと。 */
   trial?: string
-  /** 前の名の container から入れ替える時（volume も替わるので、作り直しの 1 行では上げない。手順の頁だけを指す。AI-110）。 */
-  moved?: { from: string, docs: string, why: string }
+  /**
+   * 前の名の container から入れ替える時（volume も替わるので、作り直しの 1 行では上げない。AI-110）。roster が起きる前（setup が前の名のせいで
+   * 後の段を作れない時）は、CEO が素の命令で打つ短い行を出す（local-27）。fromVolume・fromDb は前の volume と中の DB の file の名、toDb は新しい DB の file の名。
+   */
+  moved?: { from: string, docs: string, why: string, fromVolume: string, fromDb: string, toDb: string }
   /** 作り直す前に、ほかの物の版を見る一言（heptascope の castlist の要る版）。 */
   first?: string
   /** 今の container に在っても写さない -e の名（前の名の鍵で、作り直す 1 行が新しい鍵を渡す物（AI-110）と、新しい版が読まなくなった物（AI-114））。 */
@@ -97,6 +100,13 @@ interface CommandRecipe {
 type Recipe = HandRecipe | CommandRecipe;
 
 const devops = (env: string): string => `DevOps Engineer メンバー（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM メンバーに頼む）`;
+/**
+ * roster が起きる前（setup が前の名のせいで後の段を作れない時）の打つ人（local-27）。roster infra run は役の無い CEO を断り、DevOps Engineer
+ * メンバーは roster が起きるまで居ないので、CEO が素の命令で打つ（guard は CEO の terminal に効かない）。素の手は infra.jsonl に残らない。
+ */
+const CEO_BEFORE_ROSTER = 'CEO（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）';
+/** 「版を上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
+export const NO_LATEST = 'image に latest の tag は無い（版の tag だけ）。下の版と digest で取る';
 const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
 // 置き場の写し（ページ・メッセージの本文がみな入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
 // （castlist の hand.backup と同じ形。各 repo の run.md の「DB の写しを取る」も同じ。t-9z75）。
@@ -155,6 +165,9 @@ const RECIPES: Record<PinnedName, Recipe> = {
       from: 'pagetray.box',
       docs: `${DOCS}/roster/operations/ の「メッセージの記録（message-records）」の「pagetray.box から入れ替える」`,
       why: '前の名 pagetray.box（volume pagetray-data-v2）から、DB を新しい volume message-records-data-v1 に写して入れ替える（5.0.0 は前の名の環境変数があると起きず、DB の file の名も替わる）。作り直しの 1 行では上げない。前の container と volume は消さない（戻す道）',
+      fromVolume: 'pagetray-data-v2',
+      fromDb: 'pages.db',
+      toDb: 'message-records.db',
     },
   },
   // 画面のサーバー（t-5f7p の P3 で callboard から入れ替えた。setup の段 7 が作る。board.ts）。
@@ -356,11 +369,13 @@ function refusedWhy(t: Target): string | undefined {
 /**
  * 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。
  * dns は、container の名を引く DNS の番地を引く（setup.ts の dnsAddress。「待つ」の行を出す時だけ呼ぶ）。
+ * beforeRoster は、setup が前の名のせいで後の段を作れない（roster が起きない）時。手で打つ物の打つ人を CEO の素の手にし、前の名からの入れ替えは
+ * 短い行を出す（local-27。ほかの止まりでは替えない）。
  */
-export function upgradeSteps(root: string, targets: Target[], dns: () => Read<string>): { order: Target[], lines: string[] } {
+export function upgradeSteps(root: string, targets: Target[], dns: () => Read<string>, beforeRoster = false): { order: Target[], lines: string[] } {
   if (targets.length === 0) return { order: [], lines: [] };
   const order = ordered(root, targets);
-  const lines = ['', '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:'];
+  const lines = ['', '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:', `  ${NO_LATEST}`];
   order.forEach((t, i) => {
     const recipe = t.pinned === undefined ? t.declared.recipe : RECIPES[t.pinned];
     const image = t.pinned === undefined ? t.declared.image : pinnedImage(root, t.pinned);
@@ -369,12 +384,18 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     const why = 'command' in recipe ? refusedWhy(t) : undefined;
     const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
+    // roster が起きる前に替えるのは、roster を起こすのに要る前の名からの入れ替えの打つ人だけ。ほかの物は、roster が起きた後に今の打つ人に頼む
+    // （local-27 の review-3 の指摘 1。NATS などの作り直しの長い 1 行を、記録の残らない素の手で打たせない）。
+    const who = beforeRoster && moved !== undefined ? CEO_BEFORE_ROSTER : beforeRoster && hand.who.startsWith('DevOps') ? `${hand.who}。roster がまだ起きないので、roster が起きた後に頼む` : hand.who;
     lines.push(`  ${i + 1}. ${t.pinned ?? t.declared.label}  ${shownFrom(root, t)} → ${targetVersion(root, t)}`);
-    lines.push(`     打つ人: ${hand.who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
+    lines.push(`     打つ人: ${who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
     if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に見る: ${hand.first}`);
     if (moved !== undefined) {
       lines.push(`     ${moved.why}`);
+      // 前の名からの入れ替えも、版の file の版で起こすので、越える戻せない移行を言う（local-27 の review-1 の指摘 2）。
+      for (const m of marks) if (m.irreversible !== undefined) lines.push(`     ↑ 戻せない: ${m.irreversible}`);
+      if (beforeRoster) lines.push(...movedSteps(moved, t, image));
       return;
     }
     const checks = new Set<string>();
@@ -399,6 +420,87 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     handSteps(lines, hand, t, image, marks, dns);
   });
   return { order, lines };
+}
+
+/** 入れ替えの短い行で、元の写す script を割る長さ（字）。 */
+const MOVED_PIECE = 40;
+/** 写す container の image（運用の頁の「pagetray.box から入れ替える」と同じ。読むだけで付けて写すだけに使う）。 */
+export const MOVED_COPY_IMAGE = 'docker.io/library/rust:1.100.0-alpine';
+
+/** argv の旗の値（無ければ undefined）。 */
+const flagValue = (argv: string[], flag: string): string | undefined => {
+  const at = argv.indexOf(flag);
+  return at < 0 ? undefined : argv[at + 1];
+};
+
+/**
+ * 前の名からの入れ替えの、CEO が素の命令で打つ短い行（local-27）。メールで送っても折り返されないように、打つ行は出力の字下げ込みで 72 字より短くする
+ * （長い値は短い名に入れて足す。行の終わりのバックスラッシュでの続けは、メールで後ろに空白が付くと崩れるので使わない）。
+ * 写しと起こす 1 行は運用の頁の「pagetray.box から入れ替える」の 1〜6 と同じ物で、起こす 1 行の値は setup が作る 1 行（serviceRuns）から取る。
+ * 名や volume を変数で渡すので、guard の効くメンバーの道（roster infra run）では止まる。CEO の terminal だけで打つ形。
+ */
+export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, image: string): string[] {
+  const at = image.indexOf('@');
+  const digest = image.slice(at + 1);
+  const name = flagValue(t.run, '--name') ?? t.name;
+  const port = flagValue(t.run, '-p') ?? '';
+  const volume = flagValue(t.run, '-v') ?? '';
+  const envs = t.run.flatMap((w, i) => t.run[i - 1] === '-e' ? [w] : []);
+  const memory = flagValue(t.run, '-m');
+  const cpus = flagValue(t.run, '-c');
+  const base = t.base ?? 'http://127.0.0.1:8806';
+  const newVolume = volume.split(':')[0] ?? '';
+  const script = `for s in "" -wal -shm; do [ ! -e "/old/${moved.fromDb}$s" ] || cp "/old/${moved.fromDb}$s" "/new/${moved.toDb}$s"; done; ls -l /new`;
+  const pieces: string[] = [];
+  for (let rest = script; rest !== ''; rest = rest.slice(MOVED_PIECE)) pieces.push(rest.slice(0, MOVED_PIECE));
+  const envNames = envs.map((_, i) => `E${i + 1}`);
+  // 名・口・volume・-e・image の値に空白も glob の字も無いので、引用符を付けずに渡す（起こす 1 行を、出力の字下げ込みで 72 字より短くするため。
+  // zsh も bash も 1 語のまま渡す）。
+  const head = (text: string): { head: string } => ({ head: text });
+  const runLine = ['container run -d --name $N -p $P -v $V', ...(memory === undefined ? [] : [`-m ${memory}`]), ...(cpus === undefined ? [] : [`-c ${cpus}`]), ...envNames.map(e => `-e $${e}`), '$IMG'].join(' ');
+  const raw: Array<string | { head: string }> = [
+    head('1. 値を短い名に入れ、image を取る（echo の字が 1 行で、途中で切れていないかを見る）'),
+    `IMG=${image.slice(0, at)}`,
+    `IMG=$IMG@${digest.slice(0, 39)}`,
+    `IMG=\${IMG}${digest.slice(39)}`,
+    'echo "$IMG"',
+    `R=${MOVED_COPY_IMAGE}`,
+    `U=${base}`,
+    'container image pull "$IMG"',
+    'container image pull "$R"',
+    head('2. 動いている間に写しを取り、件数を控える（落ちたら先へ進まない）'),
+    'mkdir -p -m 700 ~/pagetray-backups',
+    'B=~/pagetray-backups/before-$(date +%Y%m%d-%H%M).db',
+    '(umask 077 && curl -fsS -o "$B" "$U/api/backup") &&',
+    '  sqlite3 "$B" \'select count(*) from messages\'',
+    head('3. 前の container を止める（消さない。時刻を控える）'),
+    'date -u +%Y-%m-%dT%H:%M:%SZ',
+    `container stop ${moved.from}`,
+    head('4. 新しい volume を作り、前の volume を読むだけで付けて DB を写す'),
+    `container volume create ${newVolume}`,
+    `O=${moved.fromVolume}:/old:ro`,
+    `W=${newVolume}:/new`,
+    ...pieces.map((p, i) => i === 0 ? `C='${p}'` : `C=$C'${p}'`),
+    'container run --rm -v "$O" -v "$W" "$R" sh -c "$C"',
+    head('5. 新しい container を起こし、答えるまで待つ（時刻を控える）'),
+    `N=${name}`,
+    `P=${port}`,
+    `V=${volume}`,
+    ...envs.map((e, i) => `${envNames[i]}=${e}`),
+    runLine,
+    'until curl -fsS "$U/healthz"; do sleep 0.5; done; echo',
+    'date -u +%Y-%m-%dT%H:%M:%SZ',
+    head('6. 写しをもう 1 つ取り、件数が 2 の控え以上かを見る'),
+    'mkdir -p -m 700 ~/message-records-backups',
+    'B2=~/message-records-backups/after-$(date +%Y%m%d-%H%M).db',
+    '(umask 077 && curl -fsS -o "$B2" "$U/api/backup") &&',
+    '  sqlite3 "$B2" \'select count(*) from messages\'',
+    head('7. もう 1 度 roster setup を打つ'),
+    head('戻す（5 から後で駄目な時だけ。前の volume へ写し戻さない。前の volume は 3 で止めた時のまま）'),
+    `container stop ${name}`,
+    `container start ${moved.from}`,
+  ];
+  return raw.map(l => typeof l === 'string' ? `       ${l}` : `     ${l.head}:`);
 }
 
 /** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */

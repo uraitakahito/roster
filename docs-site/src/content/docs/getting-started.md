@@ -63,7 +63,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    roster/cli/bin/roster setup
    ```
 
-   詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
+   詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。前の版の roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「版を上げる手順」に CEO が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で CEO が打つ時」](/operations/#roster-がまだ起きない機械で-ceo-が打つ時local-27)）。image に latest の tag は無いので、出た行の版と digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 6. 下の「起動のしかた」で TPM メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
 
 ## 組織の形にする

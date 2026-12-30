@@ -775,6 +775,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     const from = out.indexOf('版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:');
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
+      '  image に latest の tag は無い（版の tag だけ）。下の版と digest で取る',
       '  1. lightboard  v0.9.0 → v1.31.3',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」',
@@ -899,6 +900,89 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     前の名 pagetray.box（volume pagetray-data-v2）から、DB を新しい volume message-records-data-v1 に写して入れ替える（5.0.0 は前の名の環境変数があると起きず、DB の file の名も替わる）。作り直しの 1 行では上げない。前の container と volume は消さない（戻す道）',
     ]);
     expect(out.join('\n')).not.toMatch(/container (stop|rm) pagetray\.box|container run -d --name message-records\.box/);
+    // roster が起きている（setup が止まらない）時は、CEO の短い行を出さない（local-27）。前の名でも、越える戻せない移行は言う。
+    expect(out.join('\n')).not.toContain('IMG=');
+    expect(out).toContain('     ↑ 戻せない: 5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）');
+    expect(out).toContain('  image に latest の tag は無い（版の tag だけ）。下の版と digest で取る');
+  });
+
+  describe('roster が起きる前の入れ替え（前の名のせいで lightboard を作れない。local-27）', () => {
+    /** 初めて起こす機械の形: message-records は前の名 pagetray.box（4.2.0）で動き、lightboard はまだ無い。 */
+    function beforeRosterWorld(): { w: World, ctx: Context } {
+      const made = pinnedWorld();
+      made.w.answers.set('container inspect message-records.box', noContainer('message-records.box'));
+      made.w.answers.set('container inspect pagetray.box', box('pagetray.box', 'running', 'ghcr.io/uraitakahito/pagetray:v4.2.0'));
+      made.w.answers.set('container inspect lightboard', noContainer('lightboard'));
+      return made;
+    }
+    /** 手順の message-records の塊（打つ人から次の番号の前まで）。 */
+    const block = (out: string[]): string[] => {
+      const from = out.findIndex(l => /^ {2}\d+\. message-records {2}v4\.2\.0 → v5\.1\.3$/.test(l));
+      const rest = out.slice(from + 1);
+      const end = rest.findIndex(l => /^ {2}\d+\. /.test(l));
+      return rest.slice(0, end < 0 ? undefined : end);
+    };
+    /** 打つ行（7 字下げ）の字。 */
+    const commands = (lines: string[]): string[] => lines.filter(l => l.startsWith('       ')).map(l => l.slice(7));
+
+    test('打つ人は CEO の素の手で、行の頭に roster infra run を付けない。止まりの字も CEO を指す', async () => {
+      const { w, ctx } = beforeRosterWorld();
+      const r = await setup(ctx, { check: true }, fakes());
+      expect(r.status).toBe(1);
+      const out = block(w.printed);
+      expect(out[0]).toBe('     打つ人: CEO（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）');
+      expect(commands(out).join('\n')).not.toContain('roster infra run');
+      expect(w.printed.join('\n')).toContain('先に下の「版を上げる手順」で pagetray.box を message-records.box の名で起こし直してから（roster がまだ起きないので、打つのは CEO。Claude Code の外の terminal で）');
+      expect(out).toContain('     ↑ 戻せない: 5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）');
+      // 止める前と起こした後に時刻を控える（confirm-1 の項目 3）。
+      expect(commands(out).filter(l => l === 'date -u +%Y-%m-%dT%H:%M:%SZ')).toHaveLength(2);
+    });
+
+    test('打つ行はみな 72 字より短く、つなぐと版の file の参照・頁の写す script・setup の作る 1 行と同じ', async () => {
+      const { w, ctx } = beforeRosterWorld();
+      await setup(ctx, { check: true }, fakes());
+      const lines = commands(block(w.printed));
+      // 出力の行そのまま（字下げ込み）で数える。setup の出力を写してメールで送ると、字下げも折り返しの幅に入る（review-3 の提案 2）。
+      for (const l of block(w.printed).filter(l => l.startsWith('       '))) expect(l.length, l).toBeLessThan(72);
+      // 値の行を shell のように読んで、つないだ字を見る（$名・${名} を、前に入れた値に替える）。
+      const vars = new Map<string, string>();
+      const expand = (s: string): string => s.replaceAll(/\$\{?([A-Z][A-Z0-9]*)\}?/g, (_, k: string) => vars.get(k) ?? `$${k}`);
+      for (const l of lines) {
+        const m = /^([A-Z][A-Z0-9]*)=(.*)$/.exec(l);
+        if (m === null) continue;
+        const [, key = '', value = ''] = m;
+        // 'C=$C'…'' の形は、引用符の中を足す（中の $s は sh -c が読む字なので替えない）。
+        const quoted = /^(\$C)?'(.*)'$/.exec(value);
+        vars.set(key, quoted === null ? expand(value) : `${quoted[1] === undefined ? '' : vars.get(key) ?? ''}${quoted[2] ?? ''}`);
+      }
+      expect(vars.get('IMG')).toBe(pinnedImage(ctx.root, 'message-records'));
+      expect(vars.get('C')).toBe('for s in "" -wal -shm; do [ ! -e "/old/pages.db$s" ] || cp "/old/pages.db$s" "/new/message-records.db$s"; done; ls -l /new');
+      const run = lines.find(l => l.startsWith('container run -d '));
+      expect(expand(run ?? '').replaceAll('"', '')).toBe(serviceRuns(ctx, CASTLIST)['message-records'].join(' '));
+      expect(lines).toContain('container run --rm -v "$O" -v "$W" "$R" sh -c "$C"');
+      expect(vars.get('O')).toBe('pagetray-data-v2:/old:ro');
+      expect(vars.get('W')).toBe('message-records-data-v1:/new');
+    });
+
+    test('入れ替えのほかの手で打つ物（版の違う NATS）は、打つ人を DevOps のままにし、roster が起きた後に頼むと添える', async () => {
+      const { w, ctx } = beforeRosterWorld();
+      w.answers.set('container inspect roster-nats', box('roster-nats', 'running', 'nats:2.10.0'));
+      await setup(ctx, { check: true }, fakes());
+      const out = w.printed;
+      const from = out.findIndex(l => /^ {2}\d+\. nats /.test(l));
+      expect(from).toBeGreaterThan(-1);
+      expect(out[from + 1]).toBe('     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run nats -- を付けて打つ。TPM メンバーに頼む）。roster がまだ起きないので、roster が起きた後に頼む');
+      expect(block(out)[0]).toMatch(/^ {5}打つ人: CEO/);
+    });
+
+    test('ほかの止まり（lightboard が読めない）では、打つ人を替えず、短い行も出さない', async () => {
+      const { w, ctx } = beforeRosterWorld();
+      w.answers.set('container inspect lightboard', { status: 1, stdout: '', stderr: 'Error: XPC timeout' });
+      await setup(ctx, { check: true }, fakes());
+      const out = block(w.printed);
+      expect(out[0]).toBe('     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run pagetray -- を付けて打つ。TPM メンバーに頼む）');
+      expect(out.join('\n')).not.toContain('IMG=');
+    });
   });
 
   test('message-records の 5.1.0 を越える版上げは、戻せない移行（0007）を言う（t-pdu8）', async () => {
@@ -1747,6 +1831,7 @@ describe('roster setup: 段 8 の版を上げる 1 行（t-vrwz）', () => {
     const image = `ghcr.io/uraitakahito/four-keys-view:v0.2.0@${D_NEW}`;
     expect(steps(w)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
+      '  image に latest の tag は無い（版の tag だけ）。下の版と digest で取る',
       '  1. four-keys-view  v0.1.0 → v0.2.0',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run four-keys-view -- を付けて打つ。TPM メンバーに頼む）',
       `     手順: ${DOCS}`,

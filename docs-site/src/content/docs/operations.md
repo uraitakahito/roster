@@ -294,7 +294,7 @@ cd </your/workspace>                       # roster start を打つ project の 
   3. 残っていれば `roster infra adopt --all --from <clone の folder> --note "<訳>"`（clone ごとに。書くのは project の folder の設定）。`roster infra diff` の 1 行目が「足りない宣言は無い」になり、⚠ も消えれば、clone は消してよい（`mcp` の渡す server の在る clone は残す。[設定](/configuration/#直下の-folder-の設定)の `mcp` の行）。
 - **段**: 0 Apple Container が在るか → 1 `container system start`（止まっていれば。初めては kernel を入れるか端末で聞かれることがある）→ 2 `sudo container system dns create box`（無ければ）→ 3 castlist → 4 NATS → 5 artifact-shelf（ページの置き場）→ 6 message-records（メッセージの記録）→ 7 lightboard（画面のサーバー。`cli/src/board.ts` の行）→ 8 設定が宣言した container（下の「設定が宣言した container」）→ 9 確かめ（castlist・artifact-shelf・message-records の `/healthz`、NATS の JetStream が答えるか、lightboard の入口（`/api/home`）で castlist・artifact-shelf・message-records の 3 つがみな `up` か、段 8 の環境の `healthz` と container の様子）。後の段は前の段に依るので、ある段が落ちたら、後の段はしない（段 7 までのどれかが「止まる」時は、段 8 も見ない）。container system が止まっている間は 2〜8 を見られないので、1 度目の y で container system を起こしてから 2〜8 を見て、起こすだけ（`container start`）なら聞き直さずに続けて起こす。作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く（t-8xwt）。
 - **管理者の権限**: `sudo` で打つのは、段 2 の固定の 1 行だけ（box が無い時だけ）。shell を通さず、端末をそのまま渡して打つので、パスワードは sudo が聞く（roster は読まない・渡さない）。
-- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist` と、4.x の `pagetray.box`）も「在る」と読む（`pagetray.box` の版を上げる手順は、運用の「[pagetray.box から入れ替える](#pagetraybox-から入れ替えるai-1101-度だけ)」を指す。AI-110）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・message-records・lightboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ CEO の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
+- **作るだけ**: 止める・消す・作り直す・版を上げることはしない。在る物は飛ばす。前の名の container（`castlist` と、4.x の `pagetray.box`）も「在る」と読む（`pagetray.box` の版を上げる手順は、運用の「[pagetray.box から入れ替える](#pagetraybox-から入れ替えるai-1101-度だけ)」を指す。AI-110。前の名のせいで後の段を作れない時（roster がまだ起きない時）は、打つ人を CEO にして、CEO が素の命令で打つ短い行も出す。[roster がまだ起きない機械で CEO が打つ時](#roster-がまだ起きない機械で-ceo-が打つ時local-27)。local-27）。止まっている物は「止まっている（起こす）」と分けて出す（NATS・artifact-shelf・message-records・lightboard は、この project の状態の folder の `infra.jsonl` で、その container を名指した最後の起こす・止める手（読むだけの `logs`・`inspect` などは見ない）が止める手（`container stop`・`kill`）なら、止めた時刻とメンバーを注に添える。DevOps Engineer メンバーが手入れで止めたかもしれないため。記録の無い止まり・後で起こした物には注を付けない。読むのはこの project の記録だけなので、ほかの project のメンバーが止めた物には注が付かない。t-5x4n。[y/N] の既定は N）。版が版の file と違う物は、行に「版が違う」と出し、一覧の後に「版を上げる手順」を上げる順に出す（打つ人・公開の docs の頁・写し・pull・作り直す 1 行・名が引けるまでの待ち・確かめ・戻し方。作り直す 1 行の `-e` は今の container から写す。castlist 3.0.0 を越える時は、読む側（callboard・hexascope）を先に上げることと、戻せない移行 0004 も添える。t-q6sq）。この命令は上げない（上げるのは DevOps Engineer メンバー。castlist は `roster castlist upgrade` で、その命令が断る時だけ CEO の手。手順は、castlist の docs の「[版を上げる](https://uraitakahito.github.io/castlist/run.html)」と、この頁のそれぞれの節）。
 - **image** は、版の file（`.castlist-version` など）の版と digest を並べた参照（`<image>:<tag>@sha256:…`）で起こす。digest が合わなければ、取りに行って落ちる。
 - **打てる所**: CEO の terminal だけ。Claude Code の中（`CLAUDECODE`）・Codex CLI の中（`CODEX_THREAD_ID`）・メンバー（`ROSTER_KEY`・`ROSTER_ROLE`）・標準入力が端末でない時は、命令が断る。guard も、どのメンバーからも止める（`--check` だけの時は通す。[メンバーのあいだの決まり](/protocol/#guard)）。project でない folder で打つと、何も作らずに断る（記録の在り処と castlist の port が、打った folder で決まるため）。
 - **手続きの外の道**: NATS・artifact-shelf・message-records・lightboard と、段 8 の環境（heptascope・authzdesk・four-keys など）は「TPM に相談」の環境で、ふだんは DevOps Engineer メンバーが `roster infra run` で打つ。新しく roster を動かす環境には、まだメンバーが居ないので、この命令が、無い物を作る（止まっている物を起こす。段 8 は起こすだけ）時だけ直に打つ。打った 1 行は、状態の folder の `infra.jsonl` に、`via: "setup"` を付けて残す（DevOps Engineer メンバーが後で読める）。castlist は CEO の物なので残さない。
@@ -530,7 +530,9 @@ roster infra run pagetray -- container run -d --name message-records.box \
 
 4.x の `pagetray.box`（volume `pagetray-data-v2`）で動いている環境を、5.0.0 の `message-records.box` に入れ替える手順。DB を新しい volume に写すので、`roster setup --check` の「版を上げる手順」の作り直しの 1 行では上げない（`roster setup --check` も、この節を指す）。前の container と volume は消さず、戻す道に残す（消すのは前の container だけで、1 日ほど動きを見た後の片付け）。この環境では 2026-12-25 に入れ替え、同じ日の片付けで前の container `pagetray.box` を消した（volume `pagetray-data-v2` と前の image は残す。guard の宣言からも `pagetray.box` を外したので、`roster infra run pagetray --` で打つ時も宣言では止まらない）。止まるのは 3 から 5 の間で、前の 2 回から十数秒と見る（その間に送ったメッセージは届くが、記録の写しが残らない）。message-records の docs の「[5.0.0 に上げる](https://uraitakahito.github.io/message-records/run.html#500-に上げるpagetray-から改名した版)」を、この環境の名と値で 1 行ずつにした物。
 
-打つのは DevOps Engineer メンバーで、時刻は TPM メンバーが決める（動いているメンバーの少ない時）。先に見ること:
+image の版と digest は、この repo の `.message-records-version` の物（下の `<版>` は `v<版>@sha256:<digest>`）。image に latest の tag は無い（版の tag だけ）。`roster setup --check` の「版を上げる手順」は、版の file の版と、越える戻せない移行（5.1.0 の 0007）も出す。
+
+打つのは DevOps Engineer メンバーで、時刻は TPM メンバーが決める（動いているメンバーの少ない時）。roster がまだ起きない機械（初めて起こす機械で、前の名のせいで `roster setup` が lightboard を作れない時）では、下の「[roster がまだ起きない機械で CEO が打つ時](#roster-がまだ起きない機械で-ceo-が打つ時local-27)」。先に見ること:
 
 - lightboard（8803）が、新しい鍵 `LIGHTBOARD_MESSAGE_RECORDS_URL` を読む版で動いている（`curl -s http://127.0.0.1:8803/healthz` の `version` が、この repo の `.lightboard-version` の版）。
 - この repo の切り替えの PR（`.message-records-version` を足した物）が、レビューを通り CI が通って、merge を待っている（merge は 7 の直後。setup の確かめが新しい名を見るため）。
@@ -539,8 +541,8 @@ roster infra run pagetray -- container run -d --name message-records.box \
 1. 取って、digest を照らす:
 
    ```sh
-   roster image digest ghcr.io/uraitakahito/message-records:v5.0.0@sha256:69cda4a156317aa194c9ac64fac08703dea896e58722a0320a7d6f9463b48ed0
-   container image pull ghcr.io/uraitakahito/message-records:v5.0.0@sha256:69cda4a156317aa194c9ac64fac08703dea896e58722a0320a7d6f9463b48ed0
+   roster image digest ghcr.io/uraitakahito/message-records:<版>
+   container image pull ghcr.io/uraitakahito/message-records:<版>
    container image pull docker.io/library/rust:1.100.0-alpine
    ```
 
@@ -569,11 +571,11 @@ roster infra run pagetray -- container run -d --name message-records.box \
 5. 新しい container を起こし、答えるまで待つ（答えたら止まりが終わる。時刻を控える）:
 
    ```sh
-   roster infra run pagetray -- container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data -m 200M -c 1 -e MESSAGE_RECORDS_CASTLIST_URL=http://castlist.box:8080 ghcr.io/uraitakahito/message-records:v5.0.0@sha256:69cda4a156317aa194c9ac64fac08703dea896e58722a0320a7d6f9463b48ed0
+   roster infra run pagetray -- container run -d --name message-records.box -p 127.0.0.1:8806:8080 -v message-records-data-v1:/data -m 200M -c 1 -e MESSAGE_RECORDS_CASTLIST_URL=http://castlist.box:8080 ghcr.io/uraitakahito/message-records:<版>
    until curl -fsS http://127.0.0.1:8806/healthz; do sleep 0.5; done; echo; date -u +%Y-%m-%dT%H:%M:%SZ
    ```
 
-   `/healthz` の `version` が `5.0.0` であること。`roster infra run` の出力に `roster: four-keys` の行（four-keys が起こしを受けなかった・溜めた）が無いこと。
+   `/healthz` の `version` が、版の file の版であること（この環境で 2026-12-25 に入れ替えた時は `5.0.0`）。`roster infra run` の出力に `roster: four-keys` の行（four-keys が起こしを受けなかった・溜めた）が無いこと。
 
 6. 写しをもう 1 つ取り、件数が 2 の控え以上かを見る（2 は動いている間に取ったので、2 と 3 の間に置かれた記録の分だけ多くなりうる。少なければ WAL を写し漏らしている。下の「戻す」）:
 
@@ -597,7 +599,9 @@ roster infra run pagetray -- container run -d --name message-records.box \
 
 10. この環境の CLI を入れ替える: `message-records` の release の macOS arm64 用の binary を `~/.local/bin/message-records` に入れ（release の `.sha256` で照らす）、前の `~/.local/bin/pagetray` と、その補完を外す（呼ぶ物が無いのを見てから）。roster の guard は、前の名 `pagetray` の CLI の消す命令を止めない（AI-110 の片付けで外した）。4.x の CLI の `api` は、どの method でも `--url` の先へ送るので、残すと置き場（artifact-shelf）のページを消す要求も打てる。
 
-**戻す**（5 から後で駄目な時）: `roster infra run pagetray -- container stop message-records.box` で止め、5 の後に新しい DB に入った記録も戻すなら、前の volume に残った `-wal`・`-shm` を先に消してから逆向きに写す（残すと、写した DB と合わない WAL を SQLite が当て、DB を壊しうる。戻さなければ、前の volume は 3 で止めた時のまま）。写し戻した DB を前の image で開けるのは、前の版が 4.2.x の時だけ（5.0.0 は移行を足していない。この環境は 4.2.0）。それより古い版なら、5.0.0 が当てた移行の入った DB は開けないので、写し戻さずに 2 行目だけを打ち、前の volume のまま起こす:
+**戻す**（5 から後で駄目な時）: `roster infra run pagetray -- container stop message-records.box` で止め、前の volume のまま前の container を起こす（下の 2 行目）。前の volume は 3 で止めた時のままで、5 の後に新しい DB に入った記録は前の volume に無い。
+
+入れた版が 5.1.0 以上（版の file の今の版）なら、写し戻さない。5.1.0 は起きる時に戻せない移行 0007 を当てるので、写し戻した DB は前の image（4.x）で開けない（message-records の CHANGELOG）。写し戻してよいのは、5.0.x で入れ替えて、前の版が 4.2.x の時だけ（5.0.0 は移行を足していない。この環境は 2026-12-25 に 5.0.0 で入れ替え、前の版は 4.2.0）。その時だけ、前の volume に残った `-wal`・`-shm` を先に消してから逆向きに写す（1 行目。残すと、写した DB と合わない WAL を SQLite が当て、DB を壊しうる）:
 
 ```sh
 roster infra run pagetray -- container run --rm -v message-records-data-v1:/new:ro -v pagetray-data-v2:/old docker.io/library/rust:1.100.0-alpine sh -c 'rm -f /old/pages.db-wal /old/pages.db-shm && for s in "" -wal -shm; do [ ! -e "/new/message-records.db$s" ] || cp "/new/message-records.db$s" "/old/pages.db$s"; done; ls -l /old'
@@ -615,6 +619,19 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 - `roster page list`・`roster file list` は、既定で自分の project の物だけを出し、`--all-projects` でみなを出す。`roster page path`・`roster file path` は project を確かめず、ほかの project のページ・file の URL でも控えに取って返す。
 - `roster assign --cwd <folder>` で別の project の folder にメンバーを起こしても、ページ・台帳・記録・メッセージは、みな組織の状態の folder に入る（状態の folder は組織に 1 つ。1 班の形では、起こした TPM メンバーの project）。`--cwd` の folder の設定から効くのは、メンバーの既定（model・effort・permissionMode。[設定](/configuration/#直下の-folder-の設定)）だけで、課題管理・castlist・infra は起こした側の設定のまま。その project だけの記録に残したいなら、組織の外の project（探す範囲に組織が無い folder）で、1 班の形として TPM メンバーを起こし（`roster start <folder>`）、そこから振る。
 - guard は、役割の有るメンバーで `ROSTER_ROLE`・`ROSTER_KEY` を替える打ち方（命令の前の `ROSTER_ROLE=`・`export`・`unset`・`env -u`・`env -i`）だけを止める。`ROSTER_PROJECT`・`ROSTER_STATE` の替えは止めないので、頭に付ければ、ほかの project の名簿や記録も読み書きできてしまう。メンバーは、ほかの project の物を読む時も `--all-projects` と `page path` を使い、これらの変数を替えない。
+
+#### roster がまだ起きない機械で CEO が打つ時（local-27）
+
+初めて起こす機械で、message-records が前の名 `pagetray.box` で動いていると、`roster setup` は段 7（lightboard）を作れずに止まる（lightboard は `message-records.box` の名でつなぐ）。roster が起きないので、DevOps Engineer メンバーに頼む道が無い。`roster infra run` は打った者の役を見て判じ（`cli/src/guard.ts` の `judgeEnv`）、役の無い CEO の terminal を断る。guard は Claude Code のメンバーの命令だけに効き、CEO が自分で開いた terminal の素の命令には効かないので、この時は CEO が素の命令で打つ（2026-12-31 に、初めて起こす機械で setup が止まった。Director の解説 finding-3〜5）。
+
+- 打つ行は、`roster setup --check`（か `roster setup`）の「版を上げる手順」の message-records の項に出る。打つ人が CEO になり、行の頭に `roster infra run` が付かず、版の file の版と digest まで入った短い行（出力の字下げ込みで、どれも 72 字より短い。出力を写してメールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<版>` の読み替えが要り、行が長い）。
+- 打つ所は Claude Code の外の terminal で、project の folder（`roster start` を打つ folder。ふつうは roster の clone の親）。PATH に `roster` が無い時は、`realpath "$(command -v roster)"` で出た `…/cli/bin/roster` の絶対の道で打つ（例 `roster/cli/bin/roster setup --check`）。
+- 短い行は、名・volume・image を短い名（`IMG`・`N`・`P`・`V` など）に入れて渡す。digest は `IMG=` の 3 行に分けて足す（`echo "$IMG"` の字が 1 行で、途中で切れていないかを見てから進む）。4 の写す script も `C=` の行に分けて足し、`sh -c "$C"` で渡す。行の終わりの `\` での続けは使わない（メールで後ろに空白が付くと崩れる）。名を変数で渡すので、メンバーの道（`roster infra run`）では guard が止める。CEO の terminal だけで打つ形。
+- 起こす 1 行の `-e` は、setup が作る 1 行と同じ（`MESSAGE_RECORDS_CASTLIST_URL` だけ）。`MESSAGE_RECORDS_DB`・`MESSAGE_RECORDS_LISTEN` は image の既定と同じなので渡さない。
+- 先に見ること（上の 3 つ）は要らない（lightboard はまだ無い。切り替えの PR は merge 済み。素の手は four-keys に送られないので、four-keys の断りも無い）。
+- **記録**: CEO の素の手は、打った記録（`infra.jsonl`）に残らず、four-keys にも送られない（`roster four-keys backfill` も `infra.jsonl` から送るので拾わない）。短い行の 3（止める前）と 5（起こした後）に `date -u` の行があるので、出た時刻を控え、roster が起きた後に TPM メンバーに伝える。
+- 戻すのは、出た行の終わりの「戻す」（前の volume へ写し戻さず、前の container を起こす。上の「戻す」と同じ訳）。
+- 済んだら `roster setup` を打ち直す。lightboard が作られて通れば、`roster start` で起こす。castlist の版上げなどほかの「版を上げる手順」は、打つ人が今のまま出る（DevOps Engineer メンバーの物は「roster が起きた後に頼む」と添えて出る）ので、roster が起きた後に TPM メンバーから頼む。
 
 ## 画面のサーバー（lightboard）
 
