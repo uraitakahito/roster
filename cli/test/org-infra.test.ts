@@ -1,5 +1,5 @@
 // 組織の守りの層（org-infra.ts。local-13 の段 1）: 班の命令が、組織の設定の守り（infra と mcp の守り）を、控え（infra-good.jsonc）と重ねて読む。
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
@@ -192,5 +192,50 @@ describe('組織の守りを重ねて読む', () => {
     const c = member().config;
     expect(c.orgInfra).toBeUndefined();
     expect(records()).toEqual([]);
+  });
+
+  test('組織が宣言しない環境（班の設定だけの環境）の持ち主は、今までどおり班の設定から読む', () => {
+    put('ai', { director: 'engineering', infra: { solo: { guard: 'tpm', match: ['solo-db'], owner: 'ai' } } });
+    const solo = member().config.infra.solo;
+    expect(solo?.owner).toBe('ai');
+    expect(solo?.ownerIgnored).toBeUndefined();
+  });
+
+  test('組織の folder 自身が控えを作った後に足した環境の持ち主も読む（班から読んだ答えと割れない）', () => {
+    fromAi();
+    put('engineering', { org: true, infra: { ...ORG_INFRA, builder: { guard: 'tpm', match: ['builder'], owner: 'engineering' } }, mcp: ORG_MCP });
+    const own = createContext(env, eng()).config.infra.builder;
+    expect(own?.owner).toBe('engineering');
+    expect(own?.ownerIgnored).toBeUndefined();
+    expect(member().config.infra.builder?.owner).toBe('engineering');
+  });
+
+  test('運びの欄（start・healthz など）は控えで固めず、今の組織の設定の値が効く', () => {
+    const run = { guard: 'tpm', match: ['nats'], owner: 'engineering', start: ['nats'], healthz: 'http://127.0.0.1:8222/healthz' };
+    put('engineering', { org: true, infra: { ...ORG_INFRA, nats: run }, mcp: ORG_MCP });
+    fromAi();
+    put('engineering', { org: true, infra: { ...ORG_INFRA, nats: { ...run, healthz: 'http://127.0.0.1:8223/healthz' } }, mcp: ORG_MCP });
+    const c = member().config;
+    expect(c.infra.nats?.healthz).toBe('http://127.0.0.1:8223/healthz');
+    expect(c.orgInfra?.notes).toEqual([]);
+  });
+
+  test('宣言の無い控え（空にした控え）は、止める', () => {
+    fromAi();
+    writeFileSync(join(state().dir, ORG_GOOD), JSON.stringify({ org: eng(), at: 'x' }));
+    expect(() => member()).toThrow(/守りの宣言が無い/);
+  });
+
+  test('$ROSTER_STATE の folder が、決めた組織の状態の folder と違えば、控えを作らない', () => {
+    const other = join(home, 'other-state');
+    mkdirSync(other, { recursive: true });
+    const c = createContext({ ...env, ROSTER_STATE: other, ROSTER_PROJECT: ai() }, ai());
+    expect(c.config.orgInfra).toBeUndefined();
+    expect(new State(other).read(ORG_GOOD)).toBeUndefined();
+  });
+
+  test('控えは書き終えてから置き、一時の file を残さない', () => {
+    fromAi();
+    expect(readdirSync(state().dir).filter(f => f.endsWith('.tmp'))).toEqual([]);
   });
 });

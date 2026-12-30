@@ -672,14 +672,14 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
   if (own === undefined) throw new TpmError(`設定を読めません: ${project}`);
   const layered = layer?.sources ?? [];
   const all = [...layered, ...sources];
-  // 持ち主を読む設定: 組織の守りを重ねるなら組織（控え → 今の file）、無ければ project の folder 自身。
-  const ownerReaders: ConfigSource[] = layered.length > 0 ? layered : [own];
+  // 組織の層が宣言する環境の名。その名の持ち主は層（控え → 今の file）から、ほかの名は今までどおり project の folder 自身から読む（local-13 の review-6 の指摘 1）。
+  const layerNames = new Set(layered.flatMap(s => Object.keys(s.config.infra)));
   const infra: Record<string, InfraEnv> = {};
   for (const s of all) {
-    const reads = ownerReaders.includes(s);
     for (const [name, declared] of Object.entries(s.config.infra)) {
       const had = infra[name];
-      // 持ち主は ownerReaders の欄だけを、先に読んだ物から読む。ほかの設定（repo・組織を重ねる時の project の folder 自身）の欄は読まず、知らせるために控える
+      const reads = layerNames.has(name) ? layered.includes(s) : s === own;
+      // 持ち主は reads の設定の欄だけを、先に読んだ物から読む。ほかの設定（repo・層が宣言する名での project の folder 自身）の欄は読まず、知らせるために控える
       // （repo の 1 行で持ち主が黙って替わらないように。t-sgnw の review-3 の指摘 1）。project の folder 自身の欄が組織と同じなら、控えない（写しを持つ班が多いため）。
       const env: InfraEnv = { ...declared };
       delete env.owner;

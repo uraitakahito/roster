@@ -7,11 +7,12 @@
 // - 控えを替えるのは、段 2 で足す roster infra adopt だけ（読んだ時には替えない）。
 // - 組織の在り処は、控えに書いた path（初めての時だけ findOrg の答え）。roster が起こしたメンバーは $ROSTER_STATE を受け取り findOrg を呼ばないので、
 //   班の設定の director の欄を消しても、読む先は替わらない。
-import { existsSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, linkSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { composeRolesConfig, declarationsConfig, GUARDS, rawConfig, rolesConfigFile, type ConfigSource, type FileConfig, type OrgLayer, type RolesConfig } from './config.ts';
 import { actor } from './evidence.ts';
-import { findOrg } from './org.ts';
+import { envOf } from './env.ts';
+import { findOrg, orgStateDir } from './org.ts';
 import type { State } from './state.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -84,12 +85,25 @@ export const GOOD_LABEL = '組織の控え';
 /** 今の組織の設定の呼び名（infra list の「宣言:」に出る）。 */
 export const ORG_LABEL = '組織の設定';
 
-/** 1 つしか取れない欄（控えの値を使う）。 */
-const SINGLE_FIELDS = ['healthz', 'healthzSeconds', 'ready', 'version'] as const;
+/**
+ * 運びの欄（起こす名・起きたかの見方・版）。段 1 では控えで固めず、今の組織の設定（無ければ集めた設定）の値を効かせる
+ * （控えを替える adopt は段 2 なので、固めると port などを直す道が無い。local-13 の review-6 の指摘 2）。控えには守りの欄（match・guard・owner）だけを効かせる。
+ */
+const RUN_FIELDS = ['start', 'healthz', 'healthzSeconds', 'ready', 'version'] as const;
+
+/** 控えの宣言から、運びの欄を除く（守りの欄だけを効かせる）。 */
+function guardOnlyInfra(config: FileConfig): FileConfig {
+  const infra = Object.fromEntries(Object.entries(config.infra).map(([name, e]) => {
+    const kept = { ...e };
+    for (const field of RUN_FIELDS) delete kept[field];
+    return [name, kept];
+  }));
+  return { ...config, infra };
+}
 
 /**
  * 控えと今の組織の設定の差を出す（守りを弱める差と、強める差）。
- * 弱める差: 環境が無い・match の項が無い・手続きが弱い・持ち主が違う・start の名が無い・1 つしか取れない欄が違う・mcp の deny・protect が欠けた。
+ * 弱める差: 環境が無い・match の項が無い・手続きが弱い・持ち主が違う・mcp の deny・protect が欠けた（運びの欄 RUN_FIELDS は比べない）。
  */
 export function diffDeclarations(good: FileConfig, now: FileConfig): InfraDiff {
   const reduced: string[] = [];
@@ -105,13 +119,6 @@ export function diffDeclarations(good: FileConfig, now: FileConfig): InfraDiff {
     if (GUARDS.indexOf(n.guard) < GUARDS.indexOf(g.guard)) reduced.push(`${name}: 手続きが弱い（${g.guard} → ${n.guard}）`);
     if (GUARDS.indexOf(n.guard) > GUARDS.indexOf(g.guard)) added.push(`${name}: 手続きが厳しい（${g.guard} → ${n.guard}）`);
     if (g.owner !== n.owner) reduced.push(`${name}: 持ち主が違う（${g.owner ?? '無し'} → ${n.owner ?? '無し'}）`);
-    const startGone = (g.start ?? []).filter(c => !(n.start ?? []).includes(c));
-    if (startGone.length > 0) reduced.push(`${name}: start の名が無い（${startGone.join('・')}）`);
-    const startNew = (n.start ?? []).filter(c => !(g.start ?? []).includes(c));
-    if (startNew.length > 0) added.push(`${name}: start の名が足された（${startNew.join('・')}）`);
-    for (const field of SINGLE_FIELDS) {
-      if (JSON.stringify(g[field]) !== JSON.stringify(n[field])) reduced.push(`${name}: ${field} が違う（控えの値を使う）`);
-    }
     const extra = n.match.filter(m => !g.match.includes(m));
     if (extra.length > 0) added.push(`${name}: match の項が ${extra.length} つ足された`);
   }
@@ -155,6 +162,36 @@ function record(state: State, env: NodeJS.ProcessEnv, kind: InfraChangeKind, org
   catch (e) {
     process.stderr.write(`roster: 組織の守りの変更の記録を書けませんでした（命令は続けます）: ${e instanceof Error ? e.message : String(e)}\n`);
   }
+}
+
+/**
+ * 控えを初めて置く。一時の file に書き終えてから、在れば失敗する link で置く（書きかけを並べて動く guard に読ませない・上書きしない。review-6 の指摘 4）。
+ * 先を越されたら false。
+ */
+function createGood(state: State, value: GoodFile): boolean {
+  const file = join(state.dir, ORG_GOOD);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
+  try {
+    linkSync(tmp, file);
+    return true;
+  }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw e;
+  }
+  finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+/**
+ * $ROSTER_STATE を受け取った命令で、決めた組織の状態の folder の名が、受け取った folder の名と同じか（違えば控えを作らない。
+ * 班の設定に director が無く組織を決められない時に、班の設定を組織として控えに書かないため。review-6 の指摘 6）。$ROSTER_STATE が無ければ真。
+ */
+function matchesState(state: State, org: string, env: NodeJS.ProcessEnv): boolean {
+  if (!envOf(env, 'STATE')) return true;
+  return basename(state.dir) === basename(orgStateDir(org, { ...env, ROSTER_STATE: undefined }));
 }
 
 /** 止める時に添える、CEO が Claude Code の外の terminal で直す手。 */
@@ -220,7 +257,8 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
       throw new TpmError(`組織の設定（${file}）を読めず、守りの控えもまだ無いので、止めています: ${(e as Error).message}`);
     }
     if (!declares(decl)) return undefined;
-    if (state.create(ORG_GOOD, { org, at: now.toISOString(), ...decl } satisfies GoodFile)) record(state, env, 'created', org, [`控えを作った（${file} から）`], now);
+    if (!matchesState(state, org, env)) return undefined;
+    if (createGood(state, { org, at: now.toISOString(), ...decl })) record(state, env, 'created', org, [`控えを作った（${file} から）`], now);
     good = state.read<GoodFile>(ORG_GOOD);
     if (good === undefined) throw new TpmError(`組織の守りの控え（${goodFile}）を作ったのに読めません`);
   }
@@ -234,8 +272,12 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
   catch (e) {
     throw new TpmError(`組織の守りの控え（${goodFile}）の宣言の形が違うので、止めています: ${(e as Error).message}。${restoreHint(state)}`);
   }
+  // 宣言の無い控えは、正しい道では作られない（declares が真の時だけ作る）。空にした控えで守りを回らせない（review-6 の指摘 3）。
+  if (!declares({ infra: good.infra, mcp: good.mcp })) {
+    throw new TpmError(`組織の守りの控え（${goodFile}）に守りの宣言が無いので、止めています。${restoreHint(state)}`);
+  }
   const org = good.org;
-  const goodSource = layerSource(GOOD_LABEL, state.dir, goodFile, goodConfig);
+  const goodSource = layerSource(GOOD_LABEL, state.dir, goodFile, guardOnlyInfra(goodConfig));
   const only = (note: string, detail: string): OrgLayer => {
     record(state, env, 'unreadable', org, [detail], now);
     return { project: org, sources: [goodSource], notes: [note] };

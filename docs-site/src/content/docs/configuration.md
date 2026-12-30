@@ -205,11 +205,11 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 
 共有の環境の守りの宣言（`infra` と、`mcp` の `deny`・`protect`）は、環境の持ち主の project（組織。Director の project の engineering）の設定に置く（2026-12-31 local-13）。部下の project（班）の命令（guard を含む）は、班の設定と集める folder の設定に、組織の設定の守りを重ねて読む。repo の clone を消しても、組織の設定にある守りは外れない。
 
-- **重ね方**: 環境は名ごとに合わせる（`match` は足し、手続きは厳しい方。直下の folder の設定と同じ）。持ち主と、1 つしか取れない欄（`healthz`・`healthzSeconds`・`ready`・`version`）は組織の物を使う。班の設定に組織と違う持ち主を書いても読まず、`roster infra list` が「読まない」と添える。
+- **重ね方**: 環境は名ごとに合わせる（`match` は足し、手続きは厳しい方。直下の folder の設定と同じ）。組織が宣言する環境の持ち主と、1 つしか取れない欄（`healthz`・`healthzSeconds`・`ready`・`version`）は組織の物を使う。その環境で班の設定に組織と違う持ち主を書いても読まず、`roster infra list` が「読まない」と添える。組織が宣言しない環境（班の設定だけの環境）の持ち主は、今までどおり班の設定の欄から読む。
 - **守りだけの `mcp` の項**: `url` と `headersHelper` の無い項（`"openmetadata": { "deny": […], "protect": […] }`）は、server を渡さず、守りだけを宣言する。`deny`・`protect` のほかの欄は書けない。同じ名の渡す server が集めた設定に在れば、その `deny`・`protect` に足す（`url` などは比べない）。在らなくても、`protect` の file は止める。`roster mcp check` と、メンバーに渡す server の一覧には入らない。
-- **控え**: 組織の状態の folder の `infra-good.jsonc` に、組織の設定の守りの宣言の控えを持つ。効く守りは、控えと今の組織の設定を合わせた物なので、組織の設定を手で減らしても（環境・項を消す・手続きを弱める・持ち主を替える・`mcp` の守りを消す）守りは控えより弱まらない。減らした時は `roster hello`・`roster start`・`roster infra list` の頭に ⚠ の行が出て、組織の状態の folder の `infra-changes.jsonl` に、同じ差につき 1 行が残る。足した物はそのまま効く（控えは替えない）。
+- **控え**: 組織の状態の folder の `infra-good.jsonc` に、組織の設定の守りの宣言の控えを持つ。効く守りは、控えと今の組織の設定を合わせた物なので、組織の設定を手で減らしても（環境・項を消す・手続きを弱める・持ち主を替える・`mcp` の守りを消す）守りは控えより弱まらない。控えが効くのは守りの欄（`match`・`guard`・`owner` と `mcp` の守り）だけで、運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は今の組織の設定の値が効く（控えを替える命令がまだ無いので、port などを直せるように）。減らした時は `roster hello`・`roster start`・`roster infra list` の頭に ⚠ の行が出て、組織の状態の folder の `infra-changes.jsonl` に、同じ差につき 1 行が残る。足した物はそのまま効く（控えは替えない）。
 - **控えを作る時**: `infra-changes.jsonl` にまだ行が無い時だけ、初めて読んだ命令が、今の組織の設定から作る（記録に「控えを作った」の 1 行）。組織の在り処は控えに書くので、班の設定の `director` の欄を消しても、メンバー（`$ROSTER_STATE` を受け取り組織を探さない）の読む先は替わらない。
-- **読めない時**: 組織の設定が読めない（JSONC の誤り・宣言の形の誤り）なら、班の命令は控えだけで守り、⚠ を出す（止めない）。組織の folder 自身の命令は、自身の設定を読む所で今までどおり止まる。次の時は、どの命令も止める（守りが外れた形で動かないため）: 控えが読めない・控えの宣言の形が違う・`infra-changes.jsonl` に行があるのに控えが無い・控えがまだ無い時に組織の設定が読めない。直すのは CEO が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、`infra-changes.jsonl` を別の名に移すと、次の命令が今の組織の設定から控えを作り直す。
+- **読めない時**: 組織の設定が読めない（JSONC の誤り・宣言の形の誤り）なら、班の命令は控えだけで守り、⚠ を出す（止めない）。組織の folder 自身の命令は、自身の設定を読む所で今までどおり止まる。次の時は、どの命令も止める（守りが外れた形で動かないため）: 控えが読めない・控えの宣言の形が違う・控えに守りの宣言が無い・`infra-changes.jsonl` に行があるのに控えが無い・控えがまだ無い時に組織の設定が読めない。直すのは CEO が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、`infra-changes.jsonl` を別の名に移すと、次の命令が今の組織の設定から控えを作り直す。
 - **戻す**: この重ねを入れた PR を `git revert` する（組織の状態の folder の `infra-good.jsonc` と `infra-changes.jsonl` は残っても読まれない）。
 
 ### push の前の確かめ（`push`）
