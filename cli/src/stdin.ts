@@ -12,9 +12,13 @@ const RETRY_MS = 5;
 
 /** 読む手と時計（試験で替える）。 */
 export interface StdinDeps {
+  /** fd から buffer へ読み、読んだ byte の数を返す（0 は終わり）。字が無い間の非同期の fd では EAGAIN を投げる。 */
   read: (fd: number, buffer: Buffer) => number
+  /** ms ミリ秒、同期で待つ。 */
   sleep: (ms: number) => void
+  /** 今の時刻（ミリ秒）。 */
   now: () => number
+  /** EAGAIN が続いた時に待つ長さの上限（ミリ秒）。 */
   limitMs: number
 }
 
