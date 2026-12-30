@@ -9,6 +9,7 @@ import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
 import { replaceNamed } from './jsonc-edit.ts';
 import { mcpGuardRaw, ORG_CHANGES, ORG_GOOD, type InfraChange } from './org-infra.ts';
+import { orgStateDir } from './org.ts';
 import { roleOf, selfOf } from './self.ts';
 import { scanCommand, splitCommands } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
@@ -28,18 +29,29 @@ export interface OrgFiles {
   history: string
 }
 
-/** 組織の守りの file（組織の守りを重ねて読んでいれば、その組織の物。無ければ project 自身を組織とみなす 1 班の形）。 */
-export function orgFiles(ctx: Pick<Context, 'config' | 'project' | 'state'>): OrgFiles {
-  const org = ctx.config.orgInfra?.project ?? ctx.project;
+/**
+ * 組織の守りの file（組織の守りを重ねて読んでいれば、その組織の物）。重ねていなければ、状態の folder が project の物の時だけ、project 自身を組織とみなす（1 班の形）。
+ * 組織の形で控えがまだ無い間（状態の folder が組織の物）は、組織を決められないので undefined（review-9 の指摘 3。開く側に倒さない）。
+ */
+export function orgFiles(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): OrgFiles | undefined {
+  const org = ctx.config.orgInfra?.project ?? (basename(ctx.state.dir) === basename(orgStateDir(ctx.project, { ...ctx.env, ROSTER_STATE: undefined })) ? ctx.project : undefined);
+  if (org === undefined) return undefined;
   return { org, config: rolesConfigFile(org), good: join(ctx.state.dir, ORG_GOOD), changes: join(ctx.state.dir, ORG_CHANGES), history: join(ctx.state.dir, ORG_HISTORY) };
+}
+
+/** orgFiles が組織を決められない時に止める。 */
+function requireOrgFiles(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): OrgFiles {
+  const files = orgFiles(ctx);
+  if (files === undefined) throw new TpmError(`組織の守りの控えがまだ無いので、組織を決められません（状態の folder ${ctx.state.dir} は、この project ${ctx.project} の物でない）。先に何か roster の命令（roster infra list など）を打って控えを作ってから、打ち直してください`);
+  return files;
 }
 
 /** CEO の terminal か（roster が起こしていない session: 名簿の Key も役も無い）。 */
 const ceoTerminal = (env: NodeJS.ProcessEnv): boolean => selfOf(env).key === undefined && selfOf(env).roleText === undefined;
 
-/** 組織の守りの持ち主の DevOps Engineer メンバーか（打った project の folder の名が、組織の folder の名と等しい）。 */
+/** 組織の守りの持ち主の DevOps Engineer メンバーか（打った project の folder が、組織の folder そのもの。名だけで比べない。review-9 の提案 9）。 */
 export const isOrgOwnerDevops = (env: NodeJS.ProcessEnv, project: string, org: string): boolean =>
-  roleOf(env) === 'devops-engineer' && basename(project) === basename(org);
+  roleOf(env) === 'devops-engineer' && realOf(project) === realOf(org);
 
 /** adopt を打てるか: 持ち主の DevOps Engineer メンバー。組織の無い 1 班の形（組織 = project）では、CEO の terminal も。打てなければ訳。 */
 function refuseAdopt(ctx: Pick<Context, 'env' | 'project'>, files: OrgFiles): string | undefined {
@@ -75,9 +87,12 @@ export function readDeclSource(ctx: Pick<Context, 'exec' | 'project'>, from: str
     const file = rolesConfigFile(dir);
     if (!existsSync(file)) throw new TpmError(`取り込みの元 ${dir} に設定の file（${file}）がありません`);
     const commit = ctx.exec('git', ['-C', dir, 'rev-parse', 'HEAD']);
+    // 読むのは作業の木の file なので、commit していない変更があれば、記録の commit と合わないと添える（review-9 の提案 10）。
+    const dirty = ctx.exec('git', ['-C', dir, 'status', '--porcelain', '--', '.claude/roles/config.jsonc']);
+    const unclean = dirty.status === 0 && dirty.stdout.trim() !== '';
     const remote = ctx.exec('git', ['-C', dir, 'remote', 'get-url', 'origin']);
     const github = remote.status === 0 ? githubOf(remote.stdout) : undefined;
-    return { label: realpathSync(dir), config: readRolesConfig(file), ...(commit.status === 0 ? { commit: commit.stdout.trim() } : {}), ...(github === undefined ? {} : { github }) };
+    return { label: realpathSync(dir), config: readRolesConfig(file), ...(commit.status === 0 ? { commit: `${commit.stdout.trim()}${unclean ? '（commit していない変更あり）' : ''}` } : {}), ...(github === undefined ? {} : { github }) };
   }
   if (!GITHUB_REPO.test(from)) throw new TpmError(`取り込みの元 ${from} は、在る folder（clone の本体の checkout）か、GitHub の owner/repo にしてください`);
   const body = ctx.exec('gh', ['api', `repos/${from}/contents/.claude/roles/config.jsonc`, '--jq', '.content']);
@@ -116,15 +131,18 @@ function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, git
   const guard = remove || org === undefined ? src.guard : strictest(org.guard, src.guard);
   const owner = org?.owner ?? src.owner;
   const env: InfraEnv = { guard, match, ...(owner === undefined ? {} : { owner }) };
-  // 運びの欄は、元が書いていれば元の物（版の比べの repo は元の GitHub の repo）、無ければ組織の物を残す。
+  // 運びの欄は組で写す: 元が start を書いていれば、運びの欄はみな元の物（版の比べの repo は元の GitHub の repo）、無ければみな組織の物
+  // （version.container と ready の名は start の名を指すので、欄ごとに混ぜない。review-9 の提案 7）。
+  const run = src.start !== undefined ? src : org;
   for (const field of RUN_FIELDS) {
-    const value = src[field] ?? org?.[field];
+    const value = run?.[field];
     if (value !== undefined) Object.assign(env, { [field]: value });
   }
   if (src.version !== undefined && src.version.github === undefined && github !== undefined) env.version = { ...src.version, github };
   const added = [
     ...match.filter(m => !(org?.match ?? []).includes(m)).map(m => `match ${JSON.stringify(m)}`),
     ...(org !== undefined && guard !== org.guard ? [`guard ${org.guard} → ${guard}`] : []),
+    ...(org?.owner === undefined && owner !== undefined ? [`owner ${owner}（元の宣言から写した）`] : []),
   ];
   const removed = (org?.match ?? []).filter(m => !match.includes(m)).map(m => `match ${JSON.stringify(m)}`);
   return { env, added, removed };
@@ -157,7 +175,7 @@ function writeAtomic(file: string, text: string): void {
  * --remove が無ければ守りは足すだけ（項は足し、手続きは厳しい方）。--remove は元の守りの欄に揃える（元に無い環境は消す）。
  */
 export function infraAdopt(ctx: Context, names: string[], options: AdoptOptions): string[] {
-  const files = orgFiles(ctx);
+  const files = requireOrgFiles(ctx);
   const refused = refuseAdopt(ctx, files);
   if (refused !== undefined) throw new TpmError(refused);
   if (options.note.trim() === '') throw new TpmError('--note に取り込む訳を書いてください（--remove なら、減らすと決めた Director の言葉。組織の無い 1 班の形では CEO の言葉）');
@@ -214,7 +232,14 @@ export function infraAdopt(ctx: Context, names: string[], options: AdoptOptions)
   for (const name of mcpNames) {
     const src = srcMcp[name];
     if (src === undefined) {
-      if (orgMcp[name] !== undefined) {
+      if (orgMcp[name] === undefined) continue;
+      // 渡す server の項（url を持つ）は、守りの欄だけを空にし、項は残す（server の宣言ごと消さない。review-9 の指摘 4）。
+      const entry = rawMcp[name] as Record<string, unknown> | undefined;
+      if (entry?.url !== undefined) {
+        mcpEdits[name] = { ...Object.fromEntries(Object.entries(entry).filter(([k]) => k !== 'protect')), deny: [] };
+        detail.push(`mcp.${name}: 渡す server の守り（deny・protect）を消した`);
+      }
+      else {
         mcpEdits[name] = null;
         detail.push(`mcp.${name}: 守りを消した`);
       }
@@ -294,7 +319,9 @@ const readInfraDecl = (name: string, decl: unknown): InfraEnv | undefined => rea
 /** 組織の mcp の項に、守り（deny・protect）を足した書く形（渡す server ならその欄に足し、url などは残す。無ければ守りだけの項）。remove なら守りを g に揃える。 */
 function mergedMcp(rawMcp: Record<string, unknown>, name: string, g: { deny: string[], protect?: string[] }, remove: boolean, already?: unknown): Record<string, unknown> {
   const entry = already ?? rawMcp[name];
-  const raw = typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? entry as Record<string, unknown> : undefined;
+  const whole = typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? entry as Record<string, unknown> : undefined;
+  // remove なら、元に無い protect を残さない（review-9 の指摘 4 の (b)）。
+  const raw = whole === undefined ? undefined : remove ? Object.fromEntries(Object.entries(whole).filter(([k]) => k !== 'protect')) : whole;
   const deny = remove ? g.deny : [...new Set([...(raw?.deny as string[] | undefined) ?? [], ...g.deny])];
   const protect = remove ? g.protect ?? [] : [...new Set([...(raw?.protect as string[] | undefined) ?? [], ...g.protect ?? []])];
   return { ...raw, deny, ...(protect.length === 0 ? {} : { protect }) };
@@ -345,7 +372,7 @@ function lostGuards(before: FileConfig, after: FileConfig): string | undefined {
  * roster infra diff: 班の集めた設定（project の folder 自身と、集めた folder の repo）の宣言のうち、組織の守り（控えと今の組織の設定を合わせた物）に足りない物。
  * 組織に無い環境・組織に無い match の項・組織より厳しい手続き・組織に無い mcp の deny・protect を、宣言した設定ごとに出す。
  */
-export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state'>): string[] {
+export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): string[] {
   const layer = ctx.config.orgInfra === undefined ? { infra: {}, mcp: {} } : layerInfra(ctx);
   const orgInfra = layer.infra;
   const orgMcp = layer.mcp;
@@ -378,19 +405,19 @@ export function infraDiff(ctx: Pick<Context, 'config' | 'project' | 'state'>): s
     }
     if (out.length > 0) lines.push(`${sourceLabel(s)}（${s.file}）`, ...out);
   }
-  const files = orgFiles(ctx);
+  const where = orgFiles(ctx)?.config ?? '組織の控えがまだ無い';
   return [
-    count === 0 ? `組織の守り（${files.config}）に足りない宣言は無い` : `組織の守り（${files.config}）に足りない宣言: ${count} 件`,
+    count === 0 ? `組織の守り（${where}）に足りない宣言は無い` : `組織の守り（${where}）に足りない宣言: ${count} 件`,
     ...lines,
     ...(count === 0 ? [] : ['取り込むのは持ち主の DevOps Engineer メンバー: roster infra adopt <環境> --from <repo の folder か owner/repo> --note "<訳>"（頼む時は、この出力を添えて roster ask tpm）']),
   ];
 }
 
 /** 組織の層（控え・今の組織の設定）だけを合わせた infra と mcp の守り。 */
-function layerInfra(ctx: Pick<Context, 'config' | 'project' | 'state'>): { infra: Record<string, InfraEnv>, mcp: Record<string, { deny: string[], protect?: string[] }> } {
+function layerInfra(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>): { infra: Record<string, InfraEnv>, mcp: Record<string, { deny: string[], protect?: string[] }> } {
   const infra: Record<string, InfraEnv> = {};
   const mcp: Record<string, { deny: string[], protect?: string[] }> = {};
-  const files = orgFiles(ctx);
+  const files = requireOrgFiles(ctx);
   const configs = [goodConfig(files), existsSync(files.config) ? safeRead(files.config) : undefined].filter((c): c is FileConfig => c !== undefined);
   for (const c of configs) {
     for (const [name, e] of Object.entries(c.infra)) {
@@ -416,8 +443,8 @@ function safeRead(file: string): FileConfig | undefined {
 }
 
 /** roster infra diff --history（時刻）: 書く前の控え（infra-history/（時刻）/config.jsonc）と今の組織の設定の、守りの項の差。 */
-export function infraHistoryDiff(ctx: Pick<Context, 'config' | 'project' | 'state'>, at: string): string[] {
-  const files = orgFiles(ctx);
+export function infraHistoryDiff(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>, at: string): string[] {
+  const files = requireOrgFiles(ctx);
   const dir = join(files.history, at.replaceAll(':', '-'));
   const old = join(dir, 'config.jsonc');
   if (!existsSync(old)) throw new TpmError(`書く前の控え ${old} がありません（roster infra log の history の名を書く）`);
@@ -456,70 +483,192 @@ export function infraLog(ctx: Pick<Context, 'state'>, since?: string): string[] 
 export const guardedOrgPaths = (files: OrgFiles): { files: string[], dirs: string[] } => ({ files: [files.config, files.good, files.changes], dirs: [files.history] });
 
 /** permissions.deny に足す、組織の守りの file への Edit・Write（持ち主の DevOps Engineer メンバーには付けない）。 */
-export function orgFileDenies(ctx: Pick<Context, 'config' | 'project' | 'state'>, role: RoleName | undefined): string[] {
+export function orgFileDenies(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>, role: RoleName | undefined): string[] {
   const files = orgFiles(ctx);
-  if (ctx.config.orgInfra === undefined || (role === 'devops-engineer' && basename(ctx.project) === basename(files.org))) return [];
+  if (ctx.config.orgInfra === undefined || files === undefined || (role === 'devops-engineer' && realOf(ctx.project) === realOf(files.org))) return [];
   const rule = (p: string): string => `/${p}`;
   const { files: paths, dirs } = guardedOrgPaths(files);
   return [...paths.flatMap(p => [`Edit(${rule(p)})`, `Write(${rule(p)})`]), ...dirs.flatMap(d => [`Edit(${rule(d)}/**)`, `Write(${rule(d)}/**)`])];
 }
 
-/** 書く・消す・移す命令（的の語を書き込み・消しとみなす）。 */
-const WRITERS = new Set(['rm', 'unlink', 'rmdir', 'mv', 'cp', 'tee', 'truncate', 'install', 'ln', 'shred', 'chmod', 'touch']);
+/** 消す・移す命令（的が守りの file を含む folder でも当てる）。 */
+const REMOVERS = new Set(['rm', 'unlink', 'rmdir', 'mv', 'shred']);
+/** 引数のどれもを書く的とみなす命令。 */
+const WRITERS = new Set(['tee', 'truncate', 'chmod', 'touch']);
+/** 終わりの語（と -t の値）だけを書く的とみなす命令（前の語は読み出す元。review-9 の提案 8）。 */
+const COPIERS = new Set(['cp', 'install', 'ln']);
 
-/** 語を path として読む（~/ は home、相対は cwd から）。変数・置き換え・glob を含む語は読まない。 */
-function pathOf(word: string, cwd: string): string | undefined {
-  if (word === '' || word.startsWith('-') || /[$`*?[\]{}]/.test(word)) return undefined;
-  const expanded = word === '~' ? homedir() : word.startsWith('~/') ? join(homedir(), word.slice(2)) : word;
+/** 語の中の、よく使う環境変数（$HOME・$ROSTER_STATE など。波括弧付きも）を、guard の process の値に開く（review-9 の指摘 2）。開けない変数が残れば undefined。 */
+function expandVars(word: string, env: NodeJS.ProcessEnv): string | undefined {
+  const out = word.replaceAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_m, a: string | undefined, b: string | undefined) => {
+    const name = a ?? b ?? '';
+    const value = name === 'HOME' ? env.HOME ?? homedir() : env[name];
+    return value === undefined || value === '' ? '\u0000' : value;
+  });
+  return out.includes('\u0000') || /[$`]/.test(out) ? undefined : out;
+}
+
+/** 語を path として読む（変数を開き、~/ は home、相対は cwd から）。glob はそのまま残す（照らす側が型として読む）。読めなければ undefined。 */
+function pathOf(word: string, cwd: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (word === '' || word.startsWith('-')) return undefined;
+  const opened = expandVars(word, env);
+  if (opened === undefined) return undefined;
+  const expanded = opened === '~' ? homedir() : opened.startsWith('~/') ? join(homedir(), opened.slice(2)) : opened;
   return normalize(isAbsolute(expanded) ? expanded : resolve(cwd, expanded));
+}
+
+/** glob の字（* ? [ ] と波括弧）を含むか。 */
+const hasGlob = (path: string): boolean => /[*?[\]{}]/.test(path);
+
+/** glob の path を、path 全体に当てる型にする（* と ? は / を越えない。波括弧の a,b は選び）。 */
+function globRegex(glob: string): RegExp {
+  let out = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i]!;
+    if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else if (c === '[') {
+      const end = glob.indexOf(']', i + 1);
+      if (end < 0) out += '\\[';
+      else {
+        out += `[${glob.slice(i + 1, end).replace(/^!/, '^')}]`;
+        i = end;
+      }
+    }
+    else if (c === '{') {
+      const end = glob.indexOf('}', i + 1);
+      if (end < 0) out += '\\{';
+      else {
+        out += `(?:${glob.slice(i + 1, end).split(',').map(x => x.replaceAll(/[.+^$()|\\]/g, '\\$&')).join('|')})`;
+        i = end;
+      }
+    }
+    else out += c.replaceAll(/[.+^$()|\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`);
 }
 
 /** a が b そのものか、b を含む folder か。 */
 const coversPath = (a: string, b: string): boolean => a === b || b.startsWith(a.endsWith(sep) ? a : `${a}${sep}`);
 
+/** path とその親の folder（/ まで）。 */
+const selfAndParents = (path: string): string[] => {
+  const out = [path];
+  for (let d = dirname(path); d !== out.at(-1); d = dirname(d)) out.push(d);
+  return out;
+};
+
+const realOf = (p: string): string => {
+  try {
+    return realpathSync(p);
+  }
+  catch {
+    return p;
+  }
+};
+
+/** 書く・消す的の語を、命令ごとに取り出す（removes は消す・移す的）。 */
+function targetsOf(name: string, args: string[]): { words: string[], removes: boolean } | undefined {
+  if (REMOVERS.has(name)) return { words: args, removes: true };
+  if (WRITERS.has(name)) return { words: args, removes: false };
+  if (COPIERS.has(name)) {
+    const t = args.findIndex(a => a === '-t' || a === '--target-directory');
+    const given = t >= 0 ? args[t + 1] : args.find(a => a.startsWith('--target-directory='))?.slice('--target-directory='.length);
+    const last = args.filter(a => !a.startsWith('-')).at(-1);
+    return { words: [given ?? last].filter((w): w is string => w !== undefined), removes: false };
+  }
+  // sed・perl の書き替え（-i・--in-place・--in-place=.bak・-pi など）は、引数のどれもを的とみなす。
+  if ((name === 'sed' || name === 'perl') && args.some(a => a.startsWith('--in-place') || /^-[a-zA-Z]*i/.test(a))) return { words: args, removes: false };
+  if (name === 'dd') return { words: args.filter(a => a.startsWith('of=')).map(a => a.slice(3)), removes: false };
+  // find の -delete・-exec（rm など）は、探す元の folder を消す的とみなす。
+  if (name === 'find' && args.some(a => a === '-delete' || a === '-exec' || a === '-execdir' || a === '-ok')) {
+    const roots: string[] = [];
+    for (const a of args) {
+      if (a.startsWith('-') || a === '!' || a === '(') break;
+      roots.push(a);
+    }
+    return { words: roots.length === 0 ? ['.'] : roots, removes: true };
+  }
+  return undefined;
+}
+
 /**
  * 命令が、組織の守りの file を書く・消す・移すか（当たった path。無ければ undefined）。字で見るので、包んだ命令は止めきれない（うっかりの守り）。
- * 書き出し（redirect）・tee・sed -i・cp の先などは file そのもの（と書く前の控えの folder の中）に、rm・mv・rmdir などは、それらを含む folder にも当てる。
+ * 書き出し（redirect）・tee・sed -i・perl -i・cp の先などは file そのもの（と書く前の控えの folder の中）に、rm・mv・rmdir・find -delete などは、それらを含む folder にも当てる。
+ * 語の中のよく使う環境変数は開き、glob は守りの file（とその親）に照らす。同じ行の cd は追う（review-9 の指摘 2）。
  */
-export function touchesOrgFiles(command: string, cwd: string, files: OrgFiles): string | undefined {
-  const { files: paths, dirs } = guardedOrgPaths(files);
-  const real = (p: string): string => {
-    try {
-      return realpathSync(p);
-    }
-    catch {
-      return p;
-    }
-  };
-  const fileTargets = paths.map(real);
-  const dirTargets = dirs.map(real);
-  const targets = [...fileTargets, ...dirTargets];
-  // 書く命令の的: file そのものか、書く前の控えの folder の中。
-  const exact = (p: string): string | undefined => {
-    const r = real(p);
-    return fileTargets.find(t => t === r) ?? dirTargets.find(d => coversPath(d, r));
-  };
+export function touchesOrgFiles(command: string, cwd: string, files: OrgFiles, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const hit = orgHit(files);
+  let here = cwd;
   const scanned = scanCommand(command);
   for (const w of scanned.writes) {
-    const p = pathOf(w, cwd);
-    const hit = p === undefined ? undefined : exact(p);
-    if (hit !== undefined) return hit;
+    const p = pathOf(w, here, env);
+    const found = p === undefined ? undefined : hit(p, false);
+    if (found !== undefined) return found;
   }
   for (const words of splitCommands(command)) {
     const [name, ...args] = words;
     if (name === undefined) continue;
-    const sedInPlace = name === 'sed' && args.some(a => a === '--in-place' || /^-[a-zA-Z]*i/.test(a));
-    if (!WRITERS.has(name) && !sedInPlace && name !== 'dd') continue;
-    const words2 = name === 'dd' ? args.filter(a => a.startsWith('of=')).map(a => a.slice(3)) : args;
-    for (const a of words2) {
-      const p = pathOf(a, cwd);
-      if (p === undefined) continue;
-      const r = real(p);
-      // 消す・移す命令は、守りの file を含む folder にも当てる。書く命令は file そのものと書く前の控えの folder の中。
-      const removes = name === 'rm' || name === 'rmdir' || name === 'mv' || name === 'unlink' || name === 'shred';
-      const hit = removes ? targets.find(t => coversPath(r, t) || coversPath(t, r)) : exact(p);
-      if (hit !== undefined) return hit;
+    if (name === 'cd') {
+      const to = args.find(a => !a.startsWith('-'));
+      const p = to === undefined ? homedir() : pathOf(to, here, env);
+      if (p !== undefined) here = p;
+      continue;
     }
+    const t = targetsOf(name, args);
+    if (t === undefined) continue;
+    for (const a of t.words) {
+      const p = pathOf(a, here, env);
+      const found = p === undefined ? undefined : hit(p, t.removes);
+      if (found !== undefined) return found;
+    }
+  }
+  // redirect の的は、cd の後の folder からも読む（cd <状態の folder> && echo x > infra-good.jsonc）。
+  if (here !== cwd) {
+    for (const w of scanned.writes) {
+      const p = pathOf(w, here, env);
+      const found = p === undefined ? undefined : hit(p, false);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/** path（glob も）が守りの file に当たるか（当たった的）を見る関数。removes なら、守りの file を含む folder にも当てる。 */
+function orgHit(files: OrgFiles): (path: string, removes: boolean) => string | undefined {
+  const { files: paths, dirs } = guardedOrgPaths(files);
+  const fileTargets = paths.map(realOf);
+  const dirTargets = dirs.map(realOf);
+  const targets = [...fileTargets, ...dirTargets];
+  return (path, removes) => {
+    if (hasGlob(path)) {
+      const re = globRegex(path);
+      return removes
+        ? targets.find(t => selfAndParents(t).some(p => re.test(p)) || dirTargets.some(d => coversPath(d, t) && re.test(t)))
+        : fileTargets.find(t => re.test(t)) ?? dirTargets.find(d => re.test(d) || globUnder(re, d));
+    }
+    const r = realOf(path);
+    if (removes) return targets.find(t => coversPath(r, t) || coversPath(t, r));
+    return fileTargets.find(t => t === r) ?? dirTargets.find(d => coversPath(d, r));
+  };
+}
+
+/** glob の型が、folder d の中の path に当たりうるか（型の頭の固い字が d の下か）。 */
+function globUnder(re: RegExp, d: string): boolean {
+  return re.source.startsWith(`^${d.replaceAll(/[.+^$()|\\]/g, '\\$&')}/`);
+}
+
+/** Codex CLI の apply_patch の字から、書く先の path を取り出す（*** Add File・Update File・Delete File・Move to の行。review-9 の指摘 1）。 */
+export function patchTargets(patch: string): string[] {
+  return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)].map(m => m[1]!.trim());
+}
+
+/** 書く道具（Edit・Write・apply_patch）の書く先が、組織の守りの file に当たるか（当たった path）。 */
+export function writesOrgFiles(paths: string[], cwd: string, files: OrgFiles): string | undefined {
+  const hit = orgHit(files);
+  for (const p of paths) {
+    const found = hit(normalize(isAbsolute(p) ? p : resolve(cwd, p)), false);
+    if (found !== undefined) return found;
   }
   return undefined;
 }

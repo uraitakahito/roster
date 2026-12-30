@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
 import { createContext } from '../src/context.ts';
 import { replaceNamed } from '../src/jsonc-edit.ts';
-import { githubOf, infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies, orgFiles, touchesOrgFiles } from '../src/org-adopt.ts';
+import { githubOf, infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies, orgFiles, patchTargets, touchesOrgFiles, writesOrgFiles } from '../src/org-adopt.ts';
 import { orgStateDir } from '../src/org.ts';
 import { ORG_CHANGES, ORG_GOOD, type InfraChange } from '../src/org-infra.ts';
 import { State } from '../src/state.ts';
@@ -133,6 +133,26 @@ describe('roster infra adopt', () => {
     expect(server).toMatchObject({ url: 'http://127.0.0.1:9000/mcp', deny: ['a', 'patch_entity'], protect: ['~/.config/g/pw'] });
   });
 
+  test('--remove で元に無い mcp の名は、渡す server なら項を残して守りだけを空にし、元に protect が無ければ protect を消す（review-9 の指摘 4）', () => {
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' } }, mcp: { srv: { url: 'http://127.0.0.1:9000/mcp', headersHelper: 'bin/x', deny: ['a'], protect: ['~/.p'] }, openmetadata: { deny: ['x'], protect: ['~/.q'] } } });
+    put(clone(), { mcp: { openmetadata: { url: 'http://127.0.0.1:8585/mcp', headersHelper: 'bin/h', deny: ['patch_entity'] } } });
+    infraAdopt(ownerDevops(), [], { from: clone(), note: 'Director: 揃える', mcp: ['srv', 'openmetadata'], remove: true });
+    const c = composeRolesConfig(eng());
+    expect(c.mcp.srv).toMatchObject({ url: 'http://127.0.0.1:9000/mcp', deny: [] });
+    expect(c.mcp.srv?.protect).toBeUndefined();
+    expect(c.mcpGuard.openmetadata).toEqual({ deny: ['patch_entity'], from: ['この folder'] });
+  });
+
+  test('運びの欄は組で写す（元が start を書けば元の物、無ければ組織の物）。持ち主を写したら記録に出す（review-9 の提案 7・10）', () => {
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' }, builder: { guard: 'tpm', match: ['b'], start: ['old'], version: { container: 'old', docs: 'https://example.com/o' } } } });
+    put(clone(), { infra: { builder: { guard: 'tpm', match: ['b2'], start: ['buildkit'], owner: 'engineering' }, extra: { guard: 'tpm', match: ['e'], owner: 'engineering' } } });
+    infraAdopt(ownerDevops(), ['builder', 'extra'], { from: clone(), note: 'x' });
+    const c = composeRolesConfig(eng());
+    expect(c.infra.builder?.start).toEqual(['buildkit']);
+    expect(c.infra.builder?.version).toBeUndefined();
+    expect(records().at(-1)?.detail.join('\n')).toContain('owner engineering（元の宣言から写した）');
+  });
+
   test('元に無い名と、訳の無い取り込みは断る', () => {
     expect(() => infraAdopt(ownerDevops(), ['nope'], { from: clone(), note: 'x' })).toThrow(/宣言がありません: nope/);
     expect(() => infraAdopt(ownerDevops(), ['nats'], { from: clone(), note: ' ' })).toThrow(/--note/);
@@ -154,7 +174,7 @@ describe('roster infra log と diff --history', () => {
 
 describe('組織の守りの file への書き込みの止め', () => {
   test('書く・消す・移す手を止め、読む手と状態の folder のほかの file は通す', () => {
-    const files = orgFiles(as('software-engineer', ai()));
+    const files = orgFiles(as('software-engineer', ai()))!;
     const d = state().dir;
     for (const command of [
       `sed -i 's/ceo/free/' ${files.config}`,
@@ -172,9 +192,54 @@ describe('組織の守りの file への書き込みの止め', () => {
     }
   });
 
+  test('変数・glob・cd・sed --in-place=・perl -pi・find -delete も止め、読み出すだけの cp は通す（review-9 の指摘 2・提案 8）', () => {
+    const files = orgFiles(as('software-engineer', ai()))!;
+    const d = state().dir;
+    const e = { ...env, ROSTER_STATE: d };
+    for (const command of [
+      'rm "$ROSTER_STATE/infra-good.jsonc"',
+      'rm ${ROSTER_STATE}/infra-changes.jsonl',
+      `rm ${join(home, 'state', 'roster')}/org-*/infra-good.jsonc`,
+      `cd ${d} && rm infra-good.jsonc`,
+      `cd ${d} && echo x > infra-good.jsonc`,
+      `sed --in-place=.bak s/a/b/ ${files.config}`,
+      `perl -pi -e s/a/b/ ${files.config}`,
+      `find ${d} -name '*.jsonl' -delete`,
+      `cp /tmp/x ${files.good}`,
+    ]) {
+      expect(touchesOrgFiles(command, ai(), files, e), command).toBeDefined();
+    }
+    for (const command of [`cp ${files.config} /tmp/backup.jsonc`, `find ${d} -name '*.jsonl'`, 'rm "$UNKNOWN_VAR/x"', `cd ${d} && cat infra-good.jsonc`]) {
+      expect(touchesOrgFiles(command, ai(), files, e), command).toBeUndefined();
+    }
+  });
+
+  test('Codex CLI の apply_patch の書く先を、patch の字から読んで当てる（review-9 の指摘 1）', () => {
+    const files = orgFiles(as('software-engineer', ai()))!;
+    const patch = `*** Begin Patch\n*** Update File: ${files.config}\n@@\n-a\n+b\n*** End Patch`;
+    expect(patchTargets(patch)).toEqual([files.config]);
+    expect(writesOrgFiles(patchTargets(patch), ai(), files)).toBeDefined();
+    expect(writesOrgFiles(['src/x.ts'], ai(), files)).toBeUndefined();
+  });
+
+  test('組織の形で控えがまだ無い間は、組織を決めず、班の DevOps の adopt を断る（review-9 の指摘 3）', () => {
+    home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-org-adopt-')));
+    env = { XDG_STATE_HOME: join(home, 'state') };
+    put(eng(), { org: true });
+    put(ai(), { director: 'engineering', folders: ['roster'] });
+    put(clone(), { infra: { nats: { guard: 'tpm', match: ['nats'] } } });
+    mkdirSync(state().dir, { recursive: true });
+    const teamDevops = as('devops-engineer', ai());
+    expect(orgFiles(teamDevops)).toBeUndefined();
+    expect(() => infraAdopt(teamDevops, ['nats'], { from: clone(), note: 'x' })).toThrow(/控えがまだ無い/);
+    // 持ち主の DevOps は、組織の状態の folder なので、初めの取り込みを打てる。
+    infraAdopt(ownerDevops(), ['nats'], { from: clone(), note: '初め' });
+    expect(as('software-engineer', ai()).config.infra.nats?.guard).toBe('tpm');
+  });
+
   test('Edit・Write の止めは、持ち主の DevOps のほかに付ける', () => {
     const member = as('software-engineer', ai());
-    const files = orgFiles(member);
+    const files = orgFiles(member)!;
     expect(orgFileDenies(member, 'software-engineer')).toEqual(expect.arrayContaining([`Edit(/${files.config})`, `Write(/${files.good})`, `Edit(/${files.history}/**)`]));
     expect(orgFileDenies(ownerDevops(), 'devops-engineer')).toEqual([]);
     expect(orgFileDenies(as('devops-engineer', ai()), 'devops-engineer')).not.toEqual([]);
@@ -203,5 +268,18 @@ describe('version.repo と replaceNamed', () => {
     expect(c.mcpGuard.x?.deny).toEqual(['t']);
     expect(out).toContain('// A');
     expect(readdirSync(dir)).toContain('.claude');
+  });
+
+  test('replaceNamed: 終わりの名を消して同じ欄に名を足しても読める字のまま（review-9 の指摘 5）', () => {
+    const text = '{\n  "infra": {\n    "a": { "guard": "tpm", "match": ["a"] }, // A\n    "b": { "guard": "tpm", "match": ["b"] }\n  }\n}\n';
+    const out = replaceNamed(text, { infra: { b: null, c: { guard: 'free', match: ['c'] } } });
+    const dir = mkdtempSync(join(tmpdir(), 'roster-replace-'));
+    put(dir, out);
+    expect(Object.keys(composeRolesConfig(dir).infra)).toEqual(['a', 'c']);
+    expect(out).toContain('// A');
+    const only = replaceNamed(text, { infra: { b: null } });
+    put(dir, only);
+    expect(Object.keys(composeRolesConfig(dir).infra)).toEqual(['a']);
+    expect(only).toContain('// A');
   });
 });

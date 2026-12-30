@@ -237,16 +237,22 @@ function replaceNamedLf(text: string, edits: Record<string, Record<string, unkno
         inserts.push({ at: had.value.start, end: had.value.end, text: JSON.stringify(value) });
         continue;
       }
-      // 名を消す: 後ろのカンマまで（無ければ前のカンマから）消す。カンマはコメントを空白に替えた text で探す。
+      // 名を消す: 後ろにカンマがあれば、そのカンマまで消す。終わりの名（後ろにカンマが無い）は名だけを消し、前の名との間のカンマは、
+      // 足す名が無ければ消し、在れば足す名との間のカンマとして残す（insertMembers は元の字のカンマを見て足さない。review-9 の指摘 5）。
+      // 消すのはカンマの字だけで、前の名の後ろのコメントは残す。
       const next = obj.members[at + 1];
       const after = comments.slice(had.value.end, next?.keyStart ?? obj.close!);
       const comma = after.indexOf(',');
-      if (comma >= 0) inserts.push({ at: had.keyStart, end: had.value.end + comma + 1, text: '' });
-      else {
-        // 終わりの名: 前の名も消すなら、前の名がその後ろのカンマごと消すので、名だけを消す（残る末尾のカンマは JSONC が読む）。
-        const prev = obj.members[at - 1];
-        const from = prev === undefined || named[prev.key] === null ? had.keyStart : prev.value.end;
-        inserts.push({ at: from, end: had.value.end, text: '' });
+      if (comma >= 0) {
+        inserts.push({ at: had.keyStart, end: had.value.end + comma + 1, text: '' });
+        continue;
+      }
+      inserts.push({ at: had.keyStart, end: had.value.end, text: '' });
+      const prev = obj.members[at - 1];
+      const adding = Object.entries(named).some(([n, v]) => v !== null && !obj.members!.some(m => m.key === n));
+      if (prev !== undefined && named[prev.key] !== null && !adding) {
+        const before = comments.slice(prev.value.end, had.keyStart).indexOf(',');
+        if (before >= 0) inserts.push({ at: prev.value.end + before, end: prev.value.end + before + 1, text: '' });
       }
     }
     // 足す名は、消さずに残る名の後ろに続ける（消す名の後ろにカンマを足さない）。

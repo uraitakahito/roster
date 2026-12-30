@@ -4,7 +4,7 @@ import { touchesProtected } from '../mcp.ts';
 import { basename, dirname } from 'node:path';
 import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
 import { composeWithOrg, orgWarnings } from '../org-infra.ts';
-import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesOrgFiles } from '../org-adopt.ts';
+import { isOrgOwnerDevops, orgFiles, orgWriteReason, patchTargets, touchesOrgFiles, writesOrgFiles } from '../org-adopt.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
@@ -205,6 +205,12 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   }
   if (mcp !== undefined) return mcp;
   const write = writeOf(stdin);
+  // 書く道具（Edit・Write・Codex CLI の apply_patch）の書く先が組織の守りの file なら、持ち主の DevOps のほかは止める（Codex CLI には permissions.deny が効かない。local-13 の review-9 の指摘 1）。
+  const orgWrite = write === undefined ? undefined : orgWriteVerdict(ctx, stdin, write.path);
+  if (orgWrite !== undefined) {
+    recordGuardStop(ctx, `${write!.tool} ${write!.path ?? ''}`, orgWrite.reason);
+    return orgWrite;
+  }
   if (write !== undefined) {
     const verdict = judgeWrite(write, roleOf(ctx.env), [
       { name: 'project の folder', dir: ctx.project },
@@ -258,9 +264,9 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
     return { allow: false, reason };
   }
   // 組織の守りの file（組織の設定・控え・記録・書く前の控え）を書く・消す・移す手は止める（書く道は roster infra adopt。持ち主の DevOps は通す。local-13 の段 2）。
-  if (ctx.config.orgInfra !== undefined) {
-    const files = orgFiles(ctx);
-    const hit = isOrgOwnerDevops(ctx.env, ctx.project, files.org) ? undefined : touchesOrgFiles(command, cwdOf(stdin), files);
+  const files = ctx.config.orgInfra === undefined ? undefined : orgFiles(ctx);
+  if (files !== undefined) {
+    const hit = isOrgOwnerDevops(ctx.env, ctx.project, files.org) ? undefined : touchesOrgFiles(command, cwdOf(stdin), files, ctx.env);
     if (hit !== undefined) {
       const reason = orgWriteReason(hit, files);
       recordGuardStop(ctx, command, reason);
@@ -296,6 +302,16 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
     }
   }
   return mail;
+}
+
+/** 書く道具の書く先（Edit・Write の path か、apply_patch の字の File の行）が組織の守りの file なら、止める答え（持ち主の DevOps は通す）。 */
+function orgWriteVerdict(ctx: Context, stdin: string, path: string | undefined): { allow: false, reason: string } | undefined {
+  const files = ctx.config.orgInfra === undefined ? undefined : orgFiles(ctx);
+  if (files === undefined || isOrgOwnerDevops(ctx.env, ctx.project, files.org)) return undefined;
+  const input = JSON.parse(stdin) as { tool_input?: { command?: unknown, patch?: unknown, input?: unknown } };
+  const patch = [input.tool_input?.command, input.tool_input?.patch, input.tool_input?.input].find((v): v is string => typeof v === 'string') ?? '';
+  const hit = writesOrgFiles(path === undefined ? patchTargets(patch) : [path], cwdOf(stdin), files);
+  return hit === undefined ? undefined : { allow: false, reason: orgWriteReason(hit, files) };
 }
 
 /** hook の入力の作業 folder（無ければ、この process の作業 folder）。 */
