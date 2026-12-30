@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { buildCommand, startRole } from '../src/command.ts';
+import { claudeArgs } from '../src/run-role.ts';
 import { askDirector } from '../src/commands/director-route.ts';
 import { answer, askCeo, reportDone, type Sent } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
@@ -130,5 +131,22 @@ describe('組織の通しの流れ', () => {
     await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
     expect(readRole(w.tpm, 'tpm/ai')).toMatchObject({ role: 'tpm', team: ai, boss: 'director' });
     expect(readRole(w.tpm, 'tpm/ai')?.address).not.toBe('file:1');
+  });
+
+  test('Visual Designer メンバーは Director だけが振り、Director の班の行になる（local-33）', async () => {
+    const { w, ai } = org();
+    await hello(w.tpm, TPM);
+    await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
+    const sub = w.role('tpm/ai', 'file:1', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: ai });
+    await hello(sub, TPM);
+    // 部下の TPM メンバーが打つと、その班の行になるので断る。
+    await expect(assign(sub, 't-vd12', { role: 'visual-designer', brief: BRIEF, wait: 0 })).rejects.toThrow(/Visual Designer メンバー.*Director だけ/);
+    expect(readRole(w.tpm, 't-vd12')).toBeUndefined();
+    // Director が作品の課題の Key で振る: 班は組織（engineering）、上は Director。題・印・最初の入力は役の表から。
+    await assign(w.tpm, 't-vd12', { role: 'visual-designer', title: '置物のモデル', brief: BRIEF, wait: 0 });
+    expect(readRole(w.tpm, 't-vd12')).toMatchObject({ role: 'visual-designer', team: w.project, boss: 'director', title: 'Design t-vd12: 置物のモデル' });
+    expect(w.wire.command('file:2')).toContain(`run-role t-vd12 --project ${w.project}`);
+    expect(w.wire.look('file:2')?.color).toBe('Pink');
+    expect(claudeArgs(readRole(w.tpm, 't-vd12')!, '/r').at(-1)).toBe('/visual-designer');
   });
 });

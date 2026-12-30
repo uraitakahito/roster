@@ -10,7 +10,7 @@ roster は 2 つの形で動く。どちらも CEO が `roster start` を打っ�
 | 形 | 向く時 | `roster start` で起きる物 | ほかのメンバーを起こす物 |
 |---|---|---|---|
 | 1 班 | project を 1 つで使い始める | TPM（Technical Program Manager）メンバー（`/tpm`） | TPM メンバー（`roster assign`） |
-| 組織 | いくつもの project（班）を Director がまとめる | Director（Director of Engineering。`/director`） | Director が班の TPM メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）と共通の DevOps Engineer メンバー（`roster assign devops --role devops-engineer`）を、班の TPM メンバーが課題のメンバーを起こす |
+| 組織 | いくつもの project（班）を Director がまとめる | Director（Director of Engineering。`/director`） | Director が班の TPM メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）と共通の DevOps Engineer メンバー（`roster assign devops --role devops-engineer`）と、作品の課題ごとの Visual Designer メンバー（`roster assign <Key> --role visual-designer`）を、班の TPM メンバーが課題のメンバーを起こす |
 
 `roster start` は、名指した folder（無ければ今いる folder）を起点に組織を探す（自分 → 設定の欄 `director` が名指す兄弟 → 直下にちょうど 1 つ → 上の folder。home の外は上へ進まず、直下に組織が 2 つあれば選ばない）。設定の欄 `org` が真の folder（組織）が見つかれば、組織の folder で Director を起こし、見つからなければ名指した folder で TPM メンバーを起こす（[運用の「組織と班」](/operations/#組織と班)）。
 

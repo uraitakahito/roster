@@ -69,9 +69,17 @@
       "sublabel": "/devops-engineer・共通"
     },
     {
+      "id": "bydir_vd",
+      "lane": "bydir",
+      "col": 2,
+      "type": "external",
+      "label": "Visual Designer",
+      "sublabel": "作品ごと"
+    },
+    {
       "id": "bytpm_se",
       "lane": "bytpm",
-      "col": 0,
+      "col": 1,
       "type": "external",
       "label": "Software Engineer",
       "sublabel": "/software-engineer"
@@ -136,36 +144,42 @@
     },
     {
       "id": "e5",
-      "from": "bydir_prog",
-      "to": "bytpm_se",
+      "from": "byceo_dir",
+      "to": "bydir_vd",
       "label": "roster assign"
     },
     {
       "id": "e6",
       "from": "bydir_prog",
-      "to": "bytpm_tl",
+      "to": "bytpm_se",
       "label": "roster assign"
     },
     {
       "id": "e7",
       "from": "bydir_prog",
+      "to": "bytpm_tl",
+      "label": "roster assign"
+    },
+    {
+      "id": "e8",
+      "from": "bydir_prog",
       "to": "bytpm_su",
       "label": "/dependabot-triage"
     },
     {
-      "id": "e8",
+      "id": "e9",
       "from": "bytpm_tl",
       "to": "byrole_rs",
       "label": "roster member add"
     },
     {
-      "id": "e9",
+      "id": "e10",
       "from": "bytpm_tl",
       "to": "byrole_st",
       "label": "roster ask review"
     },
     {
-      "id": "e10",
+      "id": "e11",
       "from": "bytpm_se",
       "to": "byrole_st",
       "label": "roster ask review"

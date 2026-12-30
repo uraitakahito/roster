@@ -25,6 +25,7 @@ disable-model-invocation: true
 - 2 つ以上の project にまたがる優先と順（製品の仕事も、共有の環境も）。TPM メンバーを待たせる。
 - 2 つ以上の project にまたがる枠（同時に動かすメンバーの数・Codex のレビューの枠）。
 - 共有の環境の頼みの順と、共通の DevOps Engineer メンバーへの依頼書（`roster assign devops --role devops-engineer`。班は Director の班）。共通の DevOps Engineer メンバーの起こし直し。
+- 作品（Blender の .glb・.pptx の基礎デザイン）を Visual Designer メンバーに振る。作品ごとに新しい課題の Key を作り（`roster key --title "<題>"`。動いている課題の Key に重ねない）、依頼書を置いて `roster assign <Key> --role visual-designer --title "<短い題>" --brief <依頼書の URL>`（班は Director の班。`--role visual-designer` は Director だけが打てる。local-33）。部下の班から作品の頼みが【ask-director】で来たら、Director が課題を作って振る。依頼書には、置き場 `~/projects/engineering/designs/<Key>/` と、素材は自作・CC0・SIL OFL の字と macOS の字だけ、見た目は CEO が結果のページの写しで見る、を書く（CEO の決め 2026-12-31。local-33 の confirm-1）。
 - 組織の片付け（届かない物・期限切れ・名簿に無い受け手の掃除・状態の字・トークンの数の取り込み）は Director だけがする（命令が名乗りと送りのたびにする）。
 - 共有の環境の「TPM に相談」の手は、Director が決めて振る（CEO に聞かない）。
 - CPU負荷が高い試しの割り当ては、共通の DevOps Engineer メンバーが判じる（Director も判じない）。CEO に割り当て・待ちを伝える時は、protocol.md の「roster を動かす環境の負荷」の「CEO・Director に出す字の 3 つの欄」で書く（CEO の手は「要りません（判じるのは DevOps）」。語「重い」は使わない。t-9eh8）。

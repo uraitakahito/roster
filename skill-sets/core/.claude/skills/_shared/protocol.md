@@ -1,6 +1,6 @@
 # メンバーのあいだの決まり（どのメンバーも読む）
 
-TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engineer`）・Tech Lead メンバー（`/tech-lead`）・DevOps Engineer メンバー（`/devops-engineer`）・Staff Engineer メンバー（`/staff-engineer`）・Sustaining Engineer メンバー（`/sustaining-engineer`）・Auditor（`/audit`）が共通に従う決まり。依頼主は CEO（利用者）。返答と報告は日本語で書く。
+TPM メンバー（`/tpm`）・Software Engineer メンバー（`/software-engineer`）・Tech Lead メンバー（`/tech-lead`）・DevOps Engineer メンバー（`/devops-engineer`）・Staff Engineer メンバー（`/staff-engineer`）・Sustaining Engineer メンバー（`/sustaining-engineer`）・Visual Designer メンバー（`/visual-designer`。Director だけが振る）・Auditor（`/audit`）が共通に従う決まり。依頼主は CEO（利用者）。返答と報告は日本語で書く。
 
 「メンバー」は、役割を 1 つ受け持つ Claude Code 1 人ぶん（名簿の 1 行・居場所・そこで動く Claude Code）。「セッション」は Claude Code の session 1 つで、メンバー 1 人が `/clear` や起こし直しで、いくつものセッションをこなす。前の名は「担当」と「アクター」（その前は「席」）。
 
