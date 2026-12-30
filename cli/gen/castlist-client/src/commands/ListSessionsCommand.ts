@@ -102,6 +102,7 @@ export interface ListSessionsCommandOutput extends ListSessionsOutput, __Metadat
  * //         skewed: true || false, // required
  * //       },
  * //       lastActiveAt: new Date("TIMESTAMP"),
+ * //       externalKey: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

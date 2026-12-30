@@ -114,6 +114,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   },
  * //   asOf: new Date("TIMESTAMP"), // required
  * //   cli: "STRING_VALUE",
+ * //   externalKey: "STRING_VALUE",
  * // };
  *
  * ```

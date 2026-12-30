@@ -103,6 +103,7 @@ declare const ListSessionsCommand_base: {
  * //         skewed: true || false, // required
  * //       },
  * //       lastActiveAt: new Date("TIMESTAMP"),
+ * //       externalKey: "STRING_VALUE",
  * //     },
  * //   ],
  * //   nextToken: "STRING_VALUE",

@@ -34,6 +34,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *     effort: "STRING_VALUE", // required
  *   },
  *   cli: "STRING_VALUE",
+ *   externalKey: "STRING_VALUE",
  * };
  * const command = new RegisterSessionCommand(input);
  * const response = await client.send(command);

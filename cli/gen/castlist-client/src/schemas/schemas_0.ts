@@ -168,6 +168,7 @@ const _e = "error";
 const _eA = "enteredAt";
 const _eAx = "exitedAt";
 const _eI = "eventId";
+const _eK = "externalKey";
 const _ed = "edges";
 const _ef = "effort";
 const _en = "entity";
@@ -479,8 +480,8 @@ export var GetSessionLineageOutput$: StaticStructureSchema = [3, n2, _GSLO,
 ];
 export var GetSessionOutput$: StaticStructureSchema = [3, n2, _GSO,
   0,
-  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu, _cl],
-  [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => SessionState$, 5, () => Setting$, 0], 16
+  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _bi, _cB, _ev, _set, _lI, _lO, _sta, _aO, _cSu, _cl, _eK],
+  [0, 0, 0, 0, 5, 5, 2, 128 | 0, () => SessionBindings, () => SessionBindings, () => Events, () => Settings, () => Links, () => Links, () => SessionState$, 5, () => Setting$, 0, 0], 16
 ];
 export var GetSessionSettingAtInput$: StaticStructureSchema = [3, n2, _GSSAI,
   0,
@@ -664,8 +665,8 @@ export var PutWorkOutput$: StaticStructureSchema = [3, n2, _PWOu,
 ];
 export var RegisterSessionInput$: StaticStructureSchema = [3, n2, _RSI,
   0,
-  [_is, _ki, _nP, _bi, _sA, _la, _set, _cl],
-  [0, 0, 0, () => Bindings, 5, 128 | 0, () => RequestedSettings$, 0], 5
+  [_is, _ki, _nP, _bi, _sA, _la, _set, _cl, _eK],
+  [0, 0, 0, () => Bindings, 5, 128 | 0, () => RequestedSettings$, 0, 0], 5
 ];
 export var RegisterSessionOutput$: StaticStructureSchema = [3, n2, _RSO,
   0,
@@ -699,8 +700,8 @@ export var SessionResolution$: StaticStructureSchema = [3, n2, _SR,
 ];
 export var SessionRow$: StaticStructureSchema = [3, n2, _SRe,
   0,
-  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _inf, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl, _wa, _lAA],
-  [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0, () => SessionWait$, 5], 11
+  [_i, _n, _ki, _is, _sA, _rA, _cS, _la, _pre, _inf, _ur, _fEA, _lEA, _lET, _pres, _sk, _mo, _ef, _cl, _wa, _lAA, _eK],
+  [0, 0, 0, 0, 5, 5, 2, 128 | 0, 2, 2, 0, 5, 5, 0, 0, 2, 0, 0, 0, () => SessionWait$, 5, 0], 11
 ];
 export var SessionState$: StaticStructureSchema = [3, n2, _SS,
   0,

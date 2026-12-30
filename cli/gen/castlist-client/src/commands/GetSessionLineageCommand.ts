@@ -76,6 +76,7 @@ export interface GetSessionLineageCommandOutput extends GetSessionLineageOutput,
  * //         skewed: true || false, // required
  * //       },
  * //       lastActiveAt: new Date("TIMESTAMP"),
+ * //       externalKey: "STRING_VALUE",
  * //     },
  * //   ],
  * //   edges: [ // Links // required

@@ -716,6 +716,11 @@ export interface GetSessionOutput {
      * @public
      */
     cli?: string | undefined;
+    /**
+     * 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+     * @public
+     */
+    externalKey?: string | undefined;
 }
 /**
  * @public
@@ -884,6 +889,12 @@ export interface SessionRow {
      * @public
      */
     lastActiveAt?: Date | undefined;
+    /**
+     * 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+     * lightboard が、CI の run（branch の頭の Key）を、それを受け持つセッションに結ぶのに読む。
+     * @public
+     */
+    externalKey?: string | undefined;
 }
 /**
  * @public
@@ -3101,6 +3112,12 @@ export interface RegisterSessionInput {
      * @public
      */
     cli?: string | undefined;
+    /**
+     * 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。
+     * 新しく作った時だけ書く（鍵が既にあれば読まない）。
+     * @public
+     */
+    externalKey?: string | undefined;
 }
 /**
  * @public
