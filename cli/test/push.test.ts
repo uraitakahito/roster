@@ -976,3 +976,104 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
     expect(mtime(n, 'a.txt')).toBe(OLD.getTime());
   });
 });
+
+describe('組み込みの確かめ shell-var-boundary（local-16）', () => {
+  /** file を書いて commit する（folder も作る）。 */
+  const commitFile = (r: Repo, path: string, text: string, msg: string): void => {
+    mkdirSync(dirname(join(r.work, path)), { recursive: true });
+    writeFileSync(join(r.work, path), text);
+    sh(r.work, 'add', path);
+    sh(r.work, 'commit', '--quiet', '-m', msg);
+  };
+  const BAD = '#!/usr/bin/env bash\necho "取った: $ref（予備の $src から）"\n';
+  const GOOD = '#!/usr/bin/env bash\necho "取った: ${ref}（予備の $src から）"\n';
+
+  test('(a) shell の script に $var（ を足した commit は、repo の確かめを流さずに 10 で止め、file:行 と直し方を出す', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    commitFile(r, 'ci/pull-image.sh', BAD, 'bad');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
+    const out = res.lines.join('\n');
+    expect(out).toContain('落ちた: shell-var-boundary（組み込み・1 か所）');
+    expect(out).toContain('ci/pull-image.sh:2: echo "取った: $ref（予備の $src から）"');
+    expect(out).toContain('${var} で囲む');
+    expect(out).not.toContain('通った: one');
+    expect(r.records().at(-1)).toMatchObject({ result: 'failed', code: 10, shellVars: ['ci/pull-image.sh:2'], checks: [{ name: 'shell-var-boundary', code: 1 }] });
+  });
+
+  test('(b) ${var}（・注の行（前に空白があっても）・数字 1 字の引数・shell でない file は通す', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    commitFile(r, 'ci/ok.sh', `${GOOD}  # 注: $ref（ は止まる\necho "NG: $1（終了）"\n`, 'ok');
+    commitFile(r, 'cli/src/x.ts', 'const s = `$ref（`;\n', 'ts');
+    commitFile(r, 'tool.pl', '#!/usr/bin/env perl\nprint "$ref（";\n', 'perl');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(res.lines.join('\n')).not.toContain('shell-var-boundary');
+  });
+
+  test('(c) main に前からある行には当てない（足した行だけを見る）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    sh(r.work, 'checkout', '--quiet', 'main');
+    commitFile(r, 'ci/old.sh', BAD, 'old on main');
+    sh(r.work, 'push', '--quiet', 'origin', 'main');
+    sh(r.work, 'checkout', '--quiet', 'b');
+    sh(r.work, 'rebase', '--quiet', 'main');
+    commitFile(r, 'ci/other.sh', GOOD, 'other');
+    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.pushed);
+  });
+
+  test('(d) 当たる commit の上に直しの commit を重ねれば通る（commit ごとでなく、main と分かれた所からの木の差を見る。review-7 の指摘 1）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    commitFile(r, 'ci/pull-image.sh', BAD, 'bad');
+    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.failed);
+    commitFile(r, 'ci/pull-image.sh', GOOD, 'fix');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.pushed);
+    expect(remoteSha(r, 'refs/heads/b')).toBe(sh(r.work, 'rev-parse', 'HEAD'));
+  });
+
+  test('(e) 名に .sh の無い file も、push する commit の 1 行目が shell の shebang なら当てる（shebang が前からある行でも）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    sh(r.work, 'checkout', '--quiet', 'main');
+    commitFile(r, 'bin/tool', '#!/usr/bin/env -S bash -eu\necho ok\n', 'tool on main');
+    sh(r.work, 'push', '--quiet', 'origin', 'main');
+    sh(r.work, 'checkout', '--quiet', 'b');
+    sh(r.work, 'rebase', '--quiet', 'main');
+    commitFile(r, 'bin/tool', '#!/usr/bin/env -S bash -eu\necho ok\necho "$x、y"\n', 'bad line');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(res.lines.join('\n')).toContain('bin/tool:3: echo "$x、y"');
+  });
+
+  test('(g) --no-checks の時も流す（逃げ道にしない）。記録に noChecks の訳を残す', () => {
+    const r = repo();
+    commitFile(r, 'run.sh', BAD, 'bad');
+    const res = push(r.ctx, { cwd: r.work, noChecks: '試し' });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
+    expect(res.lines.join('\n')).toContain('run.sh:2:');
+    expect(r.records().at(-1)).toMatchObject({ code: 10, noChecks: '試し' });
+  });
+
+  test('path に空白のある file も、使う人の git が diff.noprefix でも当てる（本物の git の出力で。review-10 の指摘 1・提案 2）', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    sh(r.work, 'config', 'diff.noprefix', 'true');
+    commitFile(r, 'ci dir/a b.sh', BAD, 'space sh');
+    commitFile(r, 'b/run me', BAD, 'space shebang');
+    const out = push(r.ctx, { cwd: r.work }).lines.join('\n');
+    expect(out).toContain('ci dir/a b.sh:2:');
+    expect(out).toContain('b/run me:2:');
+  });
+
+  test('main と分かれた所が取れない（共通の祖先が無い）branch は、origin の既定の branch の先と比べて当てる', () => {
+    const r = repo([{ name: 'one', run: PASS }]);
+    sh(r.work, 'checkout', '--quiet', '--orphan', 'o');
+    sh(r.work, 'rm', '-rq', '--cached', '.');
+    commitFile(r, '.claude/roles/config.jsonc', configText([{ name: 'one', run: PASS }]), 'config');
+    commitFile(r, 'x.sh', BAD, 'orphan bad');
+    const res = push(r.ctx, { cwd: r.work });
+    expect(res.code).toBe(PUSH_EXIT.failed);
+    expect(res.lines.join('\n')).toContain('x.sh:2:');
+  });
+});
