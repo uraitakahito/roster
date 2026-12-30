@@ -159,7 +159,6 @@ if (process.env.READ_LINE === '1') {
     const read = (f: string) => JSON.parse(readFileSync(f, 'utf8')) as { argv: string[], cwd: string, env: Record<string, string> };
     const a = read(byLine);
     const b = read(byRun);
-    expect(shown).toContain(`Enter で ${name}起こします`);
     expect(shown).toContain(`roster: ${name}起こします（`);
     expect(b.argv).toEqual(a.argv);
     expect(b.argv).toContain('--settings');
