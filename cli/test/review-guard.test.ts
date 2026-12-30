@@ -131,16 +131,24 @@ describe('roster guard: レビューのメンバーの命令の記録（段 1a �
 
   test('表に無い命令は、通して記録する。subagent は agent_type で分ける', async () => {
     const w = world({});
-    expect(await guard(staff(w), input('Bash', 'npx vitest run', { agent_id: 'a1', agent_type: 'general-purpose' }))).toEqual({ allow: true });
+    expect(await guard(staff(w), input('Bash', 'npx tsc --noEmit', { agent_id: 'a1', agent_type: 'general-purpose' }))).toEqual({ allow: true });
     expect(await guard(staff(w), input('Bash', 'gh pr diff 1'))).toEqual({ allow: true });
-    expect(hits(w)).toEqual([expect.objectContaining({ agent: 'general-purpose', tool: 'Bash', command: 'npx vitest run', outside: ['表に無い命令（npx）'] })]);
+    expect(hits(w)).toEqual([expect.objectContaining({ agent: 'general-purpose', tool: 'Bash', command: 'npx tsc --noEmit', outside: ['表に無い命令（npx）'] })]);
+  });
+
+  test('素の重い命令（vitest・cargo test）は、Staff Engineer メンバーでも roster heavy run へ寄せて止める（t-mjns の段 1 の PR 3）', async () => {
+    const w = world({});
+    const verdict = await guard(staff(w), input('Bash', 'npx vitest run', { agent_id: 'a1', agent_type: 'general-purpose' }));
+    expect(verdict.allow).toBe(false);
+    expect(verdict.allow ? '' : verdict.reason).toContain('roster heavy run -- npx vitest run');
+    expect((await guard(staff(w), input('Monitor', 'cargo test'))).allow).toBe(false);
   });
 
   test('Monitor の命令も、命令として読む', async () => {
     const w = world({});
-    expect(commandOf(input('Monitor', 'cargo test'))).toBe('cargo test');
-    expect(await guard(staff(w), input('Monitor', 'cargo test'))).toEqual({ allow: true });
-    expect(hits(w)).toEqual([expect.objectContaining({ tool: 'Monitor', command: 'cargo test' })]);
+    expect(commandOf(input('Monitor', 'cargo fmt --check'))).toBe('cargo fmt --check');
+    expect(await guard(staff(w), input('Monitor', 'cargo fmt --check'))).toEqual({ allow: true });
+    expect(hits(w)).toEqual([expect.objectContaining({ tool: 'Monitor', command: 'cargo fmt --check' })]);
   });
 
   test('今の読むだけの守り（git の変える命令）は今のまま止め、表の記録には入れない', async () => {
@@ -159,7 +167,7 @@ describe('roster guard: レビューのメンバーの命令の記録（段 1a �
       return true;
     });
     try {
-      expect(await guard(staff(w), input('Bash', 'npx vitest run'))).toEqual({ allow: true });
+      expect(await guard(staff(w), input('Bash', 'npx tsc --noEmit'))).toEqual({ allow: true });
     }
     finally {
       write.mockRestore();

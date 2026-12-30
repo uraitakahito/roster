@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { heavyPermit, heavyRuns } from '../src/commands/heavy.ts';
-import { heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT } from '../src/commands/heavy-run.ts';
+import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT } from '../src/commands/heavy-run.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
@@ -16,6 +16,9 @@ import { rawCommands } from '../src/shell.ts';
 
 const NOW = '2026-12-27T12:00:00.000Z';
 const at = (minutesAgo: number): string => new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+
+/** いちばん新しい setup の時計（偽の sleep が進める）。 */
+let currentClock = { now: new Date(NOW) };
 
 /** 一時の folder に、project とその状態の folder と、worktree（Cargo.lock と target）を作る。base が記録と鍵を置く folder。 */
 function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' }) {
@@ -30,6 +33,7 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   writeFileSync(join(worktree, 'target', 'debug', '.fingerprint', 'x'), '');
   writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
   const clock = { now: new Date(NOW) };
+  currentClock = clock;
   const ctx = { state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
   return { ctx, base, worktree, clock };
 }
@@ -50,6 +54,10 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
     cwd: worktree,
     gitRoot: () => worktree,
     print: line => lines.push(line),
+    sleep: (ms) => {
+      currentClock.now = new Date(currentClock.now.getTime() + ms);
+      return Promise.resolve();
+    },
     ...over,
   };
   return { deps, lines, ran };
@@ -90,12 +98,21 @@ describe('型の表（runKindOf・readRun）', () => {
     ['npx playwright test', 'playwright'],
     ['playwright test e2e', 'playwright'],
     ['container build -t x .', 'image'],
+    ['cargo install --path .', 'cargo'],
+    ['cargo llvm-cov --workspace', 'cargo'],
+    ['cargo fuzz run x', 'cargo'],
+    ['wasm-pack build --release', 'cargo'],
+    ['trunk build', 'cargo'],
+    ['maturin build -r', 'cargo'],
+    ['docker build -t x .', 'image'],
+    ['docker buildx build .', 'image'],
+    ['podman build .', 'image'],
     ['./ci/build-web.sh', 'script'],
     ['sh ci/build-web.sh', 'script'],
     ['bash -e ci/build-web.sh', 'script'],
   ])('%s は %s', (src, want) => expect(kind(src)).toBe(want));
 
-  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test'])('%s は型に当たらない', (src) => {
+  test.each(['cargo fmt', 'cargo --version', 'cargo', 'rg vitest', 'echo cargo test', 'pnpm run lint', 'npx playwright install', 'container ls', 'sh ci/other.sh', 'roster heavy run -- cargo test', 'wasm-pack test', 'trunk serve', 'docker run x', 'docker buildx ls'])('%s は型に当たらない', (src) => {
     expect(kind(src)).toBeUndefined();
   });
 
@@ -367,6 +384,49 @@ describe('roster heavy run の判じ', () => {
     expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(RUN_BUSY);
     expect(f.lines.join('\n')).toContain('process: cargo の pid 9000');
     expect(f.lines.join('\n')).toContain('--queue --until');
+  });
+
+  test('ほかの同じ種が流れている間は 30 秒おきに数え直して待ち、空けば流す（10 分まで。DevOps の答えの (b)）', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    let calls = 0;
+    const slept: number[] = [];
+    const f = fake(worktree, {
+      procs: { self: 4242, startedAt: () => 'x', list: () => (calls += 1) <= 3 ? [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] : [] },
+      sleep: (ms) => {
+        slept.push(ms);
+        currentClock.now = new Date(currentClock.now.getTime() + ms);
+        return Promise.resolve();
+      },
+    });
+    expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(0);
+    expect(slept).toEqual([BUSY_RECHECK_MS, BUSY_RECHECK_MS, BUSY_RECHECK_MS]);
+    expect(f.lines.filter(l => l.includes('数え直して待つ'))).toHaveLength(1);
+    expect(f.lines.join('\n')).toContain('process: cargo の pid 9000');
+    expect(f.ran).toHaveLength(1);
+  });
+
+  test('待っても空かなければ、10 分で 75 で断る（load で断る時は待たない）', async () => {
+    const { ctx, worktree } = setup();
+    permit(ctx);
+    let waited = 0;
+    const busy = fake(worktree, {
+      procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] },
+      sleep: (ms) => {
+        waited += ms;
+        currentClock.now = new Date(currentClock.now.getTime() + ms);
+        return Promise.resolve();
+      },
+    });
+    expect(await heavyRun(ctx, ['cargo', 'build'], busy.deps)).toBe(RUN_BUSY);
+    expect(waited).toBe(BUSY_WAIT_MS);
+    let slept = false;
+    const loaded = fake(worktree, { load: () => LOAD_LIMIT, sleep: () => {
+      slept = true;
+      return Promise.resolve();
+    } });
+    expect(await heavyRun(ctx, ['cargo', 'build'], loaded.deps)).toBe(RUN_BUSY);
+    expect(slept).toBe(false);
   });
 
   test('記録の流れている回も本数に数える（pid の使い回し・90 分を過ぎた回・raw の行は数えない）', async () => {

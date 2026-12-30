@@ -1,4 +1,5 @@
 // roster infra …: インフラの環境の宣言と承認を見る・書く。roster guard: hook から呼ばれる guard。
+import { heavyGuard } from '../heavy-guard.ts';
 import { touchesProtected } from '../mcp.ts';
 import { basename, dirname } from 'node:path';
 import { composeRolesConfig, OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
@@ -265,7 +266,9 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli): Promise<Ver
   const verdict = judge(asked);
   // 段 1 の間は、持ち主でない project の DevOps Engineer メンバーの手を通して記録した（t-sgnw）。断る形では judge が断るので、ここには来ない。
   if (verdict.allow) recordOwnerHits(ctx, foreignTouches(asked), command, 'guard');
-  const castlist = verdict.allow ? await castlistGuard(ctx, stdin, cli) : verdict;
+  // 素で打った重い命令を、roster heavy run に寄せる（heavy-guard.ts。t-mjns の段 1 の PR 3）。
+  const heavy = verdict.allow ? heavyGuard(ctx, command, cwdOf(stdin)) ?? verdict : verdict;
+  const castlist = heavy.allow ? await castlistGuard(ctx, stdin, cli) : heavy;
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
   const mailed = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;
   // 外へ出す字（gh の本文・gh api の書く method・gist・commit の文）を、ローカルの課題に照らす（outbound.ts。AI-119 段 5）。外へ出す命令が無ければ網に出ない。

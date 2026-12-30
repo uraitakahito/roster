@@ -19,7 +19,8 @@ export const WAIT_LIMIT_MS = 60 * 60_000;
 export const NOTE_EVERY_MS = 5 * 60_000;
 
 /** cargo の中で数える subcommand（build を伴う物。b・c・t・r・d は cargo の組み込みの略）。Director の決め（t-7pju の brief-4）。 */
-const CARGO_SUBCOMMANDS = new Set(['test', 'clippy', 'build', 'check', 'run', 'doc', 'bench', 'nextest', 'b', 'c', 't', 'r', 'd']);
+// install・llvm-cov・fuzz も中で rustc の build を流す（DevOps の答え。t-mjns の段 1 の PR 3）。
+const CARGO_SUBCOMMANDS = new Set(['test', 'clippy', 'build', 'check', 'run', 'doc', 'bench', 'nextest', 'install', 'llvm-cov', 'fuzz', 'b', 'c', 't', 'r', 'd']);
 /** cargo の subcommand の前で値を取る旗（値も飛ばす）。 */
 const CARGO_VALUE_FLAGS = new Set(['--color', '--config', '-C', '-Z', '--manifest-path']);
 /** vitest を起こす包み（次の語が vitest なら、その process を vitest と数える。pnpm の sh -c vitest run・node …/vitest.mjs）。 */
@@ -31,6 +32,12 @@ const VITEST_NAMES = new Set(['vitest', 'vitest.mjs']);
  * roster push の数え（heavyKind）と、roster heavy run の型の表（heavy-kind.ts。t-mjns）が同じ物を使う。
  */
 export function cargoBuilds(args: string[]): boolean {
+  const sub = cargoSubcommand(args);
+  return sub !== undefined && CARGO_SUBCOMMANDS.has(sub);
+}
+
+/** cargo の後ろの語の、初めの旗でない語（subcommand。`+toolchain` と旗の値は飛ばす）。 */
+function cargoSubcommand(args: string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const w = args[i] as string;
     if (w.startsWith('+')) continue;
@@ -38,10 +45,24 @@ export function cargoBuilds(args: string[]): boolean {
       if (CARGO_VALUE_FLAGS.has(w)) i++;
       continue;
     }
-    return CARGO_SUBCOMMANDS.has(w);
+    return w;
   }
-  return false;
+  return undefined;
 }
+
+/** cargo run（略の r も）の process か（組み終えて自分の binary を流している間は数えない物）。 */
+const cargoRuns = (args: string): boolean => {
+  const words = args.trim().split(/\s+/);
+  if (nameOf(words[0] ?? '') !== 'cargo') return false;
+  const sub = cargoSubcommand(words.slice(1));
+  return sub === 'run' || sub === 'r';
+};
+
+/** 組んでいる process か（rustc・build script の run）。cargo run を数えるかの見分けに使う。 */
+const compiling = (args: string): boolean => {
+  const head = nameOf(args.trim().split(/\s+/)[0] ?? '');
+  return head === 'rustc' || head.startsWith('build-script-') || head === 'clippy-driver';
+};
 
 /** 語の名（path の最後の節）。 */
 const nameOf = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
@@ -88,6 +109,9 @@ export function countHeavy(rows: ProcRow[], self: number): HeavyCount {
     return up;
   };
   const mine = new Set([self, ...ancestors(self)]);
+  const args = new Map(rows.map(r => [r.pid, r.args]));
+  /** pid の子孫に、組んでいる process が居るか（cargo run は、組む間だけ数える。DevOps の答えの (a)。t-mjns の段 1 の PR 3）。 */
+  const builds = (pid: number): boolean => rows.some(r => compiling(r.args) && ancestors(r.pid).includes(pid));
   const count: HeavyCount = { vitest: [], cargo: [] };
   for (const [pid, k] of kind) {
     if (mine.has(pid)) continue;
@@ -96,6 +120,8 @@ export function countHeavy(rows: ProcRow[], self: number): HeavyCount {
     if (up.includes(self)) continue;
     // 根でない（上に同じ種の当たりが在る）。
     if (up.some(a => kind.get(a) === k)) continue;
+    // 組み終えて自分の binary を流しているだけの cargo run（起こしたままの server など）は数えない。
+    if (k === 'cargo' && cargoRuns(args.get(pid) ?? '') && !builds(pid)) continue;
     count[k].push(pid);
   }
   for (const k of Object.keys(count) as HeavyKind[]) count[k].sort((a, b) => a - b);

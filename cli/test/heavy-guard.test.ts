@@ -1,0 +1,98 @@
+// guard が素で打った重い命令を止める（heavy-guard.ts。t-mjns の段 1 の PR 3）。許しの記録と流した記録は、試験ごとの一時の folder に閉じる。
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { heavyPermit } from '../src/commands/heavy.ts';
+import type { Context } from '../src/context.ts';
+import { heavyGuard, heavyIn, worktreeOf } from '../src/heavy-guard.ts';
+import { RUNS_FILE } from '../src/heavy-runs.ts';
+
+const NOW = '2026-12-30T12:00:00.000Z';
+
+/** 一時の folder に、状態の folder と git の根（.git）を持つ worktree を作る。 */
+function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' }) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-guard-')));
+  const base = join(root, 'state');
+  mkdirSync(join(base, 'project'), { recursive: true });
+  const worktree = join(root, 'wt');
+  mkdirSync(join(worktree, '.git'), { recursive: true });
+  const ctx = { state: { dir: join(base, 'project') }, env, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
+  return { ctx, base, worktree };
+}
+
+const permit = (ctx: Context, raw: boolean) => heavyPermit({ ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'cargo test', minutes: 30, ...(raw ? { raw: true } : {}) }, () => 3);
+
+describe('heavyGuard', () => {
+  test.each([
+    'cargo test -p x',
+    'cd cli && npx vitest run test/a.test.ts',
+    'timeout 600 cargo build --release',
+    'sh -c "cargo clippy --all-targets"',
+    'pnpm test',
+    'docker build -t x .',
+    'wasm-pack build',
+  ])('素の %s を止め、roster heavy run を勧める', (command) => {
+    const { ctx, worktree } = setup();
+    const verdict = heavyGuard(ctx, command, worktree);
+    expect(verdict?.allow).toBe(false);
+    expect(verdict !== undefined && !verdict.allow ? verdict.reason : '').toContain('roster heavy run -- ');
+  });
+
+  test.each([
+    'roster heavy run -- cargo test',
+    'roster push',
+    'echo cargo test',
+    'cargo fmt --check',
+    'rg vitest src',
+    'ssh box "cargo build --release"',
+    'git status',
+  ])('%s は通す（ほかの決まりへ続ける）', (command) => {
+    const { ctx, worktree } = setup();
+    expect(heavyGuard(ctx, command, worktree)).toBeUndefined();
+  });
+
+  test('Key の無い terminal（TPM メンバー・CEO）は止めない', () => {
+    const { ctx, worktree } = setup({ ROSTER_ROLE: 'tpm' });
+    expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
+  });
+
+  test('ROSTER_RAW=1 でも外れない。印の無い枠でも止める', () => {
+    const { ctx, worktree } = setup({ ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer', ROSTER_RAW: '1' });
+    permit(ctx, false);
+    expect(heavyGuard(ctx, 'cargo test', worktree)?.allow).toBe(false);
+  });
+
+  test('自分の始まった枠に「素で打つ」印が在れば通し、記録に mode raw の行を書く', () => {
+    const { ctx, base, worktree } = setup();
+    permit(ctx, true);
+    expect(heavyGuard(ctx, 'cargo test -p x', worktree)).toBeUndefined();
+    const row = JSON.parse(readFileSync(join(base, RUNS_FILE), 'utf8').trim()) as Record<string, unknown>;
+    expect(row).toMatchObject({ type: 'start', key: 't-x7k2', kind: 'cargo', mode: 'raw', shape: 'cargo test -p x', slot: '2026-12-30T12:00:00Z' });
+  });
+
+  test('設定に並べた script は、script らしい命令の時だけ設定を読んで止める', () => {
+    const { ctx, worktree } = setup();
+    mkdirSync(join(worktree, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(worktree, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ heavy: { scripts: ['ci/gen.sh'] } }));
+    expect(heavyGuard(ctx, './ci/gen.sh', worktree)?.allow).toBe(false);
+    expect(heavyGuard(ctx, 'bash ci/gen.sh', join(worktree))?.allow).toBe(false);
+    expect(heavyGuard(ctx, 'sh ci/other.sh', worktree)).toBeUndefined();
+    let read = 0;
+    expect(heavyIn('git log', worktree, () => {
+      read += 1;
+      return [];
+    })).toBeUndefined();
+    expect(read).toBe(0);
+  });
+});
+
+describe('worktreeOf', () => {
+  test('.git の在る folder まで上へ辿る（無ければ打った folder）', () => {
+    const { worktree } = setup();
+    const sub = join(worktree, 'cli', 'src');
+    mkdirSync(sub, { recursive: true });
+    expect(worktreeOf(sub)).toBe(worktree);
+    expect(worktreeOf('/', () => false)).toBe('/');
+  });
+});

@@ -29,6 +29,12 @@ export const RUN_REFUSED = 1;
 export const REFUSED_HEAD = 'roster heavy run が断った（流していない）';
 /** 待ち直しの時刻の目安（分）。 */
 const RETRY_MINUTES = 10;
+/** ほかの同じ種が流れている時に、数え直す間（ms。roster push の RECOUNT_MS と同じ）。 */
+export const BUSY_RECHECK_MS = 30_000;
+/** ほかの同じ種が流れている時に、断るまで待つ長さ（ms。DevOps の答えの (b)）。 */
+export const BUSY_WAIT_MS = 10 * 60_000;
+/** 本物の眠り。 */
+const realSleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
 
 /** heavy run に要る物（試験で替える）。 */
 export interface HeavyRunDeps {
@@ -51,6 +57,8 @@ export interface HeavyRunDeps {
   repoOf?: (cwd: string) => string | undefined
   /** 1 行ずつ出す。 */
   print: (line: string) => void
+  /** 待つ（ほかの同じ種が流れている時の数え直しの間。無ければ本物の眠り）。 */
+  sleep?: (ms: number) => Promise<void>
 }
 
 /** 時刻の字（秒まで・UTC）。 */
@@ -186,7 +194,8 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
   const base = { project: basename(ctx.project), key, ...(repo === undefined ? {} : { repo }), worktree, dir, shape: shape.words.slice(walkPrefix(shape.words).at).join(' '), print };
   const runsDir = permitsDir(ctx);
   const id = randomUUID();
-  const decision = withRuns<{ go: false, code: number, lines: string[] } | { go: true, start: RunStart }>(runsDir, ctx.now, (runs) => {
+  type Decision = { go: false, code: number, lines: string[], busy?: string } | { go: true, start: RunStart };
+  const decide = (): Decision => withRuns<Decision>(runsDir, ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const busy = busyOf(kind, runs, now, deps);
@@ -196,7 +205,7 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
         `ほかの ${kind} が ${busy.count} 本流れています（手で流す同じ種は同時に ${HAND_LIMIT} 本まで）:`,
         ...busy.lines,
         `終わってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
-      ] } };
+      ], busy: busy.lines.join('\n') } };
     }
     const { permits } = readPermits(runsDir);
     const slot = ownSlot(permits, key, now);
@@ -245,6 +254,20 @@ export async function heavyRun(ctx: Context, argv: string[], deps: HeavyRunDeps)
     };
     return { rows: [start], answer: { go: true, start } };
   });
+  // ほかの同じ種が流れている間は、roster push と同じく BUSY_RECHECK_MS おきに数え直し、BUSY_WAIT_MS まで待ってから断る（鍵の外で待つ。
+  // DevOps の答えの (b)。t-mjns の段 1 の PR 3）。待つ行には相手（記録の Key・命令か、ps の pid と command line）を出す。load で断る時は待たない。
+  const askedAt = ctx.now().getTime();
+  let decision = decide();
+  let shown: string | undefined;
+  while (!decision.go && decision.busy !== undefined && ctx.now().getTime() - askedAt < BUSY_WAIT_MS) {
+    if (decision.busy !== shown) {
+      deps.print(`roster heavy run: ほかの ${kind} が流れているので、${BUSY_RECHECK_MS / 1000} 秒おきに数え直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`);
+      for (const line of decision.busy.split('\n')) deps.print(line);
+      shown = decision.busy;
+    }
+    await (deps.sleep ?? realSleep)(BUSY_RECHECK_MS);
+    decision = decide();
+  }
   if (!decision.go) return refuse(decision.code, decision.lines);
   const { start } = decision;
   for (const note of notes) deps.print(`roster heavy run: ${note}`);

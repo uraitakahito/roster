@@ -20,6 +20,9 @@ const RUNNER_WORDS = new Set(['exec', 'dlx', 'x']);
 /** PACKAGE_RUNNERS の、値を次の語に取る旗（`pnpm --filter cli test`・`pnpm -C cli test`）。 */
 const RUNNER_VALUE_FLAGS = new Set(['-C', '--dir', '--filter', '-F', '--prefix', '-w', '--workspace', '-p', '--package']);
 
+/** 中で rustc の build を流す、cargo でない名の道具（`<名> build` を種 cargo で数える）。 */
+const RUST_BUILDERS = new Set(['wasm-pack', 'trunk', 'maturin']);
+
 /** script の path を比べる形（頭の `./` を外す）。 */
 const scriptPath = (word: string): string => word.replace(/^(?:\.\/)+/, '');
 
@@ -52,6 +55,15 @@ export function runKindOf(words: string[], scripts: readonly string[] = [], cwd?
   const rest = words.slice(at + 1);
   if (name === 'cargo') return cargoBuilds(rest) ? 'cargo' : undefined;
   if (name === 'container') return rest[0] === 'build' ? 'image' : undefined;
+  // 中で rustc の build を流す、cargo でない名の道具（DevOps の答え。t-mjns の段 1 の PR 3）。名を挙げきれない物は protocol.md の「手に残る物」。
+  if (RUST_BUILDERS.has(name)) return rest.find(w => !w.startsWith('-')) === 'build' ? 'cargo' : undefined;
+  // image の build（docker build・docker buildx build・podman build）。
+  if (name === 'docker' || name === 'podman') {
+    const sub = rest.find(w => !w.startsWith('-'));
+    if (sub === 'build') return 'image';
+    if (sub === 'buildx') return rest.slice(rest.indexOf('buildx') + 1).find(w => !w.startsWith('-')) === 'build' ? 'image' : undefined;
+    return undefined;
+  }
   const bin = binKind(name, rest);
   if (bin !== undefined) return bin;
   if (name === 'node' && rest[0] !== undefined && (nameOf(rest[0]) === 'vitest.mjs' || rest[0].includes('/node_modules/vitest/'))) return 'vitest';

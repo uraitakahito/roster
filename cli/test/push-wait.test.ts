@@ -87,6 +87,19 @@ describe('本で数える', () => {
     expect(countHeavy(rows, SELF)).toEqual({ vitest: [], cargo: [700] });
   });
 
+  test('cargo run は、子孫に rustc・build script が居る間だけ数える（組み終えて binary を流す server は数えない。t-mjns の段 1 の PR 3）', () => {
+    const rows = [
+      row(800, 1, 'cargo run -p server'),
+      row(801, 800, '/w/target/debug/server --port 7000'),
+      row(810, 1, 'cargo r --release'),
+      row(811, 810, '/h/.rustup/toolchains/x/bin/rustc --crate-name app'),
+      row(820, 1, 'cargo run'),
+      row(821, 820, '/w/target/debug/build/x-1/build-script-build'),
+      row(830, 1, 'cargo install --path .'),
+    ];
+    expect(countHeavy(rows, SELF)).toEqual({ vitest: [], cargo: [810, 820, 830] });
+  });
+
   test('親の表が輪になっていても止まる', () => {
     const rows = [row(1, 2, 'cargo build'), row(2, 1, 'cargo build')];
     expect(countHeavy(rows, SELF).cargo.length).toBeLessThanOrEqual(2);
