@@ -748,7 +748,8 @@ const AFTER_7_0_0 = '     通ったら直後に: heptascope を v0.40.0 に、ca
 describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['message-records.box', 'message-records'], ['lightboard', 'lightboard']];
   /** 環境変数も持つ container（roster を動かす環境の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
-  const running = (name: string, reference: string, env: string[], mounts: unknown = []): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env }, ...(mounts === undefined ? {} : { mounts }) }, id: name, status: { state: 'running' } }]));
+  /** mounts に null を渡すと、configuration に mounts の欄を書かない（読めない inspect。local-62）。 */
+  const running = (name: string, reference: string, env: string[], mounts: unknown = []): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env }, ...(mounts === null ? {} : { mounts }) }, id: name, status: { state: 'running' } }]));
   /** image inspect の形（variants の config に Env と Labels）。 */
   const image = (version: string | undefined, env: string[]): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { config: { Env: env, Labels: version === undefined ? {} : { 'org.opencontainers.image.version': version } } } }] }]));
   const PATH = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
@@ -1024,7 +1025,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   describe('今の container の mount を写す（local-62）', () => {
     /** Apple Container の inspect の bind の mount（読むだけ）。 */
-    const MODEL = { destination: '/etc/lightboard-model', options: ['ro'], source: '/Users/x/ai-assets/lightboard/suzanne', type: { virtiofs: {} } };
+    const MODEL = { destination: '/etc/lightboard-model', options: ['ro'], source: '/Users/me/ai-assets/lightboard/suzanne', type: { virtiofs: {} } };
     const lightboardWith = (mounts: unknown): { w: World, ctx: Context } => {
       const made = screenWorld();
       made.w.answers.set('container inspect lightboard', running('lightboard', 'ghcr.io/uraitakahito/lightboard:v0.9.0', LIGHTBOARD_ENV, mounts));
@@ -1037,7 +1038,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       await setup(ctx, { check: true }, fakes());
       const out = masked(ctx, w.printed);
       expect(out).toContain('     作り直す（-e と -v は今の container から写した）:');
-      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/x/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro <lightboard の image>');
+      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/me/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro <lightboard の image>');
     });
 
     test('mount が無い時は、1 行に -v を足さず、一言も足さない', async () => {
@@ -1049,20 +1050,31 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     });
 
     test('inspect に mount の欄が無い時は、mount が無いと読まず、手で足す一言を出す', async () => {
-      const { w, ctx } = lightboardWith(undefined);
+      const { w, ctx } = lightboardWith(null);
       await setup(ctx, { check: true }, fakes());
       const out = masked(ctx, w.printed);
       expect(out).toContain('     作り直す（-e と -v は今の container から写した。今の container に写せない mount が在る（か mount が読めない）。足した -v があれば container inspect の configuration.mounts を見て手で足す）:');
       expect(runLine(out)).not.toContain('-v');
     });
 
+    test('castlist に作る 1 行に無い mount があれば、命令が断るので手の手順を出し、1 行に -v を写す（台帳 #3086）', async () => {
+      const { w, ctx } = screenWorld();
+      const extra = { destination: '/etc/castlist-extra', options: ['ro'], source: '/Users/me/extra', type: { virtiofs: {} } };
+      w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, ['CASTLIST_DB=/data/castlist.db', PATH, 'CASTLIST_LISTEN=0.0.0.0:8080'], [extra]));
+      await setup(ctx, { check: true }, fakes());
+      const out = masked(ctx, w.printed);
+      expect(out).toContain('     打つ人: CEO（自分の端末で打つ。メンバーは打てない）。作る 1 行に無い mount（/etc/castlist-extra）があるので、roster castlist upgrade は断る');
+      expect(out.find(l => l.startsWith('       container run -d --name castlist.box '))).toContain(' -v /Users/me/extra:/etc/castlist-extra:ro ');
+    });
+
     const NATS_RUN = ['container', 'run', '-d', '--name', 'roster-nats', '-v', 'roster-nats-data:/data', '-v', '/roster/nats:/etc/nats:ro', 'img', '-c', '/etc/nats/nats-server.conf'];
-    const nats = (mounts: Running['mounts'], imageEnv: string[] | undefined = [PATH]): Running => ({ name: 'roster-nats', reference: 'old', env: [PATH], ...(imageEnv === undefined ? {} : { imageEnv }), ...(mounts === undefined ? {} : { mounts }) });
+    /** imageEnv に null を渡すと、image の既定の env が読めない形にする。 */
+    const nats = (mounts: Running['mounts'], imageEnv: string[] | null = [PATH]): Running => ({ name: 'roster-nats', reference: 'old', env: [PATH], ...(imageEnv === null ? {} : { imageEnv }), ...(mounts === undefined ? {} : { mounts }) });
 
     test('作る 1 行と同じ行き先の mount は、作る 1 行の物を使い、2 つにしない（ほかの行き先の物は足す）', () => {
-      const r = nats([{ destination: '/data', value: 'old-nats-data:/data' }, { destination: '/etc/nats', value: '/old/nats:/etc/nats:ro' }, { destination: '/keys', value: '/Users/x/keys:/keys:ro' }]);
+      const r = nats([{ destination: '/data', value: 'old-nats-data:/data' }, { destination: '/etc/nats', value: '/old/nats:/etc/nats:ro' }, { destination: '/keys', value: '/Users/me/keys:/keys:ro' }]);
       const { argv, unmounted } = carryRun(NATS_RUN, 'img', r);
-      expect(argv).toEqual(['container', 'run', '-d', '--name', 'roster-nats', '-v', 'roster-nats-data:/data', '-v', '/roster/nats:/etc/nats:ro', '-v', '/Users/x/keys:/keys:ro', 'img', '-c', '/etc/nats/nats-server.conf']);
+      expect(argv).toEqual(['container', 'run', '-d', '--name', 'roster-nats', '-v', 'roster-nats-data:/data', '-v', '/roster/nats:/etc/nats:ro', '-v', '/Users/me/keys:/keys:ro', 'img', '-c', '/etc/nats/nats-server.conf']);
       expect(unmounted).toBe(false);
     });
 
@@ -1074,13 +1086,13 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     });
 
     test('image の既定の env が読めなくても、mount は写す（env と mount は別の欄）', () => {
-      const { argv, unread, unmounted } = carryRun(NATS_RUN, 'img', nats([{ destination: '/keys', value: '/Users/x/keys:/keys:ro' }], undefined));
-      expect(argv).toContain('/Users/x/keys:/keys:ro');
+      const { argv, unread, unmounted } = carryRun(NATS_RUN, 'img', nats([{ destination: '/keys', value: '/Users/me/keys:/keys:ro' }], null));
+      expect(argv).toContain('/Users/me/keys:/keys:ro');
       expect([unread, unmounted]).toEqual([true, false]);
     });
 
     test('写せない形の mount は inspect の読みで値を持たない（段 9 と同じ見方。declared-run.ts の mountFlag）', () => {
-      expect(mountFlag(MODEL)).toEqual({ kind: 'ok', destination: '/etc/lightboard-model', value: '/Users/x/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro' });
+      expect(mountFlag(MODEL)).toEqual({ kind: 'ok', destination: '/etc/lightboard-model', value: '/Users/me/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro' });
       expect(mountFlag({ destination: '/k', options: ['rw', 'noexec'], source: '/x', type: { virtiofs: {} } })).toEqual({ kind: 'refused', why: '写せない mount', destination: '/k' });
       expect(mountFlag({ options: [], source: '/x', type: { virtiofs: {} } })).toEqual({ kind: 'refused', why: '写せない mount' });
     });

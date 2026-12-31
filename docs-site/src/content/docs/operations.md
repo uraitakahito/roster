@@ -377,7 +377,7 @@ cd </your/workspace>
 
 ### castlist の版を上げる
 
-この repo の `.castlist-version` が上がった時（上げ方は [開発](/development/#castlistセッションの台帳とのつなぎ)の「castlist を上げる時」）、DevOps Engineer メンバーが `roster castlist upgrade` で上げる（環境 `castlist-upgrade`。手続きは「TPM に相談」。t-gbh2）。読む側の要る版（castlist の `CHANGELOG.md`。3.0.0 は callboard 4.1.0・hexascope 0.20.0 から）より古い物を先に上げる。`roster setup --check` の「版を上げる手順」も、この命令の 1 行を出す（命令が断る時、つまり前の名 `castlist` で動いている・止まっている・設定の `castlist-frame` が渡す物のほかに image の既定でない `-e` がある・image の既定の環境変数が読めない時は、代わりに CEO の手の手順を出す）。
+この repo の `.castlist-version` が上がった時（上げ方は [開発](/development/#castlistセッションの台帳とのつなぎ)の「castlist を上げる時」）、DevOps Engineer メンバーが `roster castlist upgrade` で上げる（環境 `castlist-upgrade`。手続きは「TPM に相談」。t-gbh2）。読む側の要る版（castlist の `CHANGELOG.md`。3.0.0 は callboard 4.1.0・hexascope 0.20.0 から）より古い物を先に上げる。`roster setup --check` の「版を上げる手順」も、この命令の 1 行を出す（命令が断る時、つまり前の名 `castlist` で動いている・止まっている・設定の `castlist-frame` が渡す物のほかに image の既定でない `-e` がある・image の既定の環境変数が読めない・作り直す 1 行に無い mount（`-v`）がある・mount が読めない時は、代わりに CEO の手の手順を出す。手の手順の 1 行は足した `-v` も写す。local-62）。
 
 **設定の `castlist-frame`**（[設定](/configuration/#castlist-の-frame-に足す設定castlist-frame任意)。HEXASCOPE-9）: 命令は、写しで試す container にも、作り直す container にも、設定の値を `-e` で渡し、出力に「渡す設定（-e。設定の castlist-frame）: <名>」を出す（値は出さない。今の container と値が違う名は「今の container と値が違う」と添える）。今の container が同じ名の `-e` を持っていても断らない（設定の値に替わる）。設定に書いていない `CASTLIST_FRAME_…` が今の container に在る時は、作り直すと消えるので断る（設定に書けば通る）。確かめが落ちて戻す時は、設定の今の値でなく、前の container の値で作り直す。値の形が合わなければ、写しで試す段で castlist が起きず、本物に触らずに 1 で断る。
 

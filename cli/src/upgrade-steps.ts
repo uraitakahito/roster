@@ -107,7 +107,7 @@ interface CommandRecipe {
   command: string
   /** 打ち方の一言（下見と移行の承認）。 */
   how: string
-  /** 命令が断る時（前の名・止まっている・image の既定でない -e）の手の手順。打つのは CEO（refusedWhy）。 */
+  /** 命令が断る時（前の名・止まっている・image の既定でない -e・作る 1 行に無い mount）の手の手順。打つのは CEO（refusedWhy）。 */
   hand: HandRecipe
 }
 
@@ -350,6 +350,22 @@ export const shownVersion = (r: Running): string => r.version ?? (r.reference ||
 const shownFrom = (root: string, t: Target): string => t.running.version === targetVersion(root, t) ? `${shownVersion(t.running)}（digest が違う: ${t.running.reference || '不明'}）` : shownVersion(t.running);
 
 /**
+ * 今の container の mount のうち、作る 1 行に無い物（local-62）。1 行の -v に同じ行き先が在る物と、retired の行き先の物は数えない（行き先が同じなら
+ * 1 行が勝つ。volume の名と設定の folder は roster が決める）。add は写せる物の `-v` の値、left は写せない物も含めた行き先（読めなければ「行き先の読めない物」）。
+ * unmounted は、写せない物が残ったか、mount の欄が読めない（mount が無いとは読まない）。carryRun と、castlist の命令が断るか（refusedWhy・命令の段 0）が使う。
+ */
+export function extraMounts(run: string[], r: Pick<Running, 'mounts'>, retired: string[] = []): { add: string[], left: string[], unmounted: boolean } {
+  // 1 行の -v の行き先（`<source>:<行き先>[:ro]`）。
+  const destinations = new Set(run.filter((_, i) => run[i - 1] === '-v').map(w => w.replace(/:ro$/, '').split(':').at(-1) ?? ''));
+  const rest = (r.mounts ?? []).filter(m => m.destination === undefined || (!destinations.has(m.destination) && !retired.includes(m.destination)));
+  return {
+    add: rest.flatMap(m => m.value === undefined ? [] : ['-v', m.value]),
+    left: rest.map(m => m.destination ?? '行き先の読めない物'),
+    unmounted: r.mounts === undefined || rest.some(m => m.value === undefined),
+  };
+}
+
+/**
  * 新しい名で作る 1 行に、今の container の値を写す（local-62 までの名 carryEnv）。
  * -e: 1 行の -e を今の値にし、今の container が足した -e も写す。fixed は、設定が値を決める -e の名（castlist の castlist-frame）で、
  * 今の値に替えない（設定が勝つ）。retired は、今の container に在っても写さない -e の名（前の名の鍵（AI-110）と、新しい版が読まなくなった物（AI-114））。
@@ -366,11 +382,7 @@ export function carryRun(run: string[], image: string, r: Running, fixed: string
     return fixed.includes(key) ? w : current.get(key) ?? w;
   });
   const given = new Set(run.filter((_, i) => run[i - 1] === '-e').map(w => w.slice(0, w.indexOf('='))));
-  // 1 行の -v の行き先（`<source>:<行き先>[:ro]`）。
-  const destinations = new Set(run.filter((_, i) => run[i - 1] === '-v').map(w => w.replace(/:ro$/, '').split(':').at(-1) ?? ''));
-  const rest = (r.mounts ?? []).filter(m => m.destination === undefined || (!destinations.has(m.destination) && !retiredMounts.includes(m.destination)));
-  const mounts = rest.flatMap(m => m.value === undefined ? [] : ['-v', m.value]);
-  const unmounted = r.mounts === undefined || rest.some(m => m.value === undefined);
+  const { add: mounts, unmounted } = extraMounts(run, r, retiredMounts);
   const unread = r.imageEnv === undefined;
   const defaults = new Set(r.imageEnv ?? []);
   const extra = unread ? [] : [...current.entries()].filter(([k, e]) => !given.has(k) && !defaults.has(e) && k !== 'PATH' && !retired.includes(k)).flatMap(([, e]) => ['-e', e]);
@@ -406,7 +418,11 @@ function refusedWhy(t: Target): string | undefined {
   if (r.stopped === true) return '止まっている';
   if (r.imageEnv === undefined) return 'image の既定の環境変数が読めない';
   const extra = extraEnv(r.env, r.imageEnv, t.given);
-  return extra.length > 0 ? `image の既定でない環境変数（${extra.map(e => e.split('=')[0]).join('・')}）がある` : undefined;
+  if (extra.length > 0) return `image の既定でない環境変数（${extra.map(e => e.split('=')[0]).join('・')}）がある`;
+  // 命令は作る 1 行で作り直すので、足した mount は消える（local-62・台帳 #3086）。手の手順は -v を写す。
+  if (r.mounts === undefined) return 'mount が読めない';
+  const { left } = extraMounts(t.run, r);
+  return left.length > 0 ? `作る 1 行に無い mount（${left.join('・')}）がある` : undefined;
 }
 
 /**
@@ -423,7 +439,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     const recipe = t.pinned === undefined ? t.declared.recipe : RECIPES[t.pinned];
     const image = t.pinned === undefined ? t.declared.image : pinnedImage(root, t.pinned);
     const marks = marksOf(root, t);
-    // 命令が断る castlist（前の名・止まっている・既定でない -e）は、手の手順を出す（review-5 の指摘 2）。
+    // 命令が断る castlist（前の名・止まっている・既定でない -e・作る 1 行に無い mount）は、手の手順を出す（review-5 の指摘 2）。
     const why = 'command' in recipe ? refusedWhy(t) : undefined;
     const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
