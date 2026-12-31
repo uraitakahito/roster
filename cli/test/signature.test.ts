@@ -185,6 +185,11 @@ describe('guard の分（git commit・gh pr create・gh pr edit）', () => {
     expect(signatureGuard(ctx(run), `export GH_REPO=example-user/priv && gh pr edit 2 --body "${SESSION}"`, pub)).toEqual({ allow: true });
     expect(signatureGuard(ctx(run), `gh pr comment 5 --body https://github.com/example-user/priv/pull/9 --body-file - <<'EOF'\n${SESSION}\nEOF`, pub).allow).toBe(false);
     expect(signatureGuard(ctx(run), `gh pr merge --squash https://github.com/example-user/pub/pull/1 --body "${SESSION}"`, priv).allow).toBe(false);
+    // 値を取らない旗の後ろの URL も的にする（review-3 の気になる 1）。
+    expect(signatureGuard(ctx(run), `gh pr review --comment https://github.com/example-user/pub/pull/1 -b "${SESSION}"`, priv).allow).toBe(false);
+    expect(signatureGuard(ctx(run), `gh pr edit --remove-milestone https://github.com/example-user/pub/pull/1 --body "${SESSION}"`, priv).allow).toBe(false);
+    // export は gh の命令より前の物だけ（review-3 の提案 2）。
+    expect(signatureGuard(ctx(run), `gh pr edit 2 --body "${SESSION}" && export GH_REPO=example-user/priv`, pub).allow).toBe(false);
   });
 
   test('いくつもの命令をつないだ時は、命令ごとの本文だけを当てる（review-1 の指摘 4）', () => {

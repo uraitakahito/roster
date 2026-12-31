@@ -97,15 +97,16 @@ function readText(path: string): string | undefined {
  * ほかの命令の頭の代入は見ない（local-36 の review-2 の提案 4）。
  */
 function ghRepoFor(command: string, words: readonly string[]): string | undefined {
-  const raws = rawCommands(command);
   const value = (w: string): string | undefined => /^GH_REPO=(.+)$/.exec(w)?.[1];
-  for (const raw of raws) {
+  let exported: string | undefined;
+  for (const raw of rawCommands(command)) {
+    // export は、gh の命令より前の物だけが効く（review-3 の提案 2）。
+    if (raw[0] === 'export') exported = raw.slice(1).map(value).find(v => v !== undefined) ?? exported;
     const k = raw.length - words.length;
-    if (k < 1 || raw.slice(k).some((w, i) => (w.split('/').at(-1) ?? w) !== (words[i]?.split('/').at(-1) ?? words[i]))) continue;
-    const own = raw.slice(0, k).map(value).find(v => v !== undefined);
-    if (own !== undefined) return own;
+    if (k < 0 || raw.slice(k).some((w, i) => (w.split('/').at(-1) ?? w) !== (words[i]?.split('/').at(-1) ?? words[i]))) continue;
+    return raw.slice(0, k).map(value).find(v => v !== undefined) ?? exported;
   }
-  return raws.filter(r => r[0] === 'export').flatMap(r => r.slice(1)).map(value).find(v => v !== undefined);
+  return exported;
 }
 
 /**

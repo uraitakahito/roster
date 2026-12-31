@@ -83,18 +83,22 @@ function urlRepo(word: string): string | undefined {
   return m?.[1];
 }
 
-/** gh pr・gh issue の、値を取らない旗（これの後ろの語は引数。ほかの `-x`・`--x` は値を次の語に取ると読む）。 */
-const GH_BOOL_FLAGS = new Set(['--squash', '-s', '--merge', '--rebase', '-r', '--auto', '--admin', '--delete-branch', '-d', '--draft', '--web', '-w', '--fill', '-f', '--fill-first', '--fill-verbose', '--approve', '-a', '--request-changes', '--dry-run', '--yes', '--edit-last', '--delete-last', '--create-if-none', '--no-maintainer-edit', '--disable-auto', '--match-head-commit']);
+/**
+ * gh の、値に本文・題などの字を取る旗（この値の URL は的にしない）。数え上げは字の旗の側にする: 値を取らない旗を数え上げると、一覧に無い旗の後ろの
+ * URL を値と読み飛ばし、的を作業 folder の repo と読み違える（gh の版が上がるたびに穴になる。local-36 の review-3 の気になる 1）。
+ */
+const GH_TEXT_FLAGS = new Set(['-b', '--body', '-t', '--title', '-c', '--comment', '--subject', '-m', '--message', '-n', '--notes', '--description']);
 
 /**
- * gh の引数（旗の値を飛ばした語）の、PR・Issue・release の URL の `owner/repo`（`gh pr edit https://github.com/o/r/pull/12`）。
- * `--body <URL>` のような旗の値の URL は的にしない（local-36 の review-2 の気になる 3）。
+ * gh の引数の、PR・Issue・release の URL の `owner/repo`（`gh pr edit https://github.com/o/r/pull/12`）。
+ * `--body <URL>` のような字の旗の値の URL は的にしない（review-2 の気になる 3）。ほかの旗の後ろの URL は的にする（閉じる側）。
  */
-function argUrlRepo(args: readonly string[]): string | undefined {
+function argUrlRepo(verb: string, args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    if (a.startsWith('-')) {
-      if (!a.includes('=') && !GH_BOOL_FLAGS.has(a)) i += 1;
+    // gh pr review の -c・--comment は値を取らない（本文は -b）。
+    if (GH_TEXT_FLAGS.has(a) && !(verb === 'gh pr review' && (a === '-c' || a === '--comment'))) {
+      i += 1;
       continue;
     }
     const found = urlRepo(a);
@@ -201,7 +205,7 @@ function ghCall(words: string[], cwd: string, command: string): { call: Outbound
       }
     }
     // 的は -R、無ければ引数の PR・Issue・release の URL の repo（`gh pr edit https://github.com/o/r/pull/12`。local-36 の review-1 の指摘 1）。
-    const target = repo ?? argUrlRepo(gh.slice(3));
+    const target = repo ?? argUrlRepo(verb, gh.slice(3));
     return { call: { kind: 'send', cwd, files: [...files, ...(stdin ? stdinFiles(command, cwd) : [])], ...(target === undefined ? {} : { repo: target }) }, stdin };
   }
   if (gh[1] === 'api' && apiWrites(gh.slice(2))) {

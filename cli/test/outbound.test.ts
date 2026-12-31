@@ -83,6 +83,8 @@ describe('外へ出す命令を読む', () => {
     expect(outboundCalls('gh pr comment 5 --body https://github.com/o/x/pull/9', '/x', false)[0]?.repo).toBeUndefined();
     expect(outboundCalls('gh issue create --title t --body https://github.com/o/x/issues/1', '/x', false)[0]?.repo).toBeUndefined();
     expect(outboundCalls('gh pr comment 5 -R o/r --body https://github.com/o/x/pull/9', '/x', false)[0]?.repo).toBe('o/r');
+    expect(outboundCalls('gh pr review --comment https://github.com/o/r/pull/1 -b x', '/x', false)[0]?.repo).toBe('o/r');
+    expect(outboundCalls('gh pr edit --remove-milestone https://github.com/o/r/pull/1', '/x', false)[0]?.repo).toBe('o/r');
   });
 
   test('字を出すだけの道具・読む命令は見ない', () => {
