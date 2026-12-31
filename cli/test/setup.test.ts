@@ -1106,10 +1106,10 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   test('版の file より新しい版で動いている物には、下げる手順を出さず、roster の checkout が古いと出す', async () => {
     const { w, ctx } = pinnedWorld();
-    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v7.4.0'));
+    w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v7.5.0'));
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(0);
-    expect(w.printed).toContain('    注: 今の版 v7.4.0 が、roster の版の file（v7.4.0）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない');
+    expect(w.printed).toContain('    注: 今の版 v7.5.0 が、roster の版の file（v7.4.0）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない');
     expect(w.printed.join('\n')).not.toContain('版を上げる手順');
   });
 
