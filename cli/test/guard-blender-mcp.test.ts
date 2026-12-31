@@ -220,6 +220,24 @@ describe('guard（hook）で blender の MCP の呼びを見る', () => {
     expect(vd.state.lines<{ tool: string, allow: boolean }>('blender-mcp.jsonl').map(r => [r.tool, r.allow])).toEqual([['execute_blender_code', true], ['execute_blender_code', false], ['get_objects_summary', true]]);
   });
 
+  test('保存は、hook を通しても作品の out/mcp/ の下のまだ無い名だけを通す（out/mcp/ の外の新しい名は断る。AI-136 の段 5 の試しで確かめていなかった形）', async () => {
+    const w = world();
+    w.answers.set(LSOF, ONE);
+    const vd = w.role('t-vd12', 'file:2', { ROSTER_ROLE: 'visual-designer' });
+    const design = join(w.project, 'designs', 't-vd12');
+    const head = `import bpy\nif bpy.data.filepath != "${join(design, 'work', 'chair.blend')}": raise RuntimeError("違う")\n`;
+    const save = async (target: string) => guard(vd, JSON.stringify({ tool_name: 'mcp__blender__execute_blender_code', tool_input: { code: `${head}bpy.ops.wm.save_as_mainfile(filepath="${target}", copy=True)` } }));
+    const outside = /^execute_blender_code は止めます: 保存の先（.+）が .+\/designs\/t-vd12\/out\/mcp\/ の下ではありません/;
+    expect(await save(join(design, 'out', 'mcp', 'chair-20270101T0000Z.blend'))).toEqual({ allow: true });
+    for (const target of [
+      join(design, 'work', 'chair-20270101T0000Z.blend'),
+      join(design, 'chair-20270101T0000Z.blend'),
+      join(design, 'out', 'chair-20270101T0000Z.blend'),
+      join(w.project, 'designs', 't-other', 'out', 'mcp', 'chair-20270101T0000Z.blend'),
+    ]) expect(await save(target)).toMatchObject({ allow: false, reason: expect.stringMatching(outside) as string });
+    expect(vd.state.lines<{ allow: boolean }>('blender-mcp.jsonl').map(r => r.allow)).toEqual([true, false, false, false, false]);
+  });
+
   test('ほかの MCP の道具には lsof を流さない', async () => {
     const w = world();
     const se = w.role('t-x7k2', 'file:2');
