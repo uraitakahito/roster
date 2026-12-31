@@ -30,6 +30,10 @@ export const SERVICE_RETRY_MS = 3000;
 export const SERVICE_WAIT_MS = 30_000;
 /** 判じる呼びの前に、控えを送るのに使う長さの上限（ms）。 */
 export const SERVICE_FLUSH_MS = 3000;
+/** 判じる呼びに添える一覧（居なくなった回・ps に見えた process）の上限（サービスの定義の上限）。 */
+export const SERVICE_LIST = 200;
+/** サービスへの呼びに書く、呼び手の名。 */
+export const SERVICE_NAME = 'roster';
 /** 置く者・消す者の名（サービスの記録に残る）。 */
 const BY = 'roster';
 

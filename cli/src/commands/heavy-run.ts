@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, RUNNING_MAX_MINUTES, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
+import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
@@ -18,11 +18,11 @@ import type * as ResourceScheduler from '../../gen/resource-scheduler-client/dis
 import { resourceSchedulerApi } from '../clients.ts';
 import { schedulerLines } from '../heavy-lines.ts';
 import { type BeatSend, beating, beatSend, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
-import { permitOf, SERVICE_WAIT_MS, type ServiceDeps, type ServiceWay } from '../heavy-service.ts';
+import { permitOf, SERVICE_LIST, SERVICE_NAME, SERVICE_WAIT_MS, type ServiceDeps, type ServiceWay } from '../heavy-service.ts';
 import { TpmError } from '../skill-sets.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
-import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText } from '../heavy-runs.ts';
+import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, goneRuns, nodeModules, lastLength, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
 import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
@@ -37,9 +37,9 @@ export const RUN_REFUSED = 1;
 /** 断った時の最後の行の頭（子の 75・77 と見分けるため）。 */
 export const REFUSED_HEAD = 'roster heavy run が断った（流していない）';
 /** サービスに渡す一覧（process・居ない回）の上限（サービスの上限と同じ）。 */
-const SERVICE_LIST_MAX = 200;
+const SERVICE_LIST_MAX = SERVICE_LIST;
 /** 呼ぶ者の名（サービスの記録に残る）。 */
-const SERVICE_BY = 'roster';
+const SERVICE_BY = SERVICE_NAME;
 /** 待ち直しの時刻の目安（分）。 */
 const RETRY_MINUTES = 10;
 export { IDLE_GRACE_MS } from '../heavy-hold.ts';
@@ -156,23 +156,6 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps, partne
       ...(ps.length > recorded.length ? [`  process: ${kind} の pid ${ps.join('・')}`] : []),
     ],
   };
-}
-
-/**
- * 終わりの知らせが無いまま process が居なくなった回と、止めきれなかった process が居なくなった回（サービスが、判じの前に片付ける）。
- * host の控えの、pid を持つ回だけ（素の回・push の確かめは、サービスも流れている回に数えない）。
- */
-function goneRuns(runs: Runs, now: Date, procs: RunProcs): { id: string, pid: number, pidStarted?: string }[] {
-  const edge = now.getTime() - RUNNING_MAX_MINUTES * 60_000;
-  return runs.starts.flatMap((s) => {
-    if (s.pid === undefined || s.mode === 'raw' || s.mode === 'push') return [];
-    const end = runs.ends.get(s.id);
-    const stuck = (end?.stuck ?? []).length > 0;
-    // 終わりの行の在る回は、止めきれなかった残りが居なくなった時だけ。無い回は、流れていると読む長さの内で、process が居ない時だけ。
-    if (end !== undefined ? !stuck : Date.parse(s.at) < edge) return [];
-    if (running(s, runs, now, procs)) return [];
-    return [{ id: s.id, pid: s.pid, ...(s.started === undefined ? {} : { pidStarted: s.started }) }];
-  });
 }
 
 /** pid が root の子孫か（ps の写しの親をたどる。輪で止まらないように 64 段まで）。 */
@@ -406,7 +389,11 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       return { go: true, start, ...(start.mode === 'permit' && slot !== undefined ? { slot } : {}) };
     }
     const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load);
-    if (told === undefined) throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(out.refusal?.reason)}）を読めません。始めていません`);
+    if (told === undefined) {
+      // 始めてよい答えなのに読めない形（版のずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
+      if (out.outcome === 'go') way.giveUp(id, ctx.now());
+      throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(out.refusal?.reason)}）を読めません。始めていません`);
+    }
     return refusedOf(told, { kind, what, retry: stamp(now.getTime() + RETRY_MINUTES * 60_000), stamp });
   };
   // サービスの断りの訳を、手の道と同じ形にする。slot は、判じに使った自分の割り当て。読めない形は undefined。

@@ -499,3 +499,20 @@ export const endText = (s: RunStart, runs: Runs, now: Date, procs: RunProcs): st
   if (s.mode === 'raw') return '素で打った（長さは記録しない）';
   return running(s, runs, now, procs) ? '流れている' : '長さ不明（終わりの行が無い）';
 };
+
+/**
+ * 終わりの知らせが無いまま process が居なくなった回と、止めきれなかった process が居なくなった回（サービスが、判じの前に片付ける）。
+ * host の控えの、pid を持つ回だけ（素の回・push の確かめは、サービスも流れている回に数えない）。
+ */
+export function goneRuns(runs: Runs, now: Date, procs: RunProcs): { id: string, pid: number, pidStarted?: string }[] {
+  const edge = now.getTime() - RUNNING_MAX_MINUTES * 60_000;
+  return runs.starts.flatMap((s) => {
+    if (s.pid === undefined || s.mode === 'raw' || s.mode === 'push') return [];
+    const end = runs.ends.get(s.id);
+    const stuck = (end?.stuck ?? []).length > 0;
+    // 終わりの行の在る回は、止めきれなかった残りが居なくなった時だけ。無い回は、流れていると読む長さの内で、process が居ない時だけ。
+    if (end !== undefined ? !stuck : Date.parse(s.at) < edge) return [];
+    if (running(s, runs, now, procs)) return [];
+    return [{ id: s.id, pid: s.pid, ...(s.started === undefined ? {} : { pidStarted: s.started }) }];
+  });
+}

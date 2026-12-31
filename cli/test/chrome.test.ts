@@ -6,7 +6,11 @@ import { ALWAYS_FLAGS, chromeArgs, readDevToolsPort, readListeningPort, resolveC
 import { CHROME_RECORD, chromeExpire, EXPIRE_LOG, chromeList, chromeRun, chromeStart, chromeStop, START_MINUTES, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
 import type { Context } from '../src/context.ts';
 import { heavyPermit } from '../src/commands/heavy.ts';
+import { MIRROR_OUTBOX, type MirrorEntry } from '../src/heavy-outbox.ts';
+import { writePath } from '../src/heavy-path.ts';
+import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { world } from './helpers.ts';
+import { type NextAnswer, nextHandler, type NextSeen } from './next-fake.ts';
 
 const temp = (name: string): string => realpathSync(mkdtempSync(join(tmpdir(), `roster-chrome-test-${name}-`)));
 
@@ -452,6 +456,13 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
     expect(runsOf(ctx)).toEqual([]);
   });
 
+  test('起こせた start は、すぐ終わりの行（0）を書く（裏の Chrome を、流れている回に残さない）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: shot() };
+    await chromeStart(ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops);
+    expect(runsOf(ctx).map(l => JSON.parse(l) as { type: string, status?: number }).map(r => [r.type, r.status])).toEqual([['start', undefined], ['end', 0]]);
+  });
+
   test('起こせなかった start は終わりの行（1）を書く', async () => {
     const ctx = world().role('t-x', 'file:x');
     const ops = { ...fakeOps({ writesPort: false }), shot: shot() };
@@ -570,5 +581,112 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
     const other = w.role('t-z', 'file:z');
     const ops = { ...fakeOps(), shot: shot() };
     await expect(chromeRun(other, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('軽い割り当てが 2 つ重なっている間');
+  });
+});
+
+describe('サービスの道の撮り（BeginShot。AI-130 の段 9b）', () => {
+  const STAMP = '2026-12-27T12:00:00Z';
+  const shot = (load = 3) => ({ load: () => load, procs: { self: 4242, startedAt: () => 'T', list: () => [] }, ports: () => [8801], sleep: () => undefined });
+  /** 道の印を置き、偽のサービスを差した ctx を作る。begin が、BeginShot の答えを決める。 */
+  const service = (begin: (seen: NextSeen, count: number) => NextAnswer) => {
+    const base = world().role('t-x', 'file:x');
+    const dir = dirname(base.state.dir);
+    writePath(dir, { url: 'http://127.0.0.1:8812', since: STAMP, by: 'devops' });
+    let count = 0;
+    const { handler, seen } = nextHandler((s) => {
+      if (s.method === 'POST' && s.path === '/shots') {
+        count += 1;
+        return begin(s, count);
+      }
+      if (s.method === 'POST' && /^\/runs\/[^/]+\/(end|beat)$/.test(s.path)) return { status: 200, body: { ended: true, known: true, now: STAMP } };
+      return undefined;
+    });
+    const ctx = { ...base, clients: { ...base.clients, resourceScheduler: (url: string) => resourceSchedulerClient(url, handler) } };
+    const rows = (): { type: string, id: string, status?: number, mode?: string, kind?: string, slot?: string }[] => {
+      const file = join(dir, 'heavy-runs.jsonl');
+      return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { type: string, id: string }) : [];
+    };
+    const outbox = (): MirrorEntry[] => existsSync(join(dir, MIRROR_OUTBOX)) ? readdirSync(join(dir, MIRROR_OUTBOX)).filter(n => n.endsWith('.json')).sort().map(n => JSON.parse(readFileSync(join(dir, MIRROR_OUTBOX, n), 'utf8')) as MirrorEntry) : [];
+    return { ctx, seen, rows, outbox, shots: () => seen.filter(s => s.path === '/shots') };
+  };
+  const go = (s: NextSeen, over: Record<string, unknown> = {}, slot?: Record<string, unknown>): NextAnswer => ({ status: 200, body: { outcome: 'go', replayed: false, now: STAMP, ...(slot === undefined ? {} : { permit: slot }), run: { id: s.body?.id, key: 't-x', project: 'x', kind: 'shot', mode: 'short', at: STAMP, light: false, worktree: '/x', dir: '.', shape: s.body?.shape, print: '', command: s.body?.command, load1: 3, idle: false, stuck: false, ...over } } });
+  const no = (refusal: Record<string, unknown>, permit?: Record<string, unknown>): NextAnswer => ({ status: 200, body: { outcome: 'no', replayed: false, now: STAMP, refusal: { wait: false, ...refusal }, ...(permit === undefined ? {} : { permit }) } });
+  const permit = { id: 3, key: 't-x', project: 'x', what: '撮り', from: '2026-12-27T11:50:00Z', until: '2026-12-27T12:20:00Z', light: true, raw: false, holdsPushes: false, kinds: ['vitest'] };
+
+  test('host で読んだ事を BeginShot に渡し、始めてよい答えなら撮って、始めと終わりを host の控えに書き、終わりを控える', async () => {
+    const w = service(s => go(s));
+    const ops = { ...fakeOps(), shot: shot() };
+    expect((await chromeRun(w.ctx, ['--screenshot=/tmp/a.png', 'http://127.0.0.1:8801/x.html'], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    const asked = w.shots()[0]?.body ?? {};
+    expect(asked).toMatchObject({ key: 't-x', shape: 'chrome 8801', load1: 3, gone: [], pid: 4242, pidStarted: 'T', by: 'roster' });
+    expect(asked.command).toContain('roster chrome run');
+    expect(asked.lightProblem).toBeUndefined();
+    expect(w.rows().map(r => [r.type, r.id, r.kind ?? r.status])).toEqual([['start', asked.id, 'shot'], ['end', asked.id, 0]]);
+    expect(w.outbox()).toMatchObject([{ end: { id: asked.id, status: 0 } }]);
+    expect(ops.runs).toHaveLength(1);
+  });
+
+  test('断りの答えは、手の道と同じ字で断る（Chrome を起こさない）', async () => {
+    const cases: [Record<string, unknown>, Record<string, unknown> | undefined, RegExp][] = [
+      [{ code: 'noPermit', reason: 'notShort', short: ['count'], shortCount: 3 }, undefined, /30 分の内に、割り当ての外で 3 回流しています（種を合わせて 3 回まで）\n.*roster ask devops --heavy/],
+      [{ code: 'busy', reason: 'notShort', short: ['load'] }, undefined, /load（1 分）が 3\.00 で、短い物の線（20）以上です\n.*--load --until/],
+      [{ code: 'busy', reason: 'loadLimit' }, permit, /線（50）以上です。CPU の割り当て（2026-12-27T11:50:00Z から）の内でも始めません/],
+      [{ code: 'busy', reason: 'lightPair', until: '2026-12-27T12:15:00Z' }, undefined, /軽い割り当てが 2 つ重なっている間（2026-12-27T12:15:00Z まで）は、割り当ての外の撮り（共有の口 8801）を起こしません/],
+    ];
+    for (const [refusal, slot, text] of cases) {
+      const w = service(() => no(refusal, slot));
+      const ops = { ...fakeOps(), shot: shot() };
+      await expect(chromeRun(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops), JSON.stringify(refusal)).rejects.toThrow(text);
+      expect(ops.runs).toEqual([]);
+      expect(w.rows()).toEqual([]);
+      expect(w.outbox()).toEqual([]);
+    }
+  });
+
+  test('待てる断り（軽い割り当ての撮りが流れている）は、同じ id で見直して待ち、空けば撮る。軽い割り当ての内の撮りとして控える', async () => {
+    const busy = { code: 'busy', reason: 'busyKind', wait: true, busyRuns: [{ id: 'o1', key: 't-y', command: 'roster chrome run http://127.0.0.1:8801/', at: '2026-12-27T11:59:00Z' }] };
+    const w = service((s, count) => (count < 3 ? no(busy, permit) : go(s, { mode: 'permit', light: true, permit: 3, permitFrom: '2026-12-27T11:50:00Z' }, permit)));
+    const ops = { ...fakeOps(), shot: shot() };
+    expect((await chromeRun(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    expect(w.shots()).toHaveLength(3);
+    expect(new Set(w.shots().map(s => s.body?.id)).size).toBe(1);
+    expect(w.rows()[0]).toMatchObject({ type: 'start', mode: 'permit', slot: '2026-12-27T11:50:00Z', light: true });
+  });
+
+  test('start は、軽い割り当てで流せない訳を添えて頼み、起こせたらすぐ終わりを控える。軽い割り当ての内なら断る', async () => {
+    const w = service(s => go(s));
+    await chromeStart(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, { ...fakeOps(), shot: shot() });
+    expect(w.shots()[0]?.body?.lightProblem).toContain('裏の Chrome は roster が戻った後も動き続け');
+    expect(w.rows().map(r => [r.type, r.status])).toEqual([['start', undefined], ['end', 0]]);
+    expect(w.outbox()).toMatchObject([{ end: { status: 0 } }]);
+
+    const v = service(s => no({ code: 'spent', reason: 'lightShape', problem: s.body?.lightProblem }, permit));
+    const ops = { ...fakeOps(), shot: shot() };
+    await expect(chromeStart(v.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow(/軽い割り当て（2026-12-27T11:50:00Z から）の内では roster chrome start を起こしません（裏の Chrome は/);
+    expect(ops.procs.size).toBe(0);
+  });
+
+  test('サービスが応えなければ、起こさずに断り、その id の「始めなかった」を控える', async () => {
+    const w = service(() => ({ throws: new Error('timeout') }));
+    // サービスの裏の聞き直しの待ちを、試験の時計にする（本物の 30 秒を待たない）。
+    let waited = 0;
+    const ops = { ...fakeOps(), shot: { ...shot(), service: { sleep: (ms: number) => {
+      waited += ms;
+      return Promise.resolve();
+    }, clock: () => Date.parse(STAMP) + waited } } };
+    await expect(chromeRun(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow(/が 30 秒応えないので、撮りを始めていません/);
+    expect(ops.runs).toEqual([]);
+    expect(w.outbox()).toMatchObject([{ end: { id: w.shots()[0]?.body?.id, seconds: 0 } }]);
+  });
+
+  test('始めてよい答えが読めない形なら、起こさずに断り、「始めなかった」を控える。読めない断りは控えない', async () => {
+    const w = service(() => ({ status: 200, body: { outcome: 'go', replayed: false, now: STAMP } }));
+    const ops = { ...fakeOps(), shot: shot() };
+    await expect(chromeRun(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow(/答え（outcome go・reason undefined）を読めません。撮りを始めていません/);
+    expect(ops.runs).toEqual([]);
+    expect(w.outbox()).toMatchObject([{ end: { id: w.shots()[0]?.body?.id, seconds: 0 } }]);
+    const v = service(() => no({ code: 'busy', reason: 'runsSpent' }));
+    await expect(chromeRun(v.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, { ...fakeOps(), shot: shot() })).rejects.toThrow(/読めません/);
+    expect(v.outbox()).toEqual([]);
   });
 });

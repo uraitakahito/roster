@@ -10,7 +10,7 @@ import type { Context } from '../context.ts';
 import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
 import { holdOf } from '../heavy-hold.ts';
 import { groupMembers, realGroupOps, runInGroup } from '../heavy-group.ts';
-import { beating, mirrorSend } from '../heavy-mirror.ts';
+import { beating, beatSend, mirrorSend } from '../heavy-mirror.ts';
 import { type RunEnd, type StuckProc, stuckGuide, stuckText } from '../heavy-runs.ts';
 import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
 import { shellQuote } from '../shell.ts';
@@ -233,7 +233,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   let status = 1;
   let kept: Pick<RunEnd, 'stopped' | 'stuck'> = {};
   // 撮りの始めの行の写しを送り、撮っている間は心拍を送る（写しの印が在る時だけ。AI-130 の段 6）。
-  const stopBeat = shot === undefined ? (): void => undefined : beating(shot.dir, shot.id, mirrorSend(url => ctx.clients.resourceScheduler(url)), undefined, ctx.now);
+  const stopBeat = shot === undefined ? (): void => undefined : beating(shot.dir, shot.id, mirrorSend(url => ctx.clients.resourceScheduler(url)), undefined, ctx.now, { beat: beatSend(url => ctx.clients.resourceScheduler(url)), idle: () => false });
   try {
     const r = await runChrome(ctx, args, options, ops, shot?.light === undefined || ops.shot === undefined ? undefined : { slot: shot.light, dir: shot.dir, load: ops.shot.load });
     status = r.status;
@@ -305,19 +305,23 @@ export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] 
 export async function chromeStart(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<string[]> {
   const minutes = options.minutes ?? START_MINUTES;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > START_MINUTES_MAX) throw new TpmError(`--minutes は 1 から ${String(START_MINUTES_MAX)} の整数（分）: ${String(options.minutes)}`);
-  // 撮りの数えは始めの行だけ（裏で動く Chrome の長さは測らない）。起こせなかった時は終わりの行（1）を書く。
+  // 撮りの数えは始めの行で決まる（裏で動く Chrome の長さは測らない）。
   if (ops.shot !== undefined) {
     const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
     precheck(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));
   }
   const shot = ops.shot === undefined ? undefined : await beginShot(ctx, 'roster chrome start', args, ops.shot);
+  // 起こせたら、すぐ終わりの行（0）を書く: roster は戻り、裏の Chrome を見張る者が居ないので、回を流れているままに残さない
+  // （サービスの道では、心拍の無い回が「分からない」になり、次の撮りを待たせる。AI-130 の段 9b）。起こせなかった時は 1。
+  let status = 1;
   try {
-    return await startChrome(ctx, args, options, ops, minutes);
+    const out = await startChrome(ctx, args, options, ops, minutes);
+    status = 0;
+    return out;
   }
-  catch (e) {
-    const note = shot === undefined ? undefined : await endShot(ctx, shot, 1);
+  finally {
+    const note = shot === undefined ? undefined : await endShot(ctx, shot, status);
     if (note !== undefined) process.stderr.write(`${note}\n`);
-    throw e;
   }
 }
 
