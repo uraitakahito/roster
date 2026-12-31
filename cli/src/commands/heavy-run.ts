@@ -389,7 +389,11 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       return { go: true, start, ...(start.mode === 'permit' && slot !== undefined ? { slot } : {}) };
     }
     const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load);
-    if (told === undefined) throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(out.refusal?.reason)}）を読めません。始めていません`);
+    if (told === undefined) {
+      // 始めてよい答えなのに読めない形（版のずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
+      if (out.outcome === 'go') way.giveUp(id, ctx.now());
+      throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(out.refusal?.reason)}）を読めません。始めていません`);
+    }
     return refusedOf(told, { kind, what, retry: stamp(now.getTime() + RETRY_MINUTES * 60_000), stamp });
   };
   // サービスの断りの訳を、手の道と同じ形にする。slot は、判じに使った自分の割り当て。読めない形は undefined。

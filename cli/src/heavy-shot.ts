@@ -304,6 +304,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         break;
       default:
     }
+    // 始めてよい答えなのに読めない形（版のずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
+    if (out.outcome === 'go') way.giveUp(id, ctx.now());
     throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(r?.reason)}）を読めません。撮りを始めていません`);
   };
   // 軽い割り当ての内で、ほかの撮りか load を待つ間は、SHOT_RECHECK_MS おきに見直して SHOT_WAIT_MS まで待つ（heavy run と同じ形）。

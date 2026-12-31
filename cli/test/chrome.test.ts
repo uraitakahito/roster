@@ -678,4 +678,15 @@ describe('サービスの道の撮り（BeginShot。AI-130 の段 9b）', () => 
     expect(ops.runs).toEqual([]);
     expect(w.outbox()).toMatchObject([{ end: { id: w.shots()[0]?.body?.id, seconds: 0 } }]);
   });
+
+  test('始めてよい答えが読めない形なら、起こさずに断り、「始めなかった」を控える。読めない断りは控えない', async () => {
+    const w = service(() => ({ status: 200, body: { outcome: 'go', replayed: false, now: STAMP } }));
+    const ops = { ...fakeOps(), shot: shot() };
+    await expect(chromeRun(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, ops)).rejects.toThrow(/答え（outcome go・reason undefined）を読めません。撮りを始めていません/);
+    expect(ops.runs).toEqual([]);
+    expect(w.outbox()).toMatchObject([{ end: { id: w.shots()[0]?.body?.id, seconds: 0 } }]);
+    const v = service(() => no({ code: 'busy', reason: 'runsSpent' }));
+    await expect(chromeRun(v.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium' }, { ...fakeOps(), shot: shot() })).rejects.toThrow(/読めません/);
+    expect(v.outbox()).toEqual([]);
+  });
 });
