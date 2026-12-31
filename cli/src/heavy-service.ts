@@ -16,8 +16,9 @@
 //     届いていない「回の終わり」と素の回を、判じの前にサービスへ届けるため）。
 import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { resourceSchedulerApi, sendOnce, type Sent } from './clients.ts';
-import { copyPermits, type Permit, type PermitResult, type Removal } from './heavy.ts';
+import { copyPermits, type Permit, type PermitResult, permitsCopiedAt, type Removal } from './heavy.ts';
 import { schedulerLines } from './heavy-lines.ts';
+import { readPath } from './heavy-path.ts';
 import { flushMirror, mirrorSend } from './heavy-mirror.ts';
 import { endCopy, queueMirror } from './heavy-outbox.ts';
 import type { HeavyRecords, HostRecords, PlaceAsk } from './heavy-records.ts';
@@ -120,6 +121,44 @@ function mine(p: Permit, ask: PlaceAsk, firstAsked: number, lastAsked: number): 
   const from = Date.parse(p.from);
   const sameStart = ask.start === undefined ? from >= Math.floor(firstAsked / 1000) * 1000 && from <= lastAsked : from === Math.floor(ask.start / 1000) * 1000;
   return p.key === ask.key && p.what === ask.what && Date.parse(p.until) - from === ask.minutes * 60_000 && sameStart;
+}
+
+/** 控えの割り当ての読み直しを切る長さ（ms）。 */
+export const REREAD_MS = 3000;
+/** 読み直せなかった時に、控えが古いと知らせる長さ（ms）。 */
+export const COPY_STALE_MS = 10 * 60_000;
+
+/**
+ * サービスの道の間、host の控えの割り当てを同期で読んで判じる所（roster push の待ち・軽い割り当ての回の見張り）が、始める前に 1 度だけ呼ぶ:
+ * サービスから割り当てを読み直して、控えを置き換える。REREAD_MS で切り、聞き直さない（呼び手を止めない）。手の道では何もしない。
+ * 読み直せず、控えが COPY_STALE_MS より古い（か、読んだ時刻が無い）時は、知らせる 1 行を返す（呼び手は、控えのまま判じる）。
+ */
+export async function rereadPermits(dir: string, make: ServiceDeps['make'], now: () => Date, limitMs: number = REREAD_MS): Promise<string | undefined> {
+  let mark: ReturnType<typeof readPath>;
+  try {
+    mark = readPath(dir);
+  }
+  catch {
+    return undefined;
+  }
+  if (mark === undefined) return undefined;
+  const { url } = mark;
+  let why: string;
+  try {
+    const sent = await sendOnce(() => make(url), (client, options) => client.send(new (resourceSchedulerApi().ListPermitsCommand)({}), options), { server: 'resource-scheduler', wait: limitMs, outdated: 'resource-scheduler が割り当ての読みを持たない' });
+    if (sent.kind === 'ok') {
+      copyPermits(dir, { all: (sent.out.permits ?? []).map(permitOf) }, now);
+      return undefined;
+    }
+    why = sent.kind === 'down' ? '応えない' : `${String(sent.code)} ${sent.message}`;
+  }
+  catch (e) {
+    why = e instanceof Error ? e.message : String(e);
+  }
+  const copied = permitsCopiedAt(dir);
+  const age = copied === undefined ? undefined : now().getTime() - copied;
+  if (age !== undefined && age <= COPY_STALE_MS) return undefined;
+  return `注意: 割り当ての控えが古い（${age === undefined ? 'サービスから読んだ時刻が無い' : `${Math.floor(age / 60_000)} 分前にサービスから読んだ物`}。resource-scheduler（${url}）から読み直せなかった: ${why}）。控えのまま判じる`;
 }
 
 /** サービスの裏。host は、host の記録を同期で読み書きする口（控えを読む・流した回を読む）。 */
