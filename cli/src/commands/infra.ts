@@ -4,6 +4,7 @@ import { touchesProtected } from '../mcp.ts';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
+import { findOrg } from '../org.ts';
 import { composeWithOrg, orgWarnings } from '../org-infra.ts';
 import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesOrgFiles, writesOrgFiles } from '../org-adopt.ts';
 import { projectStateDirsIn, State } from '../state.ts';
@@ -203,7 +204,7 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
   // blender の MCP の呼び（CEO の画面の Blender に code を流す。AI-136）: 待ち受けの確かめと code の照らし（guard-blender-mcp.ts）。入力の当てより先に見る。
   const blender = blenderMcpCall(stdin);
   if (blender !== undefined) {
-    const verdict = judgeBlenderMcp(blender, blenderListening(ctx.exec('lsof', LSOF_ARGS, { timeout: LSOF_TIMEOUT_MS })), ctx.project, keyOf(ctx.env));
+    const verdict = judgeBlenderMcp(blender, blenderListening(ctx.exec('lsof', LSOF_ARGS, { timeout: LSOF_TIMEOUT_MS })), findOrg(ctx.project), keyOf(ctx.env));
     recordBlenderMcpCall(ctx, blender, verdict.allow);
     if (!verdict.allow) {
       recordGuardStop(ctx, `mcp__blender__${blender.tool}`, verdict.reason);

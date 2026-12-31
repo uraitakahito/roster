@@ -4,6 +4,8 @@
 // (c) execute_blender_code の code の頭に、開いている作品を照らす 2 行を求め、保存は <作品>/out/mcp/ の新しい file への写し（copy=True）だけを通し、
 //     今の file への上書き・開き替え・設定の書き込み・書き出しの字を断る、
 // (d) 描き（bpy.ops.render）の字を断る（描きは CLI で、CPU の割り当ての内）。
+// 通す道具は、読むだけ・画面を写すだけ・視点を動かすだけと確かめた物（READ_TOOLS）と execute_blender_code だけ（設定の deny の書き漏らし・版上げで増えた道具も断る）。
+// 作品の folder は組織の folder（findOrg）の designs/<課題の Key>。
 // どれも字の検査なので、書き方を替えれば回れる（うっかりを止める守り）。呼びは、道具の名と tool_input の欄の名だけを blender-mcp.jsonl に残す（code や作品の中身は残さない）。
 // Bash から 9876 に繋ぐ字も止める（blenderPortCommand。guard.ts の judge が見る）。
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
@@ -11,15 +13,38 @@ import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import type { ExecResult } from './exec.ts';
 import type { Verdict } from './guard.ts';
 import { BLENDER_NAMES } from './heavy-blender.ts';
-import { splitCommands } from './shell.ts';
+import { rawCommands, splitCommands } from './shell.ts';
 
 /** 設定の mcp 欄の Blender の MCP の名（道具は `mcp__blender__<道具>`）。 */
 export const BLENDER_MCP = 'blender';
 /** add-on が待ち受ける口（CEO が手順 A で Host を 127.0.0.1 にし、Port は既定のまま）。 */
 export const BLENDER_MCP_PORT = 9876;
 const PREFIX = `mcp__${BLENDER_MCP}__`;
-/** code を Blender で流す道具（照らしの 2 行を求める）。ほかの道具は決まった中身を問うか、視点・画面を見るだけ。 */
+/** code を Blender で流す道具（照らしの 2 行を求める）。 */
 const CODE_TOOL = 'execute_blender_code';
+/**
+ * 照らさずに通す道具: 公式の repo（commit dbbf836）の mcp/blmcp/tools/ で、決まった中身を問うだけ・画面を写すだけ（一時の folder だけに書く）・
+ * 視点を動かすだけと読んだ物。ここに無い道具（*_for_cli の 6 つ・render_*_to_path の 2 つ・版上げで増えた物）は、設定の deny に書き漏らしても断る。
+ */
+const READ_TOOLS = new Set([
+  'get_blendfile_summary_datablocks',
+  'get_blendfile_summary_missing_files',
+  'get_blendfile_summary_of_linked_libraries',
+  'get_blendfile_summary_path_info',
+  'get_blendfile_summary_usage_guess',
+  'get_object_detail_summary',
+  'get_objects_summary',
+  'get_python_api_docs',
+  'search_api_docs',
+  'search_manual_docs',
+  'get_screenshot_of_area_as_image',
+  'get_screenshot_of_window_as_image',
+  'get_screenshot_of_window_as_json',
+  'jump_to_tab_by_name',
+  'jump_to_tab_by_space_type',
+  'jump_to_view3d_object_by_name',
+  'jump_to_view3d_object_data_by_name',
+]);
 
 /** lsof の出力を読んだ結果。ok でなければ、断る訳。 */
 export type Listening = { ok: true } | { ok: false, reason: string };
@@ -66,11 +91,14 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bbpy\.ops\.render\b|\bops\.render\./, '描き（bpy.ops.render）は CLI で、CPU の割り当ての内で流します（計画の (d)）'],
   [/\bsave_mainfile\b/, '今の file への上書き（save_mainfile）。保存は out/mcp/ の新しい file へ save_as_mainfile(filepath="…", copy=True) で'],
   [/\b(?:open_mainfile|revert_mainfile|read_homefile|read_factory_settings|recover_last_session|recover_auto_save)\b/, '作品の開き替え・読み直し'],
-  [/\b(?:save_userpref|preferences)\b/, '設定（preferences）'],
+  [/\b(?:save_userpref|preferences|save_homefile|read_\w*userpref)\b/, '設定（preferences・startup.blend）の書き込み・読み直し'],
+  [/\b(?:python_file_run|execfile|reload)\b/, 'ほかの file の Python を流す・読み直す手（照らしを回る）'],
+  [/\bunpack_\w+|\burl_open\b/, '埋めた file の書き出し・URL を開く手'],
   [/\baddon_(?:disable|enable|remove|install)\b|\bextension_\w+\b/, 'add-on・extension の入れ替え'],
-  [/\bquit_blender\b|\bsys\.exit\b|\bos\._exit\b/, 'Blender を終わらせる手'],
+  [/\bquit_blender\b|\bsys\.exit\b/, 'Blender を終わらせる手'],
   [/\bexport_\w+|\w+_export\b|\blibraries\.write\b|\bsave_render\b|\bimage\.save\w*\b|\.save\(/, '書き出し（.glb などは保存した写しから CLI で）'],
-  [/\bopen\(|\b(?:subprocess|shutil|socket|urllib|requests|pathlib)\b|\bos\.(?:system|popen|remove|unlink|rename|replace|makedirs|mkdir|rmdir|write)\b|\b__import__\b|\b(?:exec|eval|compile)\(/, 'file・process・通信を直に触る Python'],
+  // os は os.path.（path の字を扱う・在るかを見る）だけを通す。from os import … も止める。
+  [/\bopen\(|\b(?:subprocess|shutil|socket|urllib|requests|pathlib|ctypes|multiprocessing|importlib|runpy|tempfile|webbrowser|http|ftplib|smtplib|asyncio|threading|signal|pty|pickle|marshal)\b|\bos\.(?!path\.)\w+|\bfrom\s+os\s+import\b|\b__import__\b|\b(?:exec|eval|compile)\(/, 'file・process・通信を直に触る Python'],
 ];
 
 /** save_as_mainfile の呼び 1 つの字（filepath と copy=True だけを、字で書いた形）。 */
@@ -160,7 +188,8 @@ export function blenderMcpCall(stdin: string): BlenderMcpCall | undefined {
  */
 export function judgeBlenderMcp(call: BlenderMcpCall, listening: Listening, project: string, key: string | undefined): Verdict {
   if (!listening.ok) return { allow: false, reason: `Blender の MCP の呼び（${call.tool}）は止めます: ${listening.reason}` };
-  if (call.tool !== CODE_TOOL) return { allow: true };
+  if (READ_TOOLS.has(call.tool)) return { allow: true };
+  if (call.tool !== CODE_TOOL) return { allow: false, reason: `Blender の MCP の道具 ${call.tool} は、guard が照らしていないので止めます（通すのは、読むだけ・画面を写すだけ・視点を動かすだけと確かめた道具と、照らす execute_blender_code。heavy run の外で Blender を起こす *_for_cli と、CEO の Blender で描く render_*_to_path も止める）。要るなら roster ask tpm で頼んでください` };
   if (key === undefined || key === '') return { allow: false, reason: '課題の Key が分からないので、作品の folder を決められません。execute_blender_code は roster が起こしたメンバーからだけ通します' };
   if (call.code === undefined) return { allow: false, reason: 'execute_blender_code の code を字で読めません' };
   const problem = blenderCodeProblem(call.code, designDir(project, key));
@@ -171,38 +200,50 @@ const PORT_WORD = new RegExp(`(?<![0-9])${BLENDER_MCP_PORT}(?![0-9])`);
 const CONNECTS = /\b(?:nc|ncat|netcat|socat|telnet|curl|wget|websocat|http)\b|\/dev\/(?:tcp|udp)\/|\bsocket\b|\bconnect\(/;
 
 /**
+ * 単純な命令のうち、動かす語の並び。roster の命令は、本文に字が入る（roster ask tpm など）ので見ず、命令を流す形（infra run・review run・heavy run の `--` の後ろ）だけを見る。
+ */
+function runs(words: string[]): string[] {
+  if (basename(words[0] ?? '') !== 'roster') return words;
+  const dash = words.indexOf('--');
+  return dash < 0 ? [] : words.slice(dash + 1);
+}
+
+/**
  * Bash の命令が、Blender の MCP の口（9876）に繋ぐ字か（単純な命令ごとに、9876 と nc・/dev/tcp・socket などの字が並ぶ）。lsof で見るのは通す。
- * roster の命令（roster ask tpm の本文などに字が入る）は見ない。
+ * 9876 は番号として入る字（PR の番号の URL など）でも、繋ぐ字と並べば止まる（止める方への誤り）。
  */
 export function blenderPortCommand(command: string): boolean {
   if (!PORT_WORD.test(command)) return false;
   const simple = splitCommands(command);
-  const parts = simple.length === 0 ? [command] : simple.filter(words => basename(words[0] ?? '') !== 'roster').map(words => words.join(' '));
+  const parts = simple.length === 0 ? [command] : simple.map(runs).map(words => words.join(' '));
   return parts.some(part => PORT_WORD.test(part) && CONNECTS.test(part)) || (/\/dev\/(?:tcp|udp)\/[^\s/]+\/9876\b/.test(command));
 }
 
 /** MCP server の命令の名（uv tool で入れる物と、roster の scripts/blender-mcp）。 */
 const SERVER_NAME = 'blender-mcp';
-/** 次の語を動かす命令（この後ろの、旗でない語が動かす file）。 */
-const WRAPPERS = new Set(['sh', 'bash', 'zsh', 'dash', 'env', 'exec', 'nohup', 'time', 'command', 'uvx', 'npx']);
+/** 後ろの語を動かす命令（旗の値を読み分けないので、後ろの語のどれかが blender-mcp なら起こすと見る）。 */
+const WRAPPERS = new Set(['sh', 'bash', 'zsh', 'dash', 'env', 'exec', 'nohup', 'time', 'command', 'uvx', 'npx', 'pipx', 'timeout', 'gtimeout', 'nice', 'caffeinate', 'stdbuf', 'xargs', 'sudo', '.', 'source']);
+/** 公式の package の名（python -m blmcp で server が起きる）。 */
+const SERVER_PACKAGE = 'blmcp';
 
 /**
  * Bash の命令が、Blender の MCP の server（blender-mcp）を起こすか（頭の語か、包む命令・uv tool run・uv run の後ろの語）。
  * 起こした server は Claude Code の外で道具を出すので、optIn・roles・deny と guard の照らしを回れる（AI-136 の段 1 の review-7 の指摘 1）。版・入れた所を見るのは roster mcp check と uv tool list。
  */
 export function blenderServerCommand(command: string): boolean {
-  return splitCommands(command).some((words) => {
-    const named = (w: string | undefined): boolean => w !== undefined && basename(w) === SERVER_NAME;
-    let i = 0;
-    for (;;) {
-      if (named(words[i])) return true;
-      const head = basename(words[i] ?? '');
-      // uv run・uv tool run は、旗の値（--with x など）を読み分けられないので、後ろの語のどれかが blender-mcp なら起こすと見る。
-      if (head === 'uv' && (words[i + 1] === 'run' || (words[i + 1] === 'tool' && words[i + 2] === 'run'))) return words.slice(i + 2).some(named);
-      if (WRAPPERS.has(head)) i += 1;
-      else return false;
-      while (i < words.length && ((words[i] ?? '').startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? ''))) i++;
-    }
+  const named = (w: string): boolean => basename(w) === SERVER_NAME;
+  // splitCommands は env・sudo などの前置きを外すが、その旗の値（env -u X の X）を命令の名と読むので、前置きを残した rawCommands でも見る。
+  return [...splitCommands(command), ...rawCommands(command)].map(runs).some((all) => {
+    // 頭の VAR=値 は飛ばす。
+    const start = all.findIndex(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const words = start < 0 ? [] : all.slice(start);
+    const head = basename(words[0] ?? '');
+    // python -m blmcp・python -mblmcp（どの python・包む命令の後ろでも）。
+    if (words.some((w, i) => w === `-m${SERVER_PACKAGE}` || (w === '-m' && words[i + 1] === SERVER_PACKAGE))) return true;
+    if (named(words[0] ?? '')) return true;
+    // uv run・uv tool run と包む命令は、後ろの語のどれかが blender-mcp なら起こすと見る。
+    if (head === 'uv' && (words[1] === 'run' || (words[1] === 'tool' && words[2] === 'run'))) return words.slice(2).some(named);
+    return WRAPPERS.has(head) && words.slice(1).some(named);
   });
 }
 

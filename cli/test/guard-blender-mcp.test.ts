@@ -93,9 +93,33 @@ describe('blenderCodeProblem（execute_blender_code の code の照らし）', (
     ['open("/x", "w").write("y")', /open\(: file・process・通信/],
     ['import subprocess', /subprocess/],
     ['exec("x")', /exec\(/],
+    // review-11 の指摘 1。
+    ['bpy.ops.wm.save_homefile()', /save_homefile: 設定/],
+    ['bpy.ops.wm.read_userpref()', /read_userpref: 設定/],
+    ['bpy.ops.script.python_file_run(filepath="/x.py")', /python_file_run: ほかの file の Python/],
+    ['bpy.utils.execfile("/x.py")', /execfile: ほかの file の Python/],
+    ['bpy.ops.script.reload()', /reload: ほかの file の Python/],
+    ['bpy.ops.file.unpack_all(method="WRITE_LOCAL")', /unpack_all: 埋めた file の書き出し/],
+    ['bpy.ops.wm.url_open(url="https://example.invalid")', /url_open: 埋めた file の書き出し・URL/],
+    ['import os\nos.kill(1, 9)', /os\.kill: file・process・通信/],
+    ['import os\nos.execv("/bin/sh", [])', /os\.execv: file・process・通信/],
+    ['import os\nos._exit(0)', /os\._exit: file・process・通信/],
+    ['from os import system', /from os import: file・process・通信/],
+    ['import ctypes', /ctypes/],
+    ['import tempfile', /tempfile/],
+    ['import importlib', /importlib/],
+    ['import runpy', /runpy/],
+    ['import multiprocessing', /multiprocessing/],
+    ['import webbrowser', /webbrowser/],
+    ['import http.client', /http: file・process・通信/],
   ])('止める字は断る: %s', (body, reason) => {
     const d = design();
     expect(blenderCodeProblem(`${d.head}${body}`, d.dir)).toMatch(reason);
+  });
+
+  test('os は os.path. だけを通す（保存の成否を見る os.path.isfile など）', () => {
+    const d = design();
+    expect(blenderCodeProblem(`${d.head}import os\nok = os.path.isfile("${join(d.out, 'a.blend')}")`, d.dir)).toBeUndefined();
   });
 
   test('save_as_mainfile は、out/mcp/ の下のまだ無い .blend への copy=True の写しだけを通す', () => {
@@ -140,6 +164,15 @@ describe('judgeBlenderMcp', () => {
     const read = blenderMcpCall(call('get_objects_summary'))!;
     expect(judgeBlenderMcp(read, { ok: false, reason: '無い' }, '/p', 't-vd12')).toEqual({ allow: false, reason: 'Blender の MCP の呼び（get_objects_summary）は止めます: 無い' });
     expect(judgeBlenderMcp(read, { ok: true }, '/p', 't-vd12')).toEqual({ allow: true });
+  });
+
+  test('照らしていない道具は、待ち受けが在っても断る（*_for_cli・render_*_to_path・版上げで増えた物。review-11 の指摘 4）', () => {
+    for (const tool of ['execute_blender_code_for_cli', 'get_blendfile_summary_path_info_for_cli', 'render_viewport_to_path', 'render_thumbnail_to_path', 'new_tool_in_next_version']) {
+      expect(judgeBlenderMcp(blenderMcpCall(call(tool))!, { ok: true }, '/p', 't-vd12'), tool).toMatchObject({ allow: false, reason: expect.stringContaining(`道具 ${tool} は、guard が照らしていないので止めます`) as string });
+    }
+    for (const tool of ['get_blendfile_summary_path_info', 'get_screenshot_of_area_as_image', 'jump_to_view3d_object_by_name', 'search_manual_docs']) {
+      expect(judgeBlenderMcp(blenderMcpCall(call(tool))!, { ok: true }, '/p', 't-vd12'), tool).toEqual({ allow: true });
+    }
   });
 
   test('execute_blender_code は、作品の folder（<組織の folder>/designs/<Key>）で照らす。Key が無ければ断る', () => {
@@ -199,6 +232,9 @@ describe('(14) Bash から 9876 に繋ぐ字', () => {
     'curl http://127.0.0.1:9876/',
     'socat - TCP:127.0.0.1:9876',
     'sh -c "nc 127.0.0.1 9876"',
+    // review-11 の指摘 3: 命令を流す roster の命令の -- の後ろは見る。
+    'roster infra run review -- nc 127.0.0.1 9876',
+    'roster review run --repo roster -- sh -c "nc 127.0.0.1 9876"',
   ])('止める: %s', (command) => {
     expect(blenderPortCommand(command)).toBe(true);
   });
@@ -232,6 +268,20 @@ describe('(14) Bash から blender-mcp を起こす命令', () => {
     'uv run --with x blender-mcp',
     'uvx blender-mcp',
     'cd /r && ./scripts/blender-mcp',
+    // review-11 の指摘 2。
+    'timeout 5 scripts/blender-mcp',
+    'timeout -s KILL 5 blender-mcp',
+    '. scripts/blender-mcp',
+    'source scripts/blender-mcp',
+    'nohup blender-mcp &',
+    'env -u X blender-mcp',
+    'uvx --from git+https://example.invalid/blender_mcp@dbbf836#subdirectory=mcp blender-mcp',
+    'npx -y x blender-mcp',
+    'python -m blmcp',
+    'python3 -mblmcp',
+    '/Users/me/.local/share/uv/tools/blender-mcp/bin/python -m blmcp --transport stdio',
+    'roster heavy run -- blender-mcp',
+    'roster infra run review -- timeout 5 scripts/blender-mcp',
   ])('止める: %s', (command) => {
     expect(blenderServerCommand(command)).toBe(true);
   });
@@ -243,6 +293,8 @@ describe('(14) Bash から blender-mcp を起こす命令', () => {
     'cat scripts/blender-mcp',
     'git add scripts/blender-mcp',
     'roster mcp check',
+    'roster ask tpm "scripts/blender-mcp を python -m blmcp で起こさない"',
+    'ls ~/.local/share/uv/tools/blender-mcp/bin',
   ])('通す: %s', (command) => {
     expect(blenderServerCommand(command)).toBe(false);
   });
