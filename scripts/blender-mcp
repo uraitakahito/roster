@@ -11,12 +11,12 @@ py="$dir/bin/python"
 bin="$dir/bin/blender-mcp"
 
 if [ ! -x "$py" ] || [ ! -x "$bin" ]; then
-  echo "scripts/blender-mcp: blender-mcp が入っていません（$dir）。DevOps に、公式の repo の commit dbbf836 の mcp/（$want）を uv tool install で入れるよう頼んでください" >&2
+  echo "scripts/blender-mcp: blender-mcp が入っていません（${dir}）。DevOps に、公式の repo の commit dbbf836 の mcp/（${want}）を uv tool install で入れるよう頼んでください" >&2
   exit 1
 fi
 got=$("$py" -I -c 'import importlib.metadata as m; print(m.version("blender-mcp"))' 2>/dev/null) || got=''
 if [ "$got" != "$want" ]; then
-  echo "scripts/blender-mcp: 入っている blender-mcp の版が ${got:-（読めない）} です（$want が要る。$dir）。版を上げるのは別の課題なので、DevOps に $want を入れ直すよう頼んでください" >&2
+  echo "scripts/blender-mcp: 入っている blender-mcp の版が ${got:-（読めない）} です（${want} が要る。${dir}）。版を上げるのは別の課題なので、DevOps に ${want} を入れ直すよう頼んでください" >&2
   exit 1
 fi
 
