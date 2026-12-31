@@ -28,10 +28,18 @@ test('進みが止まったら、終わっていない file と試験の名だ�
   reporter.onTestModuleEnd(done);
   vi.advanceTimersByTime(STALL_MS * 3);
   expect(out).toEqual([
-    '試験が 60 秒の間進んでいない。終わっていない file 2 つ:\n'
-    + '  test/stuck.test.ts: 組 > 2 つ目\n'
+    '試験が 60 秒の間進んでいない。終わっていない file 2 つ（試験の名は、止まった試験の 1 つ前のことがある）:\n'
+    + '  test/stuck.test.ts: 始まりの届いた試験 組 > 2 つ目\n'
     + '  test/silent.test.ts: 走っている試験の名は届いていない\n',
   ]);
+});
+
+test('file が 1 つも走っていない時に止まったら、file の外で止まっていると出す', () => {
+  const f = file('test/done.test.ts');
+  reporter.onTestModuleQueued(f);
+  reporter.onTestModuleEnd(f);
+  vi.advanceTimersByTime(STALL_MS);
+  expect(out).toEqual(['試験が 60 秒の間進んでいない。走っている file は無い（globalSetup か、全ての file の後の片付けで止まっている）\n']);
 });
 
 test('進んでいる間と、回が終わった後は何も出さない', () => {

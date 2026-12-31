@@ -3,7 +3,10 @@
 // file と試験の始まり・終わりが STALL_MS の間 1 つも届かなければ、終わっていない file を stderr に 1 度出す。進んでいる回には何も出さない。
 import type { Reporter, TestCase, TestModule } from 'vitest/node';
 
-/** 進みが無いとみなす長さ（ミリ秒）。process を起こす試験の限り（PROCESS_TIMEOUT の 30 秒）より長く、軽い割り当ての 1 回の上限（5 分）より短くする。 */
+/**
+ * 進みが無いとみなす長さ（ミリ秒）。process を起こす試験の限り（PROCESS_TIMEOUT の 30 秒）より長く、軽い割り当ての 1 回の上限（5 分）より短くする。
+ * 本物の Chrome を起こす試験（CHROME_TIMEOUT の 180 秒）だけが残っている時は、固まっていなくても出ることがある。
+ */
 export const STALL_MS = 60_000;
 
 export class StallReporter implements Reporter {
@@ -53,8 +56,14 @@ export class StallReporter implements Reporter {
     }, STALL_MS).unref();
   }
 
+  /**
+   * 出す字。file の名は、worker が読み込む前に親の答えを待って送るので正しい。試験の始まりと終わりは、worker が 100 ms ごとにまとめて送るので、
+   * すぐ終わる試験の次で同期のまま止まると、次の試験の始まりが届かず、終わった試験の名が残る。
+   */
   private report(): string {
-    const files = [...this.running].map(([file, tests]) => `  ${file}: ${tests.size === 0 ? '走っている試験の名は届いていない' : [...tests].join('、')}\n`);
-    return `試験が ${STALL_MS / 1000} 秒の間進んでいない。終わっていない file ${files.length} つ:\n${files.join('')}`;
+    const head = `試験が ${STALL_MS / 1000} 秒の間進んでいない。`;
+    if (this.running.size === 0) return `${head}走っている file は無い（globalSetup か、全ての file の後の片付けで止まっている）\n`;
+    const files = [...this.running].map(([file, tests]) => `  ${file}: ${tests.size === 0 ? '走っている試験の名は届いていない' : `始まりの届いた試験 ${[...tests].join('、')}`}\n`);
+    return `${head}終わっていない file ${files.length} つ（試験の名は、止まった試験の 1 つ前のことがある）:\n${files.join('')}`;
   }
 }
