@@ -84,7 +84,7 @@ function isLimitError(entry: Entry): boolean {
 }
 
 /** 止まりの訳を分ける（確かめた apiError と limit_kind だけで決め、ほかは断定しない。review-1 の指摘 4）。 */
-export function reasonOf(entry: Entry): StopReason {
+export function reasonOf(entry: Record<string, unknown>): StopReason {
   const apiError = stringOf(entry.apiError) ?? '';
   const params = objectOf(entry.apiErrorParams);
   const kind = stringOf(params.limit_kind);
