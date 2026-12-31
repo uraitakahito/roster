@@ -7,6 +7,7 @@ import { PROCESS_TIMEOUT } from './limits.ts';
 import { KILL_WAIT_MS, realGroupOps, runInGroup, settleGroup, TERM_WAIT_MS, type GroupOps } from '../src/heavy-group.ts';
 import { type LightFs, lightShape, realish } from '../src/heavy-light.ts';
 import { stuckAlive } from '../src/heavy-runs.ts';
+import { realRun } from '../src/commands/heavy-run.ts';
 
 // 本物の process を起こす試験がある。限りは limits.ts（AI-68）。
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT });
@@ -192,6 +193,25 @@ describe('本物の process group（runInGroup）', () => {
     const r = await runInGroup(['sh', '-c', `${marker} & exit 0`], process.env, { limitMs: 60_000, everyMs: 50, check: () => undefined }, ops);
     expect(r).toMatchObject({ status: 0, stuck: [] });
     expect(r.stopped).toBeUndefined();
+    expect(alive(marker)).toBe('');
+  });
+
+  test('重い回の起こし（realRun）も group で起こす: 子の終了コードをそのまま返し、残った孫を片付け、長さでは止めない', async () => {
+    const marker = `sleep 37.${process.pid}7`;
+    const r = await realRun(() => undefined)(['sh', '-c', `${marker} & exit 3`], process.env);
+    expect(r).toMatchObject({ status: 3, signal: null, stuck: [] });
+    expect(r).not.toHaveProperty('stopped');
+    expect(alive(marker)).toBe('');
+  });
+
+  test('重い回の起こしは、roster が受けた SIGTERM を group へ送る（直の子だけでなく孫も止まる）', async () => {
+    const marker = `sleep 37.${process.pid}8`;
+    const done = realRun(() => undefined)(['sh', '-c', `${marker} & ${marker}`], process.env);
+    // 孫（& の sleep）と直の子の下の sleep が起きるまで待つ（pgrep は、字に marker を持つ shell も数える）。
+    await vi.waitFor(() => expect(alive(marker).split('\n').length).toBeGreaterThanOrEqual(2), { timeout: 5000 });
+    // 本物の合図は送らず、roster の process が受けた時の受け手だけを呼ぶ（試験の process を止めない）。
+    process.emit('SIGTERM');
+    expect(await done).toMatchObject({ status: null, signal: 'SIGTERM', stuck: [] });
     expect(alive(marker)).toBe('');
   });
 
