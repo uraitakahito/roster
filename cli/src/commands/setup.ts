@@ -39,6 +39,9 @@ import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { compare, declaredRecipe, handRecipe, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
 import { hasMemberRole, keyOf } from '../self.ts';
+import { permitsDir } from '../heavy.ts';
+import { readPath } from '../heavy-path.ts';
+import { RESOURCE_SCHEDULER_CONTAINER } from '../resource-scheduler.ts';
 
 /** 外の物とのつなぎ（試験で替える）。 */
 export interface SetupDeps {
@@ -232,7 +235,7 @@ const exec = (ctx: Pick<Context, 'exec'>, args: string[], options?: ExecOptions)
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
 /** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。timeout（ミリ秒）を渡せば、答えない inspect を切って「読めない」にする。 */
-export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, reference: string, env: string[], mounts?: NonNullable<Running['mounts']>, address?: string }> {
+export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, state: string, reference: string, env: string[], mounts?: NonNullable<Running['mounts']>, address?: string }> {
   const r = exec(ctx, ['inspect', name], timeout === undefined ? undefined : { timeout });
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
@@ -248,6 +251,7 @@ export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeo
       kind: 'ok',
       value: {
         running: state === 'running',
+        state,
         reference: first?.configuration?.image?.reference ?? '',
         env: Array.isArray(env) ? env.filter((e): e is string => typeof e === 'string') : [],
         ...(Array.isArray(mounts) ? { mounts: mounts.map(mountOf) } : {}),
@@ -1219,6 +1223,28 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: bool
   ];
 }
 
+/**
+ * --check の頭の 1 行（AI-130 の段 9b-4）: CPU の割り当てをサービス（resource-scheduler）が判じる道の間に、その container が動いていない時。
+ * その間、割り当てと回の命令は始まらない（roster push の確かめだけは流れる）ので、一覧より前に目立たせる。
+ * 手の道の間（印が無い）と、container system ごと止まっている時（inspect が読めない）は、何も出さない（一覧が出す）。
+ */
+export function schedulerDownNote(ctx: Pick<Context, 'exec' | 'state'>): string[] {
+  let mark: ReturnType<typeof readPath>;
+  try {
+    mark = readPath(permitsDir(ctx));
+  }
+  catch (e) {
+    return [`⚠ CPU の割り当ての道の印が読めない（${e instanceof Error ? e.message : String(e)}）。割り当てと回の命令は断られる。DevOps Engineer メンバーが roster heavy path で見る`, ''];
+  }
+  if (mark === undefined) return [];
+  const seen = inspectContainer(ctx, RESOURCE_SCHEDULER_CONTAINER, 5000);
+  if (seen.kind === 'unreadable' || (seen.kind === 'ok' && seen.value.running)) return [];
+  return [
+    `⚠ resource-scheduler（CPU の割り当てのサービス。${RESOURCE_SCHEDULER_CONTAINER}）が${seen.kind === 'missing' ? '無い' : '止まっている'}: 今はサービスの道（${mark.since} から）なので、CPU の割り当てと、手で流す cargo・vitest などの命令が始まらない（roster push の確かめは流れる）。DevOps Engineer メンバーが起こすか、長引くなら roster heavy path manual --stopped で手の道へ切り替える`,
+    '',
+  ];
+}
+
 /** #1: CEO の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、CEO が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
@@ -1236,6 +1262,10 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
   tagCache.clear();
+  if (options.check) {
+    const down = schedulerDownNote(ctx);
+    if (down.length > 0) ctx.print(down);
+  }
   /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
   let startsAllowed = false;
   const raised = new Set<string>();

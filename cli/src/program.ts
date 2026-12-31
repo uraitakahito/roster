@@ -449,7 +449,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--url <URL>', 'on の時の resource-scheduler の URL（無ければ http://127.0.0.1:8812。同じ host の中だけ）')
     .action(async (action: string | undefined, options: { url?: string }) => print(await heavyMirror(createContext(), action, options)));
   heavy.command('path [action]').description('CPU の割り当てと流した回を、誰が判じるか（道）を見る・切り替える。何も書かなければ今を見る（誰でも打てる）。service は手の道（host の file の仕組み）から、resource-scheduler が判じるサービスの道へ、manual はサービスの道から手の道へ切り替える（DevOps Engineer メンバーだけ。切り替えの間、ほかの命令は記録を書けない）')
-    .action(async (action: string | undefined) => print(await heavyPath(createContext(), action)));
+    .option('--stopped', 'manual と一緒に: サービスが応えない時。container が止まっている事を確かめ、DB を「手の道の間」にして記録を出す 2 行を出す（何も替えない）')
+    .option('--records <file>', 'manual --stopped と一緒に: 止めた container の DB から出した記録（resource-scheduler-server export の出力）で、手の道にする')
+    .action(async (action: string | undefined, options: { stopped?: boolean, records?: string }) => print(await heavyPath(createContext(), action, {}, options)));
   heavy.command('drop-bad').description('DevOps Engineer メンバーが、割り当ての記録の読めない行を 1 つ、鍵の中で消す（file を手で書かない。字は roster heavy list の「読めない行」から写す）')
     .requiredOption('--line <行>', '消す読めない行の字（roster heavy list の「読めない行」の 1 行をそのまま）')
     .action(async (options: { line: string }) => print(await heavyDropBad(createContext(), options)));

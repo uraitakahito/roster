@@ -975,7 +975,7 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 | `roster heavy list` | 過ぎていない割り当て（先の割り当ても。いつまでを過ぎても内の回が流れていて空いていない割り当ても）・1 回の上限を越えて流れ続けている回・今の 1 分の load を出す（読むだけ。誰でも打てる） |
 | `roster heavy drop-bad --line "<行>"` | DevOps Engineer メンバーだけが打てる。割り当ての記録の読めない行のうち、字の合う 1 つを鍵の中で消す（字は `roster heavy list` の「読めない行」から写す。行の終わりの空白は見ない。読めた割り当ては過ぎた物も残し、行は命令の形で書き直す（`permit`・`end`・`cancel` と同じ。別の名の種 `container` は `image` になる）。合う行が無ければ何も書かない。local-35） |
 | `roster heavy mirror [on\|off] [--url <URL>]` | 割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（下の「写しを resource-scheduler へ送る」）。`on`・`off` は DevOps Engineer メンバーだけが打てる。後ろに何も書かなければ誰でも打てて、控えを送ってから、送った数・断られた数・残りを出す |
-| `roster heavy path [service\|manual]` | 割り当てと流した回を誰が判じるか（道）を見る・切り替える。何も書かなければ今を見る（誰でも）。`service`・`manual` は DevOps Engineer メンバーだけ（下の「道を切り替える」） |
+| `roster heavy path [service\|manual] [--stopped] [--records <file>]` | 割り当てと流した回を誰が判じるか（道）を見る・切り替える。何も書かなければ今を見る（誰でも）。`service`・`manual` は DevOps Engineer メンバーだけ（下の「道を切り替える」） |
 | `roster heavy run -- <命令…>` | メンバーが手で流す重い命令を、メンバーの側の線に当ててから流し、記録に残す（下の「手で流す重い命令」） |
 | `roster heavy runs [--key <Key>] [--since <分>] [--slot <始まり>] [--json]` | `roster heavy run` が流した記録（と `roster push` の重い種の確かめの回。行は `push`。[push の前の確かめ](#push-の前の確かめroster-push)）を Key ごとに読む（読むだけ。誰でも打てる。既定は 60 分の内。`--slot` はその始まりの割り当ての内の回だけ） |
 | `roster heavy end <メンバーの Key> --from <始まり>` | DevOps Engineer メンバーだけが打てる。Key と始まりの両方が合う、始まった割り当ての行だけを消す（流すメンバーが早く止めた時・始めずに割り当てを返した時）。合う行が無ければ記録を書き替えず、その Key の今の行を出す |
@@ -1042,7 +1042,8 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 - **手の道へ**（`roster heavy path manual`。サービスが応える時）: 2 つの鍵を持ったまま、サービスを「手の道の間」にし（その後、サービスは何も出さない）、今効いている・先の割り当てを出して（`ExportRecords`）host の記録を置き換え、印を外す。流した回は、host の控えにもう在る（サービスが流れていると見ていて、host では流れていない回が在れば、数と Key を出す）。サービスが応えなければ何も替えない。
 - **途中で止まった時**（`roster heavy path` が「⚠ 食い違い」を出す）: 印はサービスの道なのに、サービスが「手の道の間」（命令は断られる）なら、`roster heavy path service` が外す所だけを済ませ、`roster heavy path manual` が手の道へ戻す。印は手の道なのに、サービスが判じているなら、`roster heavy path manual` がサービスを「手の道の間」に戻すだけをする（host の記録は替えない）。
 - 鍵を持つのは、鍵の中の呼び（1 度 1.5 秒まで・3 度まで）の間で、長くても 4.5 秒（ほかの命令が鍵を待つ 5 秒より短い）。その間、ほかの命令の記録の書き込みは待つ。
-- サービスが応えない時に、container を止めてから DB を「手の道の間」にして切り替える形は、この後の段で足す。
+- **手の道へ（サービスが応えない時）**（`roster heavy path manual --stopped`）: container（`resource-scheduler.box`）が止まっている事を確かめてから進む（動いていれば断る。遅いだけ・網が切れただけで生きているサービスが、後から割り当てを書かないように、先に止める。止まったと読むのは、状態が `stopped` の時と、container が無い時だけで、止まりかけは断る）。旗だけで打つと、何も替えずに、打つ 3 行を出す: (1) 同じ image の使い捨ての container で volume の DB を「手の道の間」にする（`roster infra run resource-scheduler -- container run --rm -v <volume>:/data … manual on --by <名>`）、(2) 記録を出す（`(umask 077; roster infra run resource-scheduler -- … export > <file>)`。記録はメンバーの名・命令の字・worktree の path を持つので、自分だけが読める file に出す）、(3) `roster heavy path manual --stopped --records <file>`。1・2 は共有の環境の手で、持ち主の DevOps Engineer メンバーが打つ（この命令は container を起こさない。共有の volume を的にする手は、素で打つと守りが止めるので、守りと記録を通す `roster infra run` の形で出す）。2 の file は、3 の後も消さずに残す（戻す時に、切り替えた時の DB の記録と照らす控えになる）。3 は、file が「手の道の間」にした後の記録（`manual` が真）で、出した時刻（`now`）が今のサービスの道に切り替えた時刻より後・出してから 15 分の内の時だけ、その割り当てで host の記録を置き換え、印を外す（前の切り替えの時の file で、今の割り当てを置き換えない）。3 が済むまで container を起こさない（起こすと 3 は断る）。container が無い時は、打つ行を出せないので、同じ形の 2 行を自分で組んで打ち、出した file を `--records` で渡す。元にするのは DB から出した記録で、host の控えではない。container を起こし直しても、DB は「手の道の間」のまま起きるので、戻す時は `roster heavy path service`。
+- **`roster setup --check` の頭の 1 行**: サービスの道の間に `resource-scheduler.box` が止まっている・無い時は、一覧より前に「⚠ resource-scheduler … が止まっている」の 1 行を出す（その間、割り当てと、手で流す cargo・vitest などの命令が始まらない）。手の道の間は出さない。
 
 ### 写しを resource-scheduler へ送る（roster heavy mirror）
 
