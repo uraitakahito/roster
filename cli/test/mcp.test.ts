@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -399,14 +400,10 @@ describe('stdio の server と役の限り（roles。AI-136）', () => {
       expect(await probeMcp({ command: file, env: {}, deny: [] }, {})).toEqual({ ok: true });
     });
     /** pid の process が居るか。 */
+    /** pid の process が居るか（片付け待ちの zombie は居ない物と見る。親が init に替わった子孫は、少し遅れて片付く）。 */
     const alive = (pid: number): boolean => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      }
-      catch {
-        return false;
-      }
+      const stat = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+      return stat !== '' && !stat.startsWith('Z');
     };
     test('答えてすぐ終わる server は つながる（exit が出力の読み切りより先に来ても）', async () => {
       const file = script('mcp', `read l\nprintf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{}}'\nexit 0`);
