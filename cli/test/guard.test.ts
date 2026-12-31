@@ -66,7 +66,7 @@ describe('splitCommands', () => {
     ['env -u FOO pkill -f x', ['pkill', '-f', 'x']],
     ['env -C /tmp pkill -f x', ['pkill', '-f', 'x']],
     ['env --chdir /tmp pkill -f x', ['pkill', '-f', 'x']],
-    ['env -i A=1 -- pkill -f x', ['pkill', '-f', 'x']],
+    ['env -i -- A=1 pkill -f x', ['pkill', '-f', 'x']],
     ['nice -n 5 pkill -f x', ['pkill', '-f', 'x']],
     ['nice -5 pkill -f x', ['pkill', '-f', 'x']],
     ['timeout 10 pkill -f x', ['pkill', '-f', 'x']],
@@ -238,6 +238,8 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
     ['sudo -u root bash -c \'container stop pagetray\'', ['pagetray']],
     ['fish -c \'container stop pagetray\'', ['pagetray']],
     ['ssh host \'container stop pagetray\'', ['pagetray']],
+    // env -S の字も、sh -c と同じに命令として開く（local-68）。
+    ['env -S \'container stop pagetray\'', ['pagetray']],
     // 書き出しは見ない。命令の置き換えの中は命令（t-y67q・t-wdgr）。
     ['roster file put x --reviewed --name callboard-x.png > log', []],
     ['roster file put x --reviewed --name callboard-x.png >& log', []],
@@ -253,7 +255,6 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
     ['echo \'container stop pagetray\' | sh', []],
     ['sh <(echo \'container stop pagetray\')', []],
     ['watch -n 5 \'container stop pagetray\'', []],
-    ['env -S \'container stop pagetray\'', []],
     ['su root -c \'container stop pagetray\'', []],
     ['trap \'container stop pagetray\' EXIT', []],
     ['echo \'container stop pagetray\' > /tmp/x.sh && chmod +x /tmp/x.sh && /tmp/x.sh', []],
