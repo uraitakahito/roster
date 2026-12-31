@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { guard } from '../src/commands/infra.ts';
 import { judge } from '../src/guard.ts';
-import { blenderCodeProblem, blenderListening, blenderMcpCall, blenderPortCommand, designDir, judgeBlenderMcp } from '../src/guard-blender-mcp.ts';
+import { blenderCodeProblem, blenderListening, blenderMcpCall, blenderPortCommand, blenderServerCommand, designDir, judgeBlenderMcp } from '../src/guard-blender-mcp.ts';
 import { world } from './helpers.ts';
 
 const HEAD = 'COMMAND   PID     USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME';
@@ -217,6 +217,39 @@ describe('(14) Bash から 9876 に繋ぐ字', () => {
     const asked = { command: 'nc 127.0.0.1 9876', role: 'software-engineer' as const, project: 'p', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date() };
     expect(judge(asked)).toMatchObject({ allow: false, reason: expect.stringMatching(/Blender の MCP の口（127\.0\.0\.1:9876）に Bash から繋ぐ命令は止めます/) as string });
     expect(judge({ ...asked, role: 'devops-engineer' }).allow).toBe(false);
+  });
+});
+
+describe('(14) Bash から blender-mcp を起こす命令', () => {
+  test.each([
+    'blender-mcp',
+    '/Users/me/.local/bin/blender-mcp',
+    'scripts/blender-mcp < req.jsonl',
+    'BLENDER_MCP_PORT=9876 blender-mcp',
+    'env BLENDER_MCP_HOST=127.0.0.1 blender-mcp',
+    'sh scripts/blender-mcp',
+    'uv tool run blender-mcp',
+    'uv run --with x blender-mcp',
+    'uvx blender-mcp',
+    'cd /r && ./scripts/blender-mcp',
+  ])('止める: %s', (command) => {
+    expect(blenderServerCommand(command)).toBe(true);
+  });
+
+  test.each([
+    'uv tool list',
+    'uv tool install --from git+https://example.invalid/blender_mcp@dbbf836#subdirectory=mcp blender-mcp',
+    'shellcheck scripts/blender-mcp',
+    'cat scripts/blender-mcp',
+    'git add scripts/blender-mcp',
+    'roster mcp check',
+  ])('通す: %s', (command) => {
+    expect(blenderServerCommand(command)).toBe(false);
+  });
+
+  test('judge が断る', () => {
+    const asked = { command: 'scripts/blender-mcp', role: 'visual-designer' as const, project: 'p', config: { infra: {}, trackers: { jira: [], github: [] } }, approvals: {}, now: new Date() };
+    expect(judge(asked)).toMatchObject({ allow: false, reason: expect.stringMatching(/Blender の MCP の server（blender-mcp）を Bash から起こす命令は止めます/) as string });
   });
 });
 

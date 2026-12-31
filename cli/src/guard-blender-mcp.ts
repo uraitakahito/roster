@@ -181,5 +181,32 @@ export function blenderPortCommand(command: string): boolean {
   return parts.some(part => PORT_WORD.test(part) && CONNECTS.test(part)) || (/\/dev\/(?:tcp|udp)\/[^\s/]+\/9876\b/.test(command));
 }
 
+/** MCP server の命令の名（uv tool で入れる物と、roster の scripts/blender-mcp）。 */
+const SERVER_NAME = 'blender-mcp';
+/** 次の語を動かす命令（この後ろの、旗でない語が動かす file）。 */
+const WRAPPERS = new Set(['sh', 'bash', 'zsh', 'dash', 'env', 'exec', 'nohup', 'time', 'command', 'uvx', 'npx']);
+
+/**
+ * Bash の命令が、Blender の MCP の server（blender-mcp）を起こすか（頭の語か、包む命令・uv tool run・uv run の後ろの語）。
+ * 起こした server は Claude Code の外で道具を出すので、optIn・roles・deny と guard の照らしを回れる（AI-136 の段 1 の review-7 の指摘 1）。版・入れた所を見るのは roster mcp check と uv tool list。
+ */
+export function blenderServerCommand(command: string): boolean {
+  return splitCommands(command).some((words) => {
+    const named = (w: string | undefined): boolean => w !== undefined && basename(w) === SERVER_NAME;
+    let i = 0;
+    for (;;) {
+      if (named(words[i])) return true;
+      const head = basename(words[i] ?? '');
+      if (head === 'uv' && (words[i + 1] === 'run' || (words[i + 1] === 'tool' && words[i + 2] === 'run'))) i += words[i + 1] === 'run' ? 2 : 3;
+      else if (WRAPPERS.has(head)) i += 1;
+      else return false;
+      while (i < words.length && ((words[i] ?? '').startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? ''))) i++;
+    }
+  });
+}
+
+/** Bash から blender-mcp を起こす命令を止めた訳。 */
+export const BLENDER_SERVER_REASON = `Blender の MCP の server（${SERVER_NAME}）を Bash から起こす命令は止めます。Claude Code の外で道具を出すので、許し（roster assign --mcp ${BLENDER_MCP}）・役の限り・止める道具と、guard の照らしを回れるためです（AI-136）。Blender は、許された Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります。つながるかは roster mcp check、入った版は uv tool list で見ます`;
+
 /** Bash で 9876 に繋ぐ字を止めた訳。 */
 export const BLENDER_PORT_REASON = `Blender の MCP の口（127.0.0.1:${BLENDER_MCP_PORT}）に Bash から繋ぐ命令は止めます。口に認証が無く、CEO の Blender に Python を流せるためです。Blender は、Director が許した Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります（AI-136）。待ち受けを見るだけなら lsof ${LSOF_ARGS.join(' ')}`;
