@@ -1201,7 +1201,7 @@ export async function reportIncident(ctx: Context, options: IncidentOptions): Pr
 /** 問いの命令が、返事の要らない字で断った時に勧める、メンバーの待たない送り方（t-9ncz）。 */
 const NOTE_ADVICE = '返事の要らない知らせは roster report note "<本文>" で送ってください（【note】。TPM メンバーへ届き、状態は替えない）。済んだ事は roster report done・merged、思わぬ出来事は roster report incident で。';
 const LEAD_NOTE_ADVICE = '返事の要らない知らせは roster report note "<本文>" で送ってください（【note】は Tech Lead メンバーでなく TPM メンバーへ届く）。Tech Lead メンバーへの済んだ事は roster report done・merged で。';
-const DEVOPS_ADVICE = 'CPU負荷が高い試しを早く終えた時は、何も送りません（protocol.md の「roster を動かす環境の負荷」）。止めた知らせ（--what "止めた: …"）は、返事の要らない字を除いて --what のまま送ってください。ほかの知らせは roster report note "<本文>"（【note】）で。';
+const DEVOPS_ADVICE = 'CPU負荷が高い試しを早く終えた時は、何も送らず roster heavy return で割り当てを返します（protocol.md の「roster を動かす環境の負荷」）。止めた知らせ（--what "止めた: …"）は、返事の要らない字を除いて --what のまま送ってください。ほかの知らせは roster report note "<本文>"（【note】）で。';
 
 /**
  * 返事の要らない知らせを、班の TPM メンバーへ送る（【note】。t-9ncz）。状態は替えない（問いでないので、作業中のまま）。課題に記録は書かない。

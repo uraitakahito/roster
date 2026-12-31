@@ -126,6 +126,7 @@ export const COMMANDS = [
   'heavy list',
   'heavy end',
   'heavy cancel',
+  'heavy return',
   'heavy drop-bad',
   'heavy mirror',
   'heavy run',

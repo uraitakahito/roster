@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { heavyEnd, heavyList, heavyPermit } from '../src/commands/heavy.ts';
+import { heavyEnd, heavyList, heavyPermit, heavyReturn } from '../src/commands/heavy.ts';
 import type { Context } from '../src/context.ts';
 import { BLENDER_RUN_SECONDS } from '../src/heavy-blender.ts';
 import { capSeconds, heldUntil, HOLD_AHEAD_MS, type HoldProcs, holdOf, IDLE_GRACE_MS, overCap, overCapRow, STOP_GRACE_SECONDS } from '../src/heavy-hold.ts';
@@ -291,5 +291,76 @@ describe('重なる相手・push を待たせる割り当て', () => {
     expect(holdingSlots([p], 't-bbbb', at(12))).toEqual([]);
     expect(holdingSlots([p], 't-bbbb', at(12), held)).toEqual([p]);
     expect(holdingSlots([p], 't-aaaa', at(12), held)).toEqual([]);
+  });
+});
+
+describe('流す側が、自分の割り当てを返す（roster heavy return）', () => {
+  const live = procsOf({ 7001: 'S1' });
+  const none = procsOf({});
+  /** t-aaaa のメンバーの ctx。 */
+  const member = (ctx: Context, key = 't-aaaa'): Context => ({ ...ctx, env: { ROSTER_KEY: key, ROSTER_ROLE: 'software-engineer' } });
+  const rows = (base: string): string[] => readPermits(base).permits.map(p => `${p.key} ${p.from}`);
+
+  test('始まった自分の割り当てを返すと、行が消え、次の割り当てがすぐ置ける', () => {
+    const { ctx, base } = setup();
+    give(base, 't-aaaa', 30);
+    clock.now = at(5);
+    const out = heavyReturn(member(ctx), {}, none);
+    expect(out[0]).toBe('返した（割り当てを終えた。この後の回は、割り当ての内として流れない）:');
+    expect(out[1]).toContain(`- ${utc(0)} 〜 ${utc(30)} | ai | t-aaaa`);
+    expect(rows(base)).toEqual([]);
+    expect(give(base, 't-bbbb', 20).kind).toBe('given');
+  });
+
+  test('ほかのメンバーの割り当ては返せない（自分の Key の行だけを見る）。Key の無い session・TPM 側は打てない', () => {
+    const { ctx, base } = setup();
+    give(base, 't-aaaa', 30);
+    clock.now = at(5);
+    expect(heavyReturn(member(ctx, 't-bbbb'), {}, none)[0]).toBe('返す割り当てが無い（t-bbbb の、始まって過ぎていない割り当ては無い。何も消していない）');
+    expect(heavyReturn(member(ctx, 't-bbbb'), { from: utc(0) }, none)[0]).toContain('返す割り当てが無い');
+    expect(rows(base)).toEqual([`t-aaaa ${utc(0)}`]);
+    expect(() => heavyReturn({ ...ctx, env: {} }, {}, none)).toThrow('名簿の Key を持つメンバーが、自分の CPU の割り当てを返す命令です');
+    expect(() => heavyReturn({ ...ctx, env: { ROSTER_KEY: 'tpm', ROSTER_ROLE: 'tpm' } }, {}, none)).toThrow('名簿の Key を持つメンバー');
+  });
+
+  test('内で始めた回が流れている間は返さない。終わりの行が付けば返せる', () => {
+    const { ctx, base } = setup();
+    give(base, 't-aaaa', 30);
+    seed(base, [run({ id: 'r1' })]);
+    clock.now = at(8);
+    expect(() => heavyReturn(member(ctx), {}, live)).toThrow('この割り当ての内で始めた回が、まだ流れている');
+    expect(rows(base)).toEqual([`t-aaaa ${utc(0)}`]);
+    // 流した heavy run が居なくなれば（親が止まった・終わりの行が欠けた）、流れていないと読んで返せる。
+    expect(heavyReturn(member(ctx), {}, none)[0]).toContain('返した');
+    expect(rows(base)).toEqual([]);
+  });
+
+  test('--from が無ければ、始まる前の割り当ては返さない。名指せば取り消す', () => {
+    const { ctx, base } = setup();
+    give(base, 't-aaaa', 30, { start: at(20).getTime() });
+    const out = heavyReturn(member(ctx), {}, none);
+    expect(out[0]).toBe('返す割り当てが無い（t-aaaa の、始まって過ぎていない割り当ては無い。何も消していない）');
+    expect(out[1]).toBe('t-aaaa の今の行（返すなら --from <始まり> で名指す）:');
+    expect(rows(base)).toEqual([`t-aaaa ${utc(20)}`]);
+    expect(heavyReturn(member(ctx), { from: utc(20) }, none)[0]).toBe('返した（始まる前の割り当てを取り消した）:');
+    expect(rows(base)).toEqual([]);
+    expect(() => heavyReturn(member(ctx), { from: 'きのう' }, none)).toThrow('UTC の形');
+  });
+
+  test('いつまでを過ぎても空いていない割り当て（内の回が流れている）は返せず、回が終われば、過ぎた割り当ては返す物が無い', () => {
+    const { ctx, base } = setup();
+    give(base, 't-aaaa', 10);
+    seed(base, [run({ id: 'r1' })]);
+    clock.now = at(12);
+    expect(() => heavyReturn(member(ctx), {}, live)).toThrow('まだ流れている');
+    expect(heavyReturn(member(ctx), {}, none)[0]).toContain('返す割り当てが無い');
+  });
+
+  test('push を待たせる印の付いた割り当てを返すと、知らせが要らない事を出す', () => {
+    const { ctx, base } = setup();
+    give(base, 't-aaaa', 30, { holdsPushes: true });
+    clock.now = at(5);
+    expect(heavyReturn(member(ctx), {}, none)).toContain('push を待たせる印も外れた（DevOps Engineer メンバーへの「止めた」の知らせは要らない）');
+    expect(holdingSlots(readPermits(base).permits, 't-bbbb', clock.now)).toEqual([]);
   });
 });

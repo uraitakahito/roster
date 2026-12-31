@@ -4,9 +4,9 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, permitStarted, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { permitShape, recordAnswer } from '../heavy-asks.ts';
-import { type HoldProcs, holdOf, overCap, overCapRow } from '../heavy-hold.ts';
+import { type HoldProcs, holdOf, overCap, overCapRow, runningIn } from '../heavy-hold.ts';
 import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, outboxNames, refusedCount } from '../heavy-mirror.ts';
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
@@ -133,10 +133,10 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   }
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
   recordAnswer(dir, { ...answered, how: ahead ? 'ahead' : 'permit', load1: load(), permit: permitShape(r.permit) }, ctx.now());
-  // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
+  // 印の付いた割り当ては、答えにもそう書く（流すメンバーが、早く終えたら返す割り当てだと分かるように）。
   const bounds = limitsWords(r.permit);
   const lightText = light ? `。軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった割り当ての回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
-  const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら「止めた」を知らせる）' : ''}`;
+  const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら roster heavy return で返す）' : ''}`;
   const answer = ahead
     ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
@@ -303,6 +303,52 @@ export const heavyEnd = (ctx: Context, key: string, options: { from: string }, p
  * 始まった枠は消さない（遅れた取り消しで、約束し直して流している最中の枠を消さない。heavy.ts の removePermit）。
  */
 export const heavyCancel = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs): string[] => remove(ctx, 'cancel', key, options.from, procs);
+
+/**
+ * 流す側が、自分の割り当てを返す（`roster heavy return [--from <始まり>]`。AI-130 の段 7）。名簿の Key を持つメンバーが、自分の Key の割り当てだけを返せる。
+ * 始まった割り当ては終えた物（end）、始まる前の割り当ては取り消した物（cancel）として行を消す（DevOps Engineer メンバーの end・cancel と同じ消し方。写しも同じ）。
+ * --from が無ければ、始まった割り当てが 1 つの時だけ、それを返す（先の割り当てを誤って返さない）。
+ * 内で始めた回がまだ流れている割り当ては返さない（返すと、流れている回を残したまま次の割り当てが置かれる）。返す物が無い時は、何も書かずに訳を出す。
+ */
+export function heavyReturn(ctx: Context, options: { from?: string }, procs: HoldProcs = hostProcs): string[] {
+  const key = keyOf(ctx.env);
+  if (key === undefined) throw new TpmError('roster heavy return は、名簿の Key を持つメンバーが、自分の CPU の割り当てを返す命令です（ほかのメンバーの割り当てを消すのは、DevOps Engineer メンバーの roster heavy end・cancel）');
+  const from = options.from === undefined ? undefined : utcTime(options.from);
+  if (options.from !== undefined && from === undefined) throw new TpmError(`--from に、返す割り当ての始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（答えに在った時刻。roster heavy list でも見られる）: ${JSON.stringify(options.from)}`);
+  const dir = permitsDir(ctx);
+  const held = holdOf(dir, ctx.now, procs);
+  const at = ctx.now();
+  const { permits, bad } = readPermits(dir);
+  const mine = permits.filter(p => p.key === key && permitBusy(p, at, held));
+  const picked = from === undefined ? mine.filter(p => permitStarted(p, at)) : mine.filter(p => utcTime(p.from) === from);
+  const [slot] = picked;
+  if (slot === undefined) {
+    return [
+      from === undefined
+        ? `返す割り当てが無い（${key} の、始まって過ぎていない割り当ては無い。何も消していない）`
+        : `返す割り当てが無い（${key} の過ぎていない割り当てに、${options.from ?? ''} に始まる物は無い。何も消していない）`,
+      ...(mine.length === 0 ? [] : [`${key} の今の行（返すなら --from <始まり> で名指す）:`, ...mine.map(permitRow)]),
+      ...badNote(dir, bad),
+    ];
+  }
+  if (picked.length > 1) throw new TpmError(['返していない: 始まった割り当てが 2 つ以上在る。返す物を --from <始まり> で名指してください:', ...picked.map(permitRow)].join('\n'));
+  const live = runningIn(slot, readRuns(dir), at, procs);
+  if (live.length > 0) {
+    throw new TpmError([
+      '返していない: この割り当ての内で始めた回が、まだ流れている。終わるのを待つか、止めてから打ち直してください:',
+      ...live.map(s => `- ${s.command}（${s.at.slice(0, 19)}Z から${s.pid === undefined ? '' : `・heavy run の pid ${s.pid}`}）`),
+    ].join('\n'));
+  }
+  const started = permitStarted(slot, at);
+  const { removed, bad: left } = removePermit(dir, started ? 'end' : 'cancel', { key, from: utcTime(slot.from) ?? Date.parse(slot.from) }, ctx.now, undefined, held);
+  if (removed.length === 0) return ['返していない: 読んだ後に、その割り当ての行が変わった（何も消していない）。roster heavy list で見て、要るなら打ち直す', ...badNote(dir, left)];
+  return [
+    started ? '返した（割り当てを終えた。この後の回は、割り当ての内として流れない）:' : '返した（始まる前の割り当てを取り消した）:',
+    ...removed.map(permitRow),
+    ...(removed.some(p => p.holdsPushes === true) ? ['push を待たせる印も外れた（DevOps Engineer メンバーへの「止めた」の知らせは要らない）'] : []),
+    ...badNote(dir, left),
+  ];
+}
 
 /** end と cancel の中身。 */
 function remove(ctx: Context, removal: Removal, key: string, fromText: string, procs: HoldProcs): string[] {
