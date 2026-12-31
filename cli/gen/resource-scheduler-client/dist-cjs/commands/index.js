@@ -18,6 +18,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 __exportStar(require("./AskPermitCommand"), exports);
 __exportStar(require("./BeatRunCommand"), exports);
 __exportStar(require("./BeginRunCommand"), exports);
+__exportStar(require("./BeginShotCommand"), exports);
 __exportStar(require("./EndRunCommand"), exports);
 __exportStar(require("./ExportRecordsCommand"), exports);
 __exportStar(require("./GetHealthCommand"), exports);

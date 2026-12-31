@@ -5,9 +5,12 @@
 // 送るのは heavy-mirror.ts（鍵の外・命令の終わり）。ここは file を書くだけで、網は使わない（guard の中でも呼ばれる。guard は送らずに終わる）。
 // 写しを送るかは、記録の隣の印（resource-scheduler.jsonc）で決まる。印が無ければ何も控えない（試験と、サービスの無い環境）。
 // 印を置く・外すのは DevOps Engineer メンバー（roster heavy mirror on・off）。
+// サービスの道（道の印 heavy-path.ts が在る間。AI-130 の段 9b）では、判じと書きはサービスがするので、控えるのは host が判じて流した回
+// （roster push の確かめの回・守りが素で通した回）と、サービスへまだ届いていない「回の終わり」だけ（servicePart）。送り先は道の印の URL。
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Permit, Removal } from './heavy.ts';
+import { readPath } from './heavy-path.ts';
 import type { RunEnd, RunStart } from './heavy-runs.ts';
 import { parseJsonc } from './jsonc.ts';
 
@@ -77,10 +80,66 @@ export interface RunCopy {
   built?: number
 }
 
-/** 送る物 1 件（resource-scheduler の ImportRecords の入力。割り当てを先に、回を後に入れる）。 */
+/** サービスが始まりを記した回の終わり（resource-scheduler の EndRun の入力。サービスの道の間に控える）。 */
+export interface EndCopy {
+  id: string
+  /** 回が終わった時刻（遅れて送る時も、host が見た時刻を添える）。 */
+  ended: string
+  seconds: number
+  status?: number
+  signal?: string
+  stopped?: string
+  stuck?: boolean
+  built?: number
+}
+
+/**
+ * 送る物 1 件。permits・runs は resource-scheduler の ImportRecords の入力（割り当てを先に、回を後に入れる）。
+ * end は EndRun で送る「回の終わり」（1 件に 1 つ。permits・runs とは同じ件に入れない）。
+ */
 export interface MirrorEntry {
   permits?: PermitCopy[]
   runs?: RunCopy[]
+  end?: EndCopy
+}
+
+/** 送る物が空か。 */
+export const emptyEntry = (entry: MirrorEntry): boolean => (entry.permits ?? []).length === 0 && (entry.runs ?? []).length === 0 && entry.end === undefined;
+
+/**
+ * サービスの道の間に送ってよい分だけにする: host が判じて流した回（push の確かめ・素の回）と、回の終わり。
+ * 割り当てと、ほかの回（サービスが判じて記した回）は落とす（サービスは、判じを通らない割り当てと回を受けない）。
+ */
+export function servicePart(entry: MirrorEntry): MirrorEntry {
+  const runs = (entry.runs ?? []).filter(r => r.mode === 'push' || r.mode === 'raw');
+  return { ...(runs.length === 0 ? {} : { runs }), ...(entry.end === undefined ? {} : { end: entry.end }) };
+}
+
+/** 手の道の間に送ってよい分だけにする: 割り当てと回の写し（回の終わりは、サービスの道の物なので落とす。終わりの行は host の記録に在る）。 */
+export function manualPart(entry: MirrorEntry): MirrorEntry {
+  return { ...(entry.permits === undefined ? {} : { permits: entry.permits }), ...(entry.runs === undefined ? {} : { runs: entry.runs }) };
+}
+
+/** 回の終わりの行を、サービスへ送る形にする。 */
+export function endCopy(end: RunEnd): EndCopy {
+  return {
+    id: end.id,
+    ended: end.end,
+    seconds: Number.isFinite(end.seconds) && end.seconds >= 0 ? end.seconds : 0,
+    ...(end.status === null ? {} : { status: end.status }),
+    ...(end.signal === undefined ? {} : { signal: oneLine(end.signal, TEXT_MAX, '?') }),
+    ...(end.stopped === undefined ? {} : { stopped: oneLine(end.stopped, TEXT_MAX, '?') }),
+    ...((end.stuck ?? []).length === 0 ? {} : { stuck: true }),
+    ...(end.built === undefined || !Number.isFinite(end.built) || end.built < 0 ? {} : { built: end.built }),
+  };
+}
+
+/** 写しの送り先。service は、サービスの道か（道の印の URL）。印が 2 つとも無ければ undefined（送らない）。読めない道の印は断る（readPath）。 */
+export function mirrorTarget(dir: string): { url: string, service: boolean } | undefined {
+  const path = readPath(dir);
+  if (path !== undefined) return { url: path.url, service: true };
+  const mark = readMark(dir);
+  return mark === undefined ? undefined : { url: mark.url, service: false };
 }
 
 /** 印を読む。無い・読めない・形が違う時は undefined（写しを送らない）。 */
@@ -194,13 +253,15 @@ export function takeQueued(): string[] {
 let serial = 0;
 
 /**
- * 送る物を 1 件控える（印が在る時だけ）。記録の鍵の中で呼ぶ。誤りは投げない（写しの控えで、記録の書き込みを落とさない。
- * 控えられなかった物は送られず、file と写しを照らす時に見える）。
+ * 送る物を 1 件控える（写しの印か道の印が在る時だけ。道に合う分だけを控える）。記録の鍵の中で呼ぶ。
+ * 誤りは投げない（写しの控えで、記録の書き込みを落とさない。控えられなかった物は送られず、file と写しを照らす時に見える）。
  */
-export function queueMirror(dir: string, entry: MirrorEntry): void {
-  if ((entry.permits ?? []).length === 0 && (entry.runs ?? []).length === 0) return;
+export function queueMirror(dir: string, given: MirrorEntry): void {
   try {
-    if (readMark(dir) === undefined) return;
+    const target = mirrorTarget(dir);
+    if (target === undefined) return;
+    const entry = target.service ? servicePart(given) : manualPart(given);
+    if (emptyEntry(entry)) return;
     const box = join(dir, MIRROR_OUTBOX);
     mkdirSync(box, { recursive: true });
     serial += 1;

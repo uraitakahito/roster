@@ -853,7 +853,115 @@ export interface BeginRunOutput {
   run?: Run | undefined;
 
   /**
-   * 回が使う自分の割り当て（割り当ての内の時）。
+   * 回が使う自分の割り当て（割り当ての内の時）。始めない時も、判じに使った自分の割り当てが在れば入る
+   * （種の合わない割り当ては、`refusal` の `offKind`）。
+   * @public
+   */
+  permit?: Permit | undefined;
+
+  /**
+   * 始めない訳（`no` の時）。
+   * @public
+   */
+  refusal?: Refusal | undefined;
+
+  /**
+   * 同じ `id` の送り直しで、前に記した回を返した。
+   * @public
+   */
+  replayed: boolean | undefined;
+
+  /**
+   * 判じた時の今。
+   * @public
+   */
+  now: Date | undefined;
+}
+
+/**
+ * @public
+ */
+export interface BeginShotInput {
+  /**
+   * 回の id（英数字と `-` の 8 字から 64 字。呼ぶ側が回ごとに作る）。
+   * @public
+   */
+  id: string | undefined;
+
+  key: string | undefined;
+  project: string | undefined;
+  role?: string | undefined;
+  /**
+   * 命令の字（記録に残す）。
+   * @public
+   */
+  command: string | undefined;
+
+  /**
+   * 撮りを打った folder（記録に残す）。
+   * @public
+   */
+  worktree: string | undefined;
+
+  /**
+   * 撮りの型（開く共有の口。記録に残す）。
+   * @public
+   */
+  shape: string | undefined;
+
+  /**
+   * 呼ぶ側が host で読んだ 1 分の load。
+   * @public
+   */
+  load1: number | undefined;
+
+  /**
+   * 軽い割り当ての内では起こせない形なら、その訳（裏で動き続ける Chrome）。
+   * @public
+   */
+  lightProblem?: string | undefined;
+
+  /**
+   * 終わりの知らせが無いまま、process が居ないと host が確かめた回。判じの前に、終わった回にする。
+   * @public
+   */
+  gone?: GoneRun[] | undefined;
+
+  pid?: number | undefined;
+  pidStarted?: string | undefined;
+  /**
+   * 判じに使う線の値の組。正は呼ぶ側（roster）の定数で、resource-scheduler は受けた組を覚える。
+   * 判じる操作は、この組を一緒に受け、覚えた組と違えば 409 `LinesMismatch` で断る（呼ぶ者ごとに違う値で判じない）。
+   * どの値も 1 以上。
+   * @public
+   */
+  lines: Lines | undefined;
+
+  /**
+   * 呼ぶ者の名（記録に残す）。
+   * @public
+   */
+  by: string | undefined;
+}
+
+/**
+ * @public
+ */
+export interface BeginShotOutput {
+  /**
+   * 回を始めてよいかの結果。
+   * @public
+   */
+  outcome: BeginOutcome | undefined;
+
+  /**
+   * 記した回（`go` の時）。
+   * @public
+   */
+  run?: Run | undefined;
+
+  /**
+   * 撮りが使う自分の割り当て（割り当ての内の時）。始めない時も、判じに使った自分の割り当てが在れば入る。
    * @public
    */
   permit?: Permit | undefined;
@@ -918,6 +1026,13 @@ export interface EndRunInput {
    * @public
    */
   by: string | undefined;
+
+  /**
+   * 回が終わった時刻（呼ぶ側が、終わりを遅れて送る時に添える。今より後なら今に、回の始まりより前なら始まりにする）。無ければ、呼びを受けた今。
+   * 流れている回の読みと、割り当てを空けない時刻は、この時刻で決まる。
+   * @public
+   */
+  ended?: Date | undefined;
 }
 
 /**

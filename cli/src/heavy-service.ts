@@ -8,12 +8,18 @@
 //     初めの呼びから終わりの呼びまでの間）なら、置けたと読む。
 //   - 呼びが通るたびに、host の控え（load-permits.md。待てない所が同期で読む写し）を書き直す:
 //     読むは全部を置き換え、置く・消すは 1 行を足す・消す（heavy.ts の copyPermits）。
-//   - 流した回は、まだサービスに頼まない（回の裏は、この段の続きで足す）。回を読む・終えるのは host の記録、始めるのは断る
-//     （手の道で始めた回が流れている間にサービスの道へ替わっても、終わりの行は host の記録に残る）。
+//   - 回を始める判じは、呼び手が渡した頼み方（viaService）でサービスに頼む。サービスが始めてよいと答えた回の始めの行と、
+//     終わりの行は、host の控え（heavy-runs.jsonl）にも書く（待てない所と、人に見せる読みが、今までどおり host から読む）。
+//   - 回の終わりは、サービスへ送る物に控えて、命令の終わりに送る（EndRun。送れなければ控えに残り、次に送る時に先に送る。
+//     host の終わった時刻を添える）。手の道で始めた回の終わりも同じに控える（サービスは、知らない回の終わりを受け流す）。
+//   - 判じる呼び（割り当てを置く・消す、回を始める）の前に、控えを先に送る（3 秒で切り、送れなくても呼びは続ける。
+//     届いていない「回の終わり」と素の回を、判じの前にサービスへ届けるため）。
 import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { resourceSchedulerApi, sendOnce, type Sent } from './clients.ts';
 import { copyPermits, type Permit, type PermitResult, type Removal } from './heavy.ts';
 import { schedulerLines } from './heavy-lines.ts';
+import { flushMirror, mirrorSend } from './heavy-mirror.ts';
+import { endCopy, queueMirror } from './heavy-outbox.ts';
 import type { HeavyRecords, HostRecords, PlaceAsk } from './heavy-records.ts';
 import { RESOURCE_SCHEDULER_TIMEOUT_MS, resourceSchedulerClient } from './resource-scheduler.ts';
 import { TpmError } from './skill-sets.ts';
@@ -22,8 +28,26 @@ import { TpmError } from './skill-sets.ts';
 export const SERVICE_RETRY_MS = 3000;
 /** 初めの呼びから、聞き直しをやめるまでの長さ（ms）。 */
 export const SERVICE_WAIT_MS = 30_000;
+/** 判じる呼びの前に、控えを送るのに使う長さの上限（ms）。 */
+export const SERVICE_FLUSH_MS = 3000;
 /** 置く者・消す者の名（サービスの記録に残る）。 */
 const BY = 'roster';
+
+/** サービスが長さ（SERVICE_WAIT_MS）の内に応えなかった（答えの届かなかった呼びが、サービスの側で通ったかは分からない）。 */
+export class ServiceSilent extends TpmError {}
+
+/** サービスの裏で回を始める時に、呼び手へ渡す口。 */
+export interface ServiceWay {
+  /** サービスの URL。 */
+  url: string
+  /**
+   * 判じる操作を 1 つ呼ぶ。応えなければ聞き直し、長さの内に答えが届かなければ undefined を返す
+   * （呼びが通ったかは分からない。呼び手は始めずに断り、giveUp で「始めなかった」を控える）。ほかの断りは投げる。
+   */
+  ask<O>(what: string, send: (client: ResourceScheduler.ResourceSchedulerClient, options: { abortSignal: AbortSignal }) => Promise<O>): Promise<O | undefined>
+  /** 答えの届かなかった始めの id の「回の終わり（始めなかった）」を、サービスへ送る物に控える（届いていた時に、流れている回として残さない）。 */
+  giveUp(id: string, now: Date): void
+}
 
 /** サービスの裏が使う物（試験で替える）。 */
 export interface ServiceDeps {
@@ -76,7 +100,7 @@ async function call<O>(url: string, deps: ServiceDeps, what: string, send: (clie
       throw new TpmError(`${what}をしていません: resource-scheduler が断りました（${sent.code} ${sent.message}）`);
     }
     if (deps.clock() - began + SERVICE_RETRY_MS > SERVICE_WAIT_MS) {
-      throw new TpmError(`${what}をしていません: resource-scheduler（${url}）が ${SERVICE_WAIT_MS / 1000} 秒応えません。DevOps Engineer メンバーが手の道へ切り替えるのを待ってください（まだ知らせていなければ roster ask devops --urgent で知らせる）。答えの届かなかった呼びが、サービスの側で通ったかは分かりません（応えるようになったら roster heavy list で確かめる）`);
+      throw new ServiceSilent(`${what}をしていません: resource-scheduler（${url}）が ${SERVICE_WAIT_MS / 1000} 秒応えません。DevOps Engineer メンバーが手の道へ切り替えるのを待ってください（まだ知らせていなければ roster ask devops --urgent で知らせる）。答えの届かなかった呼びが、サービスの側で通ったかは分かりません（応えるようになったら roster heavy list で確かめる）`);
     }
     retried = true;
     await deps.sleep(SERVICE_RETRY_MS);
@@ -100,6 +124,10 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
   const notYet = (what: string): never => {
     throw new TpmError(`この版の roster は、サービスの道で${what}操作をまだ持ちません（AI-130 の段 9b の続きで足す）。サービスの道の印（DevOps Engineer メンバーが置く）が、この版より先に置かれています。DevOps Engineer メンバーに知らせてください（roster ask devops）`);
   };
+  // 判じる呼びの前に、控え（届いていない回の終わり・素の回）を先に送る。送れなくても、呼びは続ける。
+  const flush = async (): Promise<void> => {
+    await flushMirror(dir, mirrorSend(deps.make), SERVICE_FLUSH_MS);
+  };
   const permits = async (now: () => Date): Promise<{ permits: Permit[], bad: string[] }> => {
     const { out } = await call(url, deps, '割り当ての読み', (client, options) => client.send(new api.ListPermitsCommand({}), options));
     const all = (out.permits ?? []).map(permitOf);
@@ -109,9 +137,10 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
   return {
     host,
     permits: () => permits(() => new Date(deps.clock())),
-    // 流した回は、まだ host の記録が持つ（始める・終えるを host が書く間）。
+    // 流した回は、host の控えから読む（サービスが始めてよいと答えた回の行も、host に書いてある）。
     runs: () => Promise.resolve(host.readRuns()),
     place: async (ask, now, load) => {
+      await flush();
       const firstAsked = now().getTime();
       const load1 = load?.();
       const { out, retried } = await call(url, deps, '割り当て', (client, options) => client.send(new api.PlacePermitCommand({
@@ -143,6 +172,7 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
       return result;
     },
     remove: async (removal: Removal, slot, now) => {
+      await flush();
       const { out, retried } = await call(url, deps, '割り当ての消し', (client, options) => client.send(new api.RemovePermitCommand({ key: slot.key, from: new Date(slot.from), how: removal, by: BY }), options));
       if (out.removed === true && out.permit !== undefined) {
         copyPermits(dir, { removed: slot }, now);
@@ -153,8 +183,29 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
       return { removed: [], bad: [], ...(retried ? { unsure: true as const } : {}) };
     },
     dropBad: () => Promise.reject(new TpmError('サービスの道では、割り当ての記録に読めない行はありません（記録はサービスの DB）。host の控えの読めない行は、roster heavy list を打つと、サービスの今の割り当てで置き換わって消えます')),
-    begin: () => Promise.resolve(notYet('回を始める')),
-    // 回はまだ host が持つので、終わりの行は host の記録に書く（手の道で始めた回の終わりを失わない）。
-    end: (now, row) => Promise.resolve(host.appendRun(now, row)),
+    begin: async (now, decide, viaService) => {
+      if (viaService === 'host') return host.withRuns(now, decide);
+      if (viaService === undefined) return notYet('この回を始める');
+      await flush();
+      return viaService({
+        url,
+        ask: async (what, send) => {
+          try {
+            return (await call(url, deps, what, send)).out;
+          }
+          catch (e) {
+            if (e instanceof ServiceSilent) return undefined;
+            throw e;
+          }
+        },
+        giveUp: (id, now) => queueMirror(dir, { end: { id, ended: now.toISOString(), seconds: 0, stopped: '始めなかった（始める呼びの答えが届かなかった）' } }),
+      });
+    },
+    // 終わりの行は host の控えに書き（手の道で始めた回の終わりも失わない）、サービスへ送る物に控える。
+    end: (now, row) => {
+      host.appendRun(now, row);
+      queueMirror(dir, { end: endCopy(row) });
+      return Promise.resolve();
+    },
   };
 }

@@ -7,12 +7,15 @@
 //   - そのほかの誤りの答え（404・401・403・429・5xx）は、直れば通るので、そこでやめて控えを残す（訳を roster heavy mirror が出す）。
 //   - guard（Bash の前の hook）は控えるだけで送らない（mirrorDropped。次に送る命令が、書いた順で先に送る）。
 //   - 流れている回は、60 秒ごとに心拍を送る（控えを送り切った時だけ。心拍は控えない）。
+// サービスの道（道の印が在る間。AI-130 の段 9b）では、送り先は道の印の URL で、送るのは host が判じて流した回（push の確かめ・素の回。
+// ImportRecords）と、届いていない「回の終わり」（EndRun）だけ。手の道の間に控えた割り当てと回の写しは、送らずに控えから外す
+// （サービスは受けない。切り替えの前に送り切るのは、切り替えの命令の仕事）。流れている回の心拍は BeatRun で送る。
 // 送りは鍵（resource-scheduler-outbox.lock）を持った 1 つの process だけがする（2 つが同じ控えを並べて送ると、順が入れ替わりうる）。
 import { appendFileSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { resourceSchedulerApi, sendOnce } from './clients.ts';
-import { type MirrorEntry, MIRROR_OUTBOX, type PermitCopy, readMark, type RunCopy, runCopy, takeQueued } from './heavy-outbox.ts';
+import { emptyEntry, manualPart, type MirrorEntry, MIRROR_OUTBOX, mirrorTarget, type PermitCopy, type RunCopy, runCopy, servicePart, takeQueued } from './heavy-outbox.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { RESOURCE_SCHEDULER_TIMEOUT_MS, resourceSchedulerClient } from './resource-scheduler.ts';
 import { recordsOf } from './heavy-records.ts';
@@ -57,14 +60,23 @@ const runInput = (r: RunCopy): ResourceScheduler.RunRecord => ({
 
 /** 生成した client で 1 件送る口。make は client を作る関数（試験は偽の HTTP を持つ client を作る物を渡す）。 */
 export const mirrorSend = (make: (url: string) => ResourceScheduler.ResourceSchedulerClient = url => resourceSchedulerClient(url)): MirrorSend => async (url, entry) => {
-  const sent = await sendOnce(
-    () => make(url),
-    (client, options) => client.send(new (resourceSchedulerApi().ImportRecordsCommand)({ by: BY, permits: (entry.permits ?? []).map(permitInput), runs: (entry.runs ?? []).map(runInput) }), options),
-    { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が ImportRecords を持たない（resource-scheduler の版が古い）' },
-  );
+  const api = resourceSchedulerApi();
+  const end = entry.end;
+  const sent = end === undefined
+    ? await sendOnce(
+        () => make(url),
+        (client, options) => client.send(new api.ImportRecordsCommand({ by: BY, permits: (entry.permits ?? []).map(permitInput), runs: (entry.runs ?? []).map(runInput) }), options),
+        { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が ImportRecords を持たない（resource-scheduler の版が古い）' },
+      )
+    // 回の終わり: サービスが始まりを記した回を終える（知らない id・もう終わった回にも 200 で答えるので、送り直しても 2 度は記さない）。
+    : await sendOnce(
+        () => make(url),
+        (client, options) => client.send(new api.EndRunCommand({ ...end, ended: date(end.ended), by: BY }), options),
+        { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が EndRun を持たない（resource-scheduler の版が古い）' },
+      );
   if (sent.kind === 'ok') return 'sent';
   if (sent.kind === 'down' || sent.code === 503) return 'down';
-  // 409 は「手の道の間」でない（NotManualMode）。記録の誤りでなく、サービスの今の状態なので、控えを残す。
+  // 409 は、サービスの今の道が、送る物と合わない（記録の写しは NotManualMode、回の終わりは ManualMode）。記録の誤りでなく、サービスの今の状態なので、控えを残す。
   if (sent.code === 409) return 'held';
   // 形の誤りだけを外す。ほかの番号は、サービスや設定が直れば通るので残す（外すと、写しが欠けたまま送り直す道が無い）。
   if (sent.code === 400 || sent.code === 422) return { refused: `${sent.code} ${sent.message}` };
@@ -127,7 +139,14 @@ function takeFlushLock(lock: string): string | undefined {
  * 送る間に足された控えも続けて送り、控えが空になるか、送れなくなるか、limitMs を過ぎたら終わる。
  */
 export async function flushMirror(dir: string, send: MirrorSend = mirrorSend(), limitMs: number = FLUSH_MS, now: () => Date = () => new Date()): Promise<Flushed> {
-  const mark = readMark(dir);
+  let mark: ReturnType<typeof mirrorTarget>;
+  try {
+    mark = mirrorTarget(dir);
+  }
+  catch (e) {
+    // 道の印が読めない間は、どちらの道の物も送らない（控えは残る）。
+    return { state: 'error', sent: 0, refused: 0, left: outboxNames(dir).length, reason: e instanceof Error ? e.message : String(e) };
+  }
   if (mark === undefined) return { state: 'off', sent: 0, refused: 0, left: 0 };
   if (outboxNames(dir).length === 0) return { state: 'done', sent: 0, refused: 0, left: 0 };
   const lock = join(dir, MIRROR_LOCK);
@@ -163,6 +182,12 @@ export async function flushMirror(dir: string, send: MirrorSend = mirrorSend(), 
           refuse(name, `控えの file を読めない（${e instanceof Error ? e.message : String(e)}）`);
           continue;
         }
+        // 今の道に合う分だけを送る（控えた後に道が替わった物）。合う分が無い控えは、送らずに外す。
+        entry = mark.service ? servicePart(entry) : manualPart(entry);
+        if (emptyEntry(entry)) {
+          rmSync(join(dir, MIRROR_OUTBOX, name), { force: true });
+          continue;
+        }
         const r = await send(mark.url, entry);
         if (r === 'down' || r === 'held') return end(r);
         if (typeof r === 'object' && 'kept' in r) return end('error', r.kept);
@@ -185,8 +210,9 @@ export async function flushMirror(dir: string, send: MirrorSend = mirrorSend(), 
 /** 流れている回の心拍を 1 度送る（控えを送り切った時だけ。順を保つ）。終わった回・記録に無い回には送らない。誤りは投げない。 */
 export async function beatMirror(dir: string, id: string, send: MirrorSend = mirrorSend(), now: () => Date = () => new Date()): Promise<void> {
   try {
-    const mark = readMark(dir);
-    if (mark === undefined) return;
+    const mark = mirrorTarget(dir);
+    // サービスの道の心拍は、下の beating が BeatRun で送る。
+    if (mark === undefined || mark.service) return;
     if ((await flushMirror(dir, send, FLUSH_MS, now)).state !== 'done') return;
     const runs = recordsOf(dir).host.readRuns();
     const start = runs.starts.find(s => s.id === id);
@@ -205,12 +231,44 @@ const inFlight = new Set<Promise<unknown>>();
 const BUSY_RETRIES = 3;
 const BUSY_WAIT_MS = 200;
 
+/** サービスの道の心拍を 1 度送る口（試験で替える）。idle は、cargo run が組み終えて自分の binary を流しているだけか。誤りは投げない。 */
+export type BeatSend = (url: string, id: string, idle: boolean) => Promise<void>;
+
+/** 生成した client で心拍を送る口。答えの `stop` は使わない（軽い割り当ての回の止めは、host の見張りがする）。 */
+export const beatSend = (make: (url: string) => ResourceScheduler.ResourceSchedulerClient = url => resourceSchedulerClient(url)): BeatSend => async (url, id, idle) => {
+  try {
+    await sendOnce(
+      () => make(url),
+      (client, options) => client.send(new (resourceSchedulerApi().BeatRunCommand)({ id, ...(idle ? { idle: true } : {}) }), options),
+      { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が BeatRun を持たない（resource-scheduler の版が古い）' },
+    );
+  }
+  catch {
+    // 心拍は、送れなければ次の回に送る。
+  }
+};
+
 /**
  * 回が流れている間、everyMs ごとに心拍を送る。返す関数を呼ぶと止まる（回が終わった時に呼ぶ）。
  * 初めに 1 度、控えを送る（始めの行を、回が終わるのを待たずにサービスへ届ける）。印が無ければ何もしない。
+ * サービスの道では、心拍を BeatRun で送る（service の beat。idle は、その時に組み終えているか）。
  */
-export function beating(dir: string, id: string, send: MirrorSend = mirrorSend(), everyMs: number = BEAT_MS, now: () => Date = () => new Date()): () => void {
-  if (readMark(dir) === undefined) return () => undefined;
+export function beating(dir: string, id: string, send: MirrorSend = mirrorSend(), everyMs: number = BEAT_MS, now: () => Date = () => new Date(), service?: { beat: BeatSend, idle: () => boolean }): () => void {
+  let mark: ReturnType<typeof mirrorTarget>;
+  try {
+    mark = mirrorTarget(dir);
+  }
+  catch {
+    return () => undefined;
+  }
+  if (mark === undefined) return () => undefined;
+  const { url } = mark;
+  const beat = mark.service
+    ? async (): Promise<void> => {
+      await flushMirror(dir, send, FLUSH_MS, now);
+      await service?.beat(url, id, service.idle());
+    }
+    : (): Promise<void> => beatMirror(dir, id, send, now);
   let busy = false;
   const once = (work: () => Promise<unknown>): void => {
     if (busy) return;
@@ -222,7 +280,7 @@ export function beating(dir: string, id: string, send: MirrorSend = mirrorSend()
     inFlight.add(running);
   };
   once(() => flushMirror(dir, send, FLUSH_MS, now));
-  const timer = setInterval(() => once(() => beatMirror(dir, id, send, now)), everyMs);
+  const timer = setInterval(() => once(beat), everyMs);
   // 心拍の輪だけで、命令の process を生かし続けない。
   timer.unref();
   return () => clearInterval(timer);

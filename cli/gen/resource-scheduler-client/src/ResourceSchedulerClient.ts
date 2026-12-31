@@ -62,6 +62,7 @@ import {
 import type { AskPermitCommandInput, AskPermitCommandOutput } from "./commands/AskPermitCommand";
 import type { BeatRunCommandInput, BeatRunCommandOutput } from "./commands/BeatRunCommand";
 import type { BeginRunCommandInput, BeginRunCommandOutput } from "./commands/BeginRunCommand";
+import type { BeginShotCommandInput, BeginShotCommandOutput } from "./commands/BeginShotCommand";
 import type { EndRunCommandInput, EndRunCommandOutput } from "./commands/EndRunCommand";
 import type { ExportRecordsCommandInput, ExportRecordsCommandOutput } from "./commands/ExportRecordsCommand";
 import type { GetHealthCommandInput, GetHealthCommandOutput } from "./commands/GetHealthCommand";
@@ -103,6 +104,7 @@ export type ServiceInputTypes =
   | AskPermitCommandInput
   | BeatRunCommandInput
   | BeginRunCommandInput
+  | BeginShotCommandInput
   | EndRunCommandInput
   | ExportRecordsCommandInput
   | GetHealthCommandInput
@@ -134,6 +136,7 @@ export type ServiceOutputTypes =
   | AskPermitCommandOutput
   | BeatRunCommandOutput
   | BeginRunCommandOutput
+  | BeginShotCommandOutput
   | EndRunCommandOutput
   | ExportRecordsCommandOutput
   | GetHealthCommandOutput

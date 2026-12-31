@@ -1,0 +1,290 @@
+// smithy-typescript generated code
+import type { MetadataBearer as __MetadataBearer } from "@smithy/types";
+
+import { _ep0, _mw0, command } from "../commandBuilder";
+import type { BeginShotInput, BeginShotOutput } from "../models/models_0";
+import { BeginShot$ } from "../schemas/schemas_0";
+
+/**
+ * @public
+ */
+export type { __MetadataBearer };
+/**
+ * @public
+ *
+ * The input for {@link BeginShotCommand}.
+ */
+export interface BeginShotCommandInput extends BeginShotInput {}
+/**
+ * @public
+ *
+ * The output of {@link BeginShotCommand}.
+ */
+export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBearer {}
+
+/**
+ * 撮り（共有の口を開く Chrome）を始めてよいかを判じ、よければ始まりを記す。記した回の種の字は `shot`。
+ * 心拍と終わりは、ほかの回と同じ（`BeatRun`・`EndRun`）。
+ *
+ * - 自分の割り当ては、種の欄を見ずに引く（撮りは割り当ての種に書かない）。割り当ての回数にも数えない。
+ * - 軽い割り当ての内: `lightProblem` が在れば流さない（`lightShape`）。軽い割り当ての内の撮りが、ほかに流れていれば
+ *   待たせる（`busyKind`。2 つの割り当てを通じて、撮りは同時に 1 つ）。重なる間は、load が線以上なら待たせる（`lightLoad`）。
+ * - 割り当ての内: 前の割り当てが空いていなければ待たせる（`heldOver`）。load が線以上なら始めない（`loadLimit`）。
+ * - 割り当ての外: 軽い割り当てが 2 つ重なる間は流さない（`lightPair`）。短い物の数（種を合わせて）と、短い物の load の線を
+ *   見る（`notShort`）。前の回の長さは見ない。
+ * - 同じ `id` の送り直し・線の値の組・`gone` の扱いは `BeginRun` と同じ。どの結果も 200 で返す。
+ * @example
+ * Use a bare-bones client and the command you need to make an API call.
+ * ```javascript
+ * import { ResourceSchedulerClient, BeginShotCommand } from "resource-scheduler-client"; // ES Modules import
+ * // const { ResourceSchedulerClient, BeginShotCommand } = require("resource-scheduler-client"); // CommonJS import
+ * // import type { ResourceSchedulerClientConfig } from "resource-scheduler-client";
+ * const config = {}; // type is ResourceSchedulerClientConfig
+ * const client = new ResourceSchedulerClient(config);
+ * const input = { // BeginShotInput
+ *   id: "STRING_VALUE", // required
+ *   key: "STRING_VALUE", // required
+ *   project: "STRING_VALUE", // required
+ *   role: "STRING_VALUE",
+ *   command: "STRING_VALUE", // required
+ *   worktree: "STRING_VALUE", // required
+ *   shape: "STRING_VALUE", // required
+ *   load1: Number("double"), // required
+ *   lightProblem: "STRING_VALUE",
+ *   gone: [ // GoneRuns
+ *     { // GoneRun
+ *       id: "STRING_VALUE", // required
+ *       pid: Number("long"),
+ *       pidStarted: "STRING_VALUE",
+ *     },
+ *   ],
+ *   pid: Number("long"),
+ *   pidStarted: "STRING_VALUE",
+ *   lines: { // Lines
+ *     maxMinutes: Number("int"), // required
+ *     maxAheadHours: Number("int"), // required
+ *     loadLimit: Number("int"), // required
+ *     shortSeconds: Number("int"), // required
+ *     shortWindowMinutes: Number("int"), // required
+ *     shortCount: Number("int"), // required
+ *     shortLoad: Number("int"), // required
+ *     handLimit: Number("int"), // required
+ *     runningMaxMinutes: Number("int"), // required
+ *     lightMax: Number("int"), // required
+ *     lightLoad: Number("int"), // required
+ *     lightStopLoad: Number("int"), // required
+ *     lightRunSeconds: Number("int"), // required
+ *     maxRuns: Number("int"), // required
+ *     per30Minutes: Number("int"), // required
+ *     blenderRunSeconds: Number("int"), // required
+ *   },
+ *   by: "STRING_VALUE", // required
+ * };
+ * const command = new BeginShotCommand(input);
+ * const response = await client.send(command);
+ * // { // BeginShotOutput
+ * //   outcome: "go" || "no", // required
+ * //   run: { // Run
+ * //     id: "STRING_VALUE", // required
+ * //     key: "STRING_VALUE", // required
+ * //     project: "STRING_VALUE", // required
+ * //     role: "STRING_VALUE",
+ * //     kind: "STRING_VALUE", // required
+ * //     mode: "permit" || "short" || "raw" || "push", // required
+ * //     at: new Date("TIMESTAMP"), // required
+ * //     permit: Number("long"),
+ * //     permitFrom: new Date("TIMESTAMP"),
+ * //     light: true || false, // required
+ * //     worktree: "STRING_VALUE", // required
+ * //     realWorktree: "STRING_VALUE", // required
+ * //     repo: "STRING_VALUE",
+ * //     dir: "STRING_VALUE", // required
+ * //     shape: "STRING_VALUE", // required
+ * //     print: "STRING_VALUE", // required
+ * //     target: "STRING_VALUE",
+ * //     command: "STRING_VALUE", // required
+ * //     load1: Number("double"), // required
+ * //     pid: Number("long"),
+ * //     pidStarted: "STRING_VALUE",
+ * //     idle: true || false, // required
+ * //     beat: new Date("TIMESTAMP"),
+ * //     unknown: new Date("TIMESTAMP"),
+ * //     ended: new Date("TIMESTAMP"),
+ * //     endedHow: "end" || "gone",
+ * //     seconds: Number("double"),
+ * //     status: Number("int"),
+ * //     signal: "STRING_VALUE",
+ * //     stopped: "STRING_VALUE",
+ * //     stuck: true || false, // required
+ * //     built: Number("double"),
+ * //   },
+ * //   permit: { // Permit
+ * //     id: Number("long"), // required
+ * //     key: "STRING_VALUE", // required
+ * //     project: "STRING_VALUE", // required
+ * //     what: "STRING_VALUE", // required
+ * //     from: new Date("TIMESTAMP"), // required
+ * //     until: new Date("TIMESTAMP"), // required
+ * //     light: true || false, // required
+ * //     raw: true || false, // required
+ * //     holdsPushes: true || false, // required
+ * //     kinds: [ // Kinds // required
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //     ],
+ * //     runs: Number("int"),
+ * //     per30: Number("int"),
+ * //     heldUntil: new Date("TIMESTAMP"),
+ * //   },
+ * //   refusal: { // Refusal
+ * //     code: "busy" || "spent" || "noPermit", // required
+ * //     reason: "lightShape" || "lightClash" || "runsSpent" || "busyKind" || "per30Spent" || "lightLoad" || "loadLimit" || "lightPair" || "heldOver" || "notShort", // required
+ * //     wait: true || false, // required
+ * //     offKind: {
+ * //       id: Number("long"), // required
+ * //       key: "STRING_VALUE", // required
+ * //       project: "STRING_VALUE", // required
+ * //       what: "STRING_VALUE", // required
+ * //       from: new Date("TIMESTAMP"), // required
+ * //       until: new Date("TIMESTAMP"), // required
+ * //       light: true || false, // required
+ * //       raw: true || false, // required
+ * //       holdsPushes: true || false, // required
+ * //       kinds: [ // required
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       ],
+ * //       runs: Number("int"),
+ * //       per30: Number("int"),
+ * //       heldUntil: new Date("TIMESTAMP"),
+ * //     },
+ * //     problem: "STRING_VALUE",
+ * //     clash: {
+ * //       id: "STRING_VALUE", // required
+ * //       key: "STRING_VALUE", // required
+ * //       project: "STRING_VALUE", // required
+ * //       role: "STRING_VALUE",
+ * //       kind: "STRING_VALUE", // required
+ * //       mode: "permit" || "short" || "raw" || "push", // required
+ * //       at: new Date("TIMESTAMP"), // required
+ * //       permit: Number("long"),
+ * //       permitFrom: new Date("TIMESTAMP"),
+ * //       light: true || false, // required
+ * //       worktree: "STRING_VALUE", // required
+ * //       realWorktree: "STRING_VALUE", // required
+ * //       repo: "STRING_VALUE",
+ * //       dir: "STRING_VALUE", // required
+ * //       shape: "STRING_VALUE", // required
+ * //       print: "STRING_VALUE", // required
+ * //       target: "STRING_VALUE",
+ * //       command: "STRING_VALUE", // required
+ * //       load1: Number("double"), // required
+ * //       pid: Number("long"),
+ * //       pidStarted: "STRING_VALUE",
+ * //       idle: true || false, // required
+ * //       beat: new Date("TIMESTAMP"),
+ * //       unknown: new Date("TIMESTAMP"),
+ * //       ended: new Date("TIMESTAMP"),
+ * //       endedHow: "end" || "gone",
+ * //       seconds: Number("double"),
+ * //       status: Number("int"),
+ * //       signal: "STRING_VALUE",
+ * //       stopped: "STRING_VALUE",
+ * //       stuck: true || false, // required
+ * //       built: Number("double"),
+ * //     },
+ * //     sameWorktree: true || false,
+ * //     total: Number("int"),
+ * //     limit: Number("int"),
+ * //     busyRuns: [ // Runs
+ * //       "<Run>",
+ * //     ],
+ * //     busyPids: [ // Pids
+ * //       Number("long"),
+ * //     ],
+ * //     window: Number("int"),
+ * //     next: new Date("TIMESTAMP"),
+ * //     inPermit: true || false,
+ * //     partner: {
+ * //       id: Number("long"), // required
+ * //       key: "STRING_VALUE", // required
+ * //       project: "STRING_VALUE", // required
+ * //       what: "STRING_VALUE", // required
+ * //       from: new Date("TIMESTAMP"), // required
+ * //       until: new Date("TIMESTAMP"), // required
+ * //       light: true || false, // required
+ * //       raw: true || false, // required
+ * //       holdsPushes: true || false, // required
+ * //       kinds: [ // required
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       ],
+ * //       runs: Number("int"),
+ * //       per30: Number("int"),
+ * //       heldUntil: new Date("TIMESTAMP"),
+ * //     },
+ * //     until: new Date("TIMESTAMP"),
+ * //     short: [ // ShortWhys
+ * //       "count" || "long" || "unknown" || "load" || "render",
+ * //     ],
+ * //     shortCount: Number("int"),
+ * //   },
+ * //   replayed: true || false, // required
+ * //   now: new Date("TIMESTAMP"), // required
+ * // };
+ *
+ * ```
+ *
+ * @param BeginShotCommandInput - {@link BeginShotCommandInput}
+ * @returns {@link BeginShotCommandOutput}
+ * @see {@link BeginShotCommandInput} for command's `input` shape.
+ * @see {@link BeginShotCommandOutput} for command's `response` shape.
+ * @see {@link ResourceSchedulerClientResolvedConfig | config} for ResourceSchedulerClient's `config` shape.
+ *
+ * @throws {@link ValidationException} (client fault)
+ *  A standard error for input validation failures.
+ * This should be thrown by services when a member of the input structure
+ * falls outside of the modeled or documented constraints.
+ *
+ * @throws {@link LinesMismatch} (client fault)
+ *  線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側の版が古いか新しい。
+ * 値を替えた版を入れた時は、DevOps が `PutLines` で覚えた組を替える。
+ *
+ * @throws {@link ManualMode} (client fault)
+ *  「手の道の間」なので、書かない（環境の受け持ちが、判じを host の file の仕組みへ切り替えている）。
+ * 送り直しても通らない。`SetManual` で外すまで、読む操作にだけ応える。
+ *
+ * @throws {@link Forbidden} (client fault)
+ *  受けない要求（`Host` が 127.0.0.1・localhost でない要求・browser の中のページからの書く要求）。どの操作の前でも効く。
+ *
+ * @throws {@link PayloadTooLarge} (client fault)
+ *  本文が上限より大きい。どの操作の前でも効く。
+ *
+ * @throws {@link InternalError} (server fault)
+ *  server の中で失敗した。訳は server の記録に書き、答えの `message` は決まった字にする。
+ *
+ * @throws {@link Unavailable} (server fault)
+ *  混んでいる・時間がかかりすぎた。読む操作は、少し待って送り直す。
+ * 書く操作は、書けたか分からないので、送り直す前に読む操作（`ListPermits`・`GetLines`）で確かめる。
+ *
+ * @throws {@link ResourceSchedulerServiceException}
+ * <p>Base exception class for all service exceptions from ResourceScheduler service.</p>
+ *
+ *
+ * @public
+ */
+export class BeginShotCommand extends command<BeginShotCommandInput, BeginShotCommandOutput>(
+  _ep0,
+  _mw0,
+  "BeginShot",
+  BeginShot$
+) {
+  /** @internal type navigation helper, not in runtime. */
+  protected declare static __types: {
+    api: {
+      input: BeginShotInput;
+      output: BeginShotOutput;
+    };
+    sdk: {
+      input: BeginShotCommandInput;
+      output: BeginShotCommandOutput;
+    };
+  };
+}

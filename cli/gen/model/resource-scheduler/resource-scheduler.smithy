@@ -29,6 +29,7 @@ service ResourceScheduler {
         ListPermits
         RemovePermit
         BeginRun
+        BeginShot
         BeatRun
         EndRun
         ListRuns
@@ -1038,7 +1039,97 @@ operation BeginRun {
         /// 記した回（`go` の時）。
         run: Run
 
-        /// 回が使う自分の割り当て（割り当ての内の時）。
+        /// 回が使う自分の割り当て（割り当ての内の時）。始めない時も、判じに使った自分の割り当てが在れば入る
+        /// （種の合わない割り当ては、`refusal` の `offKind`）。
+        permit: Permit
+
+        /// 始めない訳（`no` の時）。
+        refusal: Refusal
+
+        /// 同じ `id` の送り直しで、前に記した回を返した。
+        @required
+        replayed: Boolean
+
+        /// 判じた時の今。
+        @required
+        now: DateTime
+    }
+
+    errors: [
+        ValidationException
+        LinesMismatch
+        ManualMode
+    ]
+}
+
+/// 撮り（共有の口を開く Chrome）を始めてよいかを判じ、よければ始まりを記す。記した回の種の字は `shot`。
+/// 心拍と終わりは、ほかの回と同じ（`BeatRun`・`EndRun`）。
+///
+/// - 自分の割り当ては、種の欄を見ずに引く（撮りは割り当ての種に書かない）。割り当ての回数にも数えない。
+/// - 軽い割り当ての内: `lightProblem` が在れば流さない（`lightShape`）。軽い割り当ての内の撮りが、ほかに流れていれば
+///   待たせる（`busyKind`。2 つの割り当てを通じて、撮りは同時に 1 つ）。重なる間は、load が線以上なら待たせる（`lightLoad`）。
+/// - 割り当ての内: 前の割り当てが空いていなければ待たせる（`heldOver`）。load が線以上なら始めない（`loadLimit`）。
+/// - 割り当ての外: 軽い割り当てが 2 つ重なる間は流さない（`lightPair`）。短い物の数（種を合わせて）と、短い物の load の線を
+///   見る（`notShort`）。前の回の長さは見ない。
+/// - 同じ `id` の送り直し・線の値の組・`gone` の扱いは `BeginRun` と同じ。どの結果も 200 で返す。
+@http(method: "POST", uri: "/shots")
+@tags(["回"])
+operation BeginShot {
+    input := {
+        /// 回の id（英数字と `-` の 8 字から 64 字。呼ぶ側が回ごとに作る）。
+        @required
+        id: String
+
+        @required
+        key: String
+
+        @required
+        project: String
+
+        role: String
+
+        /// 命令の字（記録に残す）。
+        @required
+        command: String
+
+        /// 撮りを打った folder（記録に残す）。
+        @required
+        worktree: String
+
+        /// 撮りの型（開く共有の口。記録に残す）。
+        @required
+        shape: String
+
+        /// 呼ぶ側が host で読んだ 1 分の load。
+        @required
+        load1: Double
+
+        /// 軽い割り当ての内では起こせない形なら、その訳（裏で動き続ける Chrome）。
+        lightProblem: String
+
+        /// 終わりの知らせが無いまま、process が居ないと host が確かめた回。判じの前に、終わった回にする。
+        gone: GoneRuns
+
+        pid: Long
+
+        pidStarted: String
+
+        @required
+        lines: Lines
+
+        /// 呼ぶ者の名（記録に残す）。
+        @required
+        by: String
+    }
+
+    output := {
+        @required
+        outcome: BeginOutcome
+
+        /// 記した回（`go` の時）。
+        run: Run
+
+        /// 撮りが使う自分の割り当て（割り当ての内の時）。始めない時も、判じに使った自分の割り当てが在れば入る。
         permit: Permit
 
         /// 始めない訳（`no` の時）。
@@ -1135,6 +1226,10 @@ operation EndRun {
         /// 呼ぶ者の名（記録に残す）。
         @required
         by: String
+
+        /// 回が終わった時刻（呼ぶ側が、終わりを遅れて送る時に添える。今より後なら今に、回の始まりより前なら始まりにする）。無ければ、呼びを受けた今。
+        /// 流れている回の読みと、割り当てを空けない時刻は、この時刻で決まる。
+        ended: DateTime
     }
 
     output := {
@@ -1847,8 +1942,9 @@ operation ExportRecords {
 /// 割り当てと回の記録を、判じないで入れる（host の file の仕組みが書いた物）。
 ///
 /// - 受けるのは「手の道の間」だけ（写しの送りと、手の道から戻す時）。「手の道の間」でなければ 409 `NotManualMode`。
-///   ただし、割り当てを取らない push の確かめの回（`mode` が `push`）だけの呼びは、いつでも受ける
-///   （server が応えない間に流した確かめの回を、後から入れるため）。
+///   ただし、push の確かめの回（`mode` が `push`）と、素で打つ印の割り当てで守りが通した回（`mode` が `raw`）だけの
+///   呼びは、いつでも受ける（どちらも host が判じて流し、後から入れる。流れている回にも、長さの覚えにも入らない。
+///   素の回は、割り当ての回数にだけ数える）。
 /// - 重なり・回数・load は見ない。線の値の組も照らさない。
 /// - 同じ記録を 2 度入れても、行は増えない。割り当ては、Key と始まりの合う、まだ消していない行を記録の中身に
 ///   替える（消した時刻が在れば、消した事にする）。消した記録は、消した時刻も同じ行が在れば、もう入っている。

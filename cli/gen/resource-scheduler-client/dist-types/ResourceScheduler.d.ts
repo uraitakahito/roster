@@ -2,6 +2,7 @@ import type { HttpHandlerOptions as __HttpHandlerOptions, MetricsRecorder as __M
 import { type AskPermitCommandInput, type AskPermitCommandOutput } from "./commands/AskPermitCommand";
 import { type BeatRunCommandInput, type BeatRunCommandOutput } from "./commands/BeatRunCommand";
 import { type BeginRunCommandInput, type BeginRunCommandOutput } from "./commands/BeginRunCommand";
+import { type BeginShotCommandInput, type BeginShotCommandOutput } from "./commands/BeginShotCommand";
 import { type EndRunCommandInput, type EndRunCommandOutput } from "./commands/EndRunCommand";
 import { type ExportRecordsCommandInput, type ExportRecordsCommandOutput } from "./commands/ExportRecordsCommand";
 import { type GetHealthCommandInput, type GetHealthCommandOutput } from "./commands/GetHealthCommand";
@@ -51,6 +52,12 @@ export interface ResourceScheduler {
     beginRun(args: BeginRunCommandInput, options?: ResourceSchedulerRequestOptions): Promise<BeginRunCommandOutput>;
     beginRun(args: BeginRunCommandInput, cb: (err: any, data?: BeginRunCommandOutput) => void): void;
     beginRun(args: BeginRunCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: BeginRunCommandOutput) => void): void;
+    /**
+     * @see {@link BeginShotCommand}
+     */
+    beginShot(args: BeginShotCommandInput, options?: ResourceSchedulerRequestOptions): Promise<BeginShotCommandOutput>;
+    beginShot(args: BeginShotCommandInput, cb: (err: any, data?: BeginShotCommandOutput) => void): void;
+    beginShot(args: BeginShotCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: BeginShotCommandOutput) => void): void;
     /**
      * @see {@link EndRunCommand}
      */

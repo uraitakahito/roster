@@ -25,6 +25,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   stuck: true || false,
  *   built: Number("double"),
  *   by: "STRING_VALUE", // required
+ *   ended: new Date("TIMESTAMP"),
  * };
  * const command = new EndRunCommand(input);
  * const response = await client.send(command);

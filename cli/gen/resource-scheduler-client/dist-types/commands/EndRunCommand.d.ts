@@ -45,6 +45,7 @@ declare const EndRunCommand_base: {
  *   stuck: true || false,
  *   built: Number("double"),
  *   by: "STRING_VALUE", // required
+ *   ended: new Date("TIMESTAMP"),
  * };
  * const command = new EndRunCommand(input);
  * const response = await client.send(command);

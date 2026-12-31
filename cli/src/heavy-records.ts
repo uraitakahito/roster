@@ -7,7 +7,7 @@ import { dropBadLine, givePermit, type Held, type Permit, type PermitResult, rea
 import { permitsDir } from './heavy.ts';
 import { readPath } from './heavy-path.ts';
 import { appendRun, peekRuns, readRuns, type RunEnd, type Runs, type RunStart, withRuns } from './heavy-runs.ts';
-import { realServiceDeps, type ServiceDeps, serviceRecords } from './heavy-service.ts';
+import { realServiceDeps, type ServiceDeps, serviceRecords, type ServiceWay } from './heavy-service.ts';
 import type { Context } from './context.ts';
 
 /** 記録の folder を先に渡した形（低い関数の、初めの引数 dir を除いた形）。 */
@@ -49,11 +49,15 @@ export interface HeavyRecords {
   /** 読めない行を 1 つ消す（file の裏だけの操作）。 */
   dropBad(line: string): Promise<{ dropped: boolean, bad: string[] }>
   /**
-   * 回を始める判じをして、始めるなら始めの行を記す。file の裏では、鍵の中で decide を呼び、decide が返した行を書き足す
+   * 回を始める判じをして、始めるなら始めの行を記す。呼び手が、2 つの裏の頼み方を渡す。
+   * file の裏では、鍵の中で decide を呼び、decide が返した行を書き足す
    * （判じと始めの行が 1 手なので、2 人が同時に打っても、後の者は先の者の始めの行を数える）。
+   * サービスの裏では、viaService を呼ぶ（呼び手が、サービスの判じる操作を呼んで、答えを自分の形に直す。判じと始まりの記しは
+   * サービスが 1 つの transaction でする）。'host' を渡すと、サービスの道でも host の記録の鍵の中で decide を呼ぶ
+   * （守りが素で通す回。サービスに判じさせず、書いた回を控えから後でサービスへ入れる）。何も渡さない呼び手は、サービスの道では断る。
    */
-  begin<T>(now: () => Date, decide: (runs: Runs) => { rows: (RunStart | RunEnd)[], answer: T }): Promise<T>
-  /** 回の終わりを記す。 */
+  begin<T>(now: () => Date, decide: (runs: Runs) => { rows: (RunStart | RunEnd)[], answer: T }, viaService?: ((way: ServiceWay) => Promise<T>) | 'host'): Promise<T>
+  /** 回の終わりを記す（サービスの裏では、host の控えに書き、サービスへ送る物に控える）。 */
   end(now: () => Date, row: RunEnd): Promise<void>
 }
 
@@ -92,7 +96,7 @@ export function recordsOf(dir: string, service: Partial<ServiceDeps> = {}): Heav
     place: async (ask, now, load, held) => back().place(ask, now, load, held),
     remove: async (removal, slot, now, held) => back().remove(removal, slot, now, held),
     dropBad: async line => back().dropBad(line),
-    begin: async (now, decide) => back().begin(now, decide),
+    begin: async (now, decide, viaService) => back().begin(now, decide, viaService),
     end: async (now, row) => back().end(now, row),
   };
 }

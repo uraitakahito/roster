@@ -6,6 +6,7 @@ const client_1 = require("@smithy/core/client");
 const AskPermitCommand_1 = require("./commands/AskPermitCommand");
 const BeatRunCommand_1 = require("./commands/BeatRunCommand");
 const BeginRunCommand_1 = require("./commands/BeginRunCommand");
+const BeginShotCommand_1 = require("./commands/BeginShotCommand");
 const EndRunCommand_1 = require("./commands/EndRunCommand");
 const ExportRecordsCommand_1 = require("./commands/ExportRecordsCommand");
 const GetHealthCommand_1 = require("./commands/GetHealthCommand");
@@ -34,6 +35,7 @@ const commands = {
     AskPermitCommand: AskPermitCommand_1.AskPermitCommand,
     BeatRunCommand: BeatRunCommand_1.BeatRunCommand,
     BeginRunCommand: BeginRunCommand_1.BeginRunCommand,
+    BeginShotCommand: BeginShotCommand_1.BeginShotCommand,
     EndRunCommand: EndRunCommand_1.EndRunCommand,
     ExportRecordsCommand: ExportRecordsCommand_1.ExportRecordsCommand,
     GetHealthCommand: GetHealthCommand_1.GetHealthCommand,
