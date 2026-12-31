@@ -92,13 +92,14 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bsave_mainfile\b/, '今の file への上書き（save_mainfile）。保存は out/mcp/ の新しい file へ save_as_mainfile(filepath="…", copy=True) で'],
   [/\b(?:open_mainfile|revert_mainfile|read_homefile|read_factory_settings|recover_last_session|recover_auto_save)\b/, '作品の開き替え・読み直し'],
   [/\b(?:save_userpref|preferences|save_homefile|read_\w*userpref)\b/, '設定（preferences・startup.blend）の書き込み・読み直し'],
-  [/\b(?:python_file_run|execfile|reload)\b/, 'ほかの file の Python を流す・読み直す手（照らしを回る）'],
+  [/\b(?:python_file_run|execfile|reload|as_module)\b|\btext\.run_script\b/, 'ほかの file・text の Python を流す・読み直す手（照らしを回る）'],
+  [/\btext\.save\w*\b/, 'text の書き出し'],
   [/\bunpack_\w+|\burl_open\b/, '埋めた file の書き出し・URL を開く手'],
   [/\baddon_(?:disable|enable|remove|install)\b|\bextension_\w+\b/, 'add-on・extension の入れ替え'],
   [/\bquit_blender\b|\bsys\.exit\b/, 'Blender を終わらせる手'],
   [/\bexport_\w+|\w+_export\b|\blibraries\.write\b|\bsave_render\b|\bimage\.save\w*\b|\.save\(/, '書き出し（.glb などは保存した写しから CLI で）'],
   // os は os.path.（path の字を扱う・在るかを見る）だけを通す。from os import … も止める。
-  [/\bopen\(|\b(?:subprocess|shutil|socket|urllib|requests|pathlib|ctypes|multiprocessing|importlib|runpy|tempfile|webbrowser|http|ftplib|smtplib|asyncio|threading|signal|pty|pickle|marshal)\b|\bos\.(?!path\.)\w+|\bfrom\s+os\s+import\b|\b__import__\b|\b(?:exec|eval|compile)\(/, 'file・process・通信を直に触る Python'],
+  [/\bopen\(|\b(?:subprocess|shutil|socket|urllib|requests|pathlib|ctypes|multiprocessing|importlib|runpy|tempfile|webbrowser|http|ftplib|smtplib|asyncio|threading|signal|pty|pickle|marshal)\b|\bos\.(?!path\.)\w+|\bfrom\s+os\s+import\b|\bimport\s+os\s+as\b|\b__import__\b|\b(?:exec|eval|compile)\(/, 'file・process・通信を直に触る Python'],
 ];
 
 /** save_as_mainfile の呼び 1 つの字（filepath と copy=True だけを、字で書いた形）。 */
@@ -231,7 +232,8 @@ const SERVER_PACKAGE = 'blmcp';
  * 起こした server は Claude Code の外で道具を出すので、optIn・roles・deny と guard の照らしを回れる（AI-136 の段 1 の review-7 の指摘 1）。版・入れた所を見るのは roster mcp check と uv tool list。
  */
 export function blenderServerCommand(command: string): boolean {
-  const named = (w: string): boolean => basename(w) === SERVER_NAME;
+  // sh -c '…' の字のような空白を含む語は、命令の名でなく字なので見ない（中の命令は splitCommands が分けて見る）。
+  const named = (w: string): boolean => !/\s/.test(w) && basename(w) === SERVER_NAME;
   // splitCommands は env・sudo などの前置きを外すが、その旗の値（env -u X の X）を命令の名と読むので、前置きを残した rawCommands でも見る。
   return [...splitCommands(command), ...rawCommands(command)].map(runs).some((all) => {
     // 頭の VAR=値 は飛ばす。

@@ -96,9 +96,9 @@ describe('blenderCodeProblem（execute_blender_code の code の照らし）', (
     // review-11 の指摘 1。
     ['bpy.ops.wm.save_homefile()', /save_homefile: 設定/],
     ['bpy.ops.wm.read_userpref()', /read_userpref: 設定/],
-    ['bpy.ops.script.python_file_run(filepath="/x.py")', /python_file_run: ほかの file の Python/],
-    ['bpy.utils.execfile("/x.py")', /execfile: ほかの file の Python/],
-    ['bpy.ops.script.reload()', /reload: ほかの file の Python/],
+    ['bpy.ops.script.python_file_run(filepath="/x.py")', /python_file_run: ほかの file・text の Python/],
+    ['bpy.utils.execfile("/x.py")', /execfile: ほかの file・text の Python/],
+    ['bpy.ops.script.reload()', /reload: ほかの file・text の Python/],
     ['bpy.ops.file.unpack_all(method="WRITE_LOCAL")', /unpack_all: 埋めた file の書き出し/],
     ['bpy.ops.wm.url_open(url="https://example.invalid")', /url_open: 埋めた file の書き出し・URL/],
     ['import os\nos.kill(1, 9)', /os\.kill: file・process・通信/],
@@ -112,6 +112,11 @@ describe('blenderCodeProblem（execute_blender_code の code の照らし）', (
     ['import multiprocessing', /multiprocessing/],
     ['import webbrowser', /webbrowser/],
     ['import http.client', /http: file・process・通信/],
+    // review-12 の提案 2。
+    ['bpy.ops.text.run_script()', /text\.run_script: ほかの file・text の Python/],
+    ['bpy.data.texts["t"].as_module()', /as_module: ほかの file・text の Python/],
+    ['bpy.ops.text.save_as(filepath="/x.py")', /text\.save_as: text の書き出し/],
+    ['import os as o\no.remove("/x")', /import os as: file・process・通信/],
   ])('止める字は断る: %s', (body, reason) => {
     const d = design();
     expect(blenderCodeProblem(`${d.head}${body}`, d.dir)).toMatch(reason);
@@ -295,6 +300,8 @@ describe('(14) Bash から blender-mcp を起こす命令', () => {
     'roster mcp check',
     'roster ask tpm "scripts/blender-mcp を python -m blmcp で起こさない"',
     'ls ~/.local/share/uv/tools/blender-mcp/bin',
+    // review-12 の提案 1。
+    'sh -c \'cat scripts/blender-mcp\'',
   ])('通す: %s', (command) => {
     expect(blenderServerCommand(command)).toBe(false);
   });
