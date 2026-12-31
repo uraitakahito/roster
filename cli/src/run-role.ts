@@ -108,7 +108,7 @@ export function telemetrySettingsEnv(castlist: string): Record<string, string> {
   };
 }
 
-/** 受け継いだ計測の変数を消す（OTEL_* を全てと BETA の変数。telemetryEnv が付ける物は、後ろで書き直す）。 */
+/** 受け継いだ計測の変数を消す（OTEL_* の全てと BETA の変数。telemetryEnv が付ける物は、後ろで書き直す）。 */
 function dropTelemetry(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries([...Object.keys(env).filter(name => name.startsWith('OTEL_')), ...BETA_TELEMETRY].map(name => [name, undefined]));
 }
