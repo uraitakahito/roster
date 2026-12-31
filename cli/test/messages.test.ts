@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { answer, askDevops, askCeo, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait, waitHeavy } from '../src/commands/messages.ts';
 import { waitKindOf } from '../src/wait-send.ts';
+import { permitsDir } from '../src/heavy.ts';
+import { readAsks } from '../src/heavy-asks.ts';
 import { WAIT } from '../src/protocol.ts';
 import { hello, inboxNow } from '../src/commands/role-side.ts';
 import { deliveredLines } from '../src/mail.ts';
@@ -221,6 +223,16 @@ describe('ほかのメッセージ', () => {
     expect(waitKindOf(text)).toBe('tpm');
     await askDevops(w.se, { heavy: 'e2e を 5 回', minutes: 30, stops: 'PR #3 の merge', why: '揺れを見る', urgent: true });
     expect(texts(w, 'file:tpm').at(-1)).toBe('【ask-devops】何を: CPU負荷が高い試し: e2e を 5 回／長さ: 30 分ほど／待つ間に止まる物: PR #3 の merge／なぜ: 揺れを見る／急ぎ: はい');
+    // 送れた頼みは、頼みと答えの記録に残る（Key・何を・長さ・load。頼みの訳と、待つ間に止まる物は残さない。AI-130 の段 6）。
+    const asks = readAsks(permitsDir(w.se)).asks;
+    expect(asks).toEqual([
+      { type: 'ask', id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, at: expect.any(String) as string, key: expect.any(String) as string, project: expect.any(String) as string, what: 'wasm の release build を 1 回', minutes: 10, load1: expect.any(Number) as number },
+      expect.objectContaining({ what: 'e2e を 5 回', minutes: 30 }),
+    ]);
+    expect(JSON.stringify(asks)).not.toMatch(/画面の写しを撮る|PR #3 の merge|揺れを見る/);
+    // ふつうの頼み（--what）は残さない。
+    await askDevops(w.se, { what: '置き場を起こす', why: 'ページが置けない', urgent: false });
+    expect(readAsks(permitsDir(w.se)).asks).toHaveLength(2);
   });
 
   test.each([

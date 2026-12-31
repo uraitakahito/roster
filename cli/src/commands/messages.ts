@@ -3,13 +3,15 @@
 // レビューの頼み（roster ask review）と判定（roster report review）は staff.ts にある（課題のメンバーと Staff Engineer メンバーの間を、じかに届ける）。
 // Auditor は、成果を roster report audit（CEO へじかに出した報告の写し）と roster report decided（CEO の決定）で出す。
 import { randomUUID } from 'node:crypto';
+import { loadavg } from 'node:os';
 import { basename } from 'node:path';
 import { appendAudit } from '../audits.ts';
 import type { Context } from '../context.ts';
 import { docMismatchFor, ruleText } from '../doc-mismatch.ts';
 import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
-import { MAX_MINUTES, retryTime } from '../heavy.ts';
+import { MAX_MINUTES, permitsDir, retryTime } from '../heavy.ts';
+import { recordAsk } from '../heavy-asks.ts';
 import { AUDIT_KEY, HEAVY_NO_CEO, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
@@ -1370,7 +1372,11 @@ export async function askDevops(ctx: Context, options: AskDevopsOptions): Promis
   const stops = options.stops?.trim() || '無し';
   const self = await sender(ctx);
   const body = `何を: ${HEAVY_TRIAL}: ${heavy}／長さ: ${minutes} 分ほど／待つ間に止まる物: ${stops}／なぜ: ${options.why}${urgent}`;
-  return [await toTpm(ctx, self, 'ask-devops', body), ...checked, ...wait(ctx, 'tpm', `${HEAVY_WAIT.asked}: ${heavy}。${HEAVY_NO_CEO}`)];
+  const sent = await toTpm(ctx, self, 'ask-devops', body);
+  // 送れた頼みを、頼みと答えの記録に残す（後の測りに使う。頼みの訳と、待つ間に止まる物は残さない。AI-130 の段 6）。
+  const key = keyOf(ctx.env);
+  if (key !== undefined) recordAsk(permitsDir(ctx), { id: randomUUID(), key, project: basename(ctx.project), what: heavy, minutes, load1: loadavg()[0] ?? 0 }, ctx.now());
+  return [sent, ...checked, ...wait(ctx, 'tpm', `${HEAVY_WAIT.asked}: ${heavy}。${HEAVY_NO_CEO}`)];
 }
 
 /**

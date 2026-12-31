@@ -1000,6 +1000,15 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 - **軽い割り当て**（local-5）: `heavy permit --light` の割り当ての内の回は、形を狭めて流す。cargo は `cargo test`・`cargo nextest run` の debug だけ（`--release`・`-r`・dev・test でない `--profile`・`--config`・`--manifest-path`・`CARGO_BUILD_TARGET_DIR`・出力先（target-dir）を書いた `.cargo/config.toml`、出力先の決まらない形は断る）、vitest は vitest を直に起こす形で `--maxWorkers` を 1〜4 で 1 度、playwright は `playwright test` を直に起こす形で `--workers` を 1〜2 で 1 度（package の script を通す形は断る）。外れた形は 76。始めの行に `light` と cargo の出力先（`--target-dir` > `CARGO_TARGET_DIR` > `Cargo.lock` の隣の `target`。実体の path）を残す。重なる相手の割り当て（別の Key の始まった軽い割り当て）が在れば: 相手の割り当ての回（終わった回も）と同じ worktree か出力先なら 76、各回の前の load が 20 以上なら 30 秒おきに 10 分まで待って 75、同じ種の本数の数えから相手の割り当ての流れている回 1 つと、ps のうちその回の子孫を外す（止めきれなかった回は外さない）。2 つの軽い割り当てが重なる間は、割り当ての外の短い物を 75 で断り、割り当ての外の共有の口の撮りは `roster chrome` が断る（終了コード 1。file:// と一覧に無い口の撮りは数えないので断らない）。回は process group で起こし、10 秒おきに割り当ての記録と load を読み直し、5 分を越えた時と、重なる相手より後に始まった割り当てで load が 40 を越えた時に group ごと止める（SIGTERM、10 秒の後に SIGKILL、5 秒の後に残った pid を終わりの行の `stuck` に残す。止めた訳は `stopped`）。40 で止めたら、知らせる `roster ask devops --what "止めた: …"` の 1 行を出す。`stuck` の在る回は、残りの process が居る間（ps が読めない時も）流れている回に数え、heavy run は 1 で終わる。軽い割り当ての内の `roster chrome run` は、2 つの割り当てを通じて 1 つずつ（ほかの撮りが流れていれば 30 秒おきに 10 分まで待つ）・重なる間は load 20 未満・1 回 5 分まで・後の割り当てなら load 40 で止める。`roster chrome start` は軽い割り当ての内では断る。撮りも Chrome を process group で起こし、止めきれなかった process は終わりの行の `stuck` に残し、居る間は次の撮りを待たせる。
 - **素で打つ印**: `heavy permit --raw` の割り当ての間は、heavy run が落ちて流せない時に素で打てる（guard が、その Key の始まった印の割り当ての内の素の命令を通し、記録に mode `raw` の始めの行を書く。流れている回にも長さの元にも数えない。印を付けるのは DevOps Engineer メンバーで、メンバーが自分で外す旗は無い）。回数の欄の在る印の割り当てでは、guard が 1 度の Bash の重い命令を全て数え（`cargo test && cargo clippy` は 2 回）、記録の鍵の中で数えて越える命令は通さず、重い命令 1 つに 1 行を書く（記録が読めない時も通さない）。輪の中の回は見えないので、1 度の Bash に 1 つと決めている。種の欄の外の重い命令が混じれば、素では通さず heavy run の打ち方を出す。
 
+### 頼みと答えの記録（heavy-asks.jsonl）
+
+割り当ての記録は置いた割り当てしか持たず、待たせた頼みは積まない。頼んでから答えまでの長さと、待たせた答えを後で測れるように、頼みと答えを、割り当ての記録の隣の file（`~/.local/state/roster/heavy-asks.jsonl`）に 1 行ずつ足して残す（AI-130 の段 6）。割り当ての判じには使わない（読むのは測りだけ）。書き損ねても命令は止まらない。
+
+- **頼みの行**（`type` が `ask`）: `roster ask devops --heavy` が、送れた後に書く。id・時刻・Key・project・何を・長さ（分）・頼んだ時の 1 分の load。頼みの訳（`--why`）と、待つ間に止まる物（`--stops`）は残さない。
+- **答えの行**（`type` が `answer`）: `roster heavy permit` と `roster heavy hold` が書く。時刻・Key・答えの種（`how`）・答えた時の load と、置いた割り当ての形（始まり・いつまで・印・種・回数）か、頼み直す時刻。答えの種は、今からの割り当てを置いた `permit`・先の割り当てを置いた `ahead`・待たせた `hold`（`roster heavy hold`）・時刻の重なりで置かなかった `busy`・軽い割り当てを重ねる線の上で置かなかった `load`。
+- **結び**: 答えは、その Key の、まだ閉じていない、いちばん新しい頼み（24 時間の内）の id を `ask` の欄に持つ。`permit`・`ahead`・`hold` は頼みを閉じ、`busy`・`load` は閉じない（その後に先の割り当てを置き直すと、同じ頼みに結ばれる）。頼まれずに置いた割り当て（DevOps Engineer メンバー自身の build・前へ寄せた置き直し）の答えには、`ask` の欄が無い。
+- この記録は、resource-scheduler へはまだ送らない（サービスへ入れる口と、サービスの自動の判じの流し直しは、後の段でサービスの側に足す）。
+
 ### 写しを resource-scheduler へ送る（roster heavy mirror）
 
 割り当てと流した回の記録の正は、今の file（`load-permits.md`・`heavy-runs.jsonl`）のまま。その写しを、resource-scheduler（CPU の割り当てのサービス。`http://127.0.0.1:8812`）へ送れる（AI-130 の段 6）。サービスは写しを貯めるだけで、割り当ての判じは今の file の仕組みのまま変わらない（サービスの判じに切り替えるのは後の段）。
