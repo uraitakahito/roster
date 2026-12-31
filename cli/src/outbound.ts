@@ -16,7 +16,7 @@ import { allowedOwners, type AllowedOwners, checkOutbound, localIssuesUrl, type 
 import { externalHead, outNameOf } from './out-name.ts';
 import { readRole } from './roster.ts';
 import { keyOf } from './self.ts';
-import { splitCommands } from './shell.ts';
+import { splitCommandsMarked, SUBSTITUTED } from './shell.ts';
 
 /** 外へ出す命令 1 つ。 */
 export interface OutboundCall {
@@ -83,6 +83,26 @@ function urlRepo(word: string): string | undefined {
   return m?.[1];
 }
 
+/** gh pr・gh issue の、値を取らない旗（これの後ろの語は引数。ほかの `-x`・`--x` は値を次の語に取ると読む）。 */
+const GH_BOOL_FLAGS = new Set(['--squash', '-s', '--merge', '--rebase', '-r', '--auto', '--admin', '--delete-branch', '-d', '--draft', '--web', '-w', '--fill', '-f', '--fill-first', '--fill-verbose', '--approve', '-a', '--request-changes', '--dry-run', '--yes', '--edit-last', '--delete-last', '--create-if-none', '--no-maintainer-edit', '--disable-auto', '--match-head-commit']);
+
+/**
+ * gh の引数（旗の値を飛ばした語）の、PR・Issue・release の URL の `owner/repo`（`gh pr edit https://github.com/o/r/pull/12`）。
+ * `--body <URL>` のような旗の値の URL は的にしない（local-36 の review-2 の気になる 3）。
+ */
+function argUrlRepo(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (a.startsWith('-')) {
+      if (!a.includes('=') && !GH_BOOL_FLAGS.has(a)) i += 1;
+      continue;
+    }
+    const found = urlRepo(a);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** `owner/repo`（GitHub の URL・`HOST/owner/repo` の形も）を小文字の `owner/repo` にする。読めなければ undefined。 */
 export function repoOf(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
@@ -113,18 +133,21 @@ export function outboundCalls(command: string, cwd: string, withPush: boolean): 
   return readCalls(command, cwd, withPush).map(r => r.call);
 }
 
-/** 外へ出す命令 1 つと、その命令の語（引用を外した形）と、本文を標準入力から読むか（signature.ts が、命令ごとの字を当てるのに使う）。 */
+/** 外へ出す命令 1 つと、その命令の語（引用を外した形）と、本文を標準入力から読むか・語に命令の置き換え（`$(…)`・backtick）の値が在るか（signature.ts が、命令ごとの字を当てるのに使う）。 */
 export interface ReadCall {
   call: OutboundCall
   words: string[]
   stdin: boolean
+  /** 語に命令の置き換えの値が在る（`-m "$(cat <<'EOF' … EOF)"`。値の字は語に残らない）。 */
+  substituted: boolean
 }
 
 /** outboundCalls の、命令ごとの語と標準入力の読みも返す形。 */
 export function readCalls(command: string, cwd: string, withPush: boolean): ReadCall[] {
   const calls: ReadCall[] = [];
   let here = cwd;
-  for (const words of splitCommands(command)) {
+  for (const marked of splitCommandsMarked(command)) {
+    const words = marked.map(w => w.replaceAll(SUBSTITUTED, ''));
     const head = (words[0] ?? '').split('/').at(-1) ?? '';
     if (head === 'cd') {
       const to = words[1];
@@ -136,7 +159,7 @@ export function readCalls(command: string, cwd: string, withPush: boolean): Read
     if (j === -1) continue;
     const rest = words.slice(j);
     const read = (rest[0] ?? '').split('/').at(-1) === 'gh' ? ghCall(['gh', ...rest.slice(1)], here, command) : gitCall(['git', ...rest.slice(1)], here, withPush);
-    if (read !== undefined) calls.push({ ...read, words: rest });
+    if (read !== undefined) calls.push({ ...read, words: rest, substituted: marked.slice(j).some(w => w.includes(SUBSTITUTED)) });
   }
   return calls;
 }
@@ -178,7 +201,7 @@ function ghCall(words: string[], cwd: string, command: string): { call: Outbound
       }
     }
     // 的は -R、無ければ引数の PR・Issue・release の URL の repo（`gh pr edit https://github.com/o/r/pull/12`。local-36 の review-1 の指摘 1）。
-    const target = repo ?? gh.slice(3).map(urlRepo).find(r => r !== undefined);
+    const target = repo ?? argUrlRepo(gh.slice(3));
     return { call: { kind: 'send', cwd, files: [...files, ...(stdin ? stdinFiles(command, cwd) : [])], ...(target === undefined ? {} : { repo: target }) }, stdin };
   }
   if (gh[1] === 'api' && apiWrites(gh.slice(2))) {

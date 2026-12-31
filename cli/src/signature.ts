@@ -8,11 +8,14 @@
 // 除く 1 行も同じ型で行を消すので、除けば必ず通る。
 // visibility は、署名が在る（か字を読めない）時だけ gh repo view で読む（ふだんは網に出ない。控えは持たない）。読めない時は止める
 // （署名を除けば visibility に依らず通るので、閉じる側）。PRIVATE・INTERNAL は今どおり通す。
-// 止められない物: roster を通らない push（CEO の terminal・browser）・editor で書く commit の文・browser で書く本文・言い替えた署名・here-string（`<<<`）の本文。
+// 止められない物: roster を通らない push（CEO の terminal・browser）・editor で書く commit の文・browser で書く本文・言い替えた署名・here-string（`<<<`）の本文・
+// pipe で標準入力に渡す本文（`printf '…' | git commit -F -`）・here-document でない置き換えの値（`$(printf …)`）。
 import { readFileSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { type Verdict } from './guard.ts';
+import { resolve } from 'node:path';
 import { pushOutbound, readCalls, remoteRepo, repoOf } from './outbound.ts';
+import { rawCommands, scanCommand } from './shell.ts';
 
 /** 署名の行の型（JS は u の旗で、🤖 を 1 字に読む）。perl の STRIP と同じ形にする。 */
 const SIGNATURE_LINES: readonly { name: string, re: RegExp }[] = [
@@ -89,8 +92,21 @@ function readText(path: string): string | undefined {
   }
 }
 
-/** 命令の字の `GH_REPO=<値>`（頭の代入。gh が書く先を替える）。 */
-const ghRepoOf = (command: string): string | undefined => /(?:^|[\s;&|(])GH_REPO=(['"]?)([^\s'";&|)]+)\1/.exec(command)?.[2];
+/**
+ * gh の命令に効く `GH_REPO=<値>`: その命令の頭の代入（`GH_REPO=o/r gh pr edit …`）か、命令の字の `export GH_REPO=<値>`（後ろの命令にも効く）。
+ * ほかの命令の頭の代入は見ない（local-36 の review-2 の提案 4）。
+ */
+function ghRepoFor(command: string, words: readonly string[]): string | undefined {
+  const raws = rawCommands(command);
+  const value = (w: string): string | undefined => /^GH_REPO=(.+)$/.exec(w)?.[1];
+  for (const raw of raws) {
+    const k = raw.length - words.length;
+    if (k < 1 || raw.slice(k).some((w, i) => (w.split('/').at(-1) ?? w) !== (words[i]?.split('/').at(-1) ?? words[i]))) continue;
+    const own = raw.slice(0, k).map(value).find(v => v !== undefined);
+    if (own !== undefined) return own;
+  }
+  return raws.filter(r => r[0] === 'export').flatMap(r => r.slice(1)).map(value).find(v => v !== undefined);
+}
 
 /**
  * guard の分（infra.ts の guard が、outboundGuard の後に呼ぶ）。git commit と、字を repo へ出す gh の命令だけを、命令ごとに見る。
@@ -98,13 +114,17 @@ const ghRepoOf = (command: string): string | undefined => /(?:^|[\s;&|(])GH_REPO
  */
 export function signatureGuard(ctx: Pick<Context, 'exec' | 'env'>, command: string, cwd: string): Verdict {
   const bodies = heredocBodies(command);
-  for (const { call, words, stdin } of readCalls(command, cwd, false)) {
+  const scanned = scanCommand(command);
+  for (const { call, words, stdin, substituted } of readCalls(command, cwd, false)) {
     if (call.kind !== 'commit' && call.kind !== 'send') continue;
     const files = call.files.map(f => ({ f, text: readText(f) }));
     const isFill = call.kind === 'send' && words[1] === 'pr' && words[2] === 'create' && words.some(w => FILL.test(w));
     const fill = isFill ? fillText(ctx, words, call.cwd) : '';
     // 語は行に分けて当てる（`--body=<値>` の値も、行の頭から）。
-    const inline = [words.map(w => w.replace(/^(--?[A-Za-z][A-Za-z-]*=)/, '$1\n')).join('\n'), ...(stdin ? bodies : [])].join('\n');
+    // here-document の本文は、命令の字の中のどの命令が受けるかを結び付けられないので、受けうる命令（標準入力から読む・語に命令の置き換えの値が在る
+    // `-m "$(cat <<'EOF' … EOF)"`・名指した file を同じ命令の字の中の redirect で書く）には、みな足す（多めに見る側。review-2 の指摘 1・気になる 2）。
+    const written = call.files.some(f => scanned.writes.some(w => resolve(call.cwd, w) === f));
+    const inline = [words.map(w => w.replace(/^(--?[A-Za-z][A-Za-z-]*=)/, '$1\n')).join('\n'), ...(stdin || substituted || written ? bodies : [])].join('\n');
     const found = [...new Set([inline, ...files.map(b => b.text ?? ''), fill ?? ''].flatMap(signaturesIn))];
     const unreadable = [...files.filter(b => b.text === undefined).map(b => b.f), ...(fill === undefined ? ['--fill が写す commit の文（git log が落ちた）'] : [])];
     if (found.length === 0 && unreadable.length === 0) continue;
@@ -114,7 +134,7 @@ export function signatureGuard(ctx: Pick<Context, 'exec' | 'env'>, command: stri
       if (origin === undefined) continue;
       seen = viewRepo(ctx, origin, call.cwd);
     }
-    else seen = viewRepo(ctx, repoOf(call.repo) ?? call.repo, call.cwd, ghRepoOf(command));
+    else seen = viewRepo(ctx, repoOf(call.repo) ?? call.repo, call.cwd, ghRepoFor(command, words));
     const what = call.kind === 'commit' ? ' commit の文' : '本文（PR・Issue の本文・comment）';
     const refusal = judge(seen, found, unreadable, what);
     if (refusal === undefined) continue;

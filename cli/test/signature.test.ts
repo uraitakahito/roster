@@ -161,6 +161,32 @@ describe('guard の分（git commit・gh pr create・gh pr edit）', () => {
     expect(signatureGuard(ctx(run), `gh pr edit 12 --repo example-user/pub --body "x\n\n${CO}"`, priv)).toEqual({ allow: true });
   });
 
+  test('Claude Code がふだん打つ -m・--body "$(cat <<\'EOF\' … EOF)" の形と、同じ命令の中で書く --body-file を当てる（review-2 の指摘 1・気になる 2）', () => {
+    const { run } = fakeExec(VIS);
+    const pub = repo('example-user/pub');
+    const sub = (body: string): string => `"$(cat <<'EOF'\n${body}\nEOF\n)"`;
+    expect(reasonOf(signatureGuard(ctx(run), `git commit -m ${sub(`local-36: x\n\n${CO}\n${SESSION}`)}`, pub))).toMatch(/commit の文に、『Claude-Session:』の行が在ります/);
+    expect(signatureGuard(ctx(run), `git commit -m ${sub(`local-36: x\n\n${CO}`)}`, pub)).toEqual({ allow: true });
+    expect(reasonOf(signatureGuard(ctx(run), `gh pr create --title "local-36: x" --body ${sub(`## 概要\n\nx\n\n${GENERATED}`)}`, pub))).toMatch(/『Generated with \[Claude Code\]』の行が在ります/);
+    expect(signatureGuard(ctx(run), `gh pr edit 12 --body ${sub(`x\n\n${SESSION}`)}`, pub).allow).toBe(false);
+    expect(signatureGuard(ctx(run), `gh pr edit 12 --body ${sub('x')}`, pub)).toEqual({ allow: true });
+    // 前から在る file を、同じ命令の中の here-document で書き替えてから出す形（guard は書く前の中身を読む）。
+    const body = join(tmp(), 'body.md');
+    writeFileSync(body, '前の本文\n');
+    expect(signatureGuard(ctx(run), `cat > ${body} <<'EOF'\nx\n\n${GENERATED}\nEOF\ngh pr create --title x --body-file ${body}`, pub).allow).toBe(false);
+    expect(signatureGuard(ctx(run), `cat > ${body} <<'EOF'\nx\nEOF\ngh pr create --title x --body-file ${body}`, pub)).toEqual({ allow: true });
+  });
+
+  test('GH_REPO は、その gh の命令の頭の代入と export だけを読む。旗の値の URL は的にしない（review-2 の気になる 3・提案 4）', () => {
+    const { run } = fakeExec(VIS);
+    const pub = repo('example-user/pub');
+    const priv = repo('example-user/priv');
+    expect(signatureGuard(ctx(run), `GH_REPO=example-user/priv gh pr view 1 && gh pr edit 2 --body "${SESSION}"`, pub).allow).toBe(false);
+    expect(signatureGuard(ctx(run), `export GH_REPO=example-user/priv && gh pr edit 2 --body "${SESSION}"`, pub)).toEqual({ allow: true });
+    expect(signatureGuard(ctx(run), `gh pr comment 5 --body https://github.com/example-user/priv/pull/9 --body-file - <<'EOF'\n${SESSION}\nEOF`, pub).allow).toBe(false);
+    expect(signatureGuard(ctx(run), `gh pr merge --squash https://github.com/example-user/pub/pull/1 --body "${SESSION}"`, priv).allow).toBe(false);
+  });
+
   test('いくつもの命令をつないだ時は、命令ごとの本文だけを当てる（review-1 の指摘 4）', () => {
     const { run } = fakeExec(VIS);
     const pub = repo('example-user/pub');
