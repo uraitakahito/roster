@@ -9,6 +9,9 @@ const _BRIe = "BeginRunInput";
 const _BRO = "BeatRunOutput";
 const _BROe = "BeginRunOutput";
 const _BRe = "BeginRun";
+const _BS = "BeginShot";
+const _BSI = "BeginShotInput";
+const _BSO = "BeginShotOutput";
 const _ER = "EndRun";
 const _ERI = "EndRunInput";
 const _ERIx = "ExportRecordsInput";
@@ -389,10 +392,20 @@ export var BeginRunOutput$: StaticStructureSchema = [3, n0, _BROe,
   [_ou, _rep, _n, _ru, _per, _ref],
   [0, 2, 5, () => Run$, () => Permit$, () => Refusal$], 3
 ];
+export var BeginShotInput$: StaticStructureSchema = [3, n0, _BSI,
+  0,
+  [_i, _k, _p, _co, _wo, _sh, _lo, _li, _b, _ro, _lP, _g, _pi, _pS],
+  [0, 0, 0, 0, 0, 0, 1, () => Lines$, 0, 0, 0, () => GoneRuns, 1, 0], 9
+];
+export var BeginShotOutput$: StaticStructureSchema = [3, n0, _BSO,
+  0,
+  [_ou, _rep, _n, _ru, _per, _ref],
+  [0, 2, 5, () => Run$, () => Permit$, () => Refusal$], 3
+];
 export var EndRunInput$: StaticStructureSchema = [3, n0, _ERI,
   0,
-  [_i, _sec, _b, _sta, _si, _stop, _stu, _bu],
-  [[0, 1], 1, 0, 1, 0, 0, 2, 1], 3
+  [_i, _sec, _b, _sta, _si, _stop, _stu, _bu, _en],
+  [[0, 1], 1, 0, 1, 0, 0, 2, 1, 5], 3
 ];
 export var EndRunOutput$: StaticStructureSchema = [3, n0, _ERO,
   0,
@@ -753,6 +766,9 @@ export var BeatRun$: StaticOperationSchema = [9, n0, _BR,
 ];
 export var BeginRun$: StaticOperationSchema = [9, n0, _BRe,
   { [_ht]: ["POST", "/runs", 200] }, () => BeginRunInput$, () => BeginRunOutput$
+];
+export var BeginShot$: StaticOperationSchema = [9, n0, _BS,
+  { [_ht]: ["POST", "/shots", 200] }, () => BeginShotInput$, () => BeginShotOutput$
 ];
 export var EndRun$: StaticOperationSchema = [9, n0, _ER,
   { [_ht]: ["POST", "/runs/{id}/end", 200] }, () => EndRunInput$, () => EndRunOutput$

@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ListRunsInput$ = exports.ListPermitsOutput$ = exports.ListPermitsInput$ = exports.ListNoticesOutput$ = exports.ListNoticesInput$ = exports.ListHistoryOutput$ = exports.ListHistoryInput$ = exports.ListAsksOutput$ = exports.ListAsksInput$ = exports.Lines$ = exports.ImportRecordsOutput$ = exports.ImportRecordsInput$ = exports.ImportHandAsksOutput$ = exports.ImportHandAsksInput$ = exports.HostProcess$ = exports.HandReplay$ = exports.HandAsk$ = exports.HandAnswer$ = exports.GoneRun$ = exports.GetStateOutput$ = exports.GetStateInput$ = exports.GetScopeOutput$ = exports.GetScopeInput$ = exports.GetManualOutput$ = exports.GetManualInput$ = exports.GetLinesOutput$ = exports.GetLinesInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.ExportRecordsOutput$ = exports.ExportRecordsInput$ = exports.EndRunOutput$ = exports.EndRunInput$ = exports.BeginRunOutput$ = exports.BeginRunInput$ = exports.BeatRunOutput$ = exports.BeatRunInput$ = exports.AskPermitOutput$ = exports.AskPermitInput$ = exports.Ask$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotManualMode$ = exports.ManualMode$ = exports.LinesMismatch$ = exports.InternalError$ = exports.Forbidden$ = exports.ResourceSchedulerServiceException$ = void 0;
-exports.RemovePermit$ = exports.PutScope$ = exports.PutLines$ = exports.PlacePermit$ = exports.ListRuns$ = exports.ListPermits$ = exports.ListNotices$ = exports.ListHistory$ = exports.ListAsks$ = exports.ImportRecords$ = exports.ImportHandAsks$ = exports.GetState$ = exports.GetScope$ = exports.GetManual$ = exports.GetLines$ = exports.GetHealth$ = exports.ExportRecords$ = exports.EndRun$ = exports.BeginRun$ = exports.BeatRun$ = exports.AskPermit$ = exports.ValidationExceptionField$ = exports.WithdrawAskOutput$ = exports.WithdrawAskInput$ = exports.TakeNoticeOutput$ = exports.TakeNoticeInput$ = exports.Source$ = exports.SetManualOutput$ = exports.SetManualInput$ = exports.SetAutoOutput$ = exports.SetAutoInput$ = exports.Scope$ = exports.RunRecord$ = exports.Run$ = exports.ReplayHandAsksOutput$ = exports.ReplayHandAsksInput$ = exports.RemovePermitOutput$ = exports.RemovePermitInput$ = exports.Refusal$ = exports.PutScopeOutput$ = exports.PutScopeInput$ = exports.PutLinesOutput$ = exports.PutLinesInput$ = exports.PlacePermitOutput$ = exports.PlacePermitInput$ = exports.PermitRecord$ = exports.Permit$ = exports.Notice$ = exports.NamedCores$ = exports.ListRunsOutput$ = void 0;
-exports.WithdrawAsk$ = exports.TakeNotice$ = exports.SetManual$ = exports.SetAuto$ = exports.ReplayHandAsks$ = void 0;
+exports.ListPermitsInput$ = exports.ListNoticesOutput$ = exports.ListNoticesInput$ = exports.ListHistoryOutput$ = exports.ListHistoryInput$ = exports.ListAsksOutput$ = exports.ListAsksInput$ = exports.Lines$ = exports.ImportRecordsOutput$ = exports.ImportRecordsInput$ = exports.ImportHandAsksOutput$ = exports.ImportHandAsksInput$ = exports.HostProcess$ = exports.HandReplay$ = exports.HandAsk$ = exports.HandAnswer$ = exports.GoneRun$ = exports.GetStateOutput$ = exports.GetStateInput$ = exports.GetScopeOutput$ = exports.GetScopeInput$ = exports.GetManualOutput$ = exports.GetManualInput$ = exports.GetLinesOutput$ = exports.GetLinesInput$ = exports.GetHealthOutput$ = exports.GetHealthInput$ = exports.ExportRecordsOutput$ = exports.ExportRecordsInput$ = exports.EndRunOutput$ = exports.EndRunInput$ = exports.BeginShotOutput$ = exports.BeginShotInput$ = exports.BeginRunOutput$ = exports.BeginRunInput$ = exports.BeatRunOutput$ = exports.BeatRunInput$ = exports.AskPermitOutput$ = exports.AskPermitInput$ = exports.Ask$ = exports.errorTypeRegistries = exports.ValidationException$ = exports.Unavailable$ = exports.PayloadTooLarge$ = exports.NotManualMode$ = exports.ManualMode$ = exports.LinesMismatch$ = exports.InternalError$ = exports.Forbidden$ = exports.ResourceSchedulerServiceException$ = void 0;
+exports.PlacePermit$ = exports.ListRuns$ = exports.ListPermits$ = exports.ListNotices$ = exports.ListHistory$ = exports.ListAsks$ = exports.ImportRecords$ = exports.ImportHandAsks$ = exports.GetState$ = exports.GetScope$ = exports.GetManual$ = exports.GetLines$ = exports.GetHealth$ = exports.ExportRecords$ = exports.EndRun$ = exports.BeginShot$ = exports.BeginRun$ = exports.BeatRun$ = exports.AskPermit$ = exports.ValidationExceptionField$ = exports.WithdrawAskOutput$ = exports.WithdrawAskInput$ = exports.TakeNoticeOutput$ = exports.TakeNoticeInput$ = exports.Source$ = exports.SetManualOutput$ = exports.SetManualInput$ = exports.SetAutoOutput$ = exports.SetAutoInput$ = exports.Scope$ = exports.RunRecord$ = exports.Run$ = exports.ReplayHandAsksOutput$ = exports.ReplayHandAsksInput$ = exports.RemovePermitOutput$ = exports.RemovePermitInput$ = exports.Refusal$ = exports.PutScopeOutput$ = exports.PutScopeInput$ = exports.PutLinesOutput$ = exports.PutLinesInput$ = exports.PlacePermitOutput$ = exports.PlacePermitInput$ = exports.PermitRecord$ = exports.Permit$ = exports.Notice$ = exports.NamedCores$ = exports.ListRunsOutput$ = exports.ListRunsInput$ = exports.ListPermitsOutput$ = void 0;
+exports.WithdrawAsk$ = exports.TakeNotice$ = exports.SetManual$ = exports.SetAuto$ = exports.ReplayHandAsks$ = exports.RemovePermit$ = exports.PutScope$ = exports.PutLines$ = void 0;
 const _A = "Ask";
 const _AP = "AskPermit";
 const _API = "AskPermitInput";
@@ -14,6 +14,9 @@ const _BRIe = "BeginRunInput";
 const _BRO = "BeatRunOutput";
 const _BROe = "BeginRunOutput";
 const _BRe = "BeginRun";
+const _BS = "BeginShot";
+const _BSI = "BeginShotInput";
+const _BSO = "BeginShotOutput";
 const _ER = "EndRun";
 const _ERI = "EndRunInput";
 const _ERIx = "ExportRecordsInput";
@@ -381,10 +384,20 @@ exports.BeginRunOutput$ = [3, n0, _BROe,
     [_ou, _rep, _n, _ru, _per, _ref],
     [0, 2, 5, () => exports.Run$, () => exports.Permit$, () => exports.Refusal$], 3
 ];
+exports.BeginShotInput$ = [3, n0, _BSI,
+    0,
+    [_i, _k, _p, _co, _wo, _sh, _lo, _li, _b, _ro, _lP, _g, _pi, _pS],
+    [0, 0, 0, 0, 0, 0, 1, () => exports.Lines$, 0, 0, 0, () => GoneRuns, 1, 0], 9
+];
+exports.BeginShotOutput$ = [3, n0, _BSO,
+    0,
+    [_ou, _rep, _n, _ru, _per, _ref],
+    [0, 2, 5, () => exports.Run$, () => exports.Permit$, () => exports.Refusal$], 3
+];
 exports.EndRunInput$ = [3, n0, _ERI,
     0,
-    [_i, _sec, _b, _sta, _si, _stop, _stu, _bu],
-    [[0, 1], 1, 0, 1, 0, 0, 2, 1], 3
+    [_i, _sec, _b, _sta, _si, _stop, _stu, _bu, _en],
+    [[0, 1], 1, 0, 1, 0, 0, 2, 1, 5], 3
 ];
 exports.EndRunOutput$ = [3, n0, _ERO,
     0,
@@ -745,6 +758,9 @@ exports.BeatRun$ = [9, n0, _BR,
 ];
 exports.BeginRun$ = [9, n0, _BRe,
     { [_ht]: ["POST", "/runs", 200] }, () => exports.BeginRunInput$, () => exports.BeginRunOutput$
+];
+exports.BeginShot$ = [9, n0, _BS,
+    { [_ht]: ["POST", "/shots", 200] }, () => exports.BeginShotInput$, () => exports.BeginShotOutput$
 ];
 exports.EndRun$ = [9, n0, _ER,
     { [_ht]: ["POST", "/runs/{id}/end", 200] }, () => exports.EndRunInput$, () => exports.EndRunOutput$

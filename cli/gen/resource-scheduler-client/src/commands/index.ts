@@ -2,6 +2,7 @@
 export * from "./AskPermitCommand";
 export * from "./BeatRunCommand";
 export * from "./BeginRunCommand";
+export * from "./BeginShotCommand";
 export * from "./EndRunCommand";
 export * from "./ExportRecordsCommand";
 export * from "./GetHealthCommand";

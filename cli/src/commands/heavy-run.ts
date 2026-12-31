@@ -9,12 +9,17 @@ import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
+import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, RUNNING_MAX_MINUTES, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
 import { BLENDER_RUN_SECONDS, blenderShape } from '../heavy-blender.ts';
-import { beating, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
+import type * as ResourceScheduler from '../../gen/resource-scheduler-client/dist-types/index.js';
+import { resourceSchedulerApi } from '../clients.ts';
+import { schedulerLines } from '../heavy-lines.ts';
+import { type BeatSend, beating, beatSend, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
+import { permitOf, SERVICE_WAIT_MS, type ServiceDeps, type ServiceWay } from '../heavy-service.ts';
+import { TpmError } from '../skill-sets.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
 import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText } from '../heavy-runs.ts';
@@ -23,24 +28,20 @@ import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
 import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
-import { recordsFor, recordsOf } from '../heavy-records.ts';
+import { recordsOf } from '../heavy-records.ts';
+import { BUSY_RECHECK_MS, BUSY_WAIT_MS, type Refused, refusedOf, RUN_BUSY, type Told } from '../heavy-run-told.ts';
 
-/** 断った時（ほかの同じ種が流れている・load が線を越えている）の終了コード。 */
-export const RUN_BUSY = 75;
-/** 断った時（枠が無く、短い物でない）の終了コード。 */
-export const RUN_NO_PERMIT = 77;
-/** 断った時（枠の回数を使い切った・枠と種が合わず短い物の線にも当たらない）の終了コード（t-mjns 段 2）。 */
-export const RUN_SPENT = 76;
+export { BUSY_RECHECK_MS, BUSY_WAIT_MS, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from '../heavy-run-told.ts';
 /** 断った時（命令の形を受けない・Key が無い・記録が読めない）の終了コード。 */
 export const RUN_REFUSED = 1;
 /** 断った時の最後の行の頭（子の 75・77 と見分けるため）。 */
 export const REFUSED_HEAD = 'roster heavy run が断った（流していない）';
+/** サービスに渡す一覧（process・居ない回）の上限（サービスの上限と同じ）。 */
+const SERVICE_LIST_MAX = 200;
+/** 呼ぶ者の名（サービスの記録に残る）。 */
+const SERVICE_BY = 'roster';
 /** 待ち直しの時刻の目安（分）。 */
 const RETRY_MINUTES = 10;
-/** ほかの同じ種が流れている時に、数え直す間（ms。roster push の RECOUNT_MS と同じ）。 */
-export const BUSY_RECHECK_MS = 30_000;
-/** ほかの同じ種が流れている時に、断るまで待つ長さ（ms。DevOps の答えの (b)）。 */
-export const BUSY_WAIT_MS = 10 * 60_000;
 export { IDLE_GRACE_MS } from '../heavy-hold.ts';
 /** cargo run の組み終えを見る間（ms）。 */
 export const BUILT_POLL_MS = 2_000;
@@ -82,6 +83,10 @@ export interface HeavyRunDeps {
   mirror?: MirrorSend
   /** 心拍の間（ms。無ければ 60 秒。試験で替える）。 */
   beatMs?: number
+  /** サービスの道の心拍（BeatRun）を送る口（無ければ ctx.clients の client。試験で替える）。 */
+  beat?: BeatSend
+  /** サービスの裏の、聞き直しの待ちと時計（無ければ本物。試験で替える）。 */
+  service?: Pick<ServiceDeps, 'sleep' | 'clock'>
 }
 
 /** 軽い割り当ての内の回の、load と割り当ての見張りの間（ms。plan-3 の 2 章 5）。 */
@@ -151,6 +156,23 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps, partne
       ...(ps.length > recorded.length ? [`  process: ${kind} の pid ${ps.join('・')}`] : []),
     ],
   };
+}
+
+/**
+ * 終わりの知らせが無いまま process が居なくなった回と、止めきれなかった process が居なくなった回（サービスが、判じの前に片付ける）。
+ * host の控えの、pid を持つ回だけ（素の回・push の確かめは、サービスも流れている回に数えない）。
+ */
+function goneRuns(runs: Runs, now: Date, procs: RunProcs): { id: string, pid: number, pidStarted?: string }[] {
+  const edge = now.getTime() - RUNNING_MAX_MINUTES * 60_000;
+  return runs.starts.flatMap((s) => {
+    if (s.pid === undefined || s.mode === 'raw' || s.mode === 'push') return [];
+    const end = runs.ends.get(s.id);
+    const stuck = (end?.stuck ?? []).length > 0;
+    // 終わりの行の在る回は、止めきれなかった残りが居なくなった時だけ。無い回は、流れていると読む長さの内で、process が居ない時だけ。
+    if (end !== undefined ? !stuck : Date.parse(s.at) < edge) return [];
+    if (running(s, runs, now, procs)) return [];
+    return [{ id: s.id, pid: s.pid, ...(s.started === undefined ? {} : { pidStarted: s.started }) }];
+  });
 }
 
 /** pid が root の子孫か（ps の写しの親をたどる。輪で止まらないように 64 段まで）。 */
@@ -224,19 +246,20 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const what = argv.map(shellQuote).join(' ');
   const base = { project: basename(ctx.project), key, ...(repo === undefined ? {} : { repo }), worktree, dir, shape: shape.words.slice(walkPrefix(shape.words).at).join(' '), print };
   const runsDir = permitsDir(ctx);
+  // 回を始める・終える口（サービスの裏は、文脈の client を使う）。
+  const records = recordsOf(runsDir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service });
   const id = randomUUID();
   // 軽い割り当ての内で流す時の形と出力先（local-5）。割り当てが軽い時だけ当てる。
   const lightFs = deps.lightFs ?? realLightFs(env);
   const light = lightShape(kind, shape.words, env, deps.cwd, lightFs, shape.words !== argv);
   const realWorktree = realish(worktree, lightFs);
-  type Decision = { go: false, code: number, lines: string[], busy?: string, head?: string } | { go: true, start: RunStart, slot?: Permit };
+  type Decision = Refused | { go: true, start: RunStart, slot?: Permit };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（鍵の中は file の読み書きだけにする。AI-130 の段 7）。見直すたびに控え直す。
   const decide = (): Promise<Decision> => decideWith(snapProcs(deps.procs, recordsOf(runsDir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: HeavyRunDeps['procs']): Promise<Decision> => recordsFor(ctx).begin<Decision>(ctx.now, (runs) => {
+  const decideWith = (procs: HeavyRunDeps['procs']): Promise<Decision> => records.begin<Decision>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
-    const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
-    const ask = `割り当てを頼み直してください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`;
+    const no = (told: Told): { rows: [], answer: Decision } => ({ rows: [], answer: refusedOf(told, { kind, what, retry: stamp(now.getTime() + RETRY_MINUTES * 60_000), stamp }) });
     // 自分の枠。種の欄が在り、この命令の種が外なら、その枠が無いものとして短い物の線で判じる（Director の答え・t-mjns 段 2）。
     const permits = recordsOf(runsDir).host.readPermits().permits;
     const held = ownSlot(permits, key, now);
@@ -248,104 +271,41 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const hold: Held = p => heldUntil(p, runs, now, procs);
     const partner = slot === undefined ? undefined : lightPartner(permits, slot, now, hold);
     if (slot?.light === true) {
-      if (light.problem !== undefined) {
-        return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [`この割り当て（${slot.from} から ${slot.until} まで）は軽い割り当てで、この形は流せません: ${light.problem}`, `重い形を流すなら、${ask}`] } };
-      }
+      if (light.problem !== undefined) return no({ why: 'lightShape', slot, problem: light.problem });
       const clash = partner === undefined
         ? undefined
         : runs.starts.find(s => s.key === partner.key && s.slot === partner.from && (realish(s.worktree, lightFs) === realWorktree || (light.target !== undefined && s.target === light.target)));
       if (clash !== undefined && partner !== undefined) {
-        return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
-          `重なる軽い割り当て（${partner.key} の ${partner.from} から）の回が、同じ ${realish(clash.worktree, lightFs) === realWorktree ? `worktree（${realWorktree}）` : `cargo の出力先（${light.target ?? ''}）`}を使いました（${clash.at.slice(0, 19)}Z の ${clash.command}）。重なる 2 つの割り当てで同じ worktree・出力先は使いません`,
-          '別の worktree か出力先（--target-dir）で打ち直すか、相手の割り当てが終わってから打ってください',
-        ] } };
+        const sameWorktree = realish(clash.worktree, lightFs) === realWorktree;
+        return no({ why: 'lightClash', partner, sameWorktree, used: sameWorktree ? realWorktree : light.target ?? '', at: clash.at, command: clash.command });
       }
     }
     // runs は待っても空かないので、ほかの同じ種の 10 分の待ちより前に見る（review-14 の指摘 4）。使い切った後は短い物の線に回さない（Director の答え）。
-    if (slot !== undefined && use !== undefined && slot.runs !== undefined && use.total >= slot.runs) {
-      return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
-        `この割り当て（${slot.from} から ${slot.until} まで）の回数を使い切った（${use.total}/${slot.runs}。打ち直し・落ちた回も数える）。この割り当てではもう流せません（短い物の線にも回しません）`,
-        `続けるなら、${ask}`,
-      ] } };
-    }
+    if (slot !== undefined && use !== undefined && slot.runs !== undefined && use.total >= slot.runs) return no({ why: 'runsSpent', slot, total: use.total, limit: slot.runs });
     const busy = busyOf(kind, runs, now, { ...deps, procs }, slot?.light === true ? partner : undefined);
-    if (busy.count >= HAND_LIMIT) {
-      return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
-        `ほかの ${kind} が ${busy.count} 本流れています（手で流す同じ種は同時に ${HAND_LIMIT} 本まで）:`,
-        ...busy.lines,
-        `終わってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
-      ], busy: busy.lines.join('\n') } };
-    }
+    if (busy.count >= HAND_LIMIT) return no({ why: 'busyKind', count: busy.count, lines: busy.lines });
     // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての回を始めずに待つ
     // （軽い割り当てどうしは重ねてよいので除く。resource-scheduler の芯の HeldOver と同じ）。
     const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && !(slot.light === true && p.light === true));
-    if (before.length > 0) {
-      const lines = before.map(p => `  ${p.key} の「${p.what}」（${p.from} 〜 ${p.until}。内の回が流れている。遅くても ${stamp(Math.ceil(permitEnd(p, hold) / 1000) * 1000)} に空く）`);
-      return { rows: [], answer: { go: false, code: RUN_BUSY, busy: lines.join('\n'), head: `roster heavy run: 前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）ので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
-        '前の割り当てが、いつまでを過ぎても空いていません（内の回が流れている間は、次の割り当ての回を始めません）:',
-        ...lines,
-        `空いてから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
-      ] } };
-    }
+    if (before.length > 0) return no({ why: 'heldOver', before: before.map(p => ({ key: p.key, what: p.what, from: p.from, until: p.until, free: stamp(Math.ceil(permitEnd(p, hold) / 1000) * 1000) })) });
     if (slot !== undefined && use !== undefined) {
       // per30 は待つ間に空きうるので、ほかの同じ種の待ちの後に見る。
-      const spent = spentOf(slot, use);
-      if (spent.length > 0) {
-        const next = use.next === undefined ? undefined : stamp(use.next);
-        const inSlot = use.next !== undefined && use.next < Date.parse(slot.until);
-        return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [
-          `この割り当て（${slot.from} から ${slot.until} まで）の${spent.join('・')}。流していません（短い物の線にも回しません）`,
-          inSlot && next !== undefined
-            ? `次に流せる時刻: ${next}（${PER30_MINUTES} 分の内のいちばん古い回が窓を出る時）。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${next}`
-            : `次に流せる時刻が割り当ての終わり（${slot.until}）より後なので、この割り当てではもう流せません。続けるなら、${ask}`,
-        ] } };
-      }
+      if (slot.per30 !== undefined && spentOf(slot, use).length > 0) return no({ why: 'per30Spent', slot, window: use.window, limit: slot.per30, ...(use.next === undefined ? {} : { next: use.next }) });
       // 軽い割り当てが重なっている間は、各回の前に load が LIGHT_LOAD 未満かを見る（以上なら 10 分まで待つ。共通の DevOps の線 (3)）。50 以上の断りより先に見る（重なる間は 50 以上でも待つ。review-6 の 5）。
-      if (slot.light === true && partner !== undefined && load >= LIGHT_LOAD) {
-        const why = `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）`;
-        return { rows: [], answer: { go: false, code: RUN_BUSY, busy: why, head: `roster heavy run: 軽い割り当てが重なっていて load が線（${LIGHT_LOAD}）以上なので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
-          why.trim(),
-          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
-        ] } };
-      }
-      if (load >= LOAD_LIMIT) {
-        return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
-          `load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot.from} から ${slot.until} まで）の内でも、${LOAD_LIMIT} 以上では始めません`,
-          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`,
-        ] } };
-      }
+      if (slot.light === true && partner !== undefined && load >= LIGHT_LOAD) return no({ why: 'lightLoad', load, partner });
+      if (load >= LOAD_LIMIT) return no({ why: 'loadLimit', load, slot });
     }
     else {
       // 軽い割り当てが 2 つ重なっている間は、割り当ての外の短い物を流さない（共通の DevOps の線 (2)）。
       const pair = lightPairUntil(permits, now, hold);
-      if (pair !== undefined) {
-        return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
-          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の短い物を流しません${offKind === undefined ? '' : `（この割り当ては種 ${(offKind.kinds ?? []).join('・')} だけで、この命令は ${kind}）`}`,
-          `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${pair}`,
-        ] } };
-      }
+      if (pair !== undefined) return no({ why: 'lightPair', until: pair, ...(offKind === undefined ? {} : { offKind }) });
       const count = shortCount(runs, key, now);
       const own = lastLength(runs, base);
       const length = fresh !== undefined ? 'none' : own !== 'none' || !carry ? own : carriedLength(runs, base);
-      const why = [
-        ...(count >= SHORT_COUNT ? [`${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${count} 回流しています（短い物は種を合わせて ${SHORT_COUNT} 回まで。撮りも数える）`] : []),
-        ...(length === 'long' ? [`この命令（この folder・lock）は、前に ${SHORT_SECONDS} 秒以上かかった回があり、短い物でありません`] : []),
-        ...(length === 'none' ? [fresh === undefined ? 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた。同じ repo のほかの worktree から引き継ぐのは vitest と worktree の内の target の cargo の短い回だけ）' : `${fresh}、長さを知らない初回とみなします`] : []),
-        ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
-        ...(blender?.renders === true ? ['Blender の render（-f・-a・--render-* の旗か、--python・--python-text の名か --python-expr の字に render を含む回）は、CPU の割り当ての内だけで流します（短い物は .glb を書き出すだけの回）'] : []),
-      ];
-      if (why.length > 0) {
-        // load だけの越えは、枠と種が合わない時も 75（待てば流れる。review-17 の提案 1）。
-        const busyLoad = count < SHORT_COUNT && length !== 'long' && length !== 'none' && blender?.renders !== true;
-        return { rows: [], answer: { go: false, code: busyLoad ? RUN_BUSY : offKind === undefined ? RUN_NO_PERMIT : RUN_SPENT, lines: [
-          offKind === undefined
-            ? `CPU の割り当てが無く、短い物として流せません:`
-            : `この割り当て（${offKind.from} から ${offKind.until} まで）は種 ${(offKind.kinds ?? []).join('・')} だけで（この命令は ${kind}）、割り当てが無いものとして短い物の線で見ても流せません:`,
-          ...why.map(w => `  ${w}`),
-          busyLoad
-            ? `load が下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --load --until ${retry}`
-            : offKind === undefined ? `CPU の割り当てを頼んでください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）` : ask,
-        ] } };
+      const loadOver = load >= SHORT_LOAD;
+      const render = blender?.renders === true;
+      if (count >= SHORT_COUNT || length === 'long' || length === 'none' || loadOver || render) {
+        return no({ why: 'notShort', ...(count >= SHORT_COUNT ? { count } : {}), long: length === 'long', unknown: length === 'none', ...(fresh === undefined ? {} : { fresh }), loadOver, render, load, ...(offKind === undefined ? {} : { offKind }) });
       }
     }
     const start: RunStart = {
@@ -364,7 +324,132 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       ...(slot?.light === true ? { light: true as const, ...(light.target === undefined ? {} : { target: light.target }) } : {}),
     };
     return { rows: [start], answer: { go: true, start, ...(slot === undefined ? {} : { slot }) } };
-  });
+  }, way => viaService(way, procs));
+  // サービスの道の頼み方: host でしか分からない事（load・ps・作り物の在る無し・軽い割り当てで流せない形）を読んで BeginRun に渡し、
+  // 答えを手の道と同じ形（終了コードと字）に直す。始めてよいと答えた回の始めの行は、host の控えに書く（AI-130 の段 9b）。
+  const viaService = async (way: ServiceWay, procs: HeavyRunDeps['procs']): Promise<Decision> => {
+    const now = ctx.now();
+    const load = deps.load();
+    const host = recordsOf(runsDir).host;
+    const runs = host.peekRuns();
+    const rows = kind === 'cargo' || kind === 'vitest' ? procs.list() : undefined;
+    const flowing = (runs?.starts ?? []).filter(s => s.pid !== undefined && s.pid !== procs.self && running(s, runs as Runs, now, procs));
+    const processes = rows === undefined || (kind !== 'cargo' && kind !== 'vitest')
+      ? []
+      : countHeavy(rows, procs.self)[kind].slice(0, SERVICE_LIST_MAX).map((pid) => {
+          const run = flowing.find(s => descends(rows, pid, s.pid as number));
+          return { pid, ...(run === undefined ? {} : { run: run.id }) };
+        });
+    const startedSelf = started({ ...deps, procs });
+    const out = await way.ask('回を始める判じ', (client, options) => client.send(new (resourceSchedulerApi().BeginRunCommand)({
+      id,
+      key,
+      project: base.project,
+      ...(roleOf(ctx.env) === undefined ? {} : { role: roleOf(ctx.env) }),
+      kind,
+      command: what.slice(0, 300),
+      worktree,
+      realWorktree,
+      ...(repo === undefined ? {} : { repo }),
+      dir,
+      shape: base.shape,
+      print,
+      load1: Number(load.toFixed(2)),
+      ...(fresh === undefined ? {} : { fresh: true }),
+      ...(carry ? { carry: true } : {}),
+      ...(light.problem === undefined ? {} : { lightProblem: light.problem }),
+      ...(light.target === undefined ? {} : { target: light.target }),
+      ...(blender?.renders === true ? { render: true } : {}),
+      processes,
+      gone: runs === undefined ? [] : goneRuns(runs, now, procs).slice(0, SERVICE_LIST_MAX),
+      pid: procs.self,
+      ...(startedSelf === undefined ? {} : { pidStarted: startedSelf }),
+      lines: schedulerLines(),
+      by: SERVICE_BY,
+    }), options));
+    if (out === undefined) {
+      // 答えが届かなかった: 始めずに断る。呼びが届いていた時のために、この id の「始めなかった」を控える。
+      way.giveUp(id, ctx.now());
+      return { go: false, code: RUN_BUSY, lines: [
+        `resource-scheduler（${way.url}）が ${SERVICE_WAIT_MS / 1000} 秒応えないので、始めていません。DevOps Engineer メンバーが手の道へ切り替えるのを待ってください（まだ知らせていなければ roster ask devops --urgent で知らせる）`,
+        `待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${stamp(now.getTime() + RETRY_MINUTES * 60_000)}`,
+      ] };
+    }
+    const slot = out.permit === undefined ? undefined : permitOf(out.permit);
+    if (out.outcome === 'go' && out.run !== undefined) {
+      const start: RunStart = {
+        type: 'start',
+        id,
+        at: (out.run.at ?? now).toISOString(),
+        pid: procs.self,
+        ...(startedSelf === undefined ? {} : { started: startedSelf }),
+        ...base,
+        ...(roleOf(ctx.env) === undefined ? {} : { role: roleOf(ctx.env) }),
+        kind,
+        command: what.slice(0, 300),
+        load: Number(load.toFixed(2)),
+        mode: out.run.mode === 'permit' && slot !== undefined ? 'permit' : 'short',
+        ...(out.run.mode === 'permit' && slot !== undefined ? { slot: slot.from } : {}),
+        ...(out.run.light === true ? { light: true as const, ...(light.target === undefined ? {} : { target: light.target }) } : {}),
+      };
+      // 送り直しで前の回が返った時（replayed）は、始めの行がもう在る。
+      if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
+        try {
+          host.appendRun(ctx.now, start);
+        }
+        catch (e) {
+          // host の控えに書けなければ流さない。サービスに、流れている回として残さない（「始めなかった」を控える）。
+          way.giveUp(id, now);
+          throw e;
+        }
+      }
+      return { go: true, start, ...(start.mode === 'permit' && slot !== undefined ? { slot } : {}) };
+    }
+    const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load);
+    if (told === undefined) throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(out.refusal?.reason)}）を読めません。始めていません`);
+    return refusedOf(told, { kind, what, retry: stamp(now.getTime() + RETRY_MINUTES * 60_000), stamp });
+  };
+  // サービスの断りの訳を、手の道と同じ形にする。slot は、判じに使った自分の割り当て。読めない形は undefined。
+  const toldOf = (r: ResourceScheduler.Refusal, slot: Permit | undefined, load: number): Told | undefined => {
+    const day = (d: Date | undefined): string | undefined => d === undefined ? undefined : stamp(d.getTime());
+    const offKind = r.offKind === undefined ? undefined : permitOf(r.offKind);
+    const partner = r.partner === undefined ? undefined : permitOf(r.partner);
+    switch (r.reason) {
+      case 'lightShape':
+        return slot === undefined ? undefined : { why: 'lightShape', slot, problem: r.problem ?? light.problem ?? '' };
+      case 'lightClash': {
+        const from = day(r.clash?.permitFrom);
+        if (r.clash?.key === undefined || from === undefined || r.clash.at === undefined) return undefined;
+        const sameWorktree = r.sameWorktree === true;
+        return { why: 'lightClash', partner: { key: r.clash.key, from }, sameWorktree, used: sameWorktree ? realWorktree : light.target ?? '', at: r.clash.at.toISOString(), command: r.clash.command ?? '' };
+      }
+      case 'runsSpent':
+        return slot === undefined || r.total === undefined || r.limit === undefined ? undefined : { why: 'runsSpent', slot, total: r.total, limit: r.limit };
+      case 'busyKind': {
+        const recorded = (r.busyRuns ?? []).map(s => `  記録: ${s.key ?? '?'} の ${s.command ?? '?'}（${day(s.at) ?? '?'} から）`);
+        const pids = r.busyPids ?? [];
+        return { why: 'busyKind', count: Math.max(recorded.length, pids.length), lines: [...recorded, ...(pids.length > recorded.length ? [`  process: ${kind} の pid ${pids.join('・')}`] : [])] };
+      }
+      case 'heldOver':
+        return partner === undefined ? undefined : { why: 'heldOver', before: [{ key: partner.key, what: partner.what, from: partner.from, until: partner.until, free: day(r.until) ?? partner.until }] };
+      case 'per30Spent':
+        return slot === undefined || r.window === undefined || r.limit === undefined ? undefined : { why: 'per30Spent', slot, window: r.window, limit: r.limit, ...(r.next === undefined ? {} : { next: r.next.getTime() }) };
+      case 'lightLoad':
+        return partner === undefined ? undefined : { why: 'lightLoad', load, partner };
+      case 'loadLimit':
+        return slot === undefined ? undefined : { why: 'loadLimit', load, slot };
+      case 'lightPair': {
+        const until = day(r.until);
+        return until === undefined ? undefined : { why: 'lightPair', until, ...(offKind === undefined ? {} : { offKind }) };
+      }
+      case 'notShort': {
+        const short = r.short ?? [];
+        return { why: 'notShort', ...(short.includes('count') ? { count: r.shortCount ?? SHORT_COUNT } : {}), long: short.includes('long'), unknown: short.includes('unknown'), ...(fresh === undefined ? {} : { fresh }), loadOver: short.includes('load'), render: short.includes('render'), load, ...(offKind === undefined ? {} : { offKind }) };
+      }
+      default:
+        return undefined;
+    }
+  };
   // ほかの同じ種が流れている間は、roster push と同じく BUSY_RECHECK_MS おきに数え直し、BUSY_WAIT_MS まで待ってから断る（鍵の外で待つ。
   // DevOps の答えの (b)。t-mjns の段 1 の PR 3）。待つ行には相手（記録の Key・命令か、ps の pid と command line）を出す。load で断る時は待たない。
   const askedAt = ctx.now().getTime();
@@ -382,14 +467,15 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   if (!decision.go) return refuse(decision.code, decision.lines);
   const { start } = decision;
   // 始めの行の写しを送り、流れている間は心拍を送る（写しの印が在る時だけ。待たずに始め、子の流れは止めない。AI-130 の段 6）。
-  const stopBeat = beating(runsDir, id, deps.mirror ?? mirrorSend(url => ctx.clients.resourceScheduler(url)), deps.beatMs, ctx.now);
+  // サービスの道では、心拍を BeatRun で送り、cargo run が組み終えていれば idle を添える（下の built）。
+  let built: number | undefined;
+  const stopBeat = beating(runsDir, id, deps.mirror ?? mirrorSend(url => ctx.clients.resourceScheduler(url)), deps.beatMs, ctx.now, { beat: deps.beat ?? beatSend(url => ctx.clients.resourceScheduler(url)), idle: () => built !== undefined });
   for (const note of notes) deps.print(`roster heavy run: ${note}`);
   deps.print(`roster heavy run: ${start.mode === 'permit' ? `割り当て（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
   const began = Date.now();
   // cargo run は、子の間 BUILT_POLL_MS おきに ps を見て、組んだ binary が起きた秒を覚える（review-11 の指摘 1）。
   // 長さの覚えはこの秒を使う（起こしたままの server の長さで、次から短い物にならないのを避ける）。「組む process が居ない」で付けると、
   // 組み始める前（依存の読み・鍵の待ち）や見回りの隙にも付くので、binary が起きた時だけ付ける（review-13 の指摘 1・2）。
-  let built: number | undefined;
   const poll = kind === 'cargo' && cargoRuns(start.shape)
     ? setInterval(() => {
         try {
@@ -427,7 +513,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const stuck = r.stuck ?? [];
   const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }), ...(built === undefined ? {} : { built }), ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(stuck.length === 0 ? {} : { stuck }) };
   try {
-    await recordsFor(ctx).end(ctx.now, end);
+    await records.end(ctx.now, end);
   }
   catch (e) {
     // 終わりの行を書けなくても、子の終了コードは返す（その回の長さは覚えられず、次は初回になる。review-5 の指摘 3）
