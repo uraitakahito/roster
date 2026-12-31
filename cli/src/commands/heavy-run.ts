@@ -23,7 +23,7 @@ import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
 import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
-import { recordsOf } from '../heavy-records.ts';
+import { recordsFor, recordsOf } from '../heavy-records.ts';
 
 /** 断った時（ほかの同じ種が流れている・load が線を越えている）の終了コード。 */
 export const RUN_BUSY = 75;
@@ -232,7 +232,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   type Decision = { go: false, code: number, lines: string[], busy?: string, head?: string } | { go: true, start: RunStart, slot?: Permit };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（鍵の中は file の読み書きだけにする。AI-130 の段 7）。見直すたびに控え直す。
   const decide = (): Promise<Decision> => decideWith(snapProcs(deps.procs, recordsOf(runsDir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: HeavyRunDeps['procs']): Promise<Decision> => recordsOf(runsDir).begin<Decision>(ctx.now, (runs) => {
+  const decideWith = (procs: HeavyRunDeps['procs']): Promise<Decision> => recordsFor(ctx).begin<Decision>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
@@ -427,7 +427,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const stuck = r.stuck ?? [];
   const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }), ...(built === undefined ? {} : { built }), ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(stuck.length === 0 ? {} : { stuck }) };
   try {
-    await recordsOf(runsDir).end(ctx.now, end);
+    await recordsFor(ctx).end(ctx.now, end);
   }
   catch (e) {
     // 終わりの行を書けなくても、子の終了コードは返す（その回の長さは覚えられず、次は初回になる。review-5 の指摘 3）

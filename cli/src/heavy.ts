@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { permitCopy, queueMirror } from './heavy-outbox.ts';
+import { readPath, refuseOnServicePath } from './heavy-path.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -409,6 +410,7 @@ export type PermitResult = ({ kind: 'given', permit: Permit } | { kind: 'busy', 
  */
 export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0, held?: Held): PermitResult {
   return withPermitsLock(dir, () => {
+    refuseOnServicePath(dir, '割り当て');
     const { permits, bad } = readPermits(dir);
     // 時刻は鍵の中で読む（鍵を待った後の今で、空きと長さを決める）。
     const at = now();
@@ -453,6 +455,7 @@ export type Removal = 'end' | 'cancel';
  */
 export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS, held?: Held): { removed: Permit[], bad: string[] } {
   return withPermitsLock(dir, () => {
+    refuseOnServicePath(dir, '割り当ての消し');
     const { permits, bad } = readPermits(dir);
     const at = now();
     // 空いていない行（いつまでを過ぎても内の回が流れている行）は、書き直しても残す。end は、その行も消せる（DevOps Engineer メンバーが手で空ける）。
@@ -475,6 +478,7 @@ export function removePermit(dir: string, removal: Removal, slot: { key: string,
  */
 export function dropBadLine(dir: string, line: string, waitMs = LOCK_WAIT_MS): { dropped: boolean, bad: string[] } {
   return withPermitsLock(dir, () => {
+    refuseOnServicePath(dir, '読めない行の消し');
     const { permits, bad } = readPermits(dir);
     const at = bad.indexOf(line.trimEnd());
     if (at < 0) return { dropped: false, bad };
@@ -482,4 +486,47 @@ export function dropBadLine(dir: string, line: string, waitMs = LOCK_WAIT_MS): {
     writePermits(dir, permits, rest);
     return { dropped: true, bad: rest };
   }, waitMs);
+}
+
+/** サービスの道の間の、host の控え（サービスから読めた割り当ての写し）を書き直した時刻を置く file の名（記録の隣）。 */
+export const PERMITS_COPY_STAMP = 'resource-scheduler-copy.json';
+
+/**
+ * サービスの道の間の、host の控えの書き直し（AI-130 の段 9b）。host の記録（load-permits.md）は、サービスの道では正でなく、
+ * サービスから読めた割り当ての写しで、待てない所（push の待ち・流している間の見張り・守りの素で打つ印の読み）が今までどおり同期で読む。
+ * 書くのは、サービスの呼びが通った後の命令だけ。写しを送る物には控えない（サービスが、もう持っている）。
+ * all は、サービスが返した空けていない割り当ての全部で置き換える（読めない行と、古い版の命令が書いた行も消える。書き直した時刻を隣に残す）。
+ * placed は 1 行を足し、removed は Key と始まりの合う 1 行を消す（置く・消すの答えは割り当て 1 つなので、ほかの行は残す）。
+ * 鍵の中で道の印を読み直し、手の道に戻っていれば書かない（サービスの答えを受けた後、書き直す前に DevOps Engineer メンバーが手の道へ戻した時に、
+ * 正になった host の記録を、古いサービスの写しで上書きしないため）。書いたかを返す。
+ */
+export function copyPermits(dir: string, change: { all: Permit[] } | { placed: Permit } | { removed: { key: string, from: number } }, now: () => Date): boolean {
+  return withPermitsLock(dir, () => {
+    if (readPath(dir) === undefined) return false;
+    const byFrom = (a: Permit, b: Permit): number => Date.parse(a.from) - Date.parse(b.from);
+    if ('all' in change) {
+      writePermits(dir, [...change.all].sort(byFrom), []);
+      const file = join(dir, PERMITS_COPY_STAMP);
+      const tmp = `${file}.${process.pid}.tmp`;
+      writeFileSync(tmp, `${JSON.stringify({ permits: now().toISOString() })}\n`);
+      renameSync(tmp, file);
+      return true;
+    }
+    const { permits, bad } = readPermits(dir);
+    const slot = 'placed' in change ? { key: change.placed.key, from: utcTime(change.placed.from) } : change.removed;
+    const rest = permits.filter(p => !(p.key === slot.key && utcTime(p.from) === slot.from));
+    writePermits(dir, ('placed' in change ? [...rest, change.placed] : rest).sort(byFrom), bad);
+    return true;
+  });
+}
+
+/** 控えの割り当てを、サービスから全部読んで置き換えた時刻（ms）。まだ無い・読めない時は undefined。 */
+export function permitsCopiedAt(dir: string): number | undefined {
+  try {
+    const at = Date.parse((JSON.parse(readFileSync(join(dir, PERMITS_COPY_STAMP), 'utf8')) as { permits?: unknown }).permits as string);
+    return Number.isNaN(at) ? undefined : at;
+  }
+  catch {
+    return undefined;
+  }
 }
