@@ -197,8 +197,9 @@ export function blenderServerCommand(command: string): boolean {
     for (;;) {
       if (named(words[i])) return true;
       const head = basename(words[i] ?? '');
-      if (head === 'uv' && (words[i + 1] === 'run' || (words[i + 1] === 'tool' && words[i + 2] === 'run'))) i += words[i + 1] === 'run' ? 2 : 3;
-      else if (WRAPPERS.has(head)) i += 1;
+      // uv run・uv tool run は、旗の値（--with x など）を読み分けられないので、後ろの語のどれかが blender-mcp なら起こすと見る。
+      if (head === 'uv' && (words[i + 1] === 'run' || (words[i + 1] === 'tool' && words[i + 2] === 'run'))) return words.slice(i + 2).some(named);
+      if (WRAPPERS.has(head)) i += 1;
       else return false;
       while (i < words.length && ((words[i] ?? '').startsWith('-') || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? ''))) i++;
     }
