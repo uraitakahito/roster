@@ -42,7 +42,7 @@ export type MirrorSend = (url: string, entry: MirrorEntry) => Promise<Sent>;
 
 const date = (text: string): Date => new Date(text);
 
-const permitInput = (p: PermitCopy): ResourceScheduler.PermitRecord => ({
+export const permitInput = (p: PermitCopy): ResourceScheduler.PermitRecord => ({
   ...p,
   from: date(p.from),
   until: date(p.until),
@@ -50,7 +50,7 @@ const permitInput = (p: PermitCopy): ResourceScheduler.PermitRecord => ({
   removed: p.removed === undefined ? undefined : date(p.removed),
 });
 
-const runInput = (r: RunCopy): ResourceScheduler.RunRecord => ({
+export const runInput = (r: RunCopy): ResourceScheduler.RunRecord => ({
   ...r,
   at: date(r.at),
   permitFrom: r.permitFrom === undefined ? undefined : date(r.permitFrom),

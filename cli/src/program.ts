@@ -40,6 +40,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
+import { heavyPath } from './commands/heavy-path.ts';
 import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyReturn, heavyRuns } from './commands/heavy.ts';
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
@@ -447,6 +448,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('mirror [action]').description('割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（on・off は DevOps Engineer メンバーだけ。何も書かなければ、控えを送ってから、送った数・断られた数・残りを出す。誰でも打てる。正は今の file のままで、割り当ての判じは変わらない）')
     .option('--url <URL>', 'on の時の resource-scheduler の URL（無ければ http://127.0.0.1:8812。同じ host の中だけ）')
     .action(async (action: string | undefined, options: { url?: string }) => print(await heavyMirror(createContext(), action, options)));
+  heavy.command('path [action]').description('CPU の割り当てと流した回を、誰が判じるか（道）を見る・切り替える。何も書かなければ今を見る（誰でも打てる）。service は手の道（host の file の仕組み）から、resource-scheduler が判じるサービスの道へ、manual はサービスの道から手の道へ切り替える（DevOps Engineer メンバーだけ。切り替えの間、ほかの命令は記録を書けない）')
+    .action(async (action: string | undefined) => print(await heavyPath(createContext(), action)));
   heavy.command('drop-bad').description('DevOps Engineer メンバーが、割り当ての記録の読めない行を 1 つ、鍵の中で消す（file を手で書かない。字は roster heavy list の「読めない行」から写す）')
     .requiredOption('--line <行>', '消す読めない行の字（roster heavy list の「読めない行」の 1 行をそのまま）')
     .action(async (options: { line: string }) => print(await heavyDropBad(createContext(), options)));
