@@ -57,13 +57,13 @@ export class StallReporter implements Reporter {
   }
 
   /**
-   * 出す字。file の名は、worker が読み込む前に親の答えを待って送るので正しい。試験の始まりと終わりは、worker が 100 ms ごとにまとめて送るので、
-   * すぐ終わる試験の次で同期のまま止まると、次の試験の始まりが届かず、終わった試験の名が残る。
+   * 出す字。file の名は、file の中身が流れるより前に worker が送るので正しい。試験の始まりと終わりは、worker が 100 ms ごとにまとめて送るので、
+   * すぐ終わる試験の後で同期のまま止まると、止まった試験の始まりが届かず、前に終わった試験の名が残る。
    */
   private report(): string {
     const head = `試験が ${STALL_MS / 1000} 秒の間進んでいない。`;
-    if (this.running.size === 0) return `${head}走っている file は無い（globalSetup か、全ての file の後の片付けで止まっている）\n`;
+    if (this.running.size === 0) return `${head}走っている file は無い（globalSetup・worker の起こし・file の後の片付けのどれかで止まっている）\n`;
     const files = [...this.running].map(([file, tests]) => `  ${file}: ${tests.size === 0 ? '走っている試験の名は届いていない' : `始まりの届いた試験 ${[...tests].join('、')}`}\n`);
-    return `${head}終わっていない file ${files.length} つ（試験の名は、止まった試験の 1 つ前のことがある）:\n${files.join('')}`;
+    return `${head}終わっていない file ${files.length} つ（試験の名は、止まった試験より前の試験のことがある）:\n${files.join('')}`;
   }
 }
