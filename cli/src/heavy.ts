@@ -216,8 +216,26 @@ export function retryTime(text: string, now: Date): number {
   return until;
 }
 
-/** 許しがまだ効いているか（いつまでが過ぎていない）。 */
-export const permitOpen = (p: Permit, now: Date): boolean => Date.parse(p.until) > now.getTime();
+/**
+ * 許しがまだ効いているか（いつまでが過ぎていない）。いつまでは「新しく回を始めるのを止める時刻」で、回を始めてよいかはこれで見る（AI-130 の段 7）。
+ * 割り当てが空いたか（次の割り当てを置けるか・重なる相手か）は permitBusy で見る。
+ */
+export const permitOpen = (p: Pick<Permit, 'until'>, now: Date): boolean => Date.parse(p.until) > now.getTime();
+
+/**
+ * 割り当ての内で流れている回が、割り当てを空けない時刻（ms）を答える口（いつまでが過ぎていない・流れている回が無い・上限を越えたなら undefined。heavy-hold.ts の holdOf が記録から作る）。
+ * いつまでを過ぎても、その割り当ての内で始めた回が流れている間は、種ごとの 1 回の上限まで割り当てを空けない（resource-scheduler の芯の held_until と同じ。AI-130 の段 7）。
+ */
+export type Held = (p: Permit) => number | undefined;
+
+/** 割り当てが空く時刻（ms）: いつまでと、空けない時刻の遅い方。 */
+export const permitEnd = (p: Permit, held?: Held): number => Math.max(Date.parse(p.until), held?.(p) ?? 0);
+
+/** 割り当てがまだ空いていないか（いつまでが過ぎていないか、過ぎても内の回が流れている）。 */
+export const permitBusy = (p: Permit, now: Date, held?: Held): boolean => permitEnd(p, held) > now.getTime();
+
+/** いつまでを過ぎたが、内の回が流れていて空いていない割り当てか。 */
+export const permitHeldOver = (p: Permit, now: Date, held?: Held): boolean => !permitOpen(p, now) && permitBusy(p, now, held);
 
 /** 枠がもう始まったか（始まりが今か、今より前）。 */
 export const permitStarted = (p: Permit, now: Date): boolean => Date.parse(p.from) <= now.getTime();
@@ -318,10 +336,10 @@ export function withDirLock<T>(dir: string, name: string, what: string, run: () 
   }
 }
 
-/** slot（軽い割り当て）と今重なっている相手: 別の Key の、始まって過ぎていない軽い割り当て（無ければ undefined。slot が軽くなければいつも undefined）。 */
-export const lightPartner = (permits: Permit[], slot: Permit, now: Date): Permit | undefined => slot.light !== true
+/** slot（軽い割り当て）と今重なっている相手: 別の Key の、始まって空いていない軽い割り当て（いつまでを過ぎても内の回が流れている物も。無ければ undefined。slot が軽くなければいつも undefined）。 */
+export const lightPartner = (permits: Permit[], slot: Permit, now: Date, held?: Held): Permit | undefined => slot.light !== true
   ? undefined
-  : permits.find(p => p.light === true && p.key !== slot.key && permitStarted(p, now) && permitOpen(p, now));
+  : permits.find(p => p.light === true && p.key !== slot.key && permitStarted(p, now) && permitBusy(p, now, held));
 
 /** slot が、相手より後から始まった枠か（重なる間に load が LIGHT_STOP_LOAD を越えたら、後の枠の回が止める。始まりの秒は重ならないので 1 つに決まる）。 */
 export const startsLater = (slot: Permit, partner: Permit): boolean => Date.parse(slot.from) > Date.parse(partner.from);
@@ -330,25 +348,26 @@ export const startsLater = (slot: Permit, partner: Permit): boolean => Date.pars
  * 流している軽い割り当ての回を止めるか（local-5。共通の DevOps の線 (3)）: 記録を読み直して今の相手を引き、自分の割り当てが後から始まった割り当てで、load が
  * LIGHT_STOP_LOAD を越えていれば、その load と相手を返す（途中で相手の枠が始まった時も、ここで決め直す。review-3 の 4）。heavy run と撮りが使う。
  */
-export function lightStop(dir: string, slot: Permit, now: Date, load: () => number): { load: number, partner: Permit } | undefined {
+export function lightStop(dir: string, slot: Permit, now: Date, load: () => number, held?: Held): { load: number, partner: Permit } | undefined {
   const permits = readPermits(dir).permits;
   const current = permits.find(p => p.key === slot.key && p.from === slot.from) ?? slot;
-  const partner = lightPartner(permits, current, now);
+  const partner = lightPartner(permits, current, now, held);
   if (partner === undefined || !startsLater(current, partner)) return undefined;
   const value = load();
   return value > LIGHT_STOP_LOAD ? { load: value, partner } : undefined;
 }
 
-/** 始まった軽い割り当てが 2 つ重なっていれば、重なりが終わる時刻（早い方のいつまで）。重なっていなければ undefined（重なる間は割り当ての外の短い物を流さない）。 */
-export function lightPairUntil(permits: Permit[], now: Date): string | undefined {
-  const live = permits.filter(p => p.light === true && permitStarted(p, now) && permitOpen(p, now));
+/** 始まった軽い割り当てが 2 つ重なっていれば、重なりが終わる時刻（早い方の空く時刻。秒に切り上げる）。重なっていなければ undefined（重なる間は割り当ての外の短い物を流さない）。 */
+export function lightPairUntil(permits: Permit[], now: Date, held?: Held): string | undefined {
+  const live = permits.filter(p => p.light === true && permitStarted(p, now) && permitBusy(p, now, held));
   if (live.length < LIGHT_MAX) return undefined;
-  return live.map(p => p.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  const first = Math.min(...live.map(p => permitEnd(p, held)));
+  return stamp(new Date(Math.ceil(first / 1000) * 1000));
 }
 
-/** 始まり（ms）から length（ms）の枠と、時刻の重なる許し。端が接するだけ（前の枠のいつまでと、次の枠の始まりが同じ）なら重ならない。 */
-const overlapping = (permits: Permit[], start: number, length: number): Permit[] =>
-  permits.filter(p => Date.parse(p.from) < start + length && Date.parse(p.until) > start);
+/** 始まり（ms）から length（ms）の枠と、時刻の重なる許し。端が接するだけ（前の枠の空く時刻と、次の枠の始まりが同じ）なら重ならない。空く時刻は permitEnd。 */
+const overlapping = (permits: Permit[], start: number, length: number, held?: Held): Permit[] =>
+  permits.filter(p => Date.parse(p.from) < start + length && permitEnd(p, held) > start);
 
 /**
  * 軽い割り当てを、時刻の重なる割り当て（holding）と重ねてよいか（local-5。共通の DevOps の線 (2)・(4)）: 重なるのが 1 つだけ（2 つ目まで。2 つの割り当てのどちらとも
@@ -362,12 +381,12 @@ export const joinsLight = (holding: Permit[], key: string, start: number): boole
  * 軽い割り当てなら重なる軽い割り当ての始まりの 1 秒後（同じ秒を断るため）なので、それを順に試す（review-4 の 4）。行に書く時刻は秒までなので、秒に切り上げる
  * （手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
  */
-function nextFree(permits: Permit[], start: number, length: number, light?: { key: string }): number {
+function nextFree(permits: Permit[], start: number, length: number, light?: { key: string }, held?: Held): number {
   const fits = (t: number): boolean => {
-    const holding = overlapping(permits, t, length);
+    const holding = overlapping(permits, t, length, held);
     return holding.length === 0 || (light !== undefined && joinsLight(holding, light.key, t));
   };
-  const ends = permits.map(p => Math.ceil(Date.parse(p.until) / 1000) * 1000);
+  const ends = permits.map(p => Math.ceil(permitEnd(p, held) / 1000) * 1000);
   const after = light === undefined ? [] : permits.filter(p => p.light === true).map(p => Math.ceil(Date.parse(p.from) / 1000) * 1000 + 1000);
   const candidates = [...new Set([...ends, ...after])].filter(t => t > start).sort((a, b) => a - b);
   return candidates.find(fits) ?? start;
@@ -389,7 +408,7 @@ export type PermitResult = ({ kind: 'given', permit: Permit } | { kind: 'busy', 
  * 読めない行は飛ばして読み（空きは読めた行だけで見る）、書く時も記録に残して、bad で返す（local-35。前は読めない行が在る間は書かずに止まり、
  * 直されるまで DevOps Engineer メンバーが割り当てを書けなかった。push の待ちの local-32 にそろえる）。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0, held?: Held): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     // 時刻は鍵の中で読む（鍵を待った後の今で、空きと長さを決める）。
@@ -400,10 +419,11 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     if (start < second) throw new TpmError(`--start（${stamp(new Date(start))}）が今（${stamp(at)}）より前です。何も書いていません。今から流すなら --start を外してください`);
     if (start > second + MAX_AHEAD_HOURS * 3600_000) throw new TpmError(`--start（${stamp(new Date(start))}）が今（${stamp(at)}）から ${MAX_AHEAD_HOURS} 時間より先です。何も書いていません。日付を確かめてください`);
     const length = ask.minutes * 60_000;
-    const live = permits.filter(p => permitOpen(p, at));
-    const holding = overlapping(live, start, length);
+    // 過ぎた行は消すが、内の回が流れていて空いていない行は残す（その間は、重なる割り当てを置かせない。AI-130 の段 7）。
+    const live = permits.filter(p => permitBusy(p, at, held));
+    const holding = overlapping(live, start, length, held);
     const light = ask.light === true ? { key: ask.key } : undefined;
-    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light))), bad };
+    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light, held))), bad };
     // 重ねる 2 つ目の枠は、鍵の中で読んだ load が LIGHT_LOAD 未満の時だけ書く（共通の DevOps の線 (3)。表示用の読みでは遅い。review-3 の 2）。
     if (holding.length > 0) {
       const now1 = load();
@@ -432,11 +452,12 @@ export type Removal = 'end' | 'cancel';
  * 始まった後の（流している最中の）枠を消し、別の頼みが通って重なる。分ければ、消えうるのは始まる前の枠だけで、流すメンバーが始まりの時刻に
  * roster heavy list で自分の枠を見て気づく。
  */
-export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): { removed: Permit[], bad: string[] } {
+export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS, held?: Held): { removed: Permit[], bad: string[] } {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
     const at = now();
-    const live = permits.filter(p => permitOpen(p, at));
+    // 空いていない行（いつまでを過ぎても内の回が流れている行）は、書き直しても残す。end は、その行も消せる（DevOps Engineer メンバーが手で空ける）。
+    const live = permits.filter(p => permitBusy(p, at, held));
     const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from && permitStarted(p, at) === (removal === 'end');
     const removed = live.filter(hit);
     if (removed.length > 0) {

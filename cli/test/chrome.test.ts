@@ -476,6 +476,29 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   }
   const seedShot = (ctx: Context, row: Record<string, unknown>) => appendFileSync(join(dirname(ctx.state.dir), 'heavy-runs.jsonl'), `${JSON.stringify({ type: 'start', id: 'o1', at: ctx.now().toISOString(), project: 'x', key: 't-y', kind: 'shot', command: 'roster chrome run', worktree: '/w', dir: '.', shape: 'chrome 8801', print: '', load: 2, mode: 'permit', light: true, pid: 999, started: 'T', ...row })}\n`);
 
+  test('別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての内の撮りを起こさずに待ち、空けば撮る（AI-130 の段 7）', async () => {
+    const w = world();
+    const ctx = w.role('t-x', 'file:x');
+    const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
+    const from = Math.floor(ctx.now().getTime() / 1000) * 1000;
+    const utc = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
+    expect(heavyPermit(devops, 't-y', { what: 'y', minutes: 10 }, () => 3).code).toBe(0);
+    expect(heavyPermit(devops, 't-x', { what: 'x', minutes: 30, start: utc(from + 600_000) }, () => 3).code).toBe(0);
+    appendFileSync(join(dirname(ctx.state.dir), 'heavy-runs.jsonl'), `${JSON.stringify({ type: 'start', id: 'y1', at: new Date(from + 60_000).toISOString(), pid: 900, started: 'S', project: 'x', key: 't-y', kind: 'cargo', command: 'cargo test', worktree: '/w', dir: '.', shape: 'cargo test', print: '', load: 2, mode: 'permit', slot: utc(from) })}\n`);
+    w.pass(601_000);
+    let alive = true;
+    const procs = { self: 4242, startedAt: (pid: number) => pid === 900 && alive ? 'S' : 'T', list: () => [] };
+    const ops = { ...fakeOps(), shot: { ...shot(), procs, sleep: (ms: number) => {
+      w.pass(ms);
+      alive = false;
+    } } };
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）: t-y の「y」');
+    stderr.mockRestore();
+    expect(ops.runs).toHaveLength(1);
+  });
+
   test('start は断り、Chrome を起こさない', async () => {
     const { ctx } = pair();
     const ops = { ...fakeOps(), shot: shot() };

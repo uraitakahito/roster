@@ -4,8 +4,9 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { clipBadLine, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { permitShape, recordAnswer } from '../heavy-asks.ts';
+import { type HoldProcs, holdOf, overCap, overCapRow } from '../heavy-hold.ts';
 import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, outboxNames, refusedCount } from '../heavy-mirror.ts';
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
@@ -38,6 +39,31 @@ function badNote(dir: string, bad: string[]): string[] {
   return [`割り当ての記録（${join(dir, PERMITS_FILE)}）の読めない行 ${bad.length} つを飛ばして読んだ（初めの行: ${clipBadLine(bad[0] ?? '')}）。行は記録に残した。空きは読めた行だけで見たので、読めない行の割り当てとは重なりうる。roster heavy list の「読めない行」が本物の割り当てか（重なっていないか）を確かめ、片付けるなら roster heavy drop-bad --line '<行>' で消す（file を手で書かない）`];
 }
 
+/** 流れている回を見る本物の口。 */
+const hostProcs: HoldProcs = { ...realProcs, group: groupMembers };
+
+/** 秒までの UTC の字（秒に切り上げる）。 */
+const upTo = (ms: number): string => `${new Date(Math.ceil(ms / 1000) * 1000).toISOString().slice(0, 19)}Z`;
+
+/** いつまでを過ぎても空いていない割り当ての添え字（無ければ空）。空く時刻は、内の回の 1 回の上限から出した、いちばん遅い時刻（回が終われば、その時に空く）。 */
+const heldNote = (p: Permit, now: Date, held: Held): string => permitHeldOver(p, now, held)
+  ? `（いつまでは過ぎたが、内の回が流れているので空けていない。回が終われば空く。遅くても ${upTo(permitEnd(p, held))} に空ける）`
+  : '';
+
+/**
+ * 上限を越えて流れ続けている回の行（無ければ空）。roster heavy permit・list の出力に足す（AI-130 の段 7。割り当てはもう空けてある）。
+ * 記録が読めない時は出さない（割り当ての命令を、回の記録の傷みで止めない）。
+ */
+function overCapNote(dir: string, now: Date, procs: HoldProcs): string[] {
+  try {
+    const over = overCap(readPermits(dir).permits, readRuns(dir), now, procs);
+    return over.length === 0 ? [] : ['1 回の上限を越えて流れ続けている回（割り当ては空けた。固まっていないかを確かめ、止めるなら流したメンバーに頼む）:', ...over.map(overCapRow)];
+  }
+  catch {
+    return [];
+  }
+}
+
 /** 許しを書く・消すのは DevOps Engineer メンバーだけ（判じるのがそのメンバーなので）。 */
 function requireDevops(ctx: Context, command: string): void {
   if (roleOf(ctx.env) !== 'devops-engineer') throw new TpmError(`${command} は DevOps Engineer メンバーの命令です（${HEAVY_TRIAL}が問題になるかを判じるのは、そのメンバー）。CPU の割り当ては roster ask devops --heavy で頼んでください。今の割り当ては roster heavy list で見られます`);
@@ -49,7 +75,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad): { lines: string[], code: number } {
+export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad, procs: HoldProcs = hostProcs): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -60,6 +86,10 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const holds = options.holdsPushes === true;
   const raw = options.raw === true;
   const limits = limitsOf(options);
+  // いつまでを過ぎても内の回が流れている割り当ては、空けていない物として重なりを見る（AI-130 の段 7）。
+  const held = holdOf(dir, ctx.now, procs);
+  const row = (p: Permit): string => `${permitRow(p)}${heldNote(p, ctx.now(), held)}`;
+  const words = (p: Permit): string => holdingText(p, ctx.now(), held);
   const light = options.light === true;
   if (light) {
     // 軽い割り当ては、種を書いた割り当てに限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りは種に足さない: Director の答え）。素で打つ印・push を待たせる印とは並べない。
@@ -68,7 +98,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い割り当てで頼む）`);
     if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重い割り当て）');
   }
-  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load);
+  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load, held);
   // 答えを、頼みと答えの記録に残す（後の測りに使う。判じには使わない。AI-130 の段 6）。
   const answered = { key, project: basename(ctx.project), what, minutes: options.minutes };
   if (r.kind === 'load') {
@@ -77,9 +107,10 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     return {
       lines: [
         `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い割り当てを重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_CEO}`,
-        `待たせる: 重なる軽い割り当て（${r.holding.map(holdingText).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
-        ...r.holding.map(permitRow),
+        `待たせる: 重なる軽い割り当て（${r.holding.map(words).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
+        ...r.holding.map(row),
         loadLine(load),
+        ...overCapNote(dir, ctx.now(), procs),
         ...badNote(dir, r.bad),
       ],
       code: HEAVY_BUSY,
@@ -89,11 +120,12 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     recordAnswer(dir, { ...answered, how: 'busy', load1: load(), retry: r.free, holding: r.holding.length }, ctx.now());
     return {
       lines: [
-        `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(holdingText).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
+        `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(words).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
         '待たせる: 時刻の重なる割り当てが在る（何も書いていない）',
-        ...r.holding.map(permitRow),
+        ...r.holding.map(row),
         `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
         loadLine(load),
+        ...overCapNote(dir, ctx.now(), procs),
         ...badNote(dir, r.bad),
       ],
       code: HEAVY_BUSY,
@@ -108,7 +140,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const answer = ahead
     ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...badNote(dir, r.bad)], code: 0 };
+  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...overCapNote(dir, ctx.now(), procs), ...badNote(dir, r.bad)], code: 0 };
 }
 
 /** 種と回数の旗を読む（種は型の表の名と別の名・回数は 1〜MAX_RUNS の整数・per30 は runs 以下）。違えば断る。 */
@@ -147,8 +179,10 @@ function oneLine(text: string): string {
   return what;
 }
 
-/** 重なる許しを、答えの字の 1 つにする（`<Key> の <何を>、<いつまで> まで`）。 */
-const holdingText = (p: Permit): string => `${p.key} の ${p.what}、${p.until} まで`;
+/** 重なる許しを、答えの字の 1 つにする（`<Key> の <何を>、<いつまで> まで`。いつまでを過ぎても空いていない割り当ては、遅くても空く時刻）。 */
+const holdingText = (p: Permit, now: Date, held: Held): string => permitHeldOver(p, now, held)
+  ? `${p.key} の ${p.what}、内の回が流れている間（遅くても ${upTo(permitEnd(p, held))} まで）`
+  : `${p.key} の ${p.what}、${p.until} まで`;
 
 /**
  * load が高くて待たせる時の答えの行を作る（`roster heavy hold <Key> --what "<何を>" --until <頼み直す時刻>`）。DevOps Engineer メンバーだけが打てる。
@@ -243,12 +277,16 @@ export async function heavyMirror(ctx: Context, action: string | undefined, opti
 }
 
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */
-export function heavyList(ctx: Context, load: Load = realLoad): string[] {
-  const { permits, bad } = readPermits(permitsDir(ctx));
+export function heavyList(ctx: Context, load: Load = realLoad, procs: HoldProcs = hostProcs): string[] {
+  const dir = permitsDir(ctx);
+  const { permits, bad } = readPermits(dir);
   const at = ctx.now();
-  const live = permits.filter(p => permitOpen(p, at));
+  const held = holdOf(dir, ctx.now, procs);
+  // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として出す（記録の行は、次に割り当てを書く命令まで残る）。
+  const live = permits.filter(p => permitBusy(p, at, held));
   return [
-    ...(live.length === 0 ? ['過ぎていない割り当て: 無し'] : ['過ぎていない割り当て:', ...live.map(permitRow)]),
+    ...(live.length === 0 ? ['過ぎていない割り当て: 無し'] : ['過ぎていない割り当て:', ...live.map(p => `${permitRow(p)}${heldNote(p, at, held)}`)]),
+    ...overCapNote(dir, at, procs),
     ...(bad.length === 0 ? [] : ['読めない行（roster heavy permit・end・cancel は飛ばして読み、記録に残す。片付けるなら roster heavy drop-bad --line \'<行>\'。file を手で書かない）:', ...bad]),
     loadLine(load),
   ];
@@ -258,25 +296,26 @@ export function heavyList(ctx: Context, load: Load = realLoad): string[] {
  * Key と始まりの両方が合う、始まった枠の行を消す（`roster heavy end <Key> --from <始まり>`。流すメンバーが早く止めた時）。DevOps Engineer メンバーだけが打てる。
  * 合う行が無ければ何も書き替えず、その Key の今の行を出す（遅れて届いた知らせ・打ち直した end で、後の許しを消さない）。
  */
-export const heavyEnd = (ctx: Context, key: string, options: { from: string }): string[] => remove(ctx, 'end', key, options.from);
+export const heavyEnd = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs): string[] => remove(ctx, 'end', key, options.from, procs);
 
 /**
  * Key と始まりの両方が合う、始まる前の枠の行を消す（`roster heavy cancel <Key> --from <始まり>`。約束の取り消し）。DevOps Engineer メンバーだけが打てる。
  * 始まった枠は消さない（遅れた取り消しで、約束し直して流している最中の枠を消さない。heavy.ts の removePermit）。
  */
-export const heavyCancel = (ctx: Context, key: string, options: { from: string }): string[] => remove(ctx, 'cancel', key, options.from);
+export const heavyCancel = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs): string[] => remove(ctx, 'cancel', key, options.from, procs);
 
 /** end と cancel の中身。 */
-function remove(ctx: Context, removal: Removal, key: string, fromText: string): string[] {
+function remove(ctx: Context, removal: Removal, key: string, fromText: string, procs: HoldProcs): string[] {
   requireDevops(ctx, `roster heavy ${removal}`);
   assertKey(key);
   const from = utcTime(fromText);
   if (from === undefined) throw new TpmError(`--from に、消す割り当ての始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（割り当てた時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(fromText)}`);
   const dir = permitsDir(ctx);
-  const { removed, bad } = removePermit(dir, removal, { key, from }, ctx.now);
+  const held = holdOf(dir, ctx.now, procs);
+  const { removed, bad } = removePermit(dir, removal, { key, from }, ctx.now, undefined, held);
   if (removed.length > 0) return ['消した:', ...removed.map(permitRow), ...badNote(dir, bad)];
   const at = ctx.now();
-  const same = readPermits(dir).permits.filter(p => p.key === key && permitOpen(p, at));
+  const same = readPermits(dir).permits.filter(p => p.key === key && permitBusy(p, at, held));
   const slot = same.find(p => utcTime(p.from) === from);
   if (slot !== undefined) {
     return [
