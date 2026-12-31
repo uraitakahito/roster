@@ -442,13 +442,13 @@ exports.GetHealthOutput$ = [3, n2, _GHO,
 ];
 exports.GetRequestIntervalFrameInput$ = [3, n2, _GRIFI,
     0,
-    [_fr, _to],
-    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+    [_fr, _to, _ne],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _ne }]], 2
 ];
 exports.GetRequestIntervalFrameOutput$ = [3, n2, _GRIFO,
     0,
-    [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
-    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
+    [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB, _ne],
+    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0, 0], 9
 ];
 exports.GetSessionInput$ = [3, n2, _GSI,
     0,
@@ -492,13 +492,13 @@ exports.GetTimelineOutput$ = [3, n2, _GTO,
 ];
 exports.GetToolUseFrameInput$ = [3, n2, _GTUFI,
     0,
-    [_fr, _to],
-    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+    [_fr, _to, _ne],
+    [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _ne }]], 2
 ];
 exports.GetToolUseFrameOutput$ = [3, n2, _GTUFO,
     0,
-    [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
-    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => exports.ToolUseNotes$, 0], 10
+    [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB, _ne],
+    [0, () => exports.FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => exports.ToolUseNotes$, 0, 0], 10
 ];
 exports.GetUsageFrameInput$ = [3, n2, _GUFI,
     0,
