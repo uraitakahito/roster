@@ -50,7 +50,7 @@ export interface AnswerLine {
   key: string
   project: string
   how: AnswerHow
-  /** 結んだ頼みの id（その Key の、まだ閉じていない、いちばん新しい頼み。無ければ欄が無い: 頼まれずに置いた割り当てなど）。 */
+  /** 結んだ頼みの id（その Key の、まだ閉じていない頼みのうち、長さの合う物を先に、いちばん古い物。無ければ欄が無い: 頼まれずに置いた割り当てなど）。 */
   ask?: string
   what: string
   /** 答えた時の 1 分の load。 */
@@ -114,17 +114,22 @@ export function recordAsk(dir: string, ask: { id: string, key: string, project: 
   append(dir, { type: 'ask', id: ask.id, at: now.toISOString(), key: ask.key, project: clip(ask.project), what: clip(ask.what), minutes: ask.minutes, load1: loadOf(ask.load1) });
 }
 
-/** その Key の、まだ閉じていない、いちばん新しい頼みの id（ASK_OPEN_MS の内。無ければ undefined）。 */
-export function openAsk(asks: Asks, key: string, now: Date): string | undefined {
+/**
+ * 答えを結ぶ頼みの id（その Key の、まだ閉じていない、ASK_OPEN_MS の内の頼み。無ければ undefined）。
+ * 同じ Key の頼みがいくつも開いている時は、答えの長さ（minutes）と合う頼みを先に、その中でいちばん古い物を選ぶ
+ * （DevOps Engineer メンバーは古い頼みから答える。待たせた後の頼み直しでは、元の頼みからの長さが残る）。
+ * 長さも同じ頼みが重なった時と、忘れられた頼みが残っている時は、結びが入れ替わりうる（測りの側で、そう読む）。
+ */
+export function openAsk(asks: Asks, key: string, now: Date, minutes?: number): string | undefined {
   const closed = new Set(asks.answers.filter(a => a.ask !== undefined && FINAL.includes(a.how)).map(a => a.ask));
   const open = asks.asks.filter(a => a.key === key && !closed.has(a.id) && now.getTime() - Date.parse(a.at) <= ASK_OPEN_MS && Date.parse(a.at) <= now.getTime());
-  return open.at(-1)?.id;
+  return (open.find(a => a.minutes === minutes) ?? open[0])?.id;
 }
 
-/** 答えを残す（その Key の、まだ閉じていない、いちばん新しい頼みに結ぶ）。 */
+/** 答えを残す（その Key の、まだ閉じていない頼みに結ぶ。選び方は openAsk）。 */
 export function recordAnswer(dir: string, answer: Omit<AnswerLine, 'type' | 'at' | 'ask'>, now: Date): void {
   try {
-    const ask = openAsk(readAsks(dir), answer.key, now);
+    const ask = openAsk(readAsks(dir), answer.key, now, answer.minutes);
     append(dir, { type: 'answer', at: now.toISOString(), ...(ask === undefined ? {} : { ask }), ...answer, project: clip(answer.project), what: clip(answer.what), load1: loadOf(answer.load1) });
   }
   catch {

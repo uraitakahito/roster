@@ -55,7 +55,7 @@ describe('頼みを残す', () => {
 });
 
 describe('答えを頼みに結ぶ', () => {
-  test('その Key の、まだ閉じていない、いちばん新しい頼みに結ぶ（ほかの Key の頼み・24 時間より前の頼み・先の時刻の頼みには結ばない）', () => {
+  test('その Key の、まだ閉じていない、いちばん古い頼みに結ぶ（ほかの Key の頼み・24 時間より前の頼み・先の時刻の頼みには結ばない）', () => {
     const { base } = setup();
     ask(base, 'old', 't-x7k2', at(-25 * 60));
     ask(base, 'other', 't-aaaa', at(-5));
@@ -63,7 +63,7 @@ describe('答えを頼みに結ぶ', () => {
     ask(base, 'first', 't-x7k2', at(-20));
     ask(base, 'second', 't-x7k2', at(-10));
     ask(base, 'future', 't-x7k2', at(10));
-    expect(openAsk(readAsks(base), 't-x7k2', at(0))).toBe('second');
+    expect(openAsk(readAsks(base), 't-x7k2', at(0))).toBe('first');
     expect(openAsk(readAsks(base), 't-aaaa', at(0))).toBe('other');
   });
 
@@ -79,7 +79,22 @@ describe('答えを頼みに結ぶ', () => {
     ask(base, 'ask-2', 't-aaaa', at(6));
     recordAnswer(base, { key: 't-aaaa', project: 'engineering', what: 'b', how: 'hold', load1: 60, retry: '2026-12-27T12:40:00Z' }, at(7));
     ask(base, 'ask-3', 't-aaaa', at(41));
+    // 待たせた答えで閉じた頼みには、もう結ばない。
     expect(openAsk(readAsks(base), 't-aaaa', at(42))).toBe('ask-3');
+  });
+});
+
+describe('同じ Key の頼みが重なった時', () => {
+  test('答えの長さと合う頼みを先に選び、合う物が無ければいちばん古い頼み（DevOps Engineer メンバーが古い順に答えると、入れ替わらない）', () => {
+    const { ctx, base } = setup();
+    recordAsk(base, { id: 'build', key: 't-x7k2', project: 'ai', what: 'release build', minutes: 20, load1: 3 }, at(-10));
+    recordAsk(base, { id: 'tests', key: 't-x7k2', project: 'ai', what: 'vitest を 5 回', minutes: 30, load1: 3 }, at(-5));
+    expect(openAsk(readAsks(base), 't-x7k2', at(0), 30)).toBe('tests');
+    expect(openAsk(readAsks(base), 't-x7k2', at(0), 45)).toBe('build');
+    heavyPermit(ctx, 't-x7k2', { what: 'release build', minutes: 20 }, () => 3);
+    clock.now = at(1);
+    heavyPermit(ctx, 't-x7k2', { what: 'vitest', minutes: 30, start: '2026-12-27T12:21:00Z' }, () => 3);
+    expect(readAsks(base).answers.map(a => [a.how, a.ask])).toEqual([['permit', 'build'], ['ahead', 'tests']]);
   });
 });
 
