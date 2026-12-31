@@ -288,7 +288,7 @@ const WRAPPER_VALUE_FLAGS: Record<string, Set<string>> = {
   nice: new Set(['-n', '--adjustment']),
   timeout: new Set(['-s', '-k', '--signal', '--kill-after']),
   gtimeout: new Set(['-s', '-k', '--signal', '--kill-after']),
-  xargs: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '--max-args', '--max-lines', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--replace', '--eof']),
+  xargs: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file']),
   exec: new Set(['-a']),
   time: new Set(['-o', '-f', '--output', '--format']),
   caffeinate: new Set(['-t', '-w']),

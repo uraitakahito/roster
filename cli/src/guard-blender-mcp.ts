@@ -234,7 +234,7 @@ const SERVER_PACKAGE = 'blmcp';
 export function blenderServerCommand(command: string): boolean {
   // sh -c '…' の字のような空白を含む語は、命令の名でなく字なので見ない（中の命令は splitCommands が分けて見る）。
   const named = (w: string): boolean => !/\s/.test(w) && basename(w) === SERVER_NAME;
-  // splitCommands は env・sudo などの前置きを外すが、その旗の値（env -u X の X）を命令の名と読むので、前置きを残した rawCommands でも見る。
+  // splitCommands は env・sudo などの前置きを旗の値まで外す（local-68）。前置きの後ろの語のどれかを見るため、前置きを残した rawCommands でも見る。
   return [...splitCommands(command), ...rawCommands(command)].map(runs).some((all) => {
     // 頭の VAR=値 は飛ばす。
     const start = all.findIndex(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));

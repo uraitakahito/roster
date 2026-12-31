@@ -95,16 +95,49 @@ describe('splitCommands', () => {
     ['env -S\'pkill -f x\'', ['pkill', '-f', 'x']],
     ['env --split-string="hc send x"', ['hc', 'send', 'x']],
     ['env -u A -S "sudo -u root pkill -f x"', ['pkill', '-f', 'x']],
+    // env -S の字は env の引数として読み直す（中に env の旗と代入も。review-1 の指摘 2）。
+    ['env -S -i pkill -f x', ['pkill', '-f', 'x']],
+    ['env -S \'sudo -u root\' pkill -f x', ['pkill', '-f', 'x']],
+    ['env -S \'-u X pkill -f x\'', ['pkill', '-f', 'x']],
+    ['env -S \'pkill\\_-f\\_x\'', ['pkill', '-f', 'x']],
+    ['env -iS \'pkill -f x\'', ['pkill', '-f', 'x']],
+    // GNU xargs の --replace・--eof・--max-lines は = でくっ付けた時だけ値を取る（review-1 の指摘 1）。
+    ['xargs --replace pkill -f x', ['pkill', '-f', 'x']],
+    ['xargs --eof roster start', ['roster', 'start']],
+    ['xargs --max-lines pkill -f x', ['pkill', '-f', 'x']],
+    ['xargs --replace={} pkill -f {}', ['pkill', '-f', '{}']],
+    // まとめた短い旗は getopt と同じに読む（review-1 の指摘 3）。
+    ['sudo -iu root pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo -Eu root pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo -nu root pkill -f x', ['pkill', '-f', 'x']],
+    ['env -iu FOO pkill -f x', ['pkill', '-f', 'x']],
+    ['xargs -0n 1 pkill -f x', ['pkill', '-f', 'x']],
+    ['nice -n5 pkill -f x', ['pkill', '-f', 'x']],
+    ['arch -x86_64 pkill -f x', ['pkill', '-f', 'x']],
+    ['env - pkill -f x', ['pkill', '-f', 'x']],
+    // 表に足した前置き（review-1 の提案 9）。
+    ['setsid -w pkill -f x', ['pkill', '-f', 'x']],
+    ['ionice -c 3 pkill -f x', ['pkill', '-f', 'x']],
+    ['taskset 0x1 pkill -f x', ['pkill', '-f', 'x']],
+    ['chrt -f 10 pkill -f x', ['pkill', '-f', 'x']],
+    ['flock -w 5 /tmp/l pkill -f x', ['pkill', '-f', 'x']],
     // 在り処を見るだけの command -v・-V は後ろを動かさないので、外さない（前は頭を pkill と読み、止めすぎた）。
     ['command -v pkill', ['command', '-v', 'pkill']],
     ['command -V hc', ['command', '-V', 'hc']],
     ['command -pv pkill', ['command', '-pv', 'pkill']],
+    ['command -vp pkill', ['command', '-vp', 'pkill']],
     // 前置きの旗の値が命令の名の字でも、値と読む（前は頭を pkill と読み、止めすぎた）。
     ['env -u pkill ls', ['ls']],
     ['xargs -I pkill echo', ['echo']],
     ['sudo -u hc ls', ['ls']],
   ])('前置きの旗の値と operand を飛ばす: %s', (command, words) => {
     expect(splitCommands(command)).toEqual([words]);
+  });
+
+  // sudo の -h は help とも -h host とも読めるので、両方の読みを返す（review-1 の指摘 4）。
+  test('読み分けられない旗は両方の読みを返す: sudo -h host pkill -f x', () => {
+    expect(splitCommands('sudo -h host pkill -f x')).toEqual([['pkill', '-f', 'x'], ['host', 'pkill', '-f', 'x']]);
+    expect(splitCommands('sudo --host=host pkill -f x')).toEqual([['pkill', '-f', 'x']]);
   });
 });
 
@@ -939,7 +972,7 @@ describe('前置きの旗の値の後ろの命令（local-68。台帳 #3120）',
     expect(ask(command, 'software-engineer').allow).toBe(false);
   });
 
-  test.each(['env -S "pkill -f x"', 'env --split-string="hc send x"'])('env -S の中の命令も断る: %s', (command) => {
+  test.each(['env -S "pkill -f x"', 'env --split-string="hc send x"', 'env -S -i pkill -f x', 'xargs --replace pkill -f x', 'xargs --replace roster start', 'sudo -iu root pkill -f x', 'sudo -h host pkill -f x'])('env -S の中・まとめた旗・値を = で取る旗・読み分けられない旗の後ろも断る: %s', (command) => {
     expect(ask(command, 'software-engineer').allow).toBe(false);
   });
 
