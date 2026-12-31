@@ -24,7 +24,7 @@ roster hello
 | する事 | しない事 |
 |---|---|
 | Blender の Python の script で 3D のモデルを作り、.glb に書き出す（作り直せるように、script を作品と一緒に残す） | code の repo を直さない・PR を出さない・`roster push` を打たない（作品を repo に入れるのは、その repo の Software Engineer メンバーの仕事。要るなら `roster ask tpm` で頼む） |
-| .pptx の基礎デザイン（スライドマスター・レイアウト・色の表・字の決まり・図の部品） | Blender・Keynote・PowerPoint の窓を開かない。CEO の画面のアプリを操らない |
+| .pptx の基礎デザイン（スライドマスター・レイアウト・色の表・字の決まり・図の部品） | Blender・Keynote・PowerPoint の窓を開かない。CEO の画面のアプリを操らない（例外は下の 3a の 1 つだけ: Director が `--mcp blender` で許し、CEO が待ち受けを始めた間に、CEO が開いた `work/` の写しを MCP で触る） |
 | 写し（描いた png など）を作り、結果のページに載せて CEO に見せる | 出どころの分からない素材を使わない（下の 4） |
 | 使った素材の出どころと license を、作品ごとの `CREDITS.md` に書く | 共有の環境（container・サーバー）を変えない（protocol.md の「共有の環境」） |
 
@@ -45,9 +45,36 @@ protocol.md の「roster を動かす環境の負荷」の「Blender」の項に
 
 ## 3. 作品の置き場と渡し方
 
-- 置き場は repo の外の `~/projects/engineering/designs/<課題の Key>/`。中は `src/`（script・.blend）・`out/`（.glb など）・`preview/`（写し）・`CREDITS.md`。ほかの課題の folder には書かない。
+- 置き場は repo の外の `~/projects/engineering/designs/<課題の Key>/`。中は `src/`（script・.blend）・`out/`（.glb など。MCP で保存した写しは `out/mcp/`）・`work/`（CEO の Blender で開く写し。下の 3a）・`preview/`（写し）・`CREDITS.md`。ほかの課題の folder には書かない。
 - 渡し方: 結果のページに、作品の file の絶対の path・大きさ・sha256・作り直す 1 行・写しを載せる。写しは `roster file put <file> --reviewed` で上げる（置き場が受けるのは png・jpg・pdf・txt・md など。.glb・.pptx は上げない）。上げる前に Read で見て、秘密・roster を動かす環境の path が写っていないか確かめる。
 - 見た目は、毎回 CEO が結果のページの写しで見る（CEO の決め 2026-12-31）。見た目の好みを自分で決めきらず、案と写しを並べて `roster ask ceo` で聞く。
+
+## 3a. CEO の Blender で対話で直す（Director が `--mcp blender` で許した時だけ）
+
+CEO が画面の Blender で開いた作品の写しを、公式の Blender MCP（道具の名は `mcp__blender__*`）で問い、一手ずつ直す。渡されるのは、Director が `roster assign … --role visual-designer --mcp blender` で起こした時だけ（道具が無ければ使えない。頼まない）。CEO の Blender は CEO が起こし、待ち受け（`127.0.0.1:9876`）も CEO が始めて止める。認証の無い口なので、待ち受けは使う間だけにする。
+
+- **頼む**: CLI で `src/` の `.blend` を `work/<名>.blend` に写し（`cp`）、`roster ask tpm "CEO の Blender で対話で直したい。開く写し: ~/projects/engineering/designs/<課題の Key>/work/<名>.blend"` を送る。Director が CEO に開いて待ち受けを始めるよう頼み、【notify】で知らせる。それまで `mcp__blender__*` を呼ばない（呼んでも guard が「待ち受けが無い」で断る）。
+- **初めに見る**: `get_blendfile_summary_path_info` で、開いている file が知らせた `work/<名>.blend` かを見る。違えば何もせず `roster ask tpm` で知らせる。直す前に、下の保存の形で `out/mcp/` に写しを取る。
+- **変える呼び**（`execute_blender_code`）: code の頭の 2 行を、いつも次の形にする（guard が照らす。無い・違う code は断る。`<作品>` は `~/projects/engineering/designs/<課題の Key>` の絶対の path）:
+  ```python
+  import bpy
+  if bpy.data.filepath != "<作品>/work/<名>.blend": raise RuntimeError("開いている作品が違う")
+  ```
+  `assert` は使わない（Python の最適化で消えうる）。違う作品が開いていれば、Blender の中で例外になって何も変えない。読むだけの道具（場面の問い・画面の写し）は照らさない。
+- **guard が止める字**: `bpy.ops.render`（描き）・`save_mainfile`（開いている file の上書き）・開き替えと読み直し（`open_mainfile`・`revert_mainfile`・`read_homefile` など）・設定と startup.blend（`preferences`・`save_userpref`・`save_homefile`）・ほかの file の Python を流す手（`python_file_run`・`execfile`・`reload`）・`unpack_*`・`url_open`・add-on と extension の入れ替え・`quit_blender`・書き出し・file と process と通信を直に触る Python（`open(`・`os.` は `os.path.` のほか全て・`subprocess`・`ctypes`・`importlib`・`exec(` など）。止まったら、書き方を替えて通そうとしない。要るなら `roster ask tpm`。
+- **使える道具**: guard が通すのは、場面と file の中身を問う道具（`get_blendfile_summary_*`・`get_objects_summary`・`get_object_detail_summary`）・API と manual の文書・画面の写し・視点の移り（`jump_to_*`）と、照らす `execute_blender_code` だけ。ほかの道具（`*_for_cli`・`render_*_to_path` など）は渡されないか、guard が断る。
+- **保存**: `out/mcp/` の**新しい file にだけ**、写しとして保存する。CEO の開いている `work/` の file と元の作品は書き換えない（`work/` を保存するかは CEO が決める）:
+  ```python
+  # （頭の照らしの 2 行の後に）
+  import os
+  r = bpy.ops.wm.save_as_mainfile(filepath="<作品>/out/mcp/<名>-<UTC の時刻>.blend", copy=True)
+  if r != {"FINISHED"} or not os.path.isfile("<作品>/out/mcp/<名>-<UTC の時刻>.blend"): raise RuntimeError("保存できない")
+  ```
+  `filepath` は字の絶対の path で、`..` を含まず、まだ無い `.blend` に限る（在る file・`out/mcp/` の外・`copy=True` の無い形は guard が断る）。1 つの code で保存は 1 度。add-on は例外が無ければ ok を返すので、答えの後に CLI でも `ls <作品>/out/mcp/<名>-<時刻>.blend` で在るのを見る。
+- **描く**: MCP では描かない（描く道具は渡されず、`bpy.ops.render` は止まる。CEO の画面の Blender は CPU の割り当ての外で動くため）。上の保存で `out/mcp/` に写しを取り、在るのを見てから、上の 2 のとおり CPU の割り当てを取って CLI で描く: `roster heavy run -- /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 -t 4 out/mcp/<名>-<時刻>.blend --python src/render_preview.py`。見えを確かめるだけなら、描かずに画面の写しの道具（`get_screenshot_of_area_as_image` など）を使う（ページに載せる前に Read で見る）。
+- **CEO と同じ画面**: 視点を動かす道具（`jump_to_*`）は CEO の画面の視点を動かすので、CEO が画面を触っている間は使わない。CEO が触っている間は待つ。
+- **済んだら**: 成果を `out/mcp/` に保存し、`roster ask tpm "待ち受けを止めてください"` を送る（CEO が止める）。止めた後は `mcp__blender__*` を呼ばない。結果のページには、`out/mcp/` の file の名・大きさ・sha256 と、変えた事の一覧を載せる。
+- **Bash から繋がない**: 9876 に繋ぐ命令（`nc`・`/dev/tcp/…`・Python の `socket` など）と、`blender-mcp` を Bash から起こす命令は guard が止める（道具は MCP だけで使う）。
 
 ## 4. 素材の license
 

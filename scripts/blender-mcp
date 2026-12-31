@@ -1,0 +1,28 @@
+#!/bin/sh
+# 公式の Blender MCP の server（blender-mcp）を、決まった版で、CEO の Blender の待ち受け（127.0.0.1:9876）へ向けて起こす（AI-136）。
+# .claude/roles/config.jsonc の mcp.blender が command に書く。Claude Code が MCP の server として起こし、標準入出力で話す（Bash からは起こさない。guard (14) が止める）。
+# 入れるのは DevOps（uv tool install で、公式の repo の commit dbbf836 の mcp/。docs-site の運用のページの「Blender の MCP」）。
+# 入っていない・版が違う時は、訳を標準エラーに出して 1 で終わる（roster mcp check は「つながらない」と出す）。
+set -eu
+
+want=1.0.2
+# uv の tool の置き場（uv tool dir と同じ決め方: UV_TOOL_DIR → XDG_DATA_HOME/uv/tools → ~/.local/share/uv/tools）。
+dir="${UV_TOOL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools}/blender-mcp"
+py="$dir/bin/python"
+bin="$dir/bin/blender-mcp"
+
+if [ ! -x "$py" ] || [ ! -x "$bin" ]; then
+  echo "scripts/blender-mcp: blender-mcp が入っていません（${dir}）。DevOps に、公式の repo の commit dbbf836 の mcp/（${want}）を uv tool install で入れるよう頼んでください" >&2
+  exit 1
+fi
+got=$("$py" -I -c 'import importlib.metadata as m; print(m.version("blender-mcp"))' 2>/dev/null) || got=''
+if [ "$got" != "$want" ]; then
+  echo "scripts/blender-mcp: 入っている blender-mcp の版が ${got:-（読めない）} です（${want} が要る。${dir}）。版を上げるのは別の課題なので、DevOps に ${want} を入れ直すよう頼んでください" >&2
+  exit 1
+fi
+
+# 繋ぐ先は CEO の Blender の add-on だけ（Host を 127.0.0.1 にした待ち受け）。env で別の先へ向けさせない。
+BLENDER_MCP_HOST=127.0.0.1
+BLENDER_MCP_PORT=9876
+export BLENDER_MCP_HOST BLENDER_MCP_PORT
+exec "$bin" --transport stdio
