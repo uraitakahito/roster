@@ -61,7 +61,8 @@ CEO が画面の Blender で開いた作品の写しを、公式の Blender MCP�
   if bpy.data.filepath != "<作品>/work/<名>.blend": raise RuntimeError("開いている作品が違う")
   ```
   `assert` は使わない（Python の最適化で消えうる）。違う作品が開いていれば、Blender の中で例外になって何も変えない。読むだけの道具（場面の問い・画面の写し）は照らさない。
-- **guard が止める字**: `bpy.ops.render`（描き）・`save_mainfile`（開いている file の上書き）・開き替えと読み直し（`open_mainfile`・`revert_mainfile`・`read_homefile` など）・`preferences`・add-on と extension の入れ替え・`quit_blender`・書き出し・file と process と通信を直に触る Python（`open(`・`os.`・`subprocess`・`exec(` など）。止まったら、書き方を替えて通そうとしない。要るなら `roster ask tpm`。
+- **guard が止める字**: `bpy.ops.render`（描き）・`save_mainfile`（開いている file の上書き）・開き替えと読み直し（`open_mainfile`・`revert_mainfile`・`read_homefile` など）・設定と startup.blend（`preferences`・`save_userpref`・`save_homefile`）・ほかの file の Python を流す手（`python_file_run`・`execfile`・`reload`）・`unpack_*`・`url_open`・add-on と extension の入れ替え・`quit_blender`・書き出し・file と process と通信を直に触る Python（`open(`・`os.` は `os.path.` のほか全て・`subprocess`・`ctypes`・`importlib`・`exec(` など）。止まったら、書き方を替えて通そうとしない。要るなら `roster ask tpm`。
+- **使える道具**: guard が通すのは、場面と file の中身を問う道具（`get_blendfile_summary_*`・`get_objects_summary`・`get_object_detail_summary`）・API と manual の文書・画面の写し・視点の移り（`jump_to_*`）と、照らす `execute_blender_code` だけ。ほかの道具（`*_for_cli`・`render_*_to_path` など）は渡されないか、guard が断る。
 - **保存**: `out/mcp/` の**新しい file にだけ**、写しとして保存する。CEO の開いている `work/` の file と元の作品は書き換えない（`work/` を保存するかは CEO が決める）:
   ```python
   # （頭の照らしの 2 行の後に）
