@@ -49,7 +49,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   assertCodexHooked(ctx, record);
   const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
   // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
-  const given = memberServers(ctx.config.mcp, record.mcp);
+  const given = memberServers(ctx.config.mcp, record.mcp, record.role);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...orgWarnings(ctx.config), ...skippedWarnings(ctx.config)];
   if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
@@ -106,7 +106,7 @@ function mcpMemberLines(given: { missing: string[] }, allowed: string[] | undefi
   const ok = (allowed ?? []).filter(name => !given.missing.includes(name));
   return [
     ...(ok.length === 0 ? [] : [`書く MCP: ${ok.join('・')}（TPM メンバーが許した。道具は mcp__<名>__*）`]),
-    ...(given.missing.length === 0 ? [] : [`書く MCP: ${given.missing.join('・')} は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM メンバーに伝える）`]),
+    ...(given.missing.length === 0 ? [] : [`書く MCP: ${given.missing.join('・')} は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）`]),
   ];
 }
 

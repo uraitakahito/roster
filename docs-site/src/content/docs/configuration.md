@@ -99,7 +99,7 @@ ai/                               ← ここで roster start（設定は任意�
 |---|---|
 | `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る）。守りでないので、直下の folder からも読む。`jira` を宣言した repo（roster・artifact-shelf・message-records）を全て `folders` から外す班は、project の folder 自身の設定に `"tracker": "jira"` を足す（`folders` を書いて課題管理を宣言した設定が 1 つも無いと、TPM メンバーの `roster hello` に ⚠ の 1 行が出る） |
 | `infra` | **直下の folder の値は読まない**（local-13 の段 5）。守りの宣言の正は組織の設定（1 班の形なら project の folder 自身の設定）で、読むのは下の「[組織の守り](#組織の守り)」の層と project の folder 自身の設定だけ。repo の宣言は、`roster infra diff` が組織と比べ、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。合わせ方は、環境の名前ごとに、同じ名前があれば `match` は足し、`guard` は厳しい方（厳しい順に ceo-only・ceo・tpm・free）にする。`start` は読んだ順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）。`version` の tag は `version.repo` の GitHub の repo から読む。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
-| `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper` が違えば止まる。`headersHelper` と `doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる。メンバーに渡す server は、今までどおり直下の folder からも読む（glossary の server は `headersHelper` が glossary の repo の中にあるので、渡す班は glossary の clone を残す）。同じ名の `deny`・`protect` も足して読み、組織の設定の守りだけの項と足し合わせる |
+| `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper`・`command`・`env`・`optIn`・`roles` のどれかが違えば止まる。`headersHelper`・`command`・`doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる。メンバーに渡す server は、今までどおり直下の folder からも読む（glossary の server は `headersHelper` が glossary の repo の中にあるので、渡す班は glossary の clone を残す）。同じ名の `deny`・`protect` も足して読み、組織の設定の守りだけの項と足し合わせる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
 | `on-doc-mismatch` | 合わせない。PR の repo（`origin` が同じ folder）の設定 > project の folder の設定 > 既定 `report` の順に、先に値がある物を使う（厳しい方ではない）。どの folder の `origin` にも当たらない repo（集めていない repo・fork の PR）と、設定の無いために読み飛ばした folder の repo は、project の folder の値。repo の `fix` が、project の folder に書いた `report` を覆う時は、`roster hello` に ⚠ の行が出る |
@@ -207,7 +207,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 共有の環境の守りの宣言（`infra` と、`mcp` の `deny`・`protect`）は、環境の持ち主の project（組織。Director の project の engineering）の設定に置く（2026-12-31 local-13）。部下の project（班）の命令（guard を含む）は、班の設定に、組織の設定の守りを重ねて読む（集める folder（clone）の `infra` は、段 5 から読まない。`mcp` の渡す server とその `deny`・`protect` は、今までどおり集める folder からも読む）。repo の clone を消しても、守りは外れない。
 
 - **重ね方**: 環境は名ごとに合わせる（`match` は足し、手続きは厳しい方）。組織が宣言する環境の持ち主と、1 つしか取れない欄（`healthz`・`healthzSeconds`・`ready`・`version`）は組織の物を使う。その環境で班の設定に組織と違う持ち主を書いても読まず、`roster infra list` が「読まない」と添える。組織が宣言しない環境（班の設定だけの環境）の持ち主は、今までどおり班の設定の欄から読む。
-- **守りだけの `mcp` の項**: `url` と `headersHelper` の無い項（`"openmetadata": { "deny": […], "protect": […] }`）は、server を渡さず、守りだけを宣言する。`deny`・`protect` のほかの欄は書けない。同じ名の渡す server が集めた設定に在れば、その `deny`・`protect` に足す（`url` などは比べない）。在らなくても、`protect` の file は止める。`roster mcp check` と、メンバーに渡す server の一覧には入らない。
+- **守りだけの `mcp` の項**: `url`・`headersHelper`・`command` の無い項（`"openmetadata": { "deny": […], "protect": […] }`）は、server を渡さず、守りだけを宣言する。`deny`・`protect` のほかの欄は書けない。同じ名の渡す server が集めた設定に在れば、その `deny`・`protect` に足す（`url` などは比べない）。在らなくても、`protect` の file は止める。`roster mcp check` と、メンバーに渡す server の一覧には入らない。
 - **控え**: 組織の状態の folder の `infra-good.jsonc` に、組織の設定の守りの宣言の控えを持つ。効く守りは、控えと今の組織の設定を合わせた物なので、組織の設定を手で減らしても（環境・項を消す・手続きを弱める・持ち主を替える・`mcp` の守りを消す）守りは控えより弱まらない。控えが効くのは守りの欄（`match`・`guard`・`owner` と `mcp` の守り）だけで、運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は今の組織の設定の値が効く（守りでないので、adopt を通さずに port などを直せるように）。減らした時は `roster hello`・`roster start`・`roster infra list` の頭に ⚠ の行が出て、組織の状態の folder の `infra-changes.jsonl` に、同じ差につき 1 行が残る。足した物はそのまま効く（控えは替えない）。
 - **控えを作る時**: `infra-changes.jsonl` にまだ行が無い時だけ、初めて読んだ命令が、今の組織の設定から作る（記録に「控えを作った」の 1 行）。組織の在り処は控えに書くので、班の設定の `director` の欄を消しても、メンバー（`$ROSTER_STATE` を受け取り組織を探さない）の読む先は替わらない。
 - **読めない時**: 組織の設定が読めない（JSONC の誤り・宣言の形の誤り）なら、班の命令は控えだけで守り、⚠ を出す（止めない）。組織の folder 自身の命令は、自身の設定を読む所で今までどおり止まる。次の時は、どの命令も止める（守りが外れた形で動かないため）: 控えが読めない・控えの宣言の形が違う・控えに守りの宣言が無い・`infra-changes.jsonl` に行があるのに控えが無い・控えがまだ無い時に組織の設定が読めない。直すのは CEO が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、`infra-changes.jsonl` を別の名に移すと、次の命令が今の組織の設定から控えを作り直す。
@@ -286,10 +286,10 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 }
 ```
 
-- **渡し方**: `roster run-role`（メンバーを起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM メンバーは `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、メンバーが読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振ったメンバーも次に起こす時から効く。**動いているメンバーは、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までのメンバーと同じ）。
+- **渡し方**: `roster run-role`（メンバーを起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM メンバーは `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、メンバーが読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path。stdio の server は `type: "stdio"`・`command` の絶対の path・`env`）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振ったメンバーも次に起こす時から効く。**動いているメンバーは、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までのメンバーと同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
 - **止める**: `deny` のツールは、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<ツール>` として足す（roster がいつも書く `mcp__claude-in-chrome`・`RemoteTrigger`・`SendToProject`・`SendToProjectContext` と合わせる。[メンバーのあいだの決まり](/protocol/#guard-と一緒に付く-hook)）。`bypassPermissions` のメンバーでも、ツールの一覧から消える。server の名は、利用者の設定・project の `.mcp.json` の MCP の server と重ねない（roster は `--strict-mcp-config` を付けないので、同じ名の server が在ると、外へ出す字の当て（宣言した server の道具は当てない）がその道具も通す。t-24xf の review-7 の提案 5）。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げでツールの名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
-- **つながらない時**: `roster start`（CEO の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（読むだけ。ツールは呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
+- **つながらない時**: `roster start`（CEO の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（stdio の server は `command` を起こして標準入力に 1 行で送る。答え・時間切れ・終わりのどれでも、標準入力を閉じ、子と子が起こした process に SIGTERM、残れば SIGKILL を送ってから返す。標準入力が閉じても終わらない server では、この後始末で 1〜3 秒が足される。roster の命令を Ctrl-C で止めると、確かめの子には合図が届かず、標準入力が閉じても終わらない server は残りうる。読むだけ。ツールは呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -303,11 +303,27 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 全てつながる・宣言が無い、1 つながらない物がある）。メンバーからも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、のどれか。token の値は出さない。
-- **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ付けられ、`optIn` でない名・宣言に無い名は断る。許した名が後で設定から消えた・`optIn` でなくなった時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
-- **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出す。`--with-opt-in` を付けた時だけ headersHelper も動かして確かめる（メンバーからは打てない。DevOps Engineer メンバーと CEO の terminal は打てる）。
+- **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 全てつながる・宣言が無い、1 つながらない物がある）。メンバーからも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、stdio の `command` の file が無い・動かせない・答える前に終わった（stderr の頭の 1 行）・`initialize` を断った、のどれか。token の値は出さない。
+- **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。`roles` の無い項は課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ、`roles` の在る項はその役にだけ付けられ（Visual Designer メンバーには、`roles` に `visual-designer` を名指した項だけ。下の「役の限り」）、`optIn` でない名・宣言に無い名は断る。起こす時も同じ照らしをする。許した名が後で設定から消えた・`optIn` でなくなった・`roles` からその役が外れた時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
+- **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出し、`roles` の在る項のうち打った人の役に無い物（TPM メンバーと CEO の terminal では `roles` の在る項の全て）を「役の限りの外なので、確かめていない」と出す（どちらも headersHelper・command を動かさない）。`--with-opt-in` を付けた時だけ、全ての項を確かめる（メンバーからは打てない。DevOps Engineer メンバーと CEO の terminal は打てる）。
+- **stdio の server（`command`・`env`）**: `url`・`headersHelper` の代わりに `command`（この repo の root からの path。`..` で外へ出ない。在る file は symlink を解いた先も repo の中。引数は取らないので、要る物は file の中か `env` に書く）と `env`（`{ "<英大文字・数字・_ の名>": "<1 行の字。NUL を含まない>" }`。任意）を書くと、Claude Code がメンバーごとに子の process で起こし、標準入出力で話す（AI-136）。`url`・`headersHelper` と一緒には書けない（`env` も `command` の在る項だけ）。`deny`・`doc`・`optIn`・`protect`・`roles` は http の server と同じ（`protect` の在る項は、Bash・Monitor でその `command` を動かす形も、`headersHelper` と同じく止める）。
+
+```jsonc
+{
+  "mcp": {
+    "blender": {
+      "command": "scripts/blender-mcp",
+      "env": { "BLENDER_MCP_HOST": "127.0.0.1", "BLENDER_MCP_PORT": "9876" },
+      "optIn": true,
+      "roles": ["visual-designer"],
+    },
+  },
+}
+```
+
+- **役の限り（`roles`）**: `"roles": ["visual-designer"]` のように、渡してよい役を 1 つ以上書く（書けるのは `software-engineer`・`tech-lead`・`devops-engineer`・`sustaining-engineer`・`visual-designer`）。役は 2 か所で照らす。許す時（`roster assign … --mcp <名>`）は、`roles` に無い役への許しを断る（Visual Designer メンバーには、`roles` に `visual-designer` を名指した項だけを許せる）。起こす時（`roster run-role`・`roster hello`）は、名簿に許しが残っていても、`roles` にその役が無ければ渡さない（設定の `roles` を狭めれば、前に許したメンバーにも次に起こす時から渡らない。`optIn` の項から `roles` を消すと、課題のメンバーの 4 つの役だけの物に戻り、前に許した Visual Designer メンバーには渡らない）。`roles` の在る項は TPM メンバーと `roster start` にも渡さず、確かめない。書かなければ役を限らない（今までどおり）。
 - **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どのメンバーでも次の 2 つで止める。DevOps Engineer メンバーの Bash だけは通す（秘密を扱う）。
-  - Bash・Monitor: guard が、命令の文字列にその file の名か、その server の headersHelper の名があれば止める。
+  - Bash・Monitor: guard が、命令の文字列にその file の名があれば止め、その server の headersHelper（stdio の server は command）を動かす形も止める（直す・見る命令は通す）。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
   Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の文字列を調べるので、書き方を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（CEO の terminal など）も止めない。
 

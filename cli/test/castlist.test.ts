@@ -243,7 +243,7 @@ describe('許したメンバーにだけ渡す MCP の server（optIn）と、�
     record.mcp = ['gone'];
     writeRole(w.tpm, record);
     const lines = await hello(member(w, 't-x7k2', SID));
-    expect(lines).toContain('書く MCP: gone は許されているが、設定の mcp 欄に optIn の宣言が無いので渡していない（TPM メンバーに伝える）');
+    expect(lines).toContain('書く MCP: gone は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）');
   });
 
   test('守る file と、その server の headersHelper を字に含む命令は、DevOps Engineer メンバーのほかは止める', async () => {

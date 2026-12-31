@@ -154,6 +154,15 @@ describe('roster infra adopt', () => {
     expect(c.mcpGuard.openmetadata).toEqual({ deny: ['patch_entity'], from: ['この folder'] });
   });
 
+  test('--remove で元に無い mcp の名が stdio の server（command を持つ）でも、項を残して守りだけを空にする（AI-136 の review-6 の指摘 3）', () => {
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' } }, mcp: { bl: { command: 'scripts/bl', env: { A: 'x' }, optIn: true, roles: ['visual-designer'], deny: ['a'], protect: ['~/.p'] } } });
+    put(clone(), { mcp: {} });
+    infraAdopt(ownerDevops(), [], { from: clone(), note: 'Director: 揃える', mcp: ['bl'], remove: true });
+    const c = composeRolesConfig(eng());
+    expect(c.mcp.bl).toMatchObject({ command: join(eng(), 'scripts/bl'), env: { A: 'x' }, optIn: true, roles: ['visual-designer'], deny: [] });
+    expect(c.mcp.bl?.protect).toBeUndefined();
+  });
+
   test('運びの欄は組で写す（元が start を書けば元の物、無ければ組織の物）。持ち主を写したら記録に出す（review-9 の提案 7・10）', () => {
     put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' }, builder: { guard: 'tpm', match: ['b'], start: ['old'], version: { container: 'old', docs: 'https://example.com/o' } } } });
     put(clone(), { infra: { builder: { guard: 'tpm', match: ['b2'], start: ['buildkit'], owner: 'engineering' }, extra: { guard: 'tpm', match: ['e'], owner: 'engineering' } } });

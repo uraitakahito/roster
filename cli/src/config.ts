@@ -139,7 +139,7 @@ export interface FileConfig {
   infra: Record<string, InfraEnv>
   /** メンバーに渡す MCP の server（名 → server）。書かなければ渡さない。 */
   mcp: Record<string, McpServer>
-  /** 守りだけの mcp の項（url・headersHelper の無い項。名 → 守り。local-13）。 */
+  /** 守りだけの mcp の項（url・headersHelper・command の無い項。名 → 守り。local-13）。 */
   mcpGuard: Record<string, McpGuard>
   /** 起こすメンバーごとの model・effort・permissionMode・compactWindow と、CLI の選び（cli・codexModel・codexEffort）。書いた欄だけ（無い欄は既定）。 */
   roles: Partial<Record<RoleName, Partial<RoleSettings> & CliChoice>>

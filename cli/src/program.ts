@@ -71,7 +71,7 @@ import { resolveSettings } from './settings.ts';
 import { askLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
 import { absentOptionalNames, copyPlan, extraSharedNames, findCopySource } from './shared-config.ts';
 import { type TpmStart, waitAndCopy } from './start-copy.ts';
-import { mcpCheckLines, probeAll } from './mcp.ts';
+import { mcpCheckLines, probeAll, roleAllows } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
@@ -382,15 +382,17 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     });
 
   const mcp = program.command('mcp').description('メンバーに渡す MCP の server（設定の mcp 欄）');
-  mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 全てつながる・宣言が無い、1 つながらない物がある）')
-    .option('--with-opt-in', '許したメンバーにだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。メンバーからは打てない）')
+  mcp.command('check').description('宣言した MCP の server に initialize を送り、つながるかを見る（http の server は headersHelper の header で送り、stdio の server は command を起こして送る。読むだけ。終了コード: 0 全てつながる・宣言が無い、1 つながらない物がある）')
+    .option('--with-opt-in', '全ての項を確かめる（許したメンバーにだけ渡す server（optIn）と、打った人の役の限り（roles）の外の項も。headersHelper・command を動かす。書く利用者で login しうる。メンバーからは打てない）')
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
       const role = roleOf(ctx.env);
       if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、メンバーからは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは CEO か DevOps Engineer メンバー');
+      // ふだんは、打った人に渡す server だけを確かめる（optIn の項と、役の限り（roles）の外の項は起こさずに訳を出す）。--with-opt-in は全て。
       const held = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
-      const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name)));
-      const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held);
+      const outside = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => !held.includes(name) && !roleAllows(ctx.config.mcp[name] ?? {}, isTpmRole(role) ? undefined : role));
+      const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name) && !outside.includes(name)));
+      const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held, outside);
       print(r.lines);
       process.exitCode = r.code;
     });
@@ -948,7 +950,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp), orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role)), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp, isTpmRole(record.role) ? undefined : record.role), orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role)), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
     });
 
   return program;
