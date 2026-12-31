@@ -468,9 +468,13 @@ export async function probeStdio(server: McpStdioServer, env: NodeJS.ProcessEnv,
   return result;
 }
 
+/** group が空いたかを見直す間隔。 */
+const GROUP_POLL_MS = 25;
+
 /**
- * stdio の server を止める: 標準入力を閉じて終わるのを待ち、group（子と子孫）に SIGTERM、待っても子が残れば SIGKILL を送る。
- * 子が先に終わっても、子孫が group に残りうるので、group には必ず送る（居なければ何もしない）。最後に出力の口を閉じる（残った子孫が持っていても、こちらの命令は終われる）。
+ * stdio の server を止める: 標準入力を閉じて子が終わるのを待ち、group（子と子孫）に SIGTERM を送って空くのを待ち、残れば SIGKILL を送って空くのを待つ。
+ * 子が先に終わっても、子孫が group に残りうるので、group が空いたかで見る（合図は届いてすぐには効かない。main の CI で、SIGKILL の直後に残りを見て落ちた。AI-136）。
+ * 最後に出力の口を閉じる（残った子孫が持っていても、こちらの命令は終われる）。
  */
 async function settleStdio(child: ChildProcessWithoutNullStreams): Promise<void> {
   const exited = (): boolean => child.exitCode !== null || child.signalCode !== null;
@@ -481,21 +485,35 @@ async function settleStdio(child: ChildProcessWithoutNullStreams): Promise<void>
       resolve(true);
     });
   });
-  const signal = (name: NodeJS.Signals): void => {
-    if (child.pid === undefined) return;
+  const pgid = child.pid;
+  /** group に合図を送る（誰も居なければ false）。 */
+  const signal = (name: NodeJS.Signals | 0): boolean => {
+    if (pgid === undefined) return false;
     try {
-      process.kill(-child.pid, name);
+      process.kill(-pgid, name);
+      return true;
     }
     catch {
-      // group に誰も居ない
+      return false;
+    }
+  };
+  /** group が空くまで（子の終わりも含めて）ms まで待つ。 */
+  const emptied = async (ms: number): Promise<boolean> => {
+    for (let waited = 0; ; waited += GROUP_POLL_MS) {
+      if (exited() && !signal(0)) return true;
+      if (waited >= ms) return false;
+      await new Promise(resolve => setTimeout(resolve, GROUP_POLL_MS));
     }
   };
   child.stdin.end();
   await waitExit(STDIO_EXIT_WAIT_MS);
-  signal('SIGTERM');
-  await waitExit(STDIO_EXIT_WAIT_MS);
-  signal('SIGKILL');
-  await waitExit(STDIO_EXIT_WAIT_MS);
+  if (!await emptied(0)) {
+    signal('SIGTERM');
+    if (!await emptied(STDIO_EXIT_WAIT_MS)) {
+      signal('SIGKILL');
+      await emptied(STDIO_EXIT_WAIT_MS);
+    }
+  }
   child.stdout.destroy();
   child.stderr.destroy();
   child.unref();
