@@ -1,5 +1,5 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
-// 止めるのは次の (1)〜(13)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
+// 止めるのは次の (1)〜(14)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
 // (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf と message-records）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
@@ -21,6 +21,9 @@
 // (12) AI の CLI（claude・codex。npx・pnpm dlx などで package の名で打つ形も）を shell から起こす命令（読むだけの下の命令は通す）。起こした CLI は roster の hook の外で動き、
 //     外へ出す字の守りが効かない（役割に依らず。t-24xf。guard-cli.ts）。
 // (13) Blender の起こし（roster heavy run の外では --background でも。後ろでは --background を --python などより前に書かない起こし）と、open で Blender・.blend を開く命令（どのメンバーからも。local-33。guard-blender.ts）。
+// (14) Blender の MCP の口（127.0.0.1:9876。認証が無い）に繋ぐ命令（単純な命令ごとに 9876 と nc・/dev/tcp・socket などの字。roster の命令は見ない）と、
+//      Blender の MCP の server（blender-mcp）を Bash から起こす命令（どのメンバーからも。AI-136。guard-blender-mcp.ts）。
+//      blender の MCP の道具の呼び（mcp__blender__*）は guard() が見る（待ち受けの確かめ・code の照らし）。
 // (1) は、命令を単純な命令に分けて match の語で当てる。sh -c（前置きの後ろも）・eval・ssh・gh codespace ssh・命令の置き換え（引用しない here-document の本文の中の物も）に渡す字は、
 //     命令として開いて同じく語で当てる。--name X のような旗の項目は container の命令にだけ当てる。here-document の本文・引用した引数・commit の文・探す字の中は見ない（t-wdgr。監査 4 の R22 (a)）。
 //     名を書かずに的を選ぶ命令・値を変数で渡す旗・宣言に無い動詞の止めは残る（touchOf）。
@@ -32,6 +35,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { envLabel, OWNER_GUARDS, type InfraEnv, type RolesConfig } from './config.ts';
 import { blenderLaunch, blenderReason } from './guard-blender.ts';
+import { BLENDER_PORT_REASON, BLENDER_SERVER_REASON, blenderPortCommand, blenderServerCommand } from './guard-blender-mcp.ts';
 import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import { agentCliReason, launchesAgentCli } from './guard-cli.ts';
@@ -1364,6 +1368,9 @@ export function judge(asked: Asked): Verdict {
   // (13) Blender の窓を開く起こし（guard-blender.ts。--background の起こしは heavy-guard.ts が roster heavy run へ回す。ROSTER_RAW=1 でも外れない。local-33）。
   const blender = blenderLaunch(asked.command, asked.heavyChild === true);
   if (blender !== undefined) return { allow: false, reason: blenderReason(blender) };
+  // (14) Blender の MCP の口（127.0.0.1:9876。認証が無い）に Bash から繋ぐ字（guard-blender-mcp.ts。役割に依らず、ROSTER_RAW=1 でも外れない。AI-136）。
+  if (blenderPortCommand(asked.command)) return { allow: false, reason: BLENDER_PORT_REASON };
+  if (blenderServerCommand(asked.command)) return { allow: false, reason: BLENDER_SERVER_REASON };
   // (12) AI の CLI（claude・codex）を shell から起こす命令（guard-cli.ts。役割に依らず、ROSTER_RAW=1 でも外れない。t-24xf）。
   const cli = launchesAgentCli(asked.command);
   if (cli !== undefined) return { allow: false, reason: agentCliReason(cli) };
