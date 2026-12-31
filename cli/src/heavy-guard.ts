@@ -11,10 +11,11 @@ import type { Verdict } from './guard.ts';
 import { walkPrefix } from './guard.ts';
 import { repoScripts } from './heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, runKindOf, shellScriptOf, TRUNK_SERVE_REASON } from './heavy-kind.ts';
-import { type RunStart, slotUse, spentOf, withRuns } from './heavy-runs.ts';
-import { permitOpen, permitsDir, permitStarted, readPermits } from './heavy.ts';
+import { type RunStart, slotUse, spentOf } from './heavy-runs.ts';
+import { permitOpen, permitsDir, permitStarted } from './heavy.ts';
 import { keyOf, roleOf } from './self.ts';
 import { scanCommand, SHELLS, shellQuote, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
+import { recordsOf } from './heavy-records.ts';
 
 /** `sh -c` の中を開く深さの上限。 */
 const MAX_DEPTH = 4;
@@ -103,7 +104,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
   const dir = permitsDir(ctx);
   const raw = (() => {
     try {
-      return readPermits(dir).permits.find(p => p.key === key && p.raw === true && permitStarted(p, now) && permitOpen(p, now));
+      return recordsOf(dir).readPermits().permits.find(p => p.key === key && p.raw === true && permitStarted(p, now) && permitOpen(p, now));
     }
     catch {
       return undefined;
@@ -136,7 +137,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
     const limited = raw.runs !== undefined || raw.per30 !== undefined;
     try {
       // 数えと行の書き込みは、heavy run と同じく記録の鍵の中の 1 手（2 本が同時に打っても越えない）。
-      const spent = withRuns<string[]>(dir, ctx.now, (runs) => {
+      const spent = recordsOf(dir).withRuns<string[]>(ctx.now, (runs) => {
         const use = slotUse(runs, raw, now);
         const over = spentOf(raw, { total: use.total + all.count - 1, window: use.window + all.count - 1 });
         return over.length > 0 ? { rows: [], answer: over } : { rows, answer: [] };

@@ -37,6 +37,29 @@ export default defineConfig(
     },
   },
 
+  // CPU の割り当ての記録と、流した重い命令の記録は、src/heavy-records.ts の口（recordsOf）だけで読み書きする（AI-130 の段 9a）。
+  // 低い関数を直に引くのは、口と、関数を持つ 2 つの file だけ。裏を足す時に、読み書きする所が 1 つで済むようにする。
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/heavy.ts', 'src/heavy-runs.ts', 'src/heavy-records.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            group: ['**/heavy.ts'],
+            importNames: ['readPermits', 'givePermit', 'removePermit', 'dropBadLine', 'withPermitsLock'],
+            message: '割り当ての記録は src/heavy-records.ts の recordsOf で読み書きする',
+          },
+          {
+            group: ['**/heavy-runs.ts'],
+            importNames: ['readRuns', 'peekRuns', 'withRuns', 'appendRun'],
+            message: '流した回の記録は src/heavy-records.ts の recordsOf で読み書きする',
+          },
+        ],
+      }],
+    },
+  },
+
   // この session の Key と役（$ROSTER_KEY・$ROSTER_ROLE）は src/self.ts だけで読む（t-wr54）。ほかの file は self.ts の
   // selfOf・keyOf・roleOf を使う。読む所を 1 つにして、判じを替える時に漏れが出ないようにする。
   {

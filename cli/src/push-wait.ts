@@ -7,8 +7,9 @@
 // 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
 import { join } from 'node:path';
 import { WRAPPERS as PREFIXES } from './guard.ts';
-import { clipBadLine, type Held, MAX_MINUTES, permitBusy, permitEnd, permitHeldOver, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
+import { clipBadLine, type Held, MAX_MINUTES, permitBusy, permitEnd, permitHeldOver, type Permit, permitRow, PERMITS_FILE, permitStarted } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
+import { recordsOf } from './heavy-records.ts';
 
 /** 数える種。 */
 export type HeavyKind = 'vitest' | 'cargo';
@@ -249,7 +250,7 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
     parts.push(`環境が混んでいる（1 分の load ${loadText(load)}。${PUSH_LOAD_LIMIT} 以上の間は待つ）`);
     signs.push('load');
   }
-  const read = readPermits(deps.permitsDir);
+  const read = recordsOf(deps.permitsDir).readPermits();
   const tooLong = (p: Permit): boolean => Date.parse(p.until) - Date.parse(p.from) > MAX_MINUTES * 60_000;
   const permits = read.permits.filter(p => !tooLong(p));
   const bad = [...read.bad, ...read.permits.filter(tooLong).map(permitRow)];

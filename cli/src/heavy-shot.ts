@@ -5,12 +5,13 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
-import { type Held, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
+import { type Held, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
 import { heldUntil } from './heavy-hold.ts';
-import { appendRun, peekRuns, type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs, withRuns } from './heavy-runs.ts';
+import { type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
+import { recordsOf } from './heavy-records.ts';
 
 /** 撮りの数えに要る物（試験で替える）。 */
 export interface ShotDeps {
@@ -98,12 +99,12 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
-  const decide = (): Answer => decideWith(snapProcs(deps.procs, peekRuns(dir), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: ShotDeps['procs']): Answer => withRuns<Answer>(dir, ctx.now, (runs) => {
+  const decide = (): Answer => decideWith(snapProcs(deps.procs, recordsOf(dir).peekRuns(), ctx.now(), [deps.procs.self]));
+  const decideWith = (procs: ShotDeps['procs']): Answer => recordsOf(dir).withRuns<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
-    const permits = readPermits(dir).permits;
+    const permits = recordsOf(dir).readPermits().permits;
     // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として見る（重なる相手。AI-130 の段 7）。
     const hold: Held = p => heldUntil(p, runs, now, procs);
     const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
@@ -204,7 +205,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
 export function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): string | undefined {
   const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept };
   try {
-    appendRun(shot.dir, ctx.now, end);
+    recordsOf(shot.dir).appendRun(ctx.now, end);
     return undefined;
   }
   catch (e) {

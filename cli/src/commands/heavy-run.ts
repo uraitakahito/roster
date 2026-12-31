@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
+import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
@@ -17,12 +17,13 @@ import { BLENDER_RUN_SECONDS, blenderShape } from '../heavy-blender.ts';
 import { beating, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
-import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, peekRuns, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
 import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
+import { recordsOf } from '../heavy-records.ts';
 
 /** 断った時（ほかの同じ種が流れている・load が線を越えている）の終了コード。 */
 export const RUN_BUSY = 75;
@@ -230,14 +231,14 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const realWorktree = realish(worktree, lightFs);
   type Decision = { go: false, code: number, lines: string[], busy?: string, head?: string } | { go: true, start: RunStart, slot?: Permit };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（鍵の中は file の読み書きだけにする。AI-130 の段 7）。見直すたびに控え直す。
-  const decide = (): Decision => decideWith(snapProcs(deps.procs, peekRuns(runsDir), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: HeavyRunDeps['procs']): Decision => withRuns<Decision>(runsDir, ctx.now, (runs) => {
+  const decide = (): Decision => decideWith(snapProcs(deps.procs, recordsOf(runsDir).peekRuns(), ctx.now(), [deps.procs.self]));
+  const decideWith = (procs: HeavyRunDeps['procs']): Decision => recordsOf(runsDir).withRuns<Decision>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
     const ask = `割り当てを頼み直してください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`;
     // 自分の枠。種の欄が在り、この命令の種が外なら、その枠が無いものとして短い物の線で判じる（Director の答え・t-mjns 段 2）。
-    const permits = readPermits(runsDir).permits;
+    const permits = recordsOf(runsDir).readPermits().permits;
     const held = ownSlot(permits, key, now);
     const slot = held !== undefined && (held.kinds === undefined || held.kinds.includes(kind)) ? held : undefined;
     const offKind = held !== undefined && slot === undefined ? held : undefined;
@@ -407,7 +408,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const mySlot = decision.slot;
   const check = (): string | undefined => {
     if (mySlot === undefined) return undefined;
-    const stop = lightStop(runsDir, mySlot, ctx.now(), deps.load, holdOf(runsDir, ctx.now, deps.procs));
+    const stop = lightStop(recordsOf(runsDir).readPermits().permits, mySlot, ctx.now(), deps.load, holdOf(runsDir, ctx.now, deps.procs));
     if (stop === undefined) return undefined;
     stopLoad = stop;
     return `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
@@ -426,7 +427,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const stuck = r.stuck ?? [];
   const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }), ...(built === undefined ? {} : { built }), ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(stuck.length === 0 ? {} : { stuck }) };
   try {
-    appendRun(runsDir, ctx.now, end);
+    recordsOf(runsDir).appendRun(ctx.now, end);
   }
   catch (e) {
     // 終わりの行を書けなくても、子の終了コードは返す（その回の長さは覚えられず、次は初回になる。review-5 の指摘 3）

@@ -17,6 +17,7 @@ import { shellQuote } from '../shell.ts';
 import { realProcs } from '../mail.ts';
 import { TpmError } from '../skill-sets.ts';
 import { keyOf } from '../self.ts';
+import { recordsOf } from '../heavy-records.ts';
 
 /** 起こした・止めた記録の file（state の中）。 */
 export const CHROME_RECORD = 'chrome.jsonl';
@@ -259,7 +260,7 @@ async function runChrome(ctx: Context, args: string[], options: ChromeOptions, o
     if (light !== undefined && ops.runWatched !== undefined) {
       let stop: { load: number, partner: Permit } | undefined;
       const r = await ops.runWatched(exe, full, seconds * 1000, { everyMs: LIGHT_SHOT_WATCH_MS, check: () => {
-        stop = lightStop(light.dir, light.slot, ctx.now(), light.load, holdOf(light.dir, ctx.now, { ...ctx.procs, group: groupMembers }));
+        stop = lightStop(recordsOf(light.dir).readPermits().permits, light.slot, ctx.now(), light.load, holdOf(light.dir, ctx.now, { ...ctx.procs, group: groupMembers }));
         return stop === undefined ? undefined : `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
       } });
       const kept = { ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(r.stuck.length === 0 ? {} : { stuck: r.stuck }) };
