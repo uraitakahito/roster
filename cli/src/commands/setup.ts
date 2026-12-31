@@ -17,7 +17,7 @@ import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { connect, isIPv4 } from 'node:net';
 import { createInterface } from 'node:readline';
-import { BOARD, type Board } from '../board.ts';
+import { BOARD, MARK_MOUNT, type Board } from '../board.ts';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
 import { localIssuesUrl } from '../local-issues.ts';
@@ -29,7 +29,7 @@ import { fourKeysUrl, sendStarted, startedOf } from '../four-keys.ts';
 import { touched } from '../guard.ts';
 import { isPinnedName, pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import { tagDigest } from './image.ts';
-import { CARRY_ENV, declaredRun, type ImageDefaults } from '../declared-run.ts';
+import { CARRY_ENV, declaredRun, mountFlag, type ImageDefaults } from '../declared-run.ts';
 import type { Probe, Read } from '../probe.ts';
 import { cloneGaps, missingSharedInfra, runGaps, writeCloneGuards, writeSharedInfra, type CloneGap } from '../org-adopt.ts';
 import { SETUP_INFRA } from '../shared-config.ts';
@@ -232,22 +232,25 @@ const exec = (ctx: Pick<Context, 'exec'>, args: string[], options?: ExecOptions)
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
 /** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。timeout（ミリ秒）を渡せば、答えない inspect を切って「読めない」にする。 */
-export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, reference: string, env: string[], address?: string }> {
+export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, reference: string, env: string[], mounts?: NonNullable<Running['mounts']>, address?: string }> {
   const r = exec(ctx, ['inspect', name], timeout === undefined ? undefined : { timeout });
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
-    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string, networks?: Array<{ ipv4Address?: string }> }, configuration?: { image?: { reference?: string }, initProcess?: { environment?: unknown } } }>;
+    const [first] = JSON.parse(r.stdout) as Array<{ status?: { state?: string, networks?: Array<{ ipv4Address?: string }> }, configuration?: { image?: { reference?: string }, initProcess?: { environment?: unknown }, mounts?: unknown } }>;
     const state = first?.status?.state;
     if (typeof state !== 'string') return { kind: 'unreadable', why: `container inspect ${name} の出力に status.state が無い` };
     const env = first?.configuration?.initProcess?.environment;
     // 番地は `192.168.66.18/24` の形で出る。
     const address = first?.status?.networks?.[0]?.ipv4Address?.split('/')[0];
+    // mount は版上げの 1 行が写す（local-62）。欄が配列でなければ読めないとして出さない（mount が無いとは読まない）。
+    const mounts = first?.configuration?.mounts;
     return {
       kind: 'ok',
       value: {
         running: state === 'running',
         reference: first?.configuration?.image?.reference ?? '',
         env: Array.isArray(env) ? env.filter((e): e is string => typeof e === 'string') : [],
+        ...(Array.isArray(mounts) ? { mounts: mounts.map(mountOf) } : {}),
         ...(address === undefined ? {} : { address }),
       },
     };
@@ -255,6 +258,13 @@ export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeo
   catch {
     return { kind: 'unreadable', why: `container inspect ${name} の出力が JSON でない` };
   }
+}
+
+/** inspect の mount 1 つ（行き先と `-v` の値。写せなければ値は無い）。 */
+function mountOf(m: unknown): NonNullable<Running['mounts']>[number] {
+  const flag = mountFlag(m);
+  if (flag.kind === 'ok') return { destination: flag.destination, value: flag.value };
+  return flag.destination === undefined ? {} : { destination: flag.destination };
 }
 
 /**
@@ -340,7 +350,7 @@ interface Service {
 function serviceRow(ctx: Context, s: Service): Row {
   const row: Row = { title: s.title, state: '', actions: [], notes: [] };
   // 版が違えば、上げる物を控える（注の字は、上げる順が決まってから survey が差し込む。t-q6sq）。
-  const versionNote = (name: string, reference: string, env: string[], stopped: boolean): void => {
+  const versionNote = (name: string, reference: string, env: string[], mounts: Running['mounts'], stopped: boolean): void => {
     if (sameImage(ctx.root, s.pinned, reference)) return;
     const image = inspectImage(ctx, reference);
     const version = tagVersion(reference) ?? image.version;
@@ -350,15 +360,15 @@ function serviceRow(ctx: Context, s: Service): Row {
       row.notes.push(`今の版 ${version} が、roster の版の file（${pinned}）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない`);
       return;
     }
-    const running: Running = { name, reference, env, stopped, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }) };
+    const running: Running = { name, reference, env, stopped, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }), ...(mounts === undefined ? {} : { mounts }) };
     row.upgrade = { target: { pinned: s.pinned, name: s.name, running, run: s.run(), ...(s.given === undefined ? {} : { given: s.given }), ...(s.base === undefined ? {} : { base: s.base }) }, at: row.notes.length };
   };
-  const started = (name: string, running: boolean, reference: string, env: string[], legacy: boolean): Row => {
+  const started = (name: string, running: boolean, reference: string, env: string[], mounts: Running['mounts'], legacy: boolean): Row => {
     if (legacy) {
       row.legacy = name;
       row.notes.push(`前の名 ${name} で動かしている。次に版を上げる時に、名を ${s.name} にして起こし直す`);
     }
-    versionNote(name, reference, env, !running);
+    versionNote(name, reference, env, mounts, !running);
     if (running) {
       row.state = '在る（動いている）';
       return row;
@@ -374,11 +384,11 @@ function serviceRow(ctx: Context, s: Service): Row {
   };
   const main = inspectContainer(ctx, s.name);
   if (main.kind === 'unreadable') return { ...row, state: '読めない', blocked: main.why };
-  if (main.kind === 'ok') return started(s.name, main.value.running, main.value.reference, main.value.env, false);
+  if (main.kind === 'ok') return started(s.name, main.value.running, main.value.reference, main.value.env, main.value.mounts, false);
   if (s.legacy !== undefined) {
     const old = inspectContainer(ctx, s.legacy);
     if (old.kind === 'unreadable') return { ...row, state: '読めない', blocked: old.why };
-    if (old.kind === 'ok') return started(s.legacy, old.value.running, old.value.reference, old.value.env, true);
+    if (old.kind === 'ok') return started(s.legacy, old.value.running, old.value.reference, old.value.env, old.value.mounts, true);
   }
   row.state = '無い（作る）';
   const why = s.precheck?.();
@@ -429,7 +439,7 @@ const LOCAL_ISSUES_TITLE = '8. local-issues（ローカルの課題）';
  * 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く link の頭（lightboard 1.10.0 の `<頭>_STOPWATCH_VIEW_LINK_URL`。t-qfuc）。
  * heptascope（8804）・authzdesk（8805）の link は lightboard が既定の口を持ち、入れていない環境でもいつも出る。stopwatch-view だけは
  * lightboard が既定を持たず、渡さないと link が出ないので、ほかの link に揃えて、いつも stopwatch-view の口（8820）を渡す。
- * 作る 1 行に在るので、版を上げる手順（upgrade-steps.ts の carryEnv）も、今の container に無くてもこの値を足す。
+ * 作る 1 行に在るので、版を上げる手順（upgrade-steps.ts の carryRun）も、今の container に無くてもこの値を足す。
  */
 export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
 
@@ -480,7 +490,8 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  * GitHub の mark の folder（設定の board の github-mark-dir。t-c53r）は、作る時に folder と中の mark の file が在る時だけ、読むだけで mount し、中の file の path を
  * `<頭>_GITHUB_MARK_FILE` で渡す（無い folder の -v では container ごと起きないため。無い時の注は boardNotes）。版上げも、この 1 行で作り直すので
- * mount は落ちない（carryEnv は -e の値だけを替える）。渡さなくなった時に今の container の -e が写らないよう、LIGHTBOARD_RETIRED に入れてある。
+ * mount は落ちない（carryRun は、1 行に同じ行き先が在る今の mount を写さない）。渡さなくなった時に今の container の -e と mount が写らないよう、
+ * LIGHTBOARD_RETIRED と LIGHTBOARD_RETIRED_MOUNTS に入れてある。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
@@ -503,8 +514,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
   return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, ...mark, pinnedImage(ctx.root, board.name)];
 }
 
-/** GitHub の mark の folder を、画面のサーバーの中で見せる所と、中の file の名（t-c53r。folder には mark の SVG だけを置く）。 */
-const MARK_MOUNT = '/etc/lightboard-assets';
+/** GitHub の mark の folder の中の file の名（t-c53r。folder には mark の SVG だけを置く。見せる所は board.ts の MARK_MOUNT）。 */
 const MARK_FILE = 'github-mark.svg';
 
 /** 設定の github-mark-dir が、在る folder で、中に mark の file が在れば、その path（file をまだ置いていない folder も渡さない。review-17 の提案 3）。 */

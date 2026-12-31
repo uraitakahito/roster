@@ -13,7 +13,7 @@ import { backfill } from '../src/four-keys.ts';
 import { exec as realExec, type ExecResult } from '../src/exec.ts';
 import { writeApproval } from '../src/guard.ts';
 import { pinnedImage } from '../src/images.ts';
-import { carryEnv, extraEnv } from '../src/upgrade-steps.ts';
+import { carryRun, extraEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
@@ -674,11 +674,11 @@ describe('upgrade-steps: 設定が渡す -e（HEXASCOPE-9）', () => {
     expect(extraEnv([PATH, 'A=1', 'B=2'], [PATH], ['A'])).toEqual(['B=2']);
   });
 
-  test('carryEnv は、設定が渡す名の -e を今の container の値に替えない（ほかの -e は今までどおり替える）', () => {
+  test('carryRun は、設定が渡す名の -e を今の container の値に替えない（ほかの -e は今までどおり替える）', () => {
     const run = ['container', 'run', '-e', 'A=new', '-e', 'B=new', 'img'];
     const r = { name: 'x', reference: 'old', env: [PATH, 'A=old', 'B=old', 'C=old'], imageEnv: [PATH] };
-    expect(carryEnv(run, 'img', r).argv).toEqual(['container', 'run', '-e', 'A=old', '-e', 'B=old', '-e', 'C=old', 'img']);
-    expect(carryEnv(run, 'img', r, ['A']).argv).toEqual(['container', 'run', '-e', 'A=new', '-e', 'B=old', '-e', 'C=old', 'img']);
+    expect(carryRun(run, 'img', r).argv).toEqual(['container', 'run', '-e', 'A=old', '-e', 'B=old', '-e', 'C=old', 'img']);
+    expect(carryRun(run, 'img', r, ['A']).argv).toEqual(['container', 'run', '-e', 'A=new', '-e', 'B=old', '-e', 'C=old', 'img']);
   });
 });
 

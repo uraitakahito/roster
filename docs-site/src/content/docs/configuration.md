@@ -488,7 +488,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 - 任意の聞く先の actions-stopwatch は、書いた時だけ lightboard に渡す（入口の確かめ（段 10）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の物が通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
-- **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` を写すので、この値ではなく、その環境の値になる。ただし `github-mark-dir` の mount（`-v`）と `<頭>_GITHUB_MARK_FILE` は写す物でなく、作る 1 行が設定から作るので、版を上げる時も設定の値になる（今の container に無くても作る 1 行の値で渡し、folder を消した後は今の container に在っても写さない）。mount は手で足さない（版を上げる時に落ちる）。
+- **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` と `-v`（mount）を写すので、この値ではなく、その環境の値になる。ただし `github-mark-dir` の mount（`-v`）と `<頭>_GITHUB_MARK_FILE` は写す物でなく、作る 1 行が設定から作るので、版を上げる時も設定の値になる（今の container に無くても作る 1 行の値で渡し、folder を消した後は今の container に在っても写さない）。この mount は手で足さない（設定に書く）。それ以外に手で足した mount（モデルの folder など）は、版を上げる 1 行に写る（local-62）。
 
 ## 開発の Four Keys（four-keys）（任意）
 

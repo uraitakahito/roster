@@ -1,6 +1,7 @@
 // 版が違う container を上げる手順（t-q6sq）。roster setup は版を上げない（setup.ts の決め #3）。
 // 版が違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
 // 頁は公開の docs（GitHub Pages）だけを指す（ほかの環境・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
+import { MARK_MOUNT } from './board.ts';
 import { pinnedImage, readPinned, type PinnedName } from './images.ts';
 import type { Read } from './probe.ts';
 import { shellQuote } from './shell.ts';
@@ -19,6 +20,11 @@ export interface Running {
   imageEnv?: string[]
   /** 止まっている（写しを取るには、先に今の版のまま起こす）。 */
   stopped?: boolean
+  /**
+   * 今の container の mount（container inspect の configuration.mounts を declared-run.ts の mountFlag で読んだ物。local-62）。value は `-v` の値で、
+   * 写せない mount には無い（行き先が読めなければ destination も無い）。欄が読めなければ undefined（mount が無いとは読まない）。
+   */
+  mounts?: Array<{ destination?: string, value?: string }>
 }
 
 /** 段 9（設定が宣言した container）の上げる物の、段 3〜8 と違う所（t-vrwz）。 */
@@ -37,7 +43,7 @@ export interface TargetBase {
   /** 作り直す container の名（新しい名）。 */
   name: string
   running: Running
-  /** 新しい名で作る 1 行（setup.ts の serviceRuns。-e は今の container の値に替える。given の名の -e は替えない）。 */
+  /** 新しい名で作る 1 行（setup.ts の serviceRuns。-e は今の container の値に替える。given の名の -e は替えない。今の container の -v のうち、1 行に無い行き先の物を足す）。 */
   run: string[]
   /** roster が設定から値を決めて渡す -e の名（castlist の castlist-frame）。今の container が持っていても、命令は断らず、手順は設定の値を出す。 */
   given?: string[]
@@ -47,7 +53,7 @@ export interface TargetBase {
 
 /**
  * 段 3〜8 の物は pinned（版の file）で、段 9 の物は declared で上げる。
- * 段 9 の run は組み終えた 1 行（env は許す名だけ。setup.ts の declaredRun）で、carryEnv を通さない（今の container の env を足さない）。
+ * 段 9 の run は組み終えた 1 行（env は許す名だけ。setup.ts の declaredRun）で、carryRun を通さない（今の container の env と mount を足さない）。
  */
 export type Target = (TargetBase & { pinned: PinnedName, declared?: undefined }) | (TargetBase & { pinned?: undefined, declared: DeclaredUpgrade });
 
@@ -59,6 +65,12 @@ const DOCS = 'https://uraitakahito.github.io';
  * （t-c53r。写すと、folder を消した後も mount の無い path が渡り続ける。review-17 の指摘 1）。
  */
 export const LIGHTBOARD_RETIRED = ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL', 'LIGHTBOARD_GITHUB_MARK_FILE'];
+
+/**
+ * lightboard を作り直す時に、今の container に在っても写さない mount の行き先（local-62）。GitHub の mark の folder は、作る 1 行が設定の
+ * github-mark-dir の folder が在る時だけ付ける（t-c53r）。在れば作る 1 行に同じ行き先が在るので写さず、外した後に写すと無い folder の -v で起きなくなる。
+ */
+export const LIGHTBOARD_RETIRED_MOUNTS = [MARK_MOUNT];
 
 /** 物ごとの決まり（手で打つ物）。 */
 export interface HandRecipe {
@@ -83,6 +95,8 @@ export interface HandRecipe {
   first?: string
   /** 今の container に在っても写さない -e の名（前の名の鍵で、作り直す 1 行が新しい鍵を渡す物（AI-110）と、新しい版が読まなくなった物（AI-114））。 */
   retired?: string[]
+  /** 今の container に在っても写さない mount の行き先（設定から作る 1 行が決める物。local-62）。 */
+  retiredMounts?: string[]
 }
 
 /** 命令が上げる物（castlist。写し・写しでの試し・作り直し・名を待つ・確かめを roster castlist upgrade がする）。 */
@@ -180,6 +194,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     // メッセージの記録の前の鍵（AI-110）。作り直す 1 行は新しい鍵 LIGHTBOARD_MESSAGE_RECORDS_URL を渡すので、前の鍵は写さない（lightboard 1.12.0 から前の鍵は読まない）。
     // four-keys の聞く先（AI-114）。lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、この設定を読まなくなったので写さない（作る 1 行も渡さない）。
     retired: LIGHTBOARD_RETIRED,
+    retiredMounts: LIGHTBOARD_RETIRED_MOUNTS,
   },
   // ローカルの課題（setup の段 8 が作る。local-27）。写しの数え方は local-issues の docs の「控えを取る」と同じ（表 issues）。
   'local-issues': {
@@ -335,11 +350,15 @@ export const shownVersion = (r: Running): string => r.version ?? (r.reference ||
 const shownFrom = (root: string, t: Target): string => t.running.version === targetVersion(root, t) ? `${shownVersion(t.running)}（digest が違う: ${t.running.reference || '不明'}）` : shownVersion(t.running);
 
 /**
- * 新しい名で作る 1 行の -e を、今の container の値にする（今の container が足した -e も写す）。
- * fixed は、設定が値を決める -e の名（castlist の castlist-frame）。その -e は、今の container の値に替えない（設定が勝つ）。
- * retired は、今の container に在っても写さない -e の名（前の名の鍵（AI-110）と、新しい版が読まなくなった物（AI-114））。
+ * 新しい名で作る 1 行に、今の container の値を写す（local-62 までの名 carryEnv）。
+ * -e: 1 行の -e を今の値にし、今の container が足した -e も写す。fixed は、設定が値を決める -e の名（castlist の castlist-frame）で、
+ * 今の値に替えない（設定が勝つ）。retired は、今の container に在っても写さない -e の名（前の名の鍵（AI-110）と、新しい版が読まなくなった物（AI-114））。
+ * image の既定の env が読めなければ、足した -e は写さない（unread）。
+ * -v: 今の container の mount のうち、1 行の -v に同じ行き先が無く、retiredMounts にも無い物を写す（行き先が同じなら 1 行が勝つ。volume の名と
+ * 設定の folder は roster が決める）。残った写せない mount と、mount の欄が読めない時は unmounted（足さずに、手で足す一言を出す）。
+ * mount は env と別の欄なので、env が読めなくても写す。足す物は image の前に、-v・-e の順に置く。
  */
-export function carryEnv(run: string[], image: string, r: Running, fixed: string[] = [], retired: string[] = []): { argv: string[], unread: boolean } {
+export function carryRun(run: string[], image: string, r: Running, fixed: string[] = [], retired: string[] = [], retiredMounts: string[] = []): { argv: string[], unread: boolean, unmounted: boolean } {
   const current = new Map(r.env.filter(e => e.indexOf('=') > 0).map(e => [e.slice(0, e.indexOf('=')), e] as const));
   const argv = run.map((w, i) => {
     if (run[i - 1] !== '-e') return w;
@@ -347,11 +366,17 @@ export function carryEnv(run: string[], image: string, r: Running, fixed: string
     return fixed.includes(key) ? w : current.get(key) ?? w;
   });
   const given = new Set(run.filter((_, i) => run[i - 1] === '-e').map(w => w.slice(0, w.indexOf('='))));
-  if (r.imageEnv === undefined) return { argv, unread: true };
-  const defaults = new Set(r.imageEnv);
-  const extra = [...current.entries()].filter(([k, e]) => !given.has(k) && !defaults.has(e) && k !== 'PATH' && !retired.includes(k)).flatMap(([, e]) => ['-e', e]);
+  // 1 行の -v の行き先（`<source>:<行き先>[:ro]`）。
+  const destinations = new Set(run.filter((_, i) => run[i - 1] === '-v').map(w => w.replace(/:ro$/, '').split(':').at(-1) ?? ''));
+  const rest = (r.mounts ?? []).filter(m => m.destination === undefined || (!destinations.has(m.destination) && !retiredMounts.includes(m.destination)));
+  const mounts = rest.flatMap(m => m.value === undefined ? [] : ['-v', m.value]);
+  const unmounted = r.mounts === undefined || rest.some(m => m.value === undefined);
+  const unread = r.imageEnv === undefined;
+  const defaults = new Set(r.imageEnv ?? []);
+  const extra = unread ? [] : [...current.entries()].filter(([k, e]) => !given.has(k) && !defaults.has(e) && k !== 'PATH' && !retired.includes(k)).flatMap(([, e]) => ['-e', e]);
   const at = argv.indexOf(image);
-  return { argv: at < 0 ? [...argv, ...extra] : [...argv.slice(0, at), ...extra, ...argv.slice(at)], unread: false };
+  const added = [...mounts, ...extra];
+  return { argv: at < 0 ? [...argv, ...added] : [...argv.slice(0, at), ...added, ...argv.slice(at)], unread, unmounted };
 }
 
 /** 上げる順に並べる（setup の段の順＝呼ばれる側が先。読む側を先に上げる版を越える物は、後ろへ）。 */
@@ -524,7 +549,7 @@ export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, i
 /** 手で打つ物の手順（取る → 写し → 作り直す → 待つ → 確かめる）。 */
 function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[], dns: () => Read<string>): void {
   // 段 9 の物は組み終えた 1 行（env は許す名だけ）なので、今の container の env を足さない（t-vrwz）。
-  const { argv, unread } = t.declared === undefined ? carryEnv(t.run, image, t.running, t.given, recipe.retired) : { argv: t.run, unread: false };
+  const { argv, unread, unmounted } = t.declared === undefined ? carryRun(t.run, image, t.running, t.given, recipe.retired, recipe.retiredMounts) : { argv: t.run, unread: false, unmounted: false };
   // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
   lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
   lines.push(`       container image pull ${image}`);
@@ -540,7 +565,12 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
     for (const l of backup) lines.push(`       ${l}`);
   }
   if (recipe.trial !== undefined && marks.some(m => m.irreversible !== undefined)) lines.push(`     先に試す: ${recipe.trial}`);
-  const how = t.declared !== undefined ? '（-p・-v・-m・-c・-e は今の container から写した）' : unread ? '（今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す）' : '（-e は今の container から写した）';
+  // 段 3〜8 の一言は、-e が読めない・mount が写せないの 2 つをつなぐ（どちらも無ければ写したとだけ言う。local-62 の review-1 の指摘 4）。
+  const gaps = [
+    ...(unread ? ['今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す'] : []),
+    ...(unmounted ? ['今の container に写せない mount が在る（か mount が読めない）。足した -v があれば container inspect の configuration.mounts を見て手で足す'] : []),
+  ];
+  const how = t.declared !== undefined ? '（-p・-v・-m・-c・-e は今の container から写した）' : `（-e と -v は今の container から写した${gaps.map(g => `。${g}`).join('')}）`;
   lines.push(`     作り直す${how}:`);
   // 写して shell で打つ 1 行なので、語ごとに引用符を付ける（値に空白・; があっても割れない。review-1 の指摘 1）。
   lines.push(`       container stop ${shellQuote(t.running.name)}`);

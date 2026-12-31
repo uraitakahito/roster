@@ -18,7 +18,8 @@ import { ORG_CHANGES, type InfraChange } from '../src/org-infra.ts';
 import { SETUP_INFRA } from '../src/shared-config.ts';
 import { orgStateDir } from '../src/org.ts';
 import { State } from '../src/state.ts';
-import { carryEnv } from '../src/upgrade-steps.ts';
+import { carryRun, type Running } from '../src/upgrade-steps.ts';
+import { mountFlag } from '../src/declared-run.ts';
 import { world, type World } from './helpers.ts';
 import { deadUrl } from './next-fake.ts';
 
@@ -35,7 +36,7 @@ function fakeRoot(worktree = false): string {
 }
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
-const box = (name: string, state: 'running' | 'stopped', reference: string, address?: string): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference } }, id: name, status: { state, ...(address === undefined ? {} : { networks: [{ ipv4Address: `${address}/24` }] }) } }]));
+const box = (name: string, state: 'running' | 'stopped', reference: string, address?: string): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, mounts: [] }, id: name, status: { state, ...(address === undefined ? {} : { networks: [{ ipv4Address: `${address}/24` }] }) } }]));
 const noContainer = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: container not found: ${name}` });
 const noVolume = (name: string): ExecResult => ({ status: 1, stdout: '', stderr: `Error: volume not found: ${name}` });
 
@@ -747,7 +748,7 @@ const AFTER_7_0_0 = '     通ったら直後に: heptascope を v0.40.0 に、ca
 describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   const PINS: Array<[string, PinnedName]> = [['castlist.box', 'castlist'], ['roster-nats', 'nats'], ['artifact-shelf.box', 'artifact-shelf'], ['message-records.box', 'message-records'], ['lightboard', 'lightboard']];
   /** 環境変数も持つ container（roster を動かす環境の Apple Container 1.7.1 の inspect の形。2026-12-06）。 */
-  const running = (name: string, reference: string, env: string[]): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env } }, id: name, status: { state: 'running' } }]));
+  const running = (name: string, reference: string, env: string[], mounts: unknown = []): ExecResult => ok(JSON.stringify([{ configuration: { id: name, image: { reference }, initProcess: { environment: env }, ...(mounts === undefined ? {} : { mounts }) }, id: name, status: { state: 'running' } }]));
   /** image inspect の形（variants の config に Env と Labels）。 */
   const image = (version: string | undefined, env: string[]): ExecResult => ok(JSON.stringify([{ id: 'x', variants: [{ config: { config: { Env: env, Labels: version === undefined ? {} : { 'org.opencontainers.image.version': version } } } }] }]));
   const PATH = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
@@ -792,7 +793,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     取る（digest で名指すので、合わなければ落ちる）:',
       '       container image pull <lightboard の image>',
       '     data は無いので、写しは要らない',
-      '     作り直す（-e は今の container から写した）:',
+      '     作り直す（-e と -v は今の container から写した）:',
       '       container stop lightboard',
       '       container rm lightboard',
       '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821 -e LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822 -e LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823 -e LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL=http://127.0.0.1:8824 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z <lightboard の image>',
@@ -1009,7 +1010,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     const { ctx } = pinnedWorld();
     const run = serviceRuns(ctx, CASTLIST).lightboard;
     const image = pinnedImage(ctx.root, 'lightboard');
-    const { argv } = carryEnv(run, image, { name: 'lightboard', reference: 'ghcr.io/uraitakahito/lightboard:v1.8.0', env: [...LIGHTBOARD_ENV, 'RUST_LOG=debug'], imageEnv: [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080'] }, [], ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL']);
+    const { argv } = carryRun(run, image, { name: 'lightboard', reference: 'ghcr.io/uraitakahito/lightboard:v1.8.0', env: [...LIGHTBOARD_ENV, 'RUST_LOG=debug'], imageEnv: [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080'] }, [], ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL']);
     expect(argv).toContain('LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080');
     expect(argv.join(' ')).not.toContain('PAGETRAY');
     expect(argv.join(' ')).not.toContain('LIGHTBOARD_FOUR_KEYS_URL');
@@ -1019,6 +1020,70 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(argv).toContain('LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL=http://127.0.0.1:8824');
     // retired のほかに足した -e は、今までどおり写す。
     expect(argv).toContain('RUST_LOG=debug');
+  });
+
+  describe('今の container の mount を写す（local-62）', () => {
+    /** Apple Container の inspect の bind の mount（読むだけ）。 */
+    const MODEL = { destination: '/etc/lightboard-model', options: ['ro'], source: '/Users/x/ai-assets/lightboard/suzanne', type: { virtiofs: {} } };
+    const lightboardWith = (mounts: unknown): { w: World, ctx: Context } => {
+      const made = screenWorld();
+      made.w.answers.set('container inspect lightboard', running('lightboard', 'ghcr.io/uraitakahito/lightboard:v0.9.0', LIGHTBOARD_ENV, mounts));
+      return made;
+    };
+    const runLine = (out: string[]): string => out.find(l => l.startsWith('       container run -d --name lightboard ')) ?? '';
+
+    test('手で足した読むだけの mount（:ro）が、版上げの 1 行に -v で写る', async () => {
+      const { w, ctx } = lightboardWith([MODEL]);
+      await setup(ctx, { check: true }, fakes());
+      const out = masked(ctx, w.printed);
+      expect(out).toContain('     作り直す（-e と -v は今の container から写した）:');
+      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/x/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro <lightboard の image>');
+    });
+
+    test('mount が無い時は、1 行に -v を足さず、一言も足さない', async () => {
+      const { w, ctx } = lightboardWith([]);
+      await setup(ctx, { check: true }, fakes());
+      const out = masked(ctx, w.printed);
+      expect(out).toContain('     作り直す（-e と -v は今の container から写した）:');
+      expect(runLine(out)).not.toContain('-v');
+    });
+
+    test('inspect に mount の欄が無い時は、mount が無いと読まず、手で足す一言を出す', async () => {
+      const { w, ctx } = lightboardWith(undefined);
+      await setup(ctx, { check: true }, fakes());
+      const out = masked(ctx, w.printed);
+      expect(out).toContain('     作り直す（-e と -v は今の container から写した。今の container に写せない mount が在る（か mount が読めない）。足した -v があれば container inspect の configuration.mounts を見て手で足す）:');
+      expect(runLine(out)).not.toContain('-v');
+    });
+
+    const NATS_RUN = ['container', 'run', '-d', '--name', 'roster-nats', '-v', 'roster-nats-data:/data', '-v', '/roster/nats:/etc/nats:ro', 'img', '-c', '/etc/nats/nats-server.conf'];
+    const nats = (mounts: Running['mounts'], imageEnv: string[] | undefined = [PATH]): Running => ({ name: 'roster-nats', reference: 'old', env: [PATH], ...(imageEnv === undefined ? {} : { imageEnv }), ...(mounts === undefined ? {} : { mounts }) });
+
+    test('作る 1 行と同じ行き先の mount は、作る 1 行の物を使い、2 つにしない（ほかの行き先の物は足す）', () => {
+      const r = nats([{ destination: '/data', value: 'old-nats-data:/data' }, { destination: '/etc/nats', value: '/old/nats:/etc/nats:ro' }, { destination: '/keys', value: '/Users/x/keys:/keys:ro' }]);
+      const { argv, unmounted } = carryRun(NATS_RUN, 'img', r);
+      expect(argv).toEqual(['container', 'run', '-d', '--name', 'roster-nats', '-v', 'roster-nats-data:/data', '-v', '/roster/nats:/etc/nats:ro', '-v', '/Users/x/keys:/keys:ro', 'img', '-c', '/etc/nats/nats-server.conf']);
+      expect(unmounted).toBe(false);
+    });
+
+    test('写せない mount は足さない。作る 1 行と同じ行き先なら一言も出さず、違う行き先か行き先が読めなければ一言を出す', () => {
+      expect(carryRun(NATS_RUN, 'img', nats([{ destination: '/data' }]))).toEqual({ argv: NATS_RUN, unread: false, unmounted: false });
+      expect(carryRun(NATS_RUN, 'img', nats([{ destination: '/cache' }]))).toEqual({ argv: NATS_RUN, unread: false, unmounted: true });
+      expect(carryRun(NATS_RUN, 'img', nats([{}]))).toEqual({ argv: NATS_RUN, unread: false, unmounted: true });
+      expect(carryRun(NATS_RUN, 'img', nats(undefined))).toEqual({ argv: NATS_RUN, unread: false, unmounted: true });
+    });
+
+    test('image の既定の env が読めなくても、mount は写す（env と mount は別の欄）', () => {
+      const { argv, unread, unmounted } = carryRun(NATS_RUN, 'img', nats([{ destination: '/keys', value: '/Users/x/keys:/keys:ro' }], undefined));
+      expect(argv).toContain('/Users/x/keys:/keys:ro');
+      expect([unread, unmounted]).toEqual([true, false]);
+    });
+
+    test('写せない形の mount は inspect の読みで値を持たない（段 9 と同じ見方。declared-run.ts の mountFlag）', () => {
+      expect(mountFlag(MODEL)).toEqual({ kind: 'ok', destination: '/etc/lightboard-model', value: '/Users/x/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro' });
+      expect(mountFlag({ destination: '/k', options: ['rw', 'noexec'], source: '/x', type: { virtiofs: {} } })).toEqual({ kind: 'refused', why: '写せない mount', destination: '/k' });
+      expect(mountFlag({ options: [], source: '/x', type: { virtiofs: {} } })).toEqual({ kind: 'refused', why: '写せない mount' });
+    });
   });
 
   test('DNS の番地が引けなければ、古い番地を出さず、訳と、番地の見方を出す（t-6kws）', async () => {
