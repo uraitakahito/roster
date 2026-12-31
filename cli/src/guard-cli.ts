@@ -22,8 +22,8 @@ const PACKAGE_FLAGS = new Set(['-p', '--package']);
 /** 値が shell の命令の旗（`npx -c 'claude -p x'`・`pnpm dlx -c …`）。 */
 const CALL_FLAGS = new Set(['-c', '--call', '--shell-mode']);
 /**
- * 後ろの命令を動かす道具と、値を取る旗・旗の後ろの語の数。splitCommands が外す前置き（sudo・nice・env・xargs・nohup・exec・time・command）は、
- * 旗の値まで飛ばさないので（`nice -n 5 claude` の頭が 5 になる）、splitCommands の前の語でも、この表で外して読む（review-7 の指摘 3）。
+ * 後ろの命令を動かす道具と、値を取る旗・旗の後ろの語の数。splitCommands も前置きの旗の値を飛ばすが（local-68。前は `nice -n 5 claude` の頭が 5 になった）、
+ * この表は書いたままの語（前置きの後ろの位置・path つき）でも読むので残す（review-7 の指摘 3）。
  */
 const WRAPPERS: Readonly<Record<string, { values: ReadonlySet<string>, operands: number }>> = {
   timeout: { values: new Set(['-s', '--signal', '-k', '--kill-after']), operands: 1 },
@@ -126,7 +126,7 @@ function runsCliPackage(name: string, args: readonly string[]): boolean {
 /** 命令が AI の CLI を起こすなら、止める訳に出す語（頭の 3 語まで）。起こさなければ undefined。 */
 export function launchesAgentCli(command: string): string[] | undefined {
   for (const raw of rawCommands(command)) {
-    // 在り処を見るだけの命令（`command -v claude`）。splitCommands は command と -v を外して頭を claude にするので、書いたままの語で見る。
+    // 在り処を見るだけの命令（`command -v claude`）は通す。splitCommands も command を頭に残す（local-68）が、ここは書いたままの語で先に見る。
     const head = raw.filter(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     if (head[0] === 'command' && (head[1] === '-v' || head[1] === '-V')) continue;
     // splitCommands の後の語（sh -c・eval の中も）と、前の語（前置きの旗の値まで WRAPPERS で飛ばす）の両方で見る。

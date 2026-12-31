@@ -149,7 +149,7 @@ const substituted = (text: string): boolean => text.includes('$(') || text.inclu
 /** 版を見るだけの起こし（窓も profile も使わない）。 */
 const versionOnly = (args: string[]): boolean => args.length === 1 && args[0] === '--version';
 
-/** バイナリの在り処を見るだけの命令（`command -v chromium`）。splitCommands は command と -v を外して頭を chromium にするので、書いたままの語で見る。 */
+/** バイナリの在り処を見るだけの命令（`command -v chromium`）。書いたままの語で見る（splitCommands も command を頭に残す。local-68）。 */
 function looksUpOnly(raw: string[]): boolean {
   const words = raw.filter(w => !ASSIGNMENT.test(w));
   return words[0] === 'command' && (words[1] === '-v' || words[1] === '-V');
