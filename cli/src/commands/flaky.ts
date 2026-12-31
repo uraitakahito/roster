@@ -74,7 +74,7 @@ function markSent(ctx: Context, incident: Incident): void {
 }
 
 /**
- * まだ送れていない（unsent）命令の件を、みな送り直す（自分の project の物）。
+ * まだ送れていない（unsent）命令の件を、全て送り直す（自分の project の物）。
  * 送れなかった件を、同じ揺れをもう 1 度見つけた時だけに送り直すと、ふつうの流れ（PR の head で見つけ、次は merge の commit を見る）では送られないまま残るため。
  */
 async function resendUnsent(ctx: Context): Promise<string[]> {

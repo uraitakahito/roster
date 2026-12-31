@@ -47,7 +47,7 @@ const regions = (n: number): string => ['種類: 置き場所', '題: t', ...Arr
 
 /** 2 つの囲みに箱を 2 つずつ置いて、線で結んだ下書き（線は 9 行目から）。 */
 const pairs = (...links: string[]): string => ['種類: 置き場所', '題: t', '囲み a: 左', '囲み b: 右', ...['a.p', 'a.q', 'b.r', 'b.s'].map(id => `箱 ${id}: 箱 | | 今`), ...links.map(l => `線 ${l}: 送る`)].join('\n');
-/** 縦に 3 つ並べた箱を、みな結んだ下書き。 */
+/** 縦に 3 つ並べた箱を、全て結んだ下書き。 */
 const STACK = ['種類: 置き場所', '題: t', '囲み a: 左', ...['p', 'q', 'r'].map(id => `箱 a.${id}: 箱 | | 今`), '線 a.p -> a.q: あいうえおか', '線 a.q -> a.r: かきくけこさ', '線 a.p -> a.r: さしすせそた'].join('\n');
 /** 左の箱から、真ん中の囲みの下を通って右の箱へ渡る下書き。 */
 const SKIP = [...regions(3).split('\n'), '箱 r0.b: い | | 今', '線 r0.a -> r1.a: 呼ぶ', '線 r0.b -> r2.a: じかに見る'].join('\n');
@@ -108,7 +108,7 @@ describe('置き場所の下書き', () => {
     expect(performance.now() - start).toBeLessThan(2000);
   });
 
-  test('縦に並ぶ箱をみな結んでも、線の字どうしが重ならない', () => {
+  test('縦に並ぶ箱を全て結んでも、線の字どうしが重ならない', () => {
     const { components, connections } = placed(STACK);
     const [, , r] = components;
     const [, down, aside] = connections;
@@ -165,7 +165,7 @@ describe('置き場所の下書き', () => {
     expect(() => readDrafted(text)).toThrow(why);
   });
 
-  test('書き違いはみな行の順に並べる。書き違えた囲み・箱を指す行に「知らない…」を重ねない', () => {
+  test('書き違いは全て行の順に並べる。書き違えた囲み・箱を指す行に「知らない…」を重ねない', () => {
     const text = PLACES.replace('囲み ctr: container', '囲み ctr:').replace('箱 mac.cli: 命令', '箱 mac.cli:');
     expect(() => readDrafted(text)).toThrow(/4 行: 囲み「ctr」の名が空[\s\S]*6 行: 箱「mac.cli」の名が空/);
     expect(() => readDrafted(text)).not.toThrow(/知らない/);
@@ -180,7 +180,7 @@ describe('置き場所の図を描く', () => {
   });
 
   // Archify を上げて部品の印や class の名が変わると、ここが落ちる。
-  test('生の SVG に、整える側が探す印がみな在り、箱の title に英語が足されない', () => {
+  test('生の SVG に、整える側が探す印が全て在り、箱の title に英語が足されない', () => {
     const marks = ['data-composition-frame-kind="region"', 'class="c-region"', 'data-graph-role="automatic-crossover-underlay"', 'data-graph-role="structural-frame-label"'];
     expect(marks.filter(m => !RAW_PLACES.includes(m))).toEqual([]);
     expect([...RAW_PLACES.matchAll(/<title>([^<]*)<\/title>/g)].map(m => m[1] ?? '')).toEqual(['メンバー · 手元', '命令 · roster · 手元', '記録 · state · 手元', '置き場 · ページ · container', '知らせ · メッセージ · container']);

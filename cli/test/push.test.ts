@@ -97,7 +97,7 @@ const remoteSha = (r: Repo, ref: string): string | undefined => {
 };
 
 describe('roster push', () => {
-  test('確かめがみな通れば、確かめた commit を同じ名の branch へ push し、記録に残す', () => {
+  test('確かめが全て通れば、確かめた commit を同じ名の branch へ push し、記録に残す', () => {
     const r = repo([{ name: 'one', run: PASS }, { name: 'two', run: PASS }]);
     const res = push(r.ctx, { cwd: r.work });
     expect(res.code).toBe(PUSH_EXIT.pushed);
@@ -451,7 +451,7 @@ describe('roster push', () => {
     const r = repo([{ name: 'one', run: PASS }]);
     sh(r.work, 'remote', 'set-url', 'origin', join(r.remote, 'missing'));
     // 日本語の言葉の設定では、git 2.98.0 が行の頭の fatal: まで「致命的 :」に訳し、訳の行を取り違えた（AI-120。台帳 #2394）。
-    // CI の git は日本語に訳さないので、打った git がみな誤りの文の言葉を C で受け取ったかも見る（LC_ALL は外し、字の分類は親のまま）。
+    // CI の git は日本語に訳さないので、打った git が全て誤りの文の言葉を C で受け取ったかも見る（LC_ALL は外し、字の分類は親のまま）。
     vi.stubEnv('LANG', 'ja_JP.UTF-8');
     vi.stubEnv('LC_ALL', 'ja_JP.UTF-8');
     vi.stubEnv('LANGUAGE', 'ja');
@@ -471,7 +471,7 @@ describe('roster push', () => {
     expect(envs.length).toBeGreaterThan(0);
     expect(envs.every(([messages, all, ctype]) => messages === 'C' && all === undefined && ctype === 'ja_JP.UTF-8')).toBe(true);
     expect(res.code).toBe(PUSH_EXIT.pushFailed);
-    // 訳は最後の行（and the repository exists.）でなく fatal の行。git の出力もみな出し、記録に残す（AI-74）。
+    // 訳は最後の行（and the repository exists.）でなく fatal の行。git の出力も全て出し、記録に残す（AI-74）。
     expect(res.lines[0]).toContain('does not appear to be a git repository');
     expect(res.lines.join('\n')).toContain('  git| Please make sure you have the correct access rights');
     expect(r.records().at(-1)?.stderr?.some(l => l.includes('Could not read from remote repository'))).toBe(true);
@@ -724,7 +724,7 @@ describe('確かめを 2 列で流す（lane: side。local-28）', () => {
     expect(remoteSha(r, 'refs/heads/b')).toBeUndefined();
   });
 
-  test('主の列が落ちても、横の列の終わりを待って、みなの結果を出す', () => {
+  test('主の列が落ちても、横の列の終わりを待って、全ての結果を出す', () => {
     const r = repo([{ name: 'lint', run: PASS, lane: 'side' }, { name: 'test', run: FAIL }]);
     const res = push(r.ctx, { cwd: r.work });
     expect(res.code).toBe(PUSH_EXIT.failed);
@@ -868,7 +868,7 @@ describe('確かめを 2 列で流す（lane: side。local-28）', () => {
     expect(goneSoon(Number(readFileSync(pidFile, 'utf8').trim()))).toBe(true);
   });
 
-  test('みな横の列（主の列が無い）なら、列に分けずに順に流す', () => {
+  test('全て横の列（主の列が無い）なら、列に分けずに順に流す', () => {
     const r = repo([{ name: 'a', run: PASS, lane: 'side' }, { name: 'b', run: PASS, lane: 'side' }]);
     const res = push(r.ctx, { cwd: r.work });
     expect(res.code).toBe(PUSH_EXIT.pushed);
@@ -1084,7 +1084,7 @@ describe('共有の target の前に source を touch する（t-7je3）', () =>
   const mtime = (r: Repo, f: string): number => statSync(join(r.work, f)).mtimeMs;
   const outside = (): string => join(mkdtempSync(join(tmpdir(), 'roster-shared-target-')), 'target');
 
-  test('roster push の環境の CARGO_TARGET_DIR が worktree の外なら、確かめの前に追われた file をみな touch し、1 行と記録を出す', () => {
+  test('roster push の環境の CARGO_TARGET_DIR が worktree の外なら、確かめの前に追われた file を全て touch し、1 行と記録を出す', () => {
     const r = aged([{ name: 'one', run: PASS }]);
     const dir = outside();
     process.env.CARGO_TARGET_DIR = dir;

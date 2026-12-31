@@ -132,7 +132,7 @@ function adoptEnv(org: InfraEnv | undefined, src: InfraEnv, remove: boolean, git
   const guard = remove || org === undefined ? src.guard : strictest(org.guard, src.guard);
   const owner = org?.owner ?? src.owner;
   const env: InfraEnv = { guard, match, ...(owner === undefined ? {} : { owner }) };
-  // 運びの欄は組で写す: 元が start を書いていれば、運びの欄はみな元の物（版の比べの repo は元の GitHub の repo）、無ければみな組織の物
+  // 運びの欄は組で写す: 元が start を書いていれば、運びの欄は全て元の物（版の比べの repo は元の GitHub の repo）、無ければ全て組織の物
   // （version.container と ready の名は start の名を指すので、欄ごとに混ぜない。review-9 の提案 7）。
   // guardsOnly（roster setup の clone の守りの書き込み。local-27）は、運びの欄を元から写さず、組織の物のまま（無ければ書かない）。
   const run = !guardsOnly && src.start !== undefined ? src : org;
@@ -641,7 +641,7 @@ export const guardedOrgPaths = (files: OrgFiles): { files: string[], dirs: strin
 
 /**
  * permissions.deny に足す、組織の守りの file への Edit の rule（持ち主の DevOps Engineer メンバーには付けない）。
- * Claude Code は file を書く道具（Edit・Write・NotebookEdit）の手を、みな Edit(path) の rule で照らす。Write(path) の rule は当たらず、起こす時に
+ * Claude Code は file を書く道具（Edit・Write・NotebookEdit）の手を、全て Edit(path) の rule で照らす。Write(path) の rule は当たらず、起こす時に
  * 「Deny rule Write(…) never matches · use Edit(…)」と出る（docs の permissions の「Write(path), Glob(path), and Grep(path) rules don't match」。local-26）。
  */
 export function orgFileDenies(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env'>, role: RoleName | undefined): string[] {

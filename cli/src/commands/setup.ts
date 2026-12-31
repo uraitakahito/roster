@@ -216,7 +216,7 @@ function infraRecords(ctx: Pick<Context, 'state'>): Array<InfraRecord & { words:
 
 /**
  * 止まっている container の注（t-5x4n）: この project の infra.jsonl で、その container を名指した最後の起こす・止める手が止める手（container stop・kill）なら、止めた時刻とメンバーを添える。
- * 記録が無い・最後が起こす手なら、手入れで止めた物ではないので注を出さない（PC の再起動の後などに、みなに注が付いて、まとめて起こすのをためらわせないため）。
+ * 記録が無い・最後が起こす手なら、手入れで止めた物ではないので注を出さない（PC の再起動の後などに、全てに注が付いて、まとめて起こすのをためらわせないため）。
  * 読むのはこの project の状態の folder の記録だけ（ほかの project のメンバーが止めた物には付かない。docs の運用に書いた。review-1 の指摘 4）。
  */
 export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string | undefined {
@@ -929,7 +929,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   // 段 9: 前の段が「止まる」時は見ない（castlist が読めないのに、段 9 だけを打たないため。review-1 の指摘 9）。
   const declared: Declared[] = [];
   if (!blocked) {
-    // 起こす名をみな段 3〜8 に譲った環境（組織の設定が local-issues の運びの欄を持つ時など）は、行も確かめも出さない（その段が作り、確かめる。
+    // 起こす名を全て段 3〜8 に譲った環境（組織の設定が local-issues の運びの欄を持つ時など）は、行も確かめも出さない（その段が作り、確かめる。
     // local-27 の plan-3 の review-2 の提案 3）。前の環境に譲った名がある環境は、今までどおり行に注を出す。
     const core = (env: string): boolean => (ctx.config.infra[env]?.start ?? []).every(name => taken.has(name));
     for (const d of declaredEnvs(ctx, taken).filter(d => !core(d.env))) {
@@ -1011,7 +1011,7 @@ async function waitReady(ctx: Context, deps: SetupDeps, w: Wait): Promise<string
 const HEALTHZ_RETRIES = 10;
 
 /**
- * 段 9 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名をみな inspect し直して running かを見る
+ * 段 9 の確かめ（環境ごと。読むだけ。t-cqm7）: healthz を書いた環境は 200 を待ち、その後に start の名を全て inspect し直して running かを見る
  * （container start は起きた所で返り、後ろの物が前の物を待たずに落ちても、healthz は通りうるため。review-1 の指摘 3）。
  * seconds は healthz を待つ上限（t-gc23）。起こした物が止まっていたら、待っても答えないので、そこでやめる。無ければ HEALTHZ_RETRIES 回だけ見直す。
  */
@@ -1056,7 +1056,7 @@ const AFTER_SETUP = 'roster setup が起こした後に確かめる';
 
 /**
  * 確かめ（段 10。読むだけ）。起こしたばかりの物は、少し待つ。
- * raised は、この回で物を起こした環境の名: healthzSeconds の長い待ちは、その環境だけにする（--check と、みな在る時は長く待たない。t-gc23 の review-1 の指摘 1）。
+ * raised は、この回で物を起こした環境の名: healthzSeconds の長い待ちは、その環境だけにする（--check と、全て在る時は長く待たない。t-gc23 の review-1 の指摘 1）。
  * waiting は --check で作る・起こす物（t-53kq）: その物と、それに依る確かめは「確かめていない」と出して、通る・通らないに数えない。動いている物は今までどおり確かめる。
  */
 async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string[], declared: Declared[] = [], raised: ReadonlySet<string> = new Set(), waiting?: Map<CoreKey, string>): Promise<{ lines: string[], ok: boolean, checked: number, skipped: number }> {
@@ -1109,7 +1109,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   ];
   const lines: string[] = [];
   let ok = true;
-  /** 確かめた数（--check でみな止まっていれば 0）と、確かめていない数。 */
+  /** 確かめた数（--check で全て止まっていれば 0）と、確かめていない数。 */
   let checked = 0;
   let skipped = 0;
   const failedCore = new Set<CoreKey>();
@@ -1219,7 +1219,7 @@ function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
 }
 
 /**
- * 準備の命令。--check なら見るだけ。終了コード: 0 = みな在る（作ったなら確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・
+ * 準備の命令。--check なら見るだけ。終了コード: 0 = 全て在る（作ったなら確かめも通った）・1 = 止まった・断った・打たなかった・確かめが通らない・
  * 10 = --check で作る・起こす物がある。
  */
 export async function setup(ctx: Context, options: { check: boolean }, deps: SetupDeps = realDeps): Promise<{ lines: string[], status: number }> {
@@ -1252,7 +1252,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     ctx.print(render(rows, deferred, steps, options.check));
     if (todo.length === 0 && !writing && blocked === undefined) {
       const v = await verify(ctx, deps, url, legacy, declared);
-      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false), ...(options.check ? fourKeysNote(ctx) : [])], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '全て在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false), ...(options.check ? fourKeysNote(ctx) : [])], status: v.ok ? 0 : 1 };
     }
     if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
     if (blocked !== undefined && todo.length === 0 && !writing) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };

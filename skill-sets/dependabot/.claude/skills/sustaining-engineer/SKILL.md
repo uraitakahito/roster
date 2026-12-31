@@ -56,7 +56,7 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 - 赤なら、**この repo の git worktree** で直す。本体の checkout は触らない・pull もしない。置き場所は `rules.md` に従う。worktree は PR の branch を追う手元の branch で作る（`git worktree add -b <PR の branch の名> <置き場所> --track origin/<PR の branch の名>`）。
 - CPU負荷が高い試し（負荷をかける試し・同じ試験や e2e を 3 回より多く回す・並べの数を上げた流し・CPU負荷が高い build）は、流す前に `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で割り当てを取る（「待つ」の答えなら `roster wait heavy "<何を>" --queue|--load --until <答えの時刻>` を打ち、その後に頼み直す。Dependabot の PR は並べて振られ、試験が重なりやすい。protocol.md の「roster を動かす環境の負荷」。ふつうの `roster push` と試験一式の 1 回と、節の「短い物は外す」に当たる物（流す前に 1 分の load を見て、20 以上なら頼む）は頼まない）。
 - **手で流す cargo・vitest・Playwright・image の build などは `roster heavy run -- <命令>` で打つ**（命令がCPU の割り当て・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残す。素で打つと guard が止める。75・77 で断られたら出た行のとおり。1 分を越えうる時は `run_in_background`。protocol.md の「roster を動かす環境の負荷」の「手で流す重い命令」の項）。
-- 直しは `roster push` で push する（確かめをみな流し、通った時だけ、同じ名の branch（＝ PR の branch）へ push する。素の `git push` は guard が止める。終了コードと打ち方は `/software-engineer` の 2）。repo に確かめの宣言が無くて断られたら、`--no-checks` を自分で付けず `roster ask tpm` で聞く。`main に後から足された確かめ・変えられた確かめ` と出たら（古い main から切られた PR。確かめの一覧は push する commit の物を読む）、worktree で `git merge origin/main` してから `roster push` で打ち直す。
+- 直しは `roster push` で push する（確かめを全て流し、通った時だけ、同じ名の branch（＝ PR の branch）へ push する。素の `git push` は guard が止める。終了コードと打ち方は `/software-engineer` の 2）。repo に確かめの宣言が無くて断られたら、`--no-checks` を自分で付けず `roster ask tpm` で聞く。`main に後から足された確かめ・変えられた確かめ` と出たら（古い main から切られた PR。確かめの一覧は push する commit の物を読む）、worktree で `git merge origin/main` してから `roster push` で打ち直す。
 - Dependabot の PR に commit を足すか、別の PR にするかは、その repo の作法に従う（`git log` と最近の PR を見る）。
 - `@dependabot rebase` を打つ前に、下の 3a を読む。
 - `git add -A`・`git add .` は使わない。ファイルを名指して add する。
@@ -79,7 +79,7 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 
 CI が全部緑で、2 の判定が 0 のとき:
 
-1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR もみな頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。
+1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR も全て頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。
 2. merge を頼む（判定の頼みの番号と判定を書く）:
 
 ```sh

@@ -1,5 +1,5 @@
 // 圧縮（compacted）の出来事を、hook の後に送る（AI-100）。
-// Claude Code は、圧縮の印（写しの compact_boundary の行）を、SessionStart（source が compact）の hook がみな返った後に写しへ書く。
+// Claude Code は、圧縮の印（写しの compact_boundary の行）を、SessionStart（source が compact）の hook が全て返った後に写しへ書く。
 // hook の中で写しを読むと印はまだ無く、detail が空になっていた（前の回の印が終わりの 1MB に残っていれば、前の回の値を取り違えた）。
 // だから hook（親）は、番号を取り、送る前の控えを書き、子（`roster castlist compacted <控え>`）を detach して起こして返る。子は印を待って読み、送る。
 // - compactions/<session>-<番号>.jsonc: 送る前の控え（id・送り手・写しの path と file の印・hook の時の長さ・hook の時刻。決めたら detail）。送れたら消す。

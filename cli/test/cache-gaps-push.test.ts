@@ -218,7 +218,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     expect(se.state.lines(GAP_REFUSED_FILE)).toEqual([expect.objectContaining({ id: 'g-l7b', session: SID, code: 500, reason: 'expired', attempts: MAX_ATTEMPTS, sentAt: state.gapPending?.[0]?.sentAt, row: expect.objectContaining({ id: 'g-l7b' }) as unknown })]);
   });
 
-  test('リクエストの間隔と cache の行がみな 500 の回は、3 行で、その session をやめ、回数を足さない', async () => {
+  test('リクエストの間隔と cache の行が全て 500 の回は、3 行で、その session をやめ、回数を足さない', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, ['l7e', 'l7f', 'l7g', 'l7h', 'l7i'].map((id, i) => line(id, new Date(Date.parse('2026-11-20T10:00:00.000Z') + i * 180_000).toISOString(), 9000)).join(''));
     let failed = 0;
@@ -359,7 +359,7 @@ describe('送り足し（roster castlist interval-backfill）', () => {
     expect(ids(seen())).toEqual(['g-b3c', 'g-b3b']);
   });
 
-  test('生きた数えがまだ読んでいない file は、gapFrom を 0 にして何も送らない（みな生きた送りが送る）。鍵が取られていれば飛ばす', async () => {
+  test('生きた数えがまだ読んでいない file は、gapFrom を 0 にして何も送らない（全て生きた送りが送る）。鍵が取られていれば飛ばす', async () => {
     const { tpm, se, transcript } = await launched();
     writeFileSync(transcript, line('b4a', '2026-11-20T10:00:00.000Z', 9000) + line('b4b', '2026-11-20T10:05:00.000Z', 9000));
     se.state.write(`usage/${SID}.lock`, { at: NOW, pid: 1 });

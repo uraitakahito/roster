@@ -1,8 +1,8 @@
-// roster push: repo に宣言した確かめ（push の前に流す物）をみな流し、みな通った時だけ、確かめた commit を push する（t-fcp8。監査 audit-2 の R15）。
+// roster push: repo に宣言した確かめ（push の前に流す物）を全て流し、全て通った時だけ、確かめた commit を push する（t-fcp8。監査 audit-2 の R15）。
 // 確かめの一覧は、push する commit の .claude/roles/config.jsonc の push の欄から読む（t-f73c。一覧を足す PR・新しい repo の初めの PR も、その一覧で確かめて push できる）。
 // branch が一覧に加えた変更（消した・変えた・足した）は、main と分かれた所（merge-base）の一覧と比べて毎回出し、記録に残す。消す・変えるのを見るのは PR のレビュー（メンバーは必ず頼む。t-f73c の confirm-1）。
 // push の先は、いつも手元の branch と同じ名（upstream では決めない。origin/main から切った branch は origin/main を追うため。review-3 の指摘 1）。
-// path では選ばず、宣言した確かめを毎回みな流す（4 repo の主な CI は、どれも pull_request に paths が無い）。
+// path では選ばず、宣言した確かめを毎回全て流す（4 repo の主な CI は、どれも pull_request に paths が無い）。
 // 確かめは shell を通さずに語の並びで打つ（; や pipe で終了コードが隠れる形を、設定の中にも作らない）。
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -41,7 +41,7 @@ export interface PushCheck {
   timeoutSeconds?: number
   /**
    * 流す列（local-28）。side と書いた確かめは横の列で、書かない確かめ（主の列）と同じ時に流す（横の列の中は順に 1 つずつ）。
-   * 重い種（cargo・vitest など。型の表で読める物）は書けない。横の列を起こす時の 1 分の load が SIDE_LOAD_LIMIT 以上なら、みな順に流す。
+   * 重い種（cargo・vitest など。型の表で読める物）は書けない。横の列を起こす時の 1 分の load が SIDE_LOAD_LIMIT 以上なら、全て順に流す。
    */
   lane?: 'side'
 }
@@ -543,7 +543,7 @@ export function sharedTargets(root: string, checks: PushCheck[], env: NodeJS.Pro
 }
 
 /**
- * worktree の追われた file（submodule の中も）の時刻を、みな同じ今にする（t-7je3。Director の決め「(1) git ls-files -z | xargs -0 touch」を命令の中でする）。
+ * worktree の追われた file（submodule の中も）の時刻を、全て同じ今にする（t-7je3。Director の決め「(1) git ls-files -z | xargs -0 touch」を命令の中でする）。
  * symlink は link 自身だけ（指す先は worktree の外もありうる）。木に無い path・folder（初めていない submodule の gitlink）は飛ばす（touch のように空の file を作らない）。
  * ほかの誤りで替えられなければ、その path を返す（確かめを流さずに断るため）。
  */
@@ -785,7 +785,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
     const recordRepo = commonDir === undefined || commonDir === '' ? undefined : commonDir;
     // 横の列（local-28。push-side.ts）: lane: side の確かめを、主の列と同じ時に流す。
     // 横の列を起こす前に、横の列の初めの確かめの名で 1 度、待ちの門を通す（種を渡さないので vitest・cargo は数えず、1 分の load 40 と push を待たせる割り当てだけを見る。
-    // 順に流す時も、軽い確かめはこの門を通る。review-9 の指摘 1）。門の後の 1 分の load が SIDE_LOAD_LIMIT 以上なら、横を起こさずに、みな設定の順に流す（今までと同じ流し方）。
+    // 順に流す時も、軽い確かめはこの門を通る。review-9 の指摘 1）。門の後の 1 分の load が SIDE_LOAD_LIMIT 以上なら、横を起こさずに、全て設定の順に流す（今までと同じ流し方）。
     // 主の列の初めの確かめの門（ほかの vitest・cargo の本数も見る）は、横の列を起こした後に通すので、主の列がほかの重い確かめを待つ間も、横の列は流れる。
     const sideChecks = checks.filter(c => c.lane === 'side');
     const mainLane = checks.filter(c => c.lane !== 'side');
@@ -833,7 +833,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
           waitedOut = { line: room.lines.at(-1) as string, reason: room.reason };
           break;
         }
-        // 共有の target で流す前に、自分の source をみな touch する（外を指す初めの確かめの直前に 1 度。前に外を指さない確かめが在っても、その後の待ちの後に打つ。review-2 の指摘 1）。cargo は source の時刻で組み直すかを決めるので、
+        // 共有の target で流す前に、自分の source を全て touch する（外を指す初めの確かめの直前に 1 度。前に外を指さない確かめが在っても、その後の待ちの後に打つ。review-2 の指摘 1）。cargo は source の時刻で組み直すかを決めるので、
         // 別の worktree の作り済みを、この木の source の物として使わせないため。待ちの前に touch すると、待つ間にほかの worktree が同じ target を組み、
         // 作り済みが touch より新しくなる（review-1 の指摘 1）。
         if (shared !== undefined && carried.touched === undefined && shared.checks.includes(check.name)) {
@@ -850,7 +850,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
         const loadAtStart = load();
         const r = runCheck(root, logDir, check, ctx.now);
         results.push(r);
-        // 2 列で流す回は、結果の行を、みな終わってから設定の順に出す（下）。
+        // 2 列で流す回は、結果の行を、全て終わってから設定の順に出す（下）。
         if (side === undefined) lines.push(verdict(r));
         if (kind !== undefined) {
           const unwritten = recordCheck(ctx, root, recordRepo, check, kind, r, started, loadAtStart);

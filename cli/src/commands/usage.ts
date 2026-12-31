@@ -6,12 +6,12 @@
 //
 // 控え（状態の folder の usage/<session の id>.jsonc）:
 // - files: 写しの file ごとの、読んだ所（バイト。行の終わりまで）。
-// - ids: 数えた応答の id（みな）。読みを分けた時に同じ応答を 2 度数えないためと、同じ起こしのほかの session（resume・fork で写しを持つ file）で
+// - ids: 数えた応答の id（全て）。読みを分けた時に同じ応答を 2 度数えないためと、同じ起こしのほかの session（resume・fork で写しを持つ file）で
 //   数えた応答を 2 度数えないため。
 // - n: 送った行の数（行の id の番号）。
 // - pending: 送る前に書く、送る行（id・送り手の時刻・本文）と、送れた後の files・ids・gapLast。送りの途中で落ちても、次の回に同じ id で同じ本文を送り直せる
 //   （castlist は、同じ id で同じ本文なら 200、違う本文なら 409。本文の写しには送り手の時刻も入るので、時刻も控える）。
-// - retry: 中の失敗（503 を除く 5xx）で送れなかった使用量の行。pending を送り終えたら、5xx の行だけをここへ移して読んだ所を進め（n には pending の行をみな足す）、
+// - retry: 中の失敗（503 を除く 5xx）で送れなかった使用量の行。pending を送り終えたら、5xx の行だけをここへ移して読んだ所を進め（n には pending の行を全て足す）、
 //   後の回に同じ id・同じ送り手の時刻で送り直す。attempts は 5xx を受けて数えた回数（下）。
 // - codex: Codex CLI の会話だけ。読んだ所までの、使った量の行の数（読めなかった行も）・終わった turn の数・読めなかった行の数（訳ごと）。
 //   files と一緒に進める（pending の codex）。記録が短くなって頭から読み直した時は、数え直す。
@@ -448,7 +448,7 @@ const fresh = (gap: PendingGap): boolean => (gap.attempts ?? 0) === 0;
 
 /**
  * 控えた pending を送る。送り終えたら、5xx で残した行を retry に移し、読んだ所（files・ids・gapLast）を進める。
- * n には pending の行をみな足す（retry に移した行の id も使ったので、次の回の新しい行と重ねない）。送れた行の数を返す。
+ * n には pending の行を全て足す（retry に移した行の id も使ったので、次の回の新しい行と重ねない）。送れた行の数を返す。
  * 途中でやめたら、控えは今のまま（口の無い版なら、pending を捨てる。次の回に読み直す）。
  */
 async function sendPending(ctx: Context, url: string, round: Round, wait?: () => number): Promise<number | Stop> {
@@ -482,7 +482,7 @@ async function sendPending(ctx: Context, url: string, round: Round, wait?: () =>
 /**
  * 使用量の行を済ませた後の送り: 間の attempts が 0 の行 → retry（使用量の 5xx の行）→ 間の attempts が 1 以上の行（間は合わせて GAP_SEND_MAX 行まで）。
  * 前に 5xx を受けた行を後に回すので、まだ送っていない行が先に出る。送れた行を控えから外し、5xx の行は残す。
- * 間の口の無い版（404）なら、間の残りはみな残す（retry は送る）。応えない・混んでいる・5xx の続きなら、そこでやめる。
+ * 間の口の無い版（404）なら、間の残りは全て残す（retry は送る）。応えない・混んでいる・5xx の続きなら、そこでやめる。
  */
 async function sendRest(ctx: Context, url: string, round: Round, wait?: () => number): Promise<'ok' | Stop> {
   const { state } = round;
@@ -778,7 +778,7 @@ export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[]
 }
 
 /**
- * まだ送っていないセッションを、みな取り込む。budgetMs を過ぎたら、残りは次の回（done は false・next は次に回るセッション）。castlist が応えない・古い版なら、そこでやめる。
+ * まだ送っていないセッションを、全て取り込む。budgetMs を過ぎたら、残りは次の回（done は false・next は次に回るセッション）。castlist が応えない・古い版なら、そこでやめる。
  * 1 つの送りを待つのも、残りの時間まで（castlist が繋がりを受けたまま答えない時に、上限を越えて待たない）。
  */
 export async function sweepUsage(ctx: Context, url: string, budgetMs: number, from?: string): Promise<{ sent: number, done: boolean, next?: string, stopped?: 'down' | 'busy' | 'old' }> {
@@ -796,11 +796,11 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
 }
 
 /**
- * TPM メンバーの側の片付け（TPM メンバーが名乗る時と、送る命令を打つ時に呼ぶ）。1 時間に 1 度、まだ送っていないセッションをみな取り込む。
+ * TPM メンバーの側の片付け（TPM メンバーが名乗る時と、送る命令を打つ時に呼ぶ）。1 時間に 1 度、まだ送っていないセッションを全て取り込む。
  * 長く続く TPM メンバーのセッション・終わる時の hook が届かなかったセッション・前の版で始まったセッションを、ここで拾う。
  * 送れずに控えた仕事の出来事（work/pending.jsonc）も、同じ回に送り直す（commands/work.ts の flushWork）。
  * メッセージの片付け（tidyMail）とは別に判じる（写しの遅れの条件に依らない）。誤りでも、何も出さずに終わる（呼んだ命令を止めない）。
- * みな取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたセッションから続ける。castlist が答えない・混んでいる時は、5 分待つ。
+ * 全て取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたセッションから続ける。castlist が答えない・混んでいる時は、5 分待つ。
  * 取り込みの後に、Codex CLI の会話の記録の読めない所（tellCodexMarks）と、値段の表に無い model（tellUnpriced）を台帳に書く（castlist が応えない回・取り込みが誤りで終わった回も）。
  * 書いた件の知らせの行を返す。
  */
@@ -832,7 +832,7 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
     // 送れずに控えた待ち（wait-send.ts。t-5f7p）も送り直す（同じ id・本文。替えてから 24 時間を過ぎた物は送らずに消す）。
     if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushWaits(ctx, url, WAIT_BUDGET_MS).catch(() => undefined);
     const at = ctx.now().toISOString();
-    // みな回った・古い版の castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
+    // 全て回った・古い版の castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
     if (swept.done || swept.stopped === 'old') ctx.state.write(CHECK_FILE, { at } satisfies UsageCheck);
     // castlist が答えない・混んでいる: 続けて聞かず、少し待つ（TPM メンバーの命令のたびに、送りの時間切れを待たないため）。
     else if (swept.stopped !== undefined) ctx.state.write(CHECK_FILE, { at: checked?.at ?? at, retryAt: new Date(ctx.now().getTime() + USAGE_RETRY_MS).toISOString(), ...(swept.next === undefined ? {} : { next: swept.next }) } satisfies UsageCheck);
@@ -897,7 +897,7 @@ function markText(reason: MarkReason, hits: { name: string, n: number }[]): stri
 
 /**
  * Codex CLI の会話の記録の読めない所（取り込みが控えに残した数と、guard がセッションの控えに残した model 不明の印）を、台帳に書いて知らせる（AI-82）。
- * 1 回につき、訳ごとに 1 件（当たったセッションの名を並べる。版上げで形が替わると、その後の会話がみな当たるため）。書けてから、セッションごとに知らせた所を控える
+ * 1 回につき、訳ごとに 1 件（当たったセッションの名を並べる。版上げで形が替わると、その後の会話が全て当たるため）。書けてから、セッションごとに知らせた所を控える
  * （書けなければ控えずに誤りで終わり、次の回にもう 1 度書く）。控えを書くので、セッションごとの鍵を取る（取れないセッションは、次の回）。
  * 読めなかった行・使った量の行が無い・model を読めないは、どれもセッションごと（読めなかった行は訳ごと）に 1 度だけ。
  * castlist には聞かない（仕事の出来事は、鍵を外した後に、書けた件をまとめて 1 度送る。送りは中で誤りを呑む）。台帳が使えない間（移している間）は何もしない。知らせの行を返す。
@@ -955,7 +955,7 @@ interface Compared {
 
 const dollars = (micro: number): string => (micro / 1_000_000).toFixed(2);
 
-/** castlist の、そのセッションの行を、窓の内でみな読む。 */
+/** castlist の、そのセッションの行を、窓の内で全て読む。 */
 async function storedRows(ctx: Context, url: string, sessionId: string, from: Date, to: Date): Promise<StoredRow[] | Exclude<Reply, { kind: 'ok' }>> {
   const rows: StoredRow[] = [];
   let nextToken: string | undefined;

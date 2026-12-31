@@ -502,7 +502,7 @@ async function toRoleSent(ctx: Context, role: RoleRecord, id: HeadingId, body: s
   const sweeps = sweepsOrg(ctx);
   const ended = sweeps ? await tidyMail(ctx, { sweep: false }) : [];
   if (ended.length > 0) ctx.print(ended);
-  // 届かない頼みの見回り（5 分ごと。部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。t-6294・台帳 #2708）。
+  // 届かない頼みの見回り（5 分ごと。部下の TPM メンバーは自分の班の行だけ、Director は組織の全て。t-6294・台帳 #2708）。
   const stale = await staleMail(ctx, { sweep: false });
   if (stale.length > 0) ctx.print(stale);
   // 残った Chrome の見回り（同じ範囲・5 分ごと。t-qsn6・台帳 #2723）。
@@ -622,7 +622,7 @@ export async function assertRead(ctx: Context, who: string, from?: string, actio
 
 /**
  * この session が、roster のメンバーか: roster が起こした名簿の行（メンバーも TPM 側も $ROSTER_KEY がある）。
- * 名乗りが効いていない時に「見せた」の印を付けてよいのは、メンバーの session だけ。$ROSTER_KEY の無い session は、みな TPM メンバーの受け手の名になるので、
+ * 名乗りが効いていない時に「見せた」の印を付けてよいのは、メンバーの session だけ。$ROSTER_KEY の無い session は、全て TPM メンバーの受け手の名になるので、
  * メンバーでない Claude Code の session（人の terminal など）が印を付けると、TPM メンバーが読まないまま、その物が「見せた」になる。
  */
 export function isMember(ctx: Context): boolean {
@@ -855,7 +855,7 @@ export interface OpenBrief {
  * - Staff Engineer メンバーには、課題のメンバーがじかに送った【ask-review】（頭が依頼書の URL）も積む。
  * - 【done】は、その時刻までにメンバーが見ていた依頼書のうち、いちばん古い物を 1 つ済ませる（メンバーは積まれた順にこなす）。まだ見ていない依頼書の分には数えない（行き違いで出た、前の依頼書の分）。【end】は全部を済ませる。
  * - 数える【done】【end】は、今のメンバーが送った物だけ（sentByThisMember。前の居場所の物は数えない）。
- * - メンバーが --briefs で名指した【done】は、名指した依頼書をみな済ませる（見た時刻は問わない。名指したことが見た証し。1 通で依頼書いくつかを済ませた時。台帳 #110）。
+ * - メンバーが --briefs で名指した【done】は、名指した依頼書を全て済ませる（見た時刻は問わない。名指したことが見た証し。1 通で依頼書いくつかを済ませた時。台帳 #110）。
  * 見た時刻は、見た時刻の口（seen.ts の seenTimes）が決める: hook が渡した時刻と、roster inbox・送る前の検査が見せた時刻の早い方。
  * メンバーは hook が渡す前に roster inbox で読んで済ませることがあるので、届いた時刻だけでは【done】が依頼書より前に見える（台帳 #36）。
  * 前の版が時刻を書かずに覚えた物（shown/ の id だけの項目）は、送った時刻に見せた物とする。見せたのは確かで、メンバーの送る命令は未読をすべて見せてからでないと送れないので、
@@ -965,7 +965,7 @@ export function assertSettled(ctx: Context, role: RoleRecord, command: 'dismiss'
   const names = [...briefs.map(b => `${briefName(b.url)}（${b.url}）`), ...late.map(l => `${what(l)}【${l.heading}】（${l.at} に送った。id ${l.id}）`)];
   if (choice !== undefined) {
     if (names.length === 0) throw new TpmError(`${role.key} のメンバーに、済んでいない物はありません。--${choice} を付けずに打ってください`);
-    const shown = names.length <= SETTLE_NAMES_MAX ? names.join('・') : `${names.slice(0, SETTLE_NAMES_MAX).join('・')}・ほか ${names.length - SETTLE_NAMES_MAX} 件（みなで ${names.length} 件）`;
+    const shown = names.length <= SETTLE_NAMES_MAX ? names.join('・') : `${names.slice(0, SETTLE_NAMES_MAX).join('・')}・ほか ${names.length - SETTLE_NAMES_MAX} 件（合わせて ${names.length} 件）`;
     return choice === 'supersede' ? `取り消す: ${shown}` : `${shown}を済ませてから、これをする`;
   }
   if (unseen.length === 0 && briefs.length === 0) return undefined;
@@ -1023,8 +1023,8 @@ const UNCHECKED_BOTH = 'merge と main の workflow';
  * merge した PR の、merge の commit で main に動いた workflow を見て、知らせの本文に足す字を返す（【merged】と【doc-fix】だけ。【end】は見ない）。
  * メンバーが `gh run list` を打って読む回を、命令が受け持つ。判じ方は roster watch main と同じ（workflow ごとに、いちばん新しい回）。
  * - まだ動いている・merge の直後（2 分の内。回が、まだ作られきっていないことがある）: 送らずに止まる（roster watch main で待ってから打ち直す）。
- *   落ちた回がもう在っても同じ（みな終わってから送る。送った本文が、後から変わらないように）。
- * - みな終わった: 結果を返す。落ちていても止めない（落ちたことを書いて送る決まり）。取り消された回は、後の回に替わった物（docs など）なら落ちたと書かず、取り消しの数を足す。時間の上限で切れた回・人が止めた回・訳を決められない回は、落ちたに入る。
+ *   落ちた回がもう在っても同じ（全て終わってから送る。送った本文が、後から変わらないように）。
+ * - 全て終わった: 結果を返す。落ちていても止めない（落ちたことを書いて送る決まり）。取り消された回は、後の回に替わった物（docs など）なら落ちたと書かず、取り消しの数を足す。時間の上限で切れた回・人が止めた回・訳を決められない回は、落ちたに入る。
  * - --pr が PR の URL の形でない: repo が分からないので、読めない時と同じく止まる。
  * - 読めない: 送らずに止まり、--unchecked を求める（PR の状態を読めない時と同じ）。待てば直る物（GitHub が応えない）と、待っても直らない物（認証・権限）で、勧める手を分ける。
  * - unchecked（確かめない訳）があれば、見ずに空の字を返す（訳は assertMerged が本文に足す）。
@@ -1044,7 +1044,7 @@ export function mainWorkflows(ctx: Context, pr: string, unchecked?: string): str
     case 'failed':
       if (look.pending > 0 || look.fresh === true) {
         recordGateStop(ctx, 'main-running', ref.url);
-        throw new TpmError(`main の workflow に落ちた物（${namedList(look.failed)}）がありますが、${look.pending > 0 ? `まだ ${look.pending} つが動いています` : 'merge から 2 分の内で、回が作られきっていないかもしれません'}: ${ref.url}\n送っていません。みな終わってから送ります。roster watch main ${ref.url} を裏で起こして待ち（みな終わるまで待つ）、終わってから打ち直してください。`);
+        throw new TpmError(`main の workflow に落ちた物（${namedList(look.failed)}）がありますが、${look.pending > 0 ? `まだ ${look.pending} つが動いています` : 'merge から 2 分の内で、回が作られきっていないかもしれません'}: ${ref.url}\n送っていません。全て終わってから送ります。roster watch main ${ref.url} を裏で起こして待ち（全て終わるまで待つ）、終わってから打ち直してください。`);
       }
       return `／main: 落ちた ${namedList(look.failed)}（ほか: 通った ${look.passed}）`;
     case 'none':
@@ -1800,7 +1800,7 @@ export interface AnswerOptions {
   replyTo?: string
   /** 答えた確認のページの URL。無ければ、その Key の返事待ちのページ（1 枚の時だけ）。 */
   urls?: string[]
-  /** その Key の返事待ちのページの、みなへの答え。 */
+  /** その Key の返事待ちのページの、全てへの答え。 */
   all?: boolean
 }
 
@@ -1819,7 +1819,7 @@ async function answeredPages(ctx: Context, key: string, options: AnswerOptions):
     throw new TpmError([
       `${key} に、返事待ちのページが ${waiting.length} 枚あります。答えは送っていません・記録も書いていません。`,
       ...waiting,
-      'どのページへの答えかを --url <URL>（何度でも）で書くか、みなへの答えなら --all を付けて、打ち直してください',
+      'どのページへの答えかを --url <URL>（何度でも）で書くか、全てへの答えなら --all を付けて、打ち直してください',
     ].join('\n'));
   }
   return waiting;
@@ -2044,7 +2044,7 @@ async function decideNotify(ctx: Context, role: RoleRecord, options: NotifyOptio
   if (options.replyTo === undefined && role.address !== undefined) await assertNotRepeat(ctx, 'notify', from, role.address, options.text);
   if (options.replyTo !== undefined) {
     // 名指した問いのほかに、まだ応えていない問いが残れば、送った後に並べる（止めない。2 つの問いに別々に答えるのは正しい形。t-ga87）。
-    // 名指した id が開いた問いでない時（閉じた問い・問いでない行）も、開いた問いをみな出す。
+    // 名指した id が開いた問いでない時（閉じた問い・問いでない行）も、開いた問いを全て出す。
     const rest = openAsks(ctx, role, by).filter(l => l.id !== options.replyTo);
     const lines = rest.length === 0 ? [] : [`まだ応えていない問いが ${rest.length} つ残っています（この送りは閉じない。答えたら --reply-to <id> で閉じる。閉じないと CEO の画面に「答えを待つ」が残る）:`, ...askLines(ctx, role, by, rest)];
     return { replyTo: options.replyTo, lines, noReply: false };
@@ -2106,8 +2106,8 @@ function prLines(prs: string | undefined): string[] {
 /**
  * メンバーに、返事の要らないメッセージを送る（【notify】）。そのメンバーにまだ応えていない問い（【ask-tpm】【ask-devops】）が 1 つあれば、
  * それを返事の先にする（命令が付ける。問いへの返事でなく、問いを開いたまま送るなら --keep-open）。
- * Key をいくつも書けば、同じ本文を Key ごとに送り、返事の先も Key ごとに決める（まとめて上に返した後に、問いをみな閉じる 1 行。t-b6qd）。
- * みな確かめてから送る: どれかの Key が送る前の検査・返事の先の決めで止まれば、どこにも送らずに、Key ごとの訳を並べて止まる
+ * Key をいくつも書けば、同じ本文を Key ごとに送り、返事の先も Key ごとに決める（まとめて上に返した後に、問いを全て閉じる 1 行。t-b6qd）。
+ * 全て確かめてから送る: どれかの Key が送る前の検査・返事の先の決めで止まれば、どこにも送らずに、Key ごとの訳を並べて止まる
  * （途中まで送った形を作らない。打ち直しで、送った Key に 2 度送りの止めが当たらないように）。
  */
 export async function notify(ctx: Context, keys: string | readonly string[], options: NotifyOptions): Promise<string[]> {

@@ -44,7 +44,7 @@ roster hello
 計画のページ（`roster page put <file> --kind plan`）に、次を書く。
 
 1. **並べられる仕事の組の表**: 組ごとに、repo・すること・依る組（先に済んでいないと始められない組）・PR の数の見込み。
-2. **分けるかの見立て**: 次の 3 つがみな成り立つ時だけ、repo ごとのメンバーに分ける。成り立たなければ、「Software Engineer メンバー 1 人に振り直す」ことを勧める（下の「分けない時」）。
+2. **分けるかの見立て**: 次の 3 つが全て成り立つ時だけ、repo ごとのメンバーに分ける。成り立たなければ、「Software Engineer メンバー 1 人に振り直す」ことを勧める（下の「分けない時」）。
    - 互いに依らない組が 2 つ以上ある。
    - その組のどれもが、PR 3 本以上の見込み（小さい組は、メンバーを起こす手間の方が大きい）。
    - repo の境の取り決め（下の 3）が、始める前に固められる。
@@ -78,7 +78,7 @@ roster member add <名> --brief <依頼書の URL> [--cwd <受け持つ repo の
 ```
 
 - 名簿の Key は `<課題の Key>.<名>`、題は `SWE <課題の Key> <名>: <短い題>`。命令は、メンバーが名乗るまで 90 秒待つ。名乗らなければ、出た文に従う（信頼のダイアログなら、`roster ask tpm` で CEO に頼む）。
-- 依頼書には、境の取り決めのページの URL・課題全体の計画の URL・そのメンバーの受け持ち（repo・段・やらないこと）・「レビューを受ける: 計画と PR を Tech Lead メンバーに頼む」（どのメンバーの依頼書にも書く。repo のメンバーは、この字があれば計画を必ず頼む。PR は、字が無くてもみな頼む）を書く。連絡の仕方などの決まり文句は書かない（repo のメンバーの skill と protocol.md にある）。
+- 依頼書には、境の取り決めのページの URL・課題全体の計画の URL・そのメンバーの受け持ち（repo・段・やらないこと）・「レビューを受ける: 計画と PR を Tech Lead メンバーに頼む」（どのメンバーの依頼書にも書く。repo のメンバーは、この字があれば計画を必ず頼む。PR は、字が無くても全て頼む）を書く。連絡の仕方などの決まり文句は書かない（repo のメンバーの skill と protocol.md にある）。
 - `--cwd` は、そのメンバーが受け持つ repo の folder（信頼済みの folder）。
 
 居るメンバーへの続きは、次の命令で送る。
@@ -133,7 +133,7 @@ repo のメンバーの `roster ask review` は、あなたに【ask-review】�
 repo ごとの実装が済んだら、またぐ合わせ（切り替え・版を上げる PR・またぐ試験）を自分でする。
 
 - **repo を変えるときは git worktree で作業する。**置き場所は repo の決まり（`CLAUDE.md` など）に従い、無ければ `<repo の親>/<repo の名前>-worktrees/<branch の / を - に>`。branch は `roster hello` が返す「外へ書く名」の行の branch の頭で付ける（対の課題は `<外へ書く名の頭>/<段>`。例 `abc-12/impl`。行が無ければ `<課題の Key を小文字に>/<段>`。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。本体の checkout は動かさない。
-- PR は main から切った branch で出し、PR の題と commit の題の頭に外へ書く名（行が無ければ課題の Key）。`local-N` の番号は社の repo に書かない（protocol.md の「共有の環境」の「ローカルの課題の字を外へ写さない」）。push は `roster push` で打つ（素の `git push` は guard が止める。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。**あなたの PR は、Staff Engineer メンバーにレビューを頼む**（`roster ask review --url <PR の URL>`）。判定が届くまで merge しない（判定の後に commit を足したら、見直しを頼み、返るまで）。判定が届いたら `roster ship <PR の URL> [--merge|--squash|--rebase]` を裏で起こして自分で merge し（方法の旗は、repo が方法をいくつも許す時に要る。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。CI がみな通った時だけ merge し、main の workflow まで待つ）、0・31 で終わったら `roster report merged` を打つ。PR を出した時の CI は自分で待たず、`roster watch pr <PR の URL>` を裏で起こして手を止める（見直しの頼みでは起こさず、判定を受けて直す時は push の前に `--timeout 0` で 1 度見る。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。`roster report merged` も main の workflow を見て、結果を本文に足す。終了コードごとの次の手と、落ちた時に skill `ship-read` で読むことは `${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。CI・試験がたまに落ちて流し直した時は、必ず台帳に書く（protocol.md の「たまに落ちる試験」）。
+- PR は main から切った branch で出し、PR の題と commit の題の頭に外へ書く名（行が無ければ課題の Key）。`local-N` の番号は社の repo に書かない（protocol.md の「共有の環境」の「ローカルの課題の字を外へ写さない」）。push は `roster push` で打つ（素の `git push` は guard が止める。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。**あなたの PR は、Staff Engineer メンバーにレビューを頼む**（`roster ask review --url <PR の URL>`）。判定が届くまで merge しない（判定の後に commit を足したら、見直しを頼み、返るまで）。判定が届いたら `roster ship <PR の URL> [--merge|--squash|--rebase]` を裏で起こして自分で merge し（方法の旗は、repo が方法をいくつも許す時に要る。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。CI が全て通った時だけ merge し、main の workflow まで待つ）、0・31 で終わったら `roster report merged` を打つ。PR を出した時の CI は自分で待たず、`roster watch pr <PR の URL>` を裏で起こして手を止める（見直しの頼みでは起こさず、判定を受けて直す時は push の前に `--timeout 0` で 1 度見る。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。`roster report merged` も main の workflow を見て、結果を本文に足す。終了コードごとの次の手と、落ちた時に skill `ship-read` で読むことは `${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。CI・試験がたまに落ちて流し直した時は、必ず台帳に書く（protocol.md の「たまに落ちる試験」）。
 - `git add -A`・`git add .` は使わない。process を止める時は、pid を名指す（protocol.md の「共有の環境」）。
 - CPU負荷が高い試し（負荷をかける試し・同じ試験や e2e を 3 回より多く回す・並べの数を上げた流し・CPU負荷が高い build）は、流す前に `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で割り当てを取る（「待つ」の答えなら `roster wait heavy "<何を>" --queue|--load --until <答えの時刻>` を打ち、その後に頼み直す。protocol.md の「roster を動かす環境の負荷」。ふつうの `roster push` と試験一式の 1 回と、節の「短い物は外す」に当たる物（流す前に 1 分の load を見て、20 以上なら頼む）は頼まない）。
 - **手で流す cargo・vitest・Playwright・image の build などは `roster heavy run -- <命令>` で打つ**（命令がCPU の割り当て・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残す。素で打つと guard が止める。75・77 で断られたら出た行のとおり。1 分を越えうる時は `run_in_background`。protocol.md の「roster を動かす環境の負荷」の「手で流す重い命令」の項）。

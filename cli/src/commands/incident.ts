@@ -50,7 +50,7 @@ export function incidentAdd(ctx: Context, key: string, options: AddOptions): str
 /** `roster incident review` の旗。 */
 export interface ReviewOptions {
   all?: boolean
-  /** ほかの project の件も出す（Auditor は、付けなくてもみなを出す）。 */
+  /** ほかの project の件も出す（Auditor は、付けなくても全てを出す）。 */
   allProjects?: boolean
   tag?: string
   json?: boolean
@@ -100,7 +100,7 @@ function decide(ctx: Context, numbers: string[], status: IncidentStatus, fields:
   requireLedgerSide(ctx);
   requireLedger(ctx);
   if (numbers.length === 0) throw new TpmError('件の番号を 1 つ以上書いてください');
-  // 先にみな読む（番号の誤り・ほかの project の件があれば、どれも書き替えない）。
+  // 先に全て読む（番号の誤り・ほかの project の件があれば、どれも書き替えない）。
   const incidents = numbers.map(n => requireIncident(ctx, numberOf(ctx, n)));
   requireOwnIncident(ctx, incidents, isAuditor(ctx));
   if ((status === 'dropped' || status === 'closed') && roleOf(ctx.env) !== 'auditor') {
@@ -142,7 +142,7 @@ export function incidentClose(ctx: Context, numbers: string[], options: { pr?: s
 
 /** `roster incident follow` の旗。 */
 export interface FollowOptions {
-  /** ほかの project の件も見る（Auditor は、付けなくてもみなを見る）。 */
+  /** ほかの project の件も見る（Auditor は、付けなくても全てを見る）。 */
   allProjects?: boolean
   /** 「TPM メンバーの決め」に出す件を、この時より後に決めた物に絞る（前の監査の日。Date が読める字）。 */
   since?: string
@@ -245,7 +245,7 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
     .action((key: string, text: string, options: { type: string, tag: string[], msg?: string, severe: boolean }) => print(incidentAdd(createContext(), key, { ...options, text, tags: options.tag })));
   incident.command('review').description('未決の件を、深刻な物・種類の順に並べ、tag ごとの件数を出す')
     .option('--all', '扱いを決めた件も出す')
-    .option('--all-projects', 'ほかの project の件も出す（Auditor は、付けなくてもみな）')
+    .option('--all-projects', 'ほかの project の件も出す（Auditor は、付けなくても全て）')
     .option('--tag <tag>', 'この tag の件だけ')
     .option('--json', '件を JSON で出す')
     .action((options: ReviewOptions) => print(incidentReview(createContext(), options)));
@@ -264,7 +264,7 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
     .action((n: string[], options: { pr?: string, lesson?: string, why?: string }) => print(incidentClose(createContext(), n, options)));
   incident.command('follow').description('追いかけの一覧を出す: 振ったまま止まった件・済みの後に同じ tag が起きた件・古い「残り」・TPM メンバーが調べない・済みにした件')
     .option('--since <日付>', '「TPM メンバーの決め」を、この時より後に決めた件に絞る（前の監査の日）')
-    .option('--all-projects', 'ほかの project の件も見る（Auditor は、付けなくてもみな）')
+    .option('--all-projects', 'ほかの project の件も見る（Auditor は、付けなくても全て）')
     .option('--json', '一覧を JSON で出す')
     .action((options: FollowOptions) => print(incidentFollow(createContext(), options)));
   incident.command('timeline <target>').description('件の番号か課題の Key の前後の記録を、時刻の順に 1 枚のページにして置く（依頼書に URL を貼る）')

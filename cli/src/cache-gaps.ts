@@ -13,7 +13,7 @@
 // ここは file も castlist も触らない（読むのは渡された行の字だけ）。読んで送るのは、取り込みの側（commands/usage.ts）と送り足し（commands/cache-backfill.ts）。
 import { costParts, parseLine, PRICES, type ApiRequest, type Price } from './usage.ts';
 
-/** 送る行の間の下限（ミリ秒）。これより短い間の当たりは送らない（数が多く、ほぼみな当たり）。 */
+/** 送る行の間の下限（ミリ秒）。これより短い間の当たりは送らない（数が多く、ほぼ全て当たり）。 */
 export const GAP_SEND_MS = 60_000;
 /** 外れと見る文脈の大きさの下限（トークン）。これ以下の文脈は、読めなくても当たりとする。 */
 export const MISS_CONTEXT_TOKENS = 5_000;

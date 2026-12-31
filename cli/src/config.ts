@@ -649,7 +649,7 @@ interface CollectedSources {
 /**
  * 集める設定を読む: project の folder 自身と、その直下の folder のうち設定がある物（1 段だけ）。
  * project の folder の設定に folders があれば、探さずに書いた folder だけを集める。
- * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行でみなのメンバーを止めないため。t-3sew・監査 3 の R17）。
+ * 書いた folder に設定の file が無ければ、投げずに読み飛ばして skipped に入れる（宣言なしとして扱う。設定の 1 行で全てのメンバーを止めないため。t-3sew・監査 3 の R17）。
  * 設定の file が在って壊れている時と、古い名の config.json だけがある時は、今までどおり投げる（直下の設定も infra・mcp の守りを宣言しうるので、黙って外さない）。
  * 直下の folder の設定に書いた folders は読まない。
  * ownFile は、project の folder 自身の設定として読む file（既定は <project>/.claude/roles/config.jsonc。roster start が書く前の一時の file を確かめる時に渡す）。
@@ -777,7 +777,7 @@ export function describeTrackers(sources: ConfigSource[]): string {
 
 /**
  * 課題管理を宣言した設定が無い時の 1 行（TPM 側の roster hello。local-13 の段 5）: folders を書いた班が、Jira を宣言した clone（roster・artifact-shelf・
- * message-records）をみな外すと、Jira の形の Key の課題に記録を書かなくなる。folders を書かない形（新しく使う 1 班）では出さない。
+ * message-records）を全て外すと、Jira の形の Key の課題に記録を書かなくなる。folders を書かない形（新しく使う 1 班）では出さない。
  */
 export function trackerNote(config: Pick<RolesConfig, 'trackers' | 'folders' | 'sources'>): string[] {
   if (config.folders === undefined || config.trackers.jira.length > 0 || config.trackers.github.length > 0) return [];

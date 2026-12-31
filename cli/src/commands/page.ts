@@ -299,7 +299,7 @@ export async function pageReply(ctx: Context, urls: string[], options: { waiting
   if (urls.length === 0) throw new TpmError('ページの URL を 1 つ以上書いてください');
   const state: ReplyState = options.answered ? 'answered' : 'waiting';
   const on = partyOption(options.on);
-  // 書く前に、みな置き場のページの URL かを見る（途中まで書いて止まらないように）。
+  // 書く前に、全て置き場のページの URL かを見る（途中まで書いて止まらないように）。
   const foreign = urls.find(url => !isStorePage(ctx, url));
   if (foreign !== undefined) throw new TpmError(`置き場（${pagesUrl(ctx.env)}）のページの URL ではありません: ${foreign}`);
   const lines: string[] = [];
@@ -374,9 +374,9 @@ export async function pageImport(ctx: Context): Promise<string[]> {
 
 /** `roster page delete` の旗。 */
 export interface PageDeleteOptions {
-  /** この Key のページをみな消す。 */
+  /** この Key のページを全て消す。 */
   key?: string
-  /** この project のページを消す（既定は今の project）。--key が無ければ project のページをみな消す。 */
+  /** この project のページを消す（既定は今の project）。--key が無ければ project のページを全て消す。 */
   project?: string
   /** 一覧を見せるだけでなく、本当に消す。 */
   yes?: boolean
@@ -397,7 +397,7 @@ interface DeleteTarget {
 
 /**
  * ページを消す（戻せない）。消してよいのは TPM メンバーだけ（メンバーの居場所から打つと止まる）。
- * URL を名指すか、--key（今の project か --project の、その Key のページみな）か、--project だけ（その project のページみな）。
+ * URL を名指すか、--key（今の project か --project の、その Key のページ全て）か、--project だけ（その project のページ全て）。
  * --key・--project の時は、合う file も一緒に消す。
  * Auditor が置いたページは、CEO の言葉（--ceo）が無ければ消さない（消した事は audits.jsonl に残る）。
  * まず消す物を一覧で出し、--yes を付けたときだけ置き場に頼む。置き場は番号を残すので、消した URL は 410 になり、同じ番号は 2 度使われない。

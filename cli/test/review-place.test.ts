@@ -182,7 +182,7 @@ describe('レビューの場所（t-n4j9 の段 2）', () => {
     expect(reviewGit(ctx, 'AI-8', {}, ['diff', '--name-only', 'origin/main...HEAD']).stdout.trim()).toBe('b.txt');
   });
 
-  test('--main と checkout を並べて打っても、lock で 1 つずつになり、みな通って読んだ commit と字が合う（review-1 の指摘 1・2）', async () => {
+  test('--main と checkout を並べて打っても、lock で 1 つずつになり、全て通って読んだ commit と字が合う（review-1 の指摘 1・2）', async () => {
     const { ctx, base } = setup();
     checkoutPull(ctx, 'AI-8', PR);
     const script = join(base, 'many.ts');

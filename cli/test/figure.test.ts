@@ -114,7 +114,7 @@ describe('SVG を整える（tidy）', () => {
     expect([...new Set([...out.matchAll(/font-size="([0-9.]+)"/g)].map(m => m[1]))].sort()).toEqual(['10.6', '13.8']);
   });
 
-  test('id には図ごとの頭が付き、url(#…) の参照はみな在る id を指す。2 つの図で id が重ならない', () => {
+  test('id には図ごとの頭が付き、url(#…) の参照は全て在る id を指す。2 つの図で id が重ならない', () => {
     const ids = [...out.matchAll(/\sid="([^"]+)"/g)].map(m => m[1] ?? '');
     expect(ids.length).toBeGreaterThan(0);
     expect(ids.every(id => id.startsWith('fig-a-'))).toBe(true);
@@ -679,7 +679,7 @@ describe('Archify が起こす Chrome（keychain の旗）', () => {
     expect(await waitFor(() => pidsWith(shim).length === 0 ? true : undefined, 10_000)).toBe(true);
   });
 
-  test('見張りは Archify の pipe と標準の出入りを持たない（Chrome が終われば、すぐみな閉じる。review-1 の指摘 4）', async () => {
+  test('見張りは Archify の pipe と標準の出入りを持たない（Chrome が終われば、すぐ全て閉じる。review-1 の指摘 4）', async () => {
     const { shim, pidFile, chrome } = fakeChrome('shim-fds', 'exit 0');
     // 見張りの間を長くして、見張りが fd を持っていれば閉じが遅れる形にする。
     writeFileSync(shim, chromeShim(chrome, 30), { mode: 0o755 });

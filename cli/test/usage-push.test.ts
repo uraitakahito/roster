@@ -600,7 +600,7 @@ describe('中の失敗（5xx。t-smmy）', () => {
     expect(state.retry).toBeUndefined();
   });
 
-  test('pending の行がみな 500 でも、リクエストの間隔と cache の行が通れば、それを確かめにして続け、pending の行を retry に移す', async () => {
+  test('pending の行が全て 500 でも、リクエストの間隔と cache の行が通れば、それを確かめにして続け、pending の行を retry に移す', async () => {
     const { se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     writeFileSync(transcript, line('s9a', hour(1)) + line('s9b', hour(2)) + line('s9c', hour(3)));
@@ -806,7 +806,7 @@ describe('TPM メンバーの側の片付け', () => {
     });
   });
 
-  test('1 時間に 1 度だけ判じる。みな取り込めた時だけ、判じた時刻を控える', async () => {
+  test('1 時間に 1 度だけ判じる。全て取り込めた時だけ、判じた時刻を控える', async () => {
     const { tpm, se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     // launched の中の名乗り（roster hello）で、もう 1 度判じている。

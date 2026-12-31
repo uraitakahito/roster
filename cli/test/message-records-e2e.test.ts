@@ -2,7 +2,7 @@
 // （CI の message-records-e2e.yml。手元では docs-site の開発のページの「artifact-shelf と message-records とのつなぎ」）。
 // 送った記録は $ROSTER_E2E_MESSAGES_URL の message-records に送る（無ければ $ROSTER_E2E_PAGES_URL。1 つの口で両方を持つ pagetray 2.x に向けて流す時）。
 // ほかの試験は偽の置き場（helpers.ts の FakeStore）で流すので、API の形（URL・引数の名・JSON の欄）のずれはここで見つける。
-// 置き場には、いつも生成した client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る。置き場は file・返事・レビューの印・送った記録をみな持つので、版で試験を選ばない。
+// 置き場には、いつも生成した client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る。置き場は file・返事・レビューの印・送った記録を全て持つので、版で試験を選ばない。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';

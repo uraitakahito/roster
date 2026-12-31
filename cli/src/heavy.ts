@@ -158,7 +158,7 @@ const countOf = (text: string): number | undefined => /^[1-9]\d?$/.test(text) &&
 
 /**
  * 欄の段を読む。読めない段（知らない欄・同じ欄が 2 つ・種の名が違う・回数が 1〜99 の整数でない・per30 が runs より多い）は undefined
- * （行をみな読めない行にして、締まる側に倒す。review-14 の指摘 3）。
+ * （行を全て読めない行にして、締まる側に倒す。review-14 の指摘 3）。
  */
 export function readLimits(text: string): Pick<Permit, 'kinds' | 'runs' | 'per30'> | undefined {
   const out: Pick<Permit, 'kinds' | 'runs' | 'per30'> = {};
@@ -252,7 +252,7 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
       const limits = tail !== undefined && LIMIT_HEAD.test(tail) ? readLimits(tail) : {};
       const head = (tail !== undefined && LIMIT_HEAD.test(tail) ? body.slice(0, cut) : body).trimEnd();
       const light = head.endsWith(LIGHT_MARK);
-      // 軽い印は、種の欄が在り、種がみな LIGHT_KINDS で、素で打つ印・push を待たせる印と並ばない時だけ読む（ほかは読めない行。緩む側に倒さない）。
+      // 軽い印は、種の欄が在り、種が全て LIGHT_KINDS で、素で打つ印・push を待たせる印と並ばない時だけ読む（ほかは読めない行。緩む側に倒さない）。
       const lightOk = !light || (limits?.kinds !== undefined && limits.kinds.every(k => (LIGHT_KINDS as readonly string[]).includes(k)) && !raw && !marked);
       if (limits === undefined || !lightOk) bad.push(line);
       else {

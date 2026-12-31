@@ -15,7 +15,7 @@ export const SLOT_CHARS = '2026-11-27T01:0'.length;
 
 /** total input tokens の段の幅（トークン）。castlist の数の表の決まりと揃える。 */
 export const BUCKET_WIDTH = 25_000;
-/** いちばん上の段の番号（1,000,000 以上はみなここ）。 */
+/** いちばん上の段の番号（1,000,000 以上は全てここ）。 */
 export const LAST_BUCKET = 40;
 
 /** API リクエスト 1 つ（応答 1 つ）の数。写しの `assistant` の行の `message.usage` から読む。 */
@@ -215,7 +215,7 @@ export type CostParts = Record<typeof COST_PARTS[number], number>;
 /**
  * API リクエストの額の内訳。割増（長い入力・速いリクエスト）を掛けた後の 5 つの小数の額を、切り捨ててから、端数の大きい順（同じなら {@link COST_PARTS} の順）に
  * 1 ずつ足し、5 つの和を {@link costMicroUsd}（リクエストの額を丸めた物）にぴったり合わせる。合計の額は、内訳を足す前と替わらない。
- * 値段の表に無い model のリクエストは、みな 0。
+ * 値段の表に無い model のリクエストは、全て 0。
  */
 export function costParts(request: ApiRequest, prices: readonly Price[] = PRICES): CostParts {
   const parts: CostParts = { inputCostMicroUsd: 0, outputCostMicroUsd: 0, cacheReadCostMicroUsd: 0, cacheWrite5mCostMicroUsd: 0, cacheWrite1hCostMicroUsd: 0 };
@@ -313,7 +313,7 @@ export function parseLine(line: string, agent?: string): Parsed | undefined {
   const split = (u.cache_creation ?? {}) as Record<string, unknown>;
   const tools = (u.server_tool_use ?? {}) as Record<string, unknown>;
   const written = count(u.cache_creation_input_tokens);
-  // 書きの分けが無い（古い形の）行は、みな 5 分の書きとして数える。分けの和が合わない時も、1 時間の分を信じて残りを 5 分に。
+  // 書きの分けが無い（古い形の）行は、全て 5 分の書きとして数える。分けの和が合わない時も、1 時間の分を信じて残りを 5 分に。
   const hour = Math.min(written, count(split.ephemeral_1h_input_tokens));
   return {
     kind: 'request',
@@ -446,8 +446,8 @@ export function toRows(requests: readonly ApiRequest[], prices: readonly Price[]
 /**
  * 同じセッションの行を足し合わせる時の決まり（castlist の数の表を読む側の決まり）: 数は足し、いちばん長い値は大きい方を取り、段は番号ごとに足す。
  * 区間は、いちばん早い始めと、いちばん遅い終わり。種類（model など）は見ない（呼ぶ側が、足したい行だけを渡す）。行が無ければ undefined。
- * 額の内訳は、みな内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
- * 長い入力の割増の数と余分の額も、みな持つ時だけ足し、境は、みな同じ境を持つ時だけ残す（castlist 6.4.0 より前の行・値段の表に無い model の行は持たない）。
+ * 額の内訳は、全て内訳を持つ時だけ足す（castlist 2.3.0 より前に送った行は持たない。1 つでも無ければ、和にも内訳は無い）。
+ * 長い入力の割増の数と余分の額も、全て持つ時だけ足し、境は、全て同じ境を持つ時だけ残す（castlist 6.4.0 より前の行・値段の表に無い model の行は持たない）。
  * 割増の足し方は castlist の docs（api.md）の読む側の決まりの写しで、今は読む所が無い（突き合わせ（usage-check）は数と額だけを比べる。t-6pqc）。
  */
 export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 'effort' | 'agent' | 'speed' | 'serviceTier'>) | undefined {
@@ -470,7 +470,7 @@ export function sumRows(rows: readonly StoredRow[]): (Omit<StoredRow, 'model' | 
   };
   const parts: CostParts = { inputCostMicroUsd: 0, outputCostMicroUsd: 0, cacheReadCostMicroUsd: 0, cacheWrite5mCostMicroUsd: 0, cacheWrite1hCostMicroUsd: 0 };
   let split = true;
-  // 長い入力の割増も、みな持つ時だけ足す（前の行・値段の表に無い model の行は持たない）。境は、みな同じ境を持つ時だけ残す。
+  // 長い入力の割増も、全て持つ時だけ足す（前の行・値段の表に無い model の行は持たない）。境は、全て同じ境を持つ時だけ残す。
   const long = { longRequestCount: 0, longExtraCostMicroUsd: 0 };
   let counted = true;
   const thresholds = new Set(rows.map(r => r.longThresholdTokens));

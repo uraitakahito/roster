@@ -17,7 +17,7 @@ export const SECRETS: readonly RegExp[] = [
 export const MASK = '[伏せた]';
 
 /**
- * 秘密の形に当たる所を MASK に替える。秘密の鍵の頭（BEGIN … PRIVATE KEY）は、そこから後ろをみな伏せる（鍵の本体が続くため）。
+ * 秘密の形に当たる所を MASK に替える。秘密の鍵の頭（BEGIN … PRIVATE KEY）は、そこから後ろを全て伏せる（鍵の本体が続くため）。
  */
 export function maskSecrets(text: string): string {
   let out = text;

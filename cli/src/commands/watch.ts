@@ -90,7 +90,7 @@ interface Loop {
   look: () => Look
   /** 「通った」とみなすのに要る、続けて通った回数。 */
   streak: number
-  /** 落ちた物が分かっても、ほかがみな終わるまで待つか（main の workflow。roster report merged が、みな終わるまで送らないため）。 */
+  /** 落ちた物が分かっても、ほかが全て終わるまで待つか（main の workflow。roster report merged が、全て終わるまで送らないため）。 */
   settle: boolean
   /** 結果の行に書く、見た物の呼び名（check・workflow）。 */
   noun: string
@@ -197,7 +197,7 @@ async function watch(ctx: Context, loop: Loop, options: WatchOptions): Promise<W
     polls++;
     const elapsed = ctx.now().getTime() - start;
     streak = look.state === 'passed' ? streak + 1 : 0;
-    // 落ちた物: PR の check は、1 つ分かった所で終える。main の workflow は、ほかがまだ動いている・merge から 2 分の内なら、みな終わるまで待つ。
+    // 落ちた物: PR の check は、1 つ分かった所で終える。main の workflow は、ほかがまだ動いている・merge から 2 分の内なら、全て終わるまで待つ。
     const settled = look.state === 'failed' && !(loop.settle && (look.pending > 0 || look.fresh === true));
     if (look.state === 'invalid') return finish(look, false);
     if (settled) {
@@ -231,7 +231,7 @@ function prOf(url: string): PrRef {
 }
 
 /**
- * PR の今の head の commit の check が、みな終わるまで見張る（みな終わったのを、間を空けて 2 度見たら「通った」）。
+ * PR の今の head の commit の check が、全て終わるまで見張る（全て終わったのを、間を空けて 2 度見たら「通った」）。
  * 読むだけのメンバー（Staff Engineer メンバー・Auditor）が長さを書かずに打った時は、1 度だけ見て終わる（ONCE_LINE）。
  * 毎回、先に PR の head が branch の先に追いついているかを見る（push の直後に、前の commit の落ちた check で 10 にしない。台帳 #340）。
  */
@@ -312,7 +312,7 @@ const RESCUE_WAITING = `命令が外の障害（runner の付かない取り消�
 
 /**
  * 外の障害（runner の付かない取り消し・action の取り落とし）を見分けて流し直す手を作る（AI-79・AI-124。protocol.md の「たまに落ちる試験」）。
- * - 落ちた物が、みな外の障害の時だけ、その job を流し直して見張り続ける。本当の落ちが 1 つでもあれば、今までどおり終える。
+ * - 落ちた物が、全て外の障害の時だけ、その job を流し直して見張り続ける。本当の落ちが 1 つでもあれば、今までどおり終える。
  * - 流し直しは、job ごとに、外の障害の 1 続きの中で RESCUE_LIMIT 度まで（2 つの形を合わせて数える）。数は命令の中で覚えず、GitHub の回の試みの時刻から数える（見張りを打ち直しても、2 つの見張りが同じ PR を見ても合う。時間を空けて打ち直せば数え直す。rescue.ts の EPISODE_GAP_MS）。
  * - 回が動いている（ほかが流し直した）時は、流し直さずに待つ。流し直した直後は、GitHub が新しい試みを見せるまで、同じ試みから 2 度流し直さない。
  * - 流し直したら、回ごとに 1 件だけ台帳に書き、TPM メンバーに送る（tag「たまに落ちる試験」。2 度目は同じ件に寄せる）。
@@ -369,7 +369,7 @@ function rescuer(ctx: Context, repo: string, options: WatchOptions): Rescue {
   };
 }
 
-/** merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで見張る（落ちた物が分かっても、ほかが終わるまで待つ。長さを過ぎたら、分かっている所で 10）。 */
+/** merge した PR の、merge の commit で main に動いた workflow が、全て終わるまで見張る（落ちた物が分かっても、ほかが終わるまで待つ。長さを過ぎたら、分かっている所で 10）。 */
 export function watchMain(ctx: Context, url: string, options: WatchOptions = {}): Promise<WatchResult> {
   const pr = prOf(url);
   const note = ownPr(ctx, pr.url, 'MERGED', 'roster watch main', options);
@@ -395,7 +395,7 @@ function repoOf(repo: string): string {
 }
 
 /**
- * tag の push で動いた workflow（release・docs など）が、みな終わるまで見張る。判じ方は main と同じ（workflow ごとに、いちばん新しい回。落ちた物が分かっても、みな終わるまで待つ）。
+ * tag の push で動いた workflow（release・docs など）が、全て終わるまで見張る。判じ方は main と同じ（workflow ごとに、いちばん新しい回。落ちた物が分かっても、全て終わるまで待つ）。
  * 回が作られきるのを待つ間は、回が無い間は見張りを始めてから 2 分、回が在る間はいちばん古い回が作られてから 2 分。
  */
 export function watchTag(ctx: Context, tag: string, options: WatchOptions & { repo: string }): Promise<WatchResult> {

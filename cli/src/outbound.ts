@@ -4,7 +4,7 @@
 // - guard（outboundGuard）: 字を外へ出す gh の命令（OUT_SENDS）・gh api の書く method・gist・git commit の、命令の字の全部（here-document の本文と引用した引数も）と、
 //   名指した file の中身を送る。役割の無い session（TPM メンバー）の素の git push も、的が出してよい owner の repo でなければ止める（メンバーの素の push は guard.ts が止める）。
 // - roster push（outboundPush・outboundTag）: push する branch の名と、commit の文と、差分の足した行を送る。tag は名と注釈の文。
-// local-issues が応えない時は、外へ出る命令をみな止める（出してよい owner の repo へも。CEO の決め。roster は一覧の控えを持たない）。止める訳に、
+// local-issues が応えない時は、外へ出る命令を全て止める（出してよい owner の repo へも。CEO の決め。roster は一覧の控えを持たない）。止める訳に、
 // 応えないことと直し方（roster ask tpm。DevOps が local-issues.box を起こす）を出す。git commit は止めない（手元に書くだけで、外へ出るのは push の時）。
 // 止められない物: 言い替えて写した物・browser や curl で直に書く物・roster のメンバーでない Claude Code。
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -260,7 +260,7 @@ function apiWrites(args: readonly string[]): boolean {
 }
 
 function gitCall(words: string[], cwd: string, withPush: boolean): { call: OutboundCall, stdin: boolean } | undefined {
-  // git の前の旗（値を取る物は値も）を飛ばしながら、-C <dir> をみな当てる（git -c k=v -C dir commit も）。
+  // git の前の旗（値を取る物は値も）を飛ばしながら、-C <dir> を全て当てる（git -c k=v -C dir commit も）。
   let dir = cwd;
   for (let i = 1; i < words.length && (words[i] ?? '').startsWith('-'); i++) {
     const w = words[i] ?? '';
@@ -455,7 +455,7 @@ const MATCHED = (keys: string[], where: string): string =>
 export const DOWN_HOW = 'roster ask tpm で知らせる（DevOps Engineer メンバーが local-issues の本の「止める・起こし直す」で local-issues.box を起こす。local-issues の不具合で落ちた時は、まず前の版の image で起こし直す）。git commit と読むだけの命令は止めない';
 /** local-issues が応えない・答えを読めない時の止める訳（where は的の字。後ろに「へ出す字を当てられない」が続く。道具の入力の分も使う。outbound-tools.ts）。 */
 export const unknownReason = (ctx: Pick<Context, 'env'>, reason: string, where: string): string =>
-  `${reason.replace('local-issues が', `local-issues（${localIssuesHost(ctx)}）が`)}ので止めた（${where}へ出す字を当てられない。local-issues が応えない間は、外へ出る命令をみな止める）。直し方: ${DOWN_HOW}。`;
+  `${reason.replace('local-issues が', `local-issues（${localIssuesHost(ctx)}）が`)}ので止めた（${where}へ出す字を当てられない。local-issues が応えない間は、外へ出る命令を全て止める）。直し方: ${DOWN_HOW}。`;
 
 /** 訳に出す local-issues の口（127.0.0.1:8811 の形）。 */
 function localIssuesHost(ctx: Pick<Context, 'env'>): string {
@@ -477,7 +477,7 @@ export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec
   for (const call of outboundCalls(command, cwd, role === undefined)) {
     if (call.kind === 'push') {
       // remote の名の URL が手元の path・file の remote なら、網へ出ないので当てない（review-32 の提案 5 の b）。ほかの host は、GitHub Enterprise
-      // （*.ghe.com・自前の host）かを字で見分けられないので、みな当てる（閉じる側。review-33）。
+      // （*.ghe.com・自前の host）かを字で見分けられないので、全て当てる（閉じる側。review-33）。
       const url = call.repo === undefined ? remoteUrl(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd)) : undefined;
       if (url !== undefined && LOCAL_REMOTE(url)) continue;
       const repo = call.repo ?? repoOf(url);

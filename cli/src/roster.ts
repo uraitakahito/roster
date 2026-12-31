@@ -220,7 +220,7 @@ export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role'
 }
 
 /**
- * 行が、この session の打てる班の物か（t-wr54 の決め事 11）。部下の TPM メンバー（役 tpm）には自分の班の行だけで、Director と、行の無い session（CEO の terminal）には、みなの行。
+ * 行が、この session の打てる班の物か（t-wr54 の決め事 11）。部下の TPM メンバー（役 tpm）には自分の班の行だけで、Director と、行の無い session（CEO の terminal）には、全ての行。
  * 行の班が無い（前の版の行）時は打てる物と見る。
  */
 export const inOwnTeam = (ctx: Context, record: Pick<RoleRecord, 'team'>): boolean =>

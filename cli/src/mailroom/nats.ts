@@ -1,6 +1,6 @@
 // NATS JetStream の adapter。配りの口を、NATS の stream と consumer に写す。NATS の言葉はこのファイルの外に出さない。
 // 箱は 3 つ:
-// - 記録の箱（stream。limits）: 置かれた物をみな残す。重なり除けの窓を持つ。
+// - 記録の箱（stream。limits）: 置かれた物を全て残す。重なり除けの窓を持つ。
 // - 配る箱（stream。workqueue）: 記録の箱から写しを受ける。渡せたと返った物は消える。届かないまま残った物は期限で消える。
 // - 知らせの箱（stream。limits）: 渡し直しの上限を超えた時に NATS が出す知らせを溜める。
 // 受け手ごとに、配る箱の上に取り口（durable の pull consumer）を作る。
@@ -116,7 +116,7 @@ export class NatsMailroom implements Mailroom {
     return { url: this.url, subject: this.subject(to) };
   }
 
-  /** 繋ぎ、箱が無ければ作る（あれば作らない）。繋ぎと JetStream の口は、みな作れてから覚える（途中で落ちたら、繋ぎを閉じて何も覚えない）。 */
+  /** 繋ぎ、箱が無ければ作る（あれば作らない）。繋ぎと JetStream の口は、全て作れてから覚える（途中で落ちたら、繋ぎを閉じて何も覚えない）。 */
   private async open(): Promise<{ js: JetStreamClient, jsm: JetStreamManager }> {
     if (this.nc === undefined || this.js === undefined || this.jsm === undefined) {
       let nc: NatsConnection | undefined;
@@ -178,7 +178,7 @@ export class NatsMailroom implements Mailroom {
     {
       await add(this.work, {
         name: this.work,
-        // 写しを受け始める位置を、作った時刻からにする。書かないと、作り直した時に記録の箱の中身をみな写し直し、届いた物まで渡り直す。
+        // 写しを受け始める位置を、作った時刻からにする。書かないと、作り直した時に記録の箱の中身を全て写し直し、届いた物まで渡り直す。
         sources: [{ name: this.log, opt_start_time: new Date().toISOString() }],
         retention: RetentionPolicy.Workqueue,
         // 箱の中を、取り置かずに読めるようにする（片付ける時と、まだ届いていない物を引く時）。

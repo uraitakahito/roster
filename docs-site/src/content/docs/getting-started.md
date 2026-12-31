@@ -76,7 +76,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 └── ai/            ← 班: .claude/roles/config.jsonc に "director": "engineering"（直下に roster の clone）
 ```
 
-1. 動いている TPM メンバーとメンバーを、みな閉じる。
+1. 動いている TPM メンバーとメンバーを、全て閉じる。
 2. 組織の folder を作り、設定に castlist の URL と `"org": true` を書く。
 
    ```sh

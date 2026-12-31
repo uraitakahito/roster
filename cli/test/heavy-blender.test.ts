@@ -112,7 +112,7 @@ describe('blenderShape', () => {
   const args = (words: string[]): string[] => words.slice(1);
   test.each([
     [[BIN, '--background', '--python', 'x.py'], '-t で本数を'],
-    [[BIN, '--background', '-t', '0', '--python', 'x.py'], '0 は CPU をみな使う'],
+    [[BIN, '--background', '-t', '0', '--python', 'x.py'], '0 は CPU を全て使う'],
     [[BIN, '--background', '-t', '8', '--python', 'x.py'], '1〜4'],
     [[BIN, '--python', 'x.py', '--background', '-t', '4'], '--background（-b）を'],
     [[BIN, '-b', 'a.blend', '-t', '4', '-a'], '-s と -e を書いて'],

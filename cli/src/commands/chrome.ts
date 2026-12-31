@@ -285,7 +285,7 @@ const timerMarker = (r: Pick<StartRecord, 'pid' | 'at'>): string => `chrome expi
 export const records = (ctx: Pick<Context, 'state'>): ChromeRecord[] => ctx.state.lines<ChromeRecord>(CHROME_RECORD);
 
 /**
- * 「まだ動いている」の判じ（list・stop・pid の使い回しの検査は、みなこれを使う）:
+ * 「まだ動いている」の判じ（list・stop・pid の使い回しの検査は、全てこれを使う）:
  * 止めた行が無く、pid が居て、その command line に、起こした時の profile がある。
  */
 export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] {
@@ -366,7 +366,7 @@ async function startChrome(ctx: Context, args: string[], options: ChromeOptions,
   ];
 }
 
-/** roster chrome list: 自分の Key が start で起こし、まだ動いている物（Key が無ければ、みな）。 */
+/** roster chrome list: 自分の Key が start で起こし、まだ動いている物（Key が無ければ、全て）。 */
 export function chromeList(ctx: Context, ops: ChromeOps = realChromeOps): string[] {
   const key = keyOf(ctx.env);
   const alive = aliveStarts(records(ctx), ops).filter(r => key === undefined || r.key === key);
@@ -428,7 +428,7 @@ export async function chromeExpire(ctx: Context, pid: number, at: string, ops: C
 }
 
 /**
- * Key が start で起こし、まだ動いている Chrome をみな止める（roster close がメンバーを閉じる時。t-qsn6）。
+ * Key が start で起こし、まだ動いている Chrome を全て止める（roster close がメンバーを閉じる時。t-qsn6）。
  * 止められなかった物も行に出し、誤りにしない（閉じるのを止めない）。出す行を返す（無ければ空）。
  */
 export async function stopChromesOf(ctx: Context, key: string, ops: ChromeOps = realChromeOps): Promise<string[]> {

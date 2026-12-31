@@ -117,7 +117,7 @@ function assertBody(text: string): void {
   if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（CEO の決定を伝えるなら --ceo-answer と --ceo-quote）。送っていません');
 }
 
-/** 「」の外の組の中の字を、みな返す（「」の中の「」は、外の組の中の字に入る）。 */
+/** 「」の外の組の中の字を、全て返す（「」の中の「」は、外の組の中の字に入る）。 */
 export function outerQuotes(text: string): string[] {
   const found: string[] = [];
   let depth = 0;
@@ -219,7 +219,7 @@ async function prepare(ctx: Context, self: RoleRecord, peer: Peer, text: string)
   assertBody(text);
   assertOpen(ctx, self.key, peer);
   // 組織の片付けは、組織の上の TPM 側の行だけがする（review-7 の指摘 5）。
-  // 届かない頼みの見回りも、ここで見る（部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。t-6294・台帳 #2708）。
+  // 届かない頼みの見回りも、ここで見る（部下の TPM メンバーは自分の班の行だけ、Director は組織の全て。t-6294・台帳 #2708）。
   const once = [...(sweepsOrg(ctx) ? await tidyMail(ctx, { sweep: false }) : []), ...await staleMail(ctx, { sweep: false }), ...await chromePatrol(ctx, { sweep: false }), ...await claudeStopped(ctx, { sweep: false }), ...undelivered(ctx, self.key, peer)];
   if (once.length > 0) ctx.print(once);
   // 送る前の検査: 相手から来て、まだ渡っていない物で止まる。
@@ -402,7 +402,7 @@ const short = (at: string): string => `${at.slice(5, 16).replace('T', ' ')}Z`;
 
 /**
  * 2 人の間のやりとりを出す: 止めの印・答えの無い頼み・届かなかった物・直近の 10 通・2 週の数え。
- * Director は、名指さなければ部下の TPM メンバーをみな出す。部下の TPM メンバーは上の Director を出す。
+ * Director は、名指さなければ部下の TPM メンバーを全て出す。部下の TPM メンバーは上の Director を出す。
  */
 export function directorRouteList(ctx: Context, key?: string): string[] {
   const command = 'roster director-route list';

@@ -1,7 +1,7 @@
-// roster ship: レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つの命令にまとめる（t-pb7b）。
+// roster ship: レビューの後の「PR の CI を待つ → 全て通った時だけ merge → main の workflow を待つ」を 1 つの命令にまとめる（t-pb7b）。
 // メンバーは判定を読んだ回に、この命令を裏で起こして手を止める。終わると 1 度だけ起こされ、終了コードで merge したかと結果が分かる。
 // 見張りは roster watch pr・roster watch main と同じ物を使い、merge は roster pr merge と同じ確かめ（prepareMerge）を、待つ前と merge の直前の 2 度通す。
-// roster pr merge は CI を見ない（judgeMerge は判定と head だけ）ので、「CI がみな通った」をここで確かめてから merge する。
+// roster pr merge は CI を見ない（judgeMerge は判定と head だけ）ので、「CI が全て通った」をここで確かめてから merge する。
 // merge したかは、gh pr merge の終了コードでなく、PR の state（MERGED）で決める（5xx で落ちても merge 済みのことがあり、merge queue では 0 でも OPEN のまま）。
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -156,7 +156,7 @@ async function readState(ctx: Context, url: string): Promise<string | undefined>
 }
 
 /**
- * レビューの後の CI を待ち、みな通った時だけ merge し、main の workflow を待つ。
+ * レビューの後の CI を待ち、全て通った時だけ merge し、main の workflow を待つ。
  * 始める前の確かめ（役・自分の PR か・判定・head・方法）で断る時は、待たずに TpmError（終了コード 1）。
  */
 export async function ship(ctx: Context, url: string, options: ShipOptions = {}): Promise<WatchResult> {
@@ -203,7 +203,7 @@ export async function ship(ctx: Context, url: string, options: ShipOptions = {})
   };
   const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-  // 1. PR の CI を待つ。みな通った（passed）時だけ先へ進む。
+  // 1. PR の CI を待つ。全て通った（passed）時だけ先へ進む。
   let pr: WatchResult;
   try {
     pr = await watchPr(ctx, first.url, watchOptions(Math.min(PR_MINUTES, total), `roster ship ${first.url}`));

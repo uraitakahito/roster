@@ -464,7 +464,7 @@ export class FakeStore {
 
 /** main で動いた workflow の回（gh run list の 1 行）。 */
 export const mainRun = (workflowName: string, status: string, conclusion: string, createdAt = '2020-01-01T00:00:10Z', event = 'push'): Record<string, string> => ({ workflowName, status, conclusion, event, createdAt, url: `https://github.com/o/r/actions/runs/${workflowName}` });
-/** world の既定の、main の workflow の回（みな通った 2 つ）。 */
+/** world の既定の、main の workflow の回（全て通った 2 つ）。 */
 export const MAIN_RUNS_PASSED = [mainRun('test', 'completed', 'success'), mainRun('docs', 'completed', 'success')];
 /** 既定の回の時に、【merged】【doc-fix】の本文に命令が足す字。 */
 export const MAIN_PASSED = '／main: workflow 2 つ通った';
@@ -610,7 +610,7 @@ const fakeError = (name: string, code: number, message: string, more: Record<str
  * 作り物の local-issues の client（本物の 127.0.0.1:8811 に繋がない）。課題を memory に持ち、個人の課題の命令（roster key・道具 local・roster close。t-ga44）が
  * 送る CreateIssue・GetIssue・UpdateIssue・ListIssues と、対の課題の命令（roster key --pair・task pair・refresh・report end）が送る PairIssue・SyncCounterpart に答える
  * （local-issues 0.3.0 の決まり: 同じ Key の対は 409 CounterpartExists で在る番号・対の題と状態は UpdateIssue で替えない・読めない対だけ note で done・題は頭の 200 字）。
- * 外へ出す字の当て（CheckOutbound）は当てない答え、ほか（GetAllowedOwners）は空の一覧を返す（応えないと guard が外へ出る命令をみな止めるため。AI-119 brief-41）。
+ * 外へ出す字の当て（CheckOutbound）は当てない答え、ほか（GetAllowedOwners）は空の一覧を返す（応えないと guard が外へ出る命令を全て止めるため。AI-119 brief-41）。
  * down を真にすると、どの要求にも応えない。
  */
 export class FakeLocalIssues {
@@ -734,7 +734,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
       const merge = state === 'MERGED' ? { mergeCommit: { oid: 'merge-sha' }, mergedAt: mainRuns.mergedAt ?? '2020-01-01T00:00:00Z' } : {};
       return state === undefined ? { status: 1, stdout: '', stderr: 'gh: not logged in' } : { status: 0, stdout: JSON.stringify({ state, ...merge, ...prFields.get(pr) }), stderr: '' };
     }
-    // gh run list は、merge の commit で main に動いた workflow を見る命令（calls には数えない）。既定は「みな通った 2 つ」。
+    // gh run list は、merge の commit で main に動いた workflow を見る命令（calls には数えない）。既定は「全て通った 2 つ」。
     if (cmd === 'gh' && args[0] === 'run' && args[1] === 'list') {
       return mainRuns.list === undefined ? { status: 1, stdout: '', stderr: mainRuns.error ?? 'gh: HTTP 502: Bad Gateway' } : { status: 0, stdout: JSON.stringify(mainRuns.list), stderr: '' };
     }
@@ -771,7 +771,7 @@ export function world(config: Record<string, unknown> = {}, env: NodeJS.ProcessE
     };
     // 控えの folder とレビューの場所も一時の folder にする（本物の控えに試験のページを置かない。home の下にレビューの場所を作らない）。
     const made = withStore(createContext({ XDG_STATE_HOME: options.stateHome ?? join(base, 'state'), ROSTER_PAGES_DIR: join(base, 'pages'), ROSTER_REVIEW_DIR: join(base, 'review'), ...env }, project, exec), store);
-    // local-issues は偽物にする（本物の 127.0.0.1:8811 に繋がない。応えないと guard が外へ出る命令をみな止めるので、当てない答えを返す。AI-119 brief-41）。
+    // local-issues は偽物にする（本物の 127.0.0.1:8811 に繋がない。応えないと guard が外へ出る命令を全て止めるので、当てない答えを返す。AI-119 brief-41）。
     // 当てる・応えない形は outbound.test.ts と task.test.ts が偽の server で見る。課題管理（道具 local）も、この client で組み直す。
     const clients: Context['clients'] = { ...made.clients, localIssues: () => localIssues.client as unknown as ReturnType<Context['clients']['localIssues']> };
     const ctx: Context = {

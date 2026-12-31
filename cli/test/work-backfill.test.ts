@@ -175,7 +175,7 @@ describe('roster castlist work-backfill', () => {
     expect(puts().map(p => [p.path, p.body])).toEqual([[`/api/work/${workId(tpm, 'incident', 1)}`, expect.objectContaining({ kind: 'incident', incidentType: 'safety', tags: ['guard'], by: `claude.session:${SID}` })]]);
   });
 
-  test('2 度目は同じ送り手の時刻で送り、みな 200。生きた送りで castlist に在る id は送らない', async () => {
+  test('2 度目は同じ送り手の時刻で送り、全て 200。生きた送りで castlist に在る id は送らない', async () => {
     const { w, tpm, launch } = await launched();
     live(tpm);
     logLine(tpm, 'm1', 'done', at(10), '【done】済んだ', { key: 't-x7k2', launch });

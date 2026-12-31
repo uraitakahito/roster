@@ -80,7 +80,7 @@ describe('roster ask ceo と roster answer が、置き場のページの返事�
     expect(s.state(1)).toBe('none');
   });
 
-  test('返事待ちが 2 枚ある時、どれへの答えかが無ければ、送る前に止まる。--url でそのページだけ、--all でみな', async () => {
+  test('返事待ちが 2 枚ある時、どれへの答えかが無ければ、送る前に止まる。--url でそのページだけ、--all で全て', async () => {
     const s = await started();
     const first = await s.confirm('案を選ぶ');
     const second = await s.confirm('計画の確認');
@@ -204,7 +204,7 @@ describe('確認をいくつも答えた時、確認ごとの【ask-ceo】が閉
     // --reply-to を名指せば、--all でも名指した 1 つだけ。
     const third = await s.confirm('3 つ目');
     await askCeo(s.se, { url: third, items: ['c'], waitingFor: 'c' });
-    await answer(s.tpm, 't-x7k2', { text: 'みなお勧めのとおり', all: true, replyTo: askFirst ?? '' });
+    await answer(s.tpm, 't-x7k2', { text: '全てお勧めのとおり', all: true, replyTo: askFirst ?? '' });
     expect(rows(s).filter(l => l.heading === 'answer').map(l => l.replyTo)).toEqual([askSecond, askFirst]);
   });
 });

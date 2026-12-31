@@ -105,7 +105,7 @@ describe('roster image digest', () => {
     const compact = JSON.stringify(JSON.parse(index(ARM)));
     const same = imageDigest(`nats:2@${D1}`, fakeDocker({ 'nats:2': ok(index(ARM)), [`nats@${D1}`]: ok(compact) }).exec);
     expect(same.code).toBe(0);
-    expect(same.lines.at(-1)).toBe(`照らし: 一致（2 の指す index の子が、${D1} の index の子とみな同じ。index の上の annotations は見ていない）`);
+    expect(same.lines.at(-1)).toBe(`照らし: 一致（2 の指す index の子が、${D1} の index の子と全て同じ。index の上の annotations は見ていない）`);
     const moved = imageDigest(`nats:2@${D1}`, fakeDocker({ 'nats:2': ok(index(ARM)), [`nats@${D1}`]: ok(index(`sha256:${'d'.repeat(64)}`)) }).exec);
     expect(moved.code).toBe(10);
     expect(moved.lines.at(-1)).toMatch(/^照らし: 違う（2 の指す index の子と/);

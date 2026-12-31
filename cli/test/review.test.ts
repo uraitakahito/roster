@@ -183,7 +183,7 @@ describe('roster ask review（Staff Engineer メンバーが居る時: じかに
     w.se.now = () => new Date('2026-11-20T12:10:00.000Z');
     await askReview(w.se, { url: PR, focus: '試験の抜け' });
     expect(texts(w, 'file:2').at(-1)).toMatch(/brief-2\.html 頼み: #2 https:\/\/github\.com\/o\/r\/pull\/7 見てほしい所: 試験の抜け #1を済ませてから、これをする$/);
-    // Staff Engineer メンバーの題は、返っていない頼みをみな数える（新しい頼みと +1）
+    // Staff Engineer メンバーの題は、返っていない頼みを全て数える（新しい頼みと +1）
     expect(w.wire.look('file:2')?.title).toBe('レビュー AI-8: PR #7 +1');
     w.staff.now = () => new Date('2026-11-20T12:20:00.000Z');
     const first = await w.put(w.staff, 'review');
@@ -561,7 +561,7 @@ describe('置き場のレビューの印', () => {
     expect(out).toContainEqual(expect.stringMatching(/^置き場の印: 置き換えたので、前の依頼書のレビュー待ちを外した .+\/brief-1\.html$/));
     expect(record(w, 'brief-2')).toMatchObject({ waits_on: 'review', targets: [path(w, w.plan), PR] });
     expect(record(w, 'brief-1')?.answered_at).toBeDefined();
-    // 判定は、2 つの見た物をみな書く
+    // 判定は、2 つの見た物を全て書く
     await hello(w.staffAt('file:3'));
     await reportReview(w.staffAt('file:3'), { url: await w.put(w.staffAt('file:3'), 'review'), verdict: 'approve', summary: 'よい' });
     expect(record(w, 'review-1')).toMatchObject({ verdict: 'approve', targets: [path(w, w.plan), PR] });
@@ -653,7 +653,7 @@ describe('置き場の印を付けられない時（review-3 の指摘）', () =
     expect(out).toContain(`  後で TPM メンバーが直せる: roster page reply ${brief} --answered --on review`);
   });
 
-  test('置き場が応えない時、依頼書の印は書かずに、直す手を（置き換えた前の依頼書の分も）みな並べる', async () => {
+  test('置き場が応えない時、依頼書の印は書かずに、直す手を（置き換えた前の依頼書の分も）全て並べる', async () => {
     const w = await asked();
     const brief = requireRole(w.tpm, 'AI-8.staff').brief ?? '';
     const old = brief.replace('/brief-1.html', '/brief-9.html');

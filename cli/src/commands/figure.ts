@@ -361,7 +361,7 @@ export function figureEmbed(ctx: Context, file: string, options: FigureEmbedOpti
 }
 
 /**
- * 図の元の file みな（下書きの図は *.draft と *.json、ほかは JSON）の hash（sha256 の 16 進）。file の名の順に並べ、「名・改行・中身・改行」をつないだ物から取る。
+ * 図の元の file 全て（下書きの図は *.draft と *.json、ほかは JSON）の hash（sha256 の 16 進）。file の名の順に並べ、「名・改行・中身・改行」をつないだ物から取る。
  * docs-site/scripts/check-refs.mjs も同じ作り方で SVG の注と比べる（片方を変えたら、もう片方と試験の見本も揃える）。
  */
 export function figureSourceHash(paths: readonly string[]): { names: string[], hash: string } {

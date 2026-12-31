@@ -24,7 +24,7 @@ export function parsePr(url: string): PrRef | undefined {
 
 /**
  * 聞いた 1 回の答え。
- * - passed: みな終わって、落ちた物が無い（total は通った数。cancelled は、そのほかに、後の回に替わった main の workflow の数。上限で切れた回・人が止めた回は failed）。
+ * - passed: 全て終わって、落ちた物が無い（total は通った数。cancelled は、そのほかに、後の回に替わった main の workflow の数。上限で切れた回・人が止めた回は failed）。
  * - failed: 落ちた物がある（ほかがまだ動いていても、分かった時に返す。pending は、まだ動いている数。fresh は、merge から RUN_GRACE_MS の内で、回が作られきっていないかもしれない時）。
  * - pending: まだ終わっていない物がある（behind は、PR の head が、push した branch の先にまだ追いついていない時。done・total は 0）。
  * - none: 見る物（check・workflow の回）が 1 つも付いていない。「通った」ではない。
@@ -142,7 +142,7 @@ function settleStuck(exec: Exec, repo: string, checks: Check[]): Check[] {
 
 /**
  * PR の今の head の commit の check を 1 回見る（`gh pr checks <URL> --json name,bucket,link`）。
- * 数では判じない: 付いている check が、みな終わったかで判じる。gh は、まだの物があると終了コード 8、落ちた物があると 1 で終わるが、JSON は出すので、先に JSON を読む。
+ * 数では判じない: 付いている check が、全て終わったかで判じる。gh は、まだの物があると終了コード 8、落ちた物があると 1 で終わるが、JSON は出すので、先に JSON を読む。
  * 「まだ」の check は、回が終わっていれば job の結びで判じる（settleStuck）。「まだ」の物が在る時だけ、その回ごとに 1 度（回が終わっていれば 2 度）多く聞く。
  */
 export function lookChecks(exec: Exec, pr: PrRef): Look {
@@ -241,7 +241,7 @@ const CANCELLED = 'cancelled';
  * merge した PR の、merge の commit で main に動いた workflow を 1 回見る。
  * - PR の check の回（pull_request の event）は数えない。
  * - workflow ごとに、いちばん新しい回で判じる（落ちた docs を `gh workflow run` で流し直した時は、新しい回を見る）。
- * - merge から RUN_GRACE_MS の間は、回が無くても・在る回がみな終わっていても「まだ」（回が、まだ作られきっていないことがある）。落ちた回は、その間でも返す。
+ * - merge から RUN_GRACE_MS の間は、回が無くても・在る回が全て終わっていても「まだ」（回が、まだ作られきっていないことがある）。落ちた回は、その間でも返す。
  * - 回が 1 つも無いまま RUN_GRACE_MS を過ぎていれば none。
  * - 取り消された回（cancelled）の扱いは judgeRuns。
  */
@@ -266,9 +266,9 @@ export function lookMain(exec: Exec, pr: PrRef, now: Date): Look {
 /**
  * workflow の回の集まりを判じる（main の workflow・tag の push の回）。
  * - workflow ごとに、いちばん新しい回で判じる（落ちた回を `gh workflow run` で流し直した時は、新しい回を見る）。
- * - fresh（回が、まだ作られきっていないかもしれない）の間は、回が無くても・在る回がみな終わっていても「まだ」。落ちた回は、その間でも返す。
+ * - fresh（回が、まだ作られきっていないかもしれない）の間は、回が無くても・在る回が全て終わっていても「まだ」。落ちた回は、その間でも返す。
  * - 回が 1 つも無いまま fresh でなければ none。
- * - 取り消された回（cancelled）は、みな終わってから（fresh でも、動いている回が在る間でもなく）、訳を GitHub に聞いて分ける。取り消された回が無ければ、聞く回数は増えない。
+ * - 取り消された回（cancelled）は、全て終わってから（fresh でも、動いている回が在る間でもなく）、訳を GitHub に聞いて分ける。取り消された回が無ければ、聞く回数は増えない。
  *   - 時間の上限で切れた job が在る: 落ちた（cut に job の名・URL・上限）。
  *   - 人が止めた: 落ちた（stopped）。替わった回と違い、仕事を済ませる後の回が無い。固まった CI を人が止めた回も、この形になる。
  *   - 後の回に替わった: 落ちたにも通ったにも数えず、その数を cancelled に返す。

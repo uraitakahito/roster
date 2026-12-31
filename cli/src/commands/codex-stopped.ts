@@ -81,7 +81,7 @@ export async function reviveStoppedStaff(ctx: Context, options: { wait?: number,
   const lines: string[] = [];
   let members: RoleRecord[];
   try {
-    // 部下の TPM メンバーは自分の班の Staff だけ、Director は組織のみなを起こし直す（t-wr54 の決め事 11）。
+    // 部下の TPM メンバーは自分の班の Staff だけ、Director は組織の全てを起こし直す（t-wr54 の決め事 11）。
     const own = tpmRoleOf(ctx.env) === 'tpm' ? resolve(ctx.project) : undefined;
     members = allRoles(ctx).filter(r => r.role === STAFF && r.cli === 'codex' && r.subject !== undefined && r.address !== undefined && r.key !== options.except && (own === undefined || r.team === undefined || resolve(r.team) === own));
   }

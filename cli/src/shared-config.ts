@@ -18,7 +18,7 @@ export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate',
 
 /**
  * 在れば写す共有の物の名（t-sgnw）。写す元の folders の repo の宣言から来る、持ち主の決まった環境。SHARED_INFRA と違い、無くても写す元を探すのを止めない
- * （ai の小さい repo 1 つが無い・名が替わるだけで、基盤の写しがみな止まらないように。t-sgnw の review-3 の指摘 2）。写す元に無い名は roster start --verbose が出す。
+ * （ai の小さい repo 1 つが無い・名が替わるだけで、基盤の写しが全て止まらないように。t-sgnw の review-3 の指摘 2）。写す元に無い名は roster start --verbose が出す。
  */
 export const OPTIONAL_SHARED_INFRA = ['heptascope', 'actions-stopwatch', 'four-keys', 'openmetadata', 'authzdesk', 'stopwatch-view', 'four-keys-view', 'token-usage-view', 'local-issues', 'local-issues-view'] as const;
 
@@ -50,7 +50,7 @@ const ownersOf = (decls: Record<string, InfraDecl>): string[] =>
 /** 共有の物を宣言する repo の folder の名（--verbose が、一覧に無い名を挙げる時に見る）。 */
 const SHARED_REPOS = ['roster', 'artifact-shelf', 'castlist', 'lightboard', 'message-records'];
 
-/** 写す元: castlist の宛先と、共有の物の宣言をみな持つ folder。 */
+/** 写す元: castlist の宛先と、共有の物の宣言を全て持つ folder。 */
 export interface CopySource {
   dir: string
   /** 写す元の設定の file（出力に書く）。 */
@@ -74,7 +74,7 @@ const below = (home: string, dir: string): boolean => {
 
 /**
  * 写す元を探す: from（roster の repo の在り処の上の folder）から上へ順に見て、自分の設定に castlist の宛先を持ち、
- * 合わせた設定で SHARED_INFRA の名をみな宣言する、いちばん近い folder。上るのは home の 1 つ下まで（home を合わせると、直下の folder をみな読むため）。
+ * 合わせた設定で SHARED_INFRA の名を全て宣言する、いちばん近い folder。上るのは home の 1 つ下まで（home を合わせると、直下の folder を全て読むため）。
  * 途中の設定が読めなければ（壊れた file・集める folder の誤り）、投げずに unreadable を返す（ほかの repo の設定の誤りで roster start を止めない）。
  * compose は folder の合わせ方（roster start は、組織の守りを重ねる org-infra.ts の composeFolderWithOrg を渡す。既定は重ねない合わせ）。
  */

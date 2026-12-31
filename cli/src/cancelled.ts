@@ -83,7 +83,7 @@ export function whyJob(exec: Exec, repo: string, id: number): JobWhy {
   return { state: text.includes(NOT_ACQUIRED) ? 'stranded' : 'unknown' };
 }
 
-/** 回の、いちばん新しい試みの job をみな引く（100 を超えれば頁をめくる）。 */
+/** 回の、いちばん新しい試みの job を全て引く（100 を超えれば頁をめくる）。 */
 function jobsOf(exec: Exec, repo: string, run: number): CancelledJob[] | Unread {
   const jobs: CancelledJob[] = [];
   for (let page = 1; ; page++) {
@@ -98,7 +98,7 @@ function jobsOf(exec: Exec, repo: string, run: number): CancelledJob[] | Unread 
 
 /**
  * 取り消された回の訳を分ける。
- * - 動いた job は、みな読む（後の回に替わった回の中に、先に上限で切れた job が混ざりうる）。1 つでも上限で切れていれば timeout。
+ * - 動いた job は、全て読む（後の回に替わった回の中に、先に上限で切れた job が混ざりうる）。1 つでも上限で切れていれば timeout。
  * - 人が止めた job が在れば stopped（後の回が仕事を済ませるとは言えない。固まった回を人が止めたのかもしれない）。
  * - 動いた job に、訳の分からない物があれば unknown（上限で切れたのではないと言い切れない）。
  * - 動かなかった job は上限で切れえないので、訳の分かる job がまだ無い時だけ、分かるまで読む（docs の公開の形では、待っていた job だけに字が付き、頼る job は空）。

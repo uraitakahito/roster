@@ -104,7 +104,7 @@ export const PASS_TOOLS: ReadonlySet<string> = new Set([
 /** Workflow の script の、agent を cloud で起こす旗（`isolation: 'remote'`）。在れば script を当てる。 */
 const REMOTE_ISOLATION = /isolation['"]?\s*:\s*['"`]remote['"`]/;
 
-/** 入力の字の値をみな（入れ子の JSON の文字列を残らず）。 */
+/** 入力の字の値を全て（入れ子の JSON の文字列を残らず）。 */
 export function inputTexts(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(inputTexts);

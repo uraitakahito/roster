@@ -131,7 +131,7 @@ export function finishTimeline(svg: string, json: FigureJson): string {
   s = s.replace(/(<title>[^<]*) UTC[+-]\d\d:\d\d(<\/title>)/g, (_m, head: string, tail: string) => `${head} ${zone}${tail}`);
   // 日か秒の付いた時刻は、札の幅（Archify が小さい字で決める）に収まるように、補いの字の大きさにする。
   s = s.replace(/(<text [^>]*\btl-time\b[^>]*font-size=")[0-9.]+("[^>]*>(?:\d\d-\d\d |\d\d:\d\d:\d\d<))/g, `$1${SUB_PX}$2`);
-  // みな同じ日の時は、軸の目盛りに日が出ない。
+  // 全て同じ日の時は、軸の目盛りに日が出ない。
   const days = [...new Set([...s.matchAll(/data-timeline-at="\d{4}-(\d\d-\d\d)T/g)].map(m => m[1] ?? ''))];
   const label = days.length === 1 ? `${days[0] ?? ''}（${zone}）` : zone;
   return s.replace(/<g data-timeline-lane=/, lane => `<text x="28" y="92" class="t-muted" font-size="${LABEL_PX}">${label}</text>${lane}`);

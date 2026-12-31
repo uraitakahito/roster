@@ -70,7 +70,7 @@ export function talkStyle(s: string): string {
   return `${s} .a-dashed{stroke-dasharray:5 4}${s} path.a-security{stroke:var(--ng);fill:none}${s} marker .m-security{fill:var(--ng)}`;
 }
 
-/** 置き場所: 補いと線の字を、みな同じ大きさ（整えた後に 10px）に揃える（Archify は長い字だけを小さくするので、箱ごと・線ごとに大きさが混ざる）。1 段だけの図の、下の空きも切る。 */
+/** 置き場所: 補いと線の字を、全て同じ大きさ（整えた後に 10px）に揃える（Archify は長い字だけを小さくするので、箱ごと・線ごとに大きさが混ざる）。1 段だけの図の、下の空きも切る。 */
 export function preparePlaces(svg: string, json: FigureJson): string {
   const [x = 0, y = 0, width = 0, height = 0] = viewBoxOf(svg);
   return svg.replace(/viewBox="[^"]*"/, `viewBox="${x} ${y} ${width} ${Math.min(height, placesHeight(json))}"`).replace(/<text [^>]*(?:data-detail="context"|class="t-edge-)[^>]*>/g, tag => tag.replace(/font-size="[^"]*"/, 'font-size="9"'));

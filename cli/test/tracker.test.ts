@@ -31,7 +31,7 @@ function fake(result: Partial<ExecResult> = {}) {
   return { exec, calls, seen };
 }
 
-/** origin を `https://github.com/example-org/r.git` と答える偽の gh（git remote get-url は calls に数えない）。gh issue の命令は、みなこの repo を -R で名指す（t-24xf）。 */
+/** origin を `https://github.com/example-org/r.git` と答える偽の gh（git remote get-url は calls に数えない）。gh issue の命令は、全てこの repo を -R で名指す（t-24xf）。 */
 function github(result: Partial<ExecResult> = {}) {
   const made = fake(result);
   const exec: Exec = (cmd, args, options) => cmd === 'git' ? { status: 0, stdout: 'https://github.com/example-org/r.git\n', stderr: '' } : made.exec(cmd, args, options);

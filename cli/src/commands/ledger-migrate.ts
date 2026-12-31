@@ -64,7 +64,7 @@ const hashOf = (value: unknown): string => createHash('sha256').update(canonical
 /** hash の表の鍵。 */
 const keyOf = (project: string, n: number): string => `${project}#${n}`;
 
-/** 古い台帳の件をみな読む（project の名・番号の順）。folder を名指せば、退けた incidents.retired/ を読む。 */
+/** 古い台帳の件を全て読む（project の名・番号の順）。folder を名指せば、退けた incidents.retired/ を読む。 */
 function readLegacy(ctx: Context, folder = 'incidents'): Source[] {
   return legacyLedgers(ctx, folder).flatMap((dir) => {
     const state = new State(dir);

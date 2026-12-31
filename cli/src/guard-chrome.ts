@@ -169,7 +169,7 @@ export function chromeLaunch(command: string): ChromeLaunch | undefined {
 
 /**
  * 命令がアプリを直に起こすか（chromeLaunch の見分けを、アプリの表で当てる。local-33）。
- * stops は止める形か（既定はみな）。止めない形（Blender の --help など）は飛ばして、命令の終わりまで見る（後ろの起こしを見落とさない。review-5 の指摘 2）。
+ * stops は止める形か（既定は全て）。止めない形（Blender の --help など）は飛ばして、命令の終わりまで見る（後ろの起こしを見落とさない。review-5 の指摘 2）。
  */
 export function appLaunch(command: string, app: AppSpec, stops: (launch: ChromeLaunch) => boolean = () => true): ChromeLaunch | undefined {
   const hit = (launch: ChromeLaunch): ChromeLaunch | undefined => (stops(launch) ? launch : undefined);

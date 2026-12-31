@@ -91,7 +91,7 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
     expect(g.asked).toEqual([]);
   });
 
-  test('main・tag の回（URL だけ）は、回の job を引き、落ちた job がみな runner の付かない取り消しなら当たる', () => {
+  test('main・tag の回（URL だけ）は、回の job を引き、落ちた job が全て runner の付かない取り消しなら当たる', () => {
     const base = { ...attempts(2), 'api repos/o/r/actions/runs/42': [runJson(2)] };
     const hit = scripted({ ...base, 'api repos/o/r/actions/runs/42/jobs?per_page=100': [ok({ jobs: [doneJob(1, 'test', 'success'), strandedJob(8, 2)] })] });
     const look = lookStranded(hit.exec, REPO, [{ name: 'ci', url: RUN_URL }], NOW);
@@ -101,7 +101,7 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
   });
 
   describe('流し直しの数は、付かない取り消しの 1 続きの中だけで数える（AI-80）', () => {
-    /** 試み 1〜3 が続けて流し直され、みな付かなかった（artifact-shelf#10 の 12-09 17:22〜18:30 の形）。end は試み 3 の終わり（NOW からの分）。 */
+    /** 試み 1〜3 が続けて流し直され、全て付かなかった（artifact-shelf#10 の 12-09 17:22〜18:30 の形）。end は試み 3 の終わり（NOW からの分）。 */
     const chain = (end: number): Times[] => [{ created: end - 68, completed: end - 53 }, { created: end - 52, completed: end - 37 }, { created: end - 15, completed: end }];
     /** PR の check の link から、最後の試みの job を見分けて、その数と GitHub に聞いた命令を返す。 */
     const look = (times: Times[]) => {
@@ -117,7 +117,7 @@ describe('runner の付かない取り消しを見分ける（lookStranded）', 
       expect(r.asked.some(a => a.includes('/attempts/'))).toBe(false);
     });
 
-    test('今の試みが今し方終わり、前の試みも続けて流し直されていれば、今までどおりみな数える（20 で終えた見張りの打ち直し）', () => {
+    test('今の試みが今し方終わり、前の試みも続けて流し直されていれば、今までどおり全て数える（20 で終えた見張りの打ち直し）', () => {
       expect(look(chain(-1)).stranded).toBe(3);
     });
 

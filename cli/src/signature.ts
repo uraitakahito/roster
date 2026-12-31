@@ -123,7 +123,7 @@ export function signatureGuard(ctx: Pick<Context, 'exec' | 'env'>, command: stri
     const fill = isFill ? fillText(ctx, words, call.cwd) : '';
     // 語は行に分けて当てる（`--body=<値>` の値も、行の頭から）。
     // here-document の本文は、命令の字の中のどの命令が受けるかを結び付けられないので、受けうる命令（標準入力から読む・語に命令の置き換えの値が在る
-    // `-m "$(cat <<'EOF' … EOF)"`・名指した file を同じ命令の字の中の redirect で書く）には、みな足す（多めに見る側。review-2 の指摘 1・気になる 2）。
+    // `-m "$(cat <<'EOF' … EOF)"`・名指した file を同じ命令の字の中の redirect で書く）には、全て足す（多めに見る側。review-2 の指摘 1・気になる 2）。
     const written = call.files.some(f => scanned.writes.some(w => resolve(call.cwd, w) === f));
     const inline = [words.map(w => w.replace(/^(--?[A-Za-z][A-Za-z-]*=)/, '$1\n')).join('\n'), ...(stdin || substituted || written ? bodies : [])].join('\n');
     const found = [...new Set([inline, ...files.map(b => b.text ?? ''), fill ?? ''].flatMap(signaturesIn))];

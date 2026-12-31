@@ -21,7 +21,7 @@ describe('withEnv', () => {
     expect(env).toEqual({ PATH: '/bin', ROSTER_STATE: '/s' });
   });
 
-  test('withoutRosterEnv は ROSTER_* をみな抜く', () => {
+  test('withoutRosterEnv は ROSTER_* を全て抜く', () => {
     expect(withoutRosterEnv({ PATH: '/bin', ROSTER_KEY: 'k', ROSTER_STATE: '/s' })).toEqual({ PATH: '/bin' });
   });
 });

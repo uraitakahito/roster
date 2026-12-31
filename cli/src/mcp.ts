@@ -183,7 +183,7 @@ const rulePath = (path: string): string => path.startsWith('~/') ? path : `/${pa
 
 /**
  * guard の settings に足す permissions.deny の並び: 渡す server の `mcp__<名>__<道具>` と、どのメンバーにも、宣言した守る file の Read・Edit。
- * all は宣言みな（守る file は、渡さない server の物も止める）。
+ * all は宣言全て（守る file は、渡さない server の物も止める）。
  */
 export function mcpDenies(servers: Record<string, McpServer>, all: Record<string, McpServer> = servers, guards: Record<string, McpGuard> = {}): string[] {
   const tools = Object.entries(servers).flatMap(([name, s]) => s.deny.map(tool => `mcp__${name}__${tool}`));
@@ -329,7 +329,7 @@ export async function probeMcp(server: McpServer, env: NodeJS.ProcessEnv): Promi
   }
 }
 
-/** 宣言した server をみな確かめる（宣言が無ければ空）。 */
+/** 宣言した server を全て確かめる（宣言が無ければ空）。 */
 export async function probeAll(mcp: Record<string, McpServer>, env: NodeJS.ProcessEnv): Promise<[string, McpProbe][]> {
   return await Promise.all(Object.entries(mcp).map(async ([name, s]): Promise<[string, McpProbe]> => [name, await probeMcp(s, env)]));
 }
@@ -337,7 +337,7 @@ export async function probeAll(mcp: Record<string, McpServer>, env: NodeJS.Proce
 const RULE = '━'.repeat(40);
 
 /**
- * 宣言した MCP の server のうち、つながらない物の警告の枠（みなつながる・宣言が無ければ空）。roster start・roster hello が出す。止めはしない。
+ * 宣言した MCP の server のうち、つながらない物の警告の枠（全てつながる・宣言が無ければ空）。roster start・roster hello が出す。止めはしない。
  * 設定の仕方: 宣言した設定の file・headersHelper・docs の頁を名指す（token の置き場は docs と headersHelper が持つ）。
  */
 export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpProbe][]): string[] {
@@ -361,7 +361,7 @@ export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpP
   ];
 }
 
-/** roster mcp check の出力（行と終了コード。0 みなつながる・宣言が無い、1 つながらない物がある）。 */
+/** roster mcp check の出力（行と終了コード。0 全てつながる・宣言が無い、1 つながらない物がある）。 */
 export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][], skipped: string[] = []): { lines: string[], code: number } {
   if (probes.length === 0 && skipped.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。メンバーに MCP の server を渡していません'], code: 0 };
   const held = skipped.map(name => `${name}: 許したメンバー（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは CEO か DevOps Engineer メンバーの roster mcp check --with-opt-in）`);

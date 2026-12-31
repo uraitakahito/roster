@@ -67,21 +67,21 @@ export interface SideState {
   results: SideResult[]
   /** 子が流している間に見た、1 分の load の最大。 */
   loadMax: number
-  /** みな流し終えた。 */
+  /** 全て流し終えた。 */
   done: boolean
 }
 
-/** 横の列の結果。results は spec の checks の順。wait の結果はみな揃う（流せなかった物は落ちた物として入る）。stop の結果は終わっていた分だけ。 */
+/** 横の列の結果。results は spec の checks の順。wait の結果は全て揃う（流せなかった物は落ちた物として入る）。stop の結果は終わっていた分だけ。 */
 export interface SideOutcome {
   results: SideResult[]
   loadMax?: number
-  /** 途中で止めた・子が居なくなった時の訳（無ければ、みな流し終えた）。 */
+  /** 途中で止めた・子が居なくなった時の訳（無ければ、全て流し終えた）。 */
   cut?: string
 }
 
 /** 起こした横の列。 */
 export interface SideRun {
-  /** みな終わるまで待つ（全体の限りを過ぎたら止める）。 */
+  /** 全て終わるまで待つ（全体の限りを過ぎたら止める）。 */
   wait: () => SideOutcome
   /** 今すぐ group ごと止め、終わっていた分だけを返す。 */
   stop: (why: string) => SideOutcome

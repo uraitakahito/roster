@@ -269,7 +269,7 @@ describe('先の枠（--start）', () => {
     return s;
   };
 
-  test('手で並べた枠をみな読み、間の空き（端が接する枠）に書き、始まりの順に並べる。ほかの行の字は変えない', () => {
+  test('手で並べた枠を全て読み、間の空き（端が接する枠）に書き、始まりの順に並べる。ほかの行の字は変えない', () => {
     const { ctx, file } = queued();
     expect(heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', ...QUEUE, '今の load（1 分）: 3.21']);
     const r = heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 35, start: '2026-12-23T14:25:00Z' }, LOAD);
@@ -583,7 +583,7 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | web-capture | t-x7k2 | capture-deck の cargo test | kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T15:00:00Z', project: 'web-capture', key: 't-x7k2', what: 'capture-deck の cargo test', kinds: ['cargo'], runs: 15, per30: 8, raw: true, holdsPushes: true }]);
     expect(heavyList(ctx, LOAD)[1]).toContain('| kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる');
-    // 前の版の読み手は、欄を「何を」の続きに読み、印はみな読める。
+    // 前の版の読み手は、欄を「何を」の続きに読み、印は全て読める。
     expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 'capture-deck の cargo test | kind=cargo runs=15 per30=8', raw: true, holds: true });
   });
 
@@ -611,7 +611,7 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
     expect(existsSync(file)).toBe(false);
   });
 
-  test('読めない欄の段が在る行は、みな読めない行にする（緩む側に倒さない。review-14 の指摘 3）', () => {
+  test('読めない欄の段が在る行は、全て読めない行にする（緩む側に倒さない。review-14 の指摘 3）', () => {
     const { base, file } = setup();
     mkdirSync(dirname(file), { recursive: true });
     const bad = [

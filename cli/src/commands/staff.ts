@@ -148,7 +148,7 @@ export interface ChangesSince {
   status: string
   /** 短い sha と、文の 1 行目（compare は 250 まで返す）。 */
   commits: string[]
-  /** 間の commit の数（commits が上限で切られても、みなの数）。 */
+  /** 間の commit の数（commits が上限で切られても、全ての数）。 */
   totalCommits: number
   files: { filename: string, additions: number, deletions: number }[]
 }
@@ -323,7 +323,7 @@ export async function launchStaff(ctx: Context, subject: RoleRecord, asks: Revie
   try {
     // 起こす時に渡した頼みを、送った記録に残す（依頼書 1 つに 1 行。判定は依頼書ごとに 1 通で返るので、その返事の先になる）。
     // 返っていない頼みのまま起こし直した時は、新しい行が、元の頼み（前に渡した【ask-review】のうち、いちばん古い物）を返事の先に持つ
-    // （頼みが、前の頼みを閉じる。元の頼みが、返事の無いまま残らない）。頼みの ask は、みな新しい行に替える（判定は、新しい行に返る）。
+    // （頼みが、前の頼みを閉じる。元の頼みが、返事の無いまま残らない）。頼みの ask は、全て新しい行に替える（判定は、新しい行に返る）。
     const spawned = (made: RoleRecord): void => {
       const last = asks.at(-1);
       if (last === undefined) return;
@@ -380,7 +380,7 @@ export interface AskReviewOptions {
  * 状態を `回答待ち(レビュー)` にする。判定は、Staff Engineer メンバーから【review】でじかに届く。レビューは助言で、頼んだメンバーを縛らない。
  */
 export async function askReview(ctx: Context, options: AskReviewOptions): Promise<string[]> {
-  // 判定は必ず返るので、待たない形は無い（PR はみな merge の前に頼むので、「頼まない」も勧めない。t-9ncz の review-1 の指摘 4）。
+  // 判定は必ず返るので、待たない形は無い（PR は全て merge の前に頼むので、「頼まない」も勧めない。t-9ncz の review-1 の指摘 4）。
   const checked = refuseOneway({ command: 'roster ask review', heading: 'ask-review', fields: [options.focus], advice: 'レビューの判定は必ず返ります。返事の要らない字を除いて頼んでください。', needsReply: options.needsReply });
   const self = await sender(ctx);
   notAuditor(self, 'roster ask review');
@@ -441,7 +441,7 @@ export async function askReview(ctx: Context, options: AskReviewOptions): Promis
     markDelivered(ctx, asks, member);
     member.brief = url;
     writeRole(ctx, member);
-    // Staff Engineer メンバーの題は、返っていない頼みをみな数える（新しい頼みと +<残りの数>）。
+    // Staff Engineer メンバーの題は、返っていない頼みを全て数える（新しい頼みと +<残りの数>）。
     out = [asked.note, ...relabelStaff(ctx, member, self.key, [...before, ...asks]), ...await markBrief(ctx, url, asks, previous), ...place, ...copied];
   }
   else {

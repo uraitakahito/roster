@@ -4,7 +4,7 @@
 // 名を作るのは起こす時だけ。後の命令は名簿に書いた宛先を読むので、前の作り（Key だけ）の名で動いている居場所も、そのまま指せる。
 // 居場所は、label `herdr.space`（と `herdr.tab`）を付けた terminal。Herdr.app の窓は、その label を読んで space と tab に並べる。
 // どの core に頼むかは、命令を打った環境（HC_SESSION など）で決まる（hc が読む。roster は渡さない）。
-// core が動いていなければ、hc は初めの命令で core を起こし、その時の環境が terminal みなに渡る。
+// core が動いていなければ、hc は初めの命令で core を起こし、その時の環境が terminal 全てに渡る。
 // だから hc には、残すと決めた変数だけの環境（CORE_ENV）を渡し、打った居場所の印を渡さない。
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';

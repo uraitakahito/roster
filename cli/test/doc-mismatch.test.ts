@@ -44,11 +44,11 @@ describe('on-doc-mismatch の欄', () => {
 describe('repo ごとの決め方: repo の設定 → project の folder の設定 → 既定 report', () => {
   const ORIGINS = { 'roster': 'git@github.com:me/roster.git', 'web': 'https://github.com/me/web', '../ext': 'https://github.com/me/ext.git' };
 
-  test('設定がどこにも無ければ、みな挙げるだけ（既定）', () => {
+  test('設定がどこにも無ければ、全て挙げるだけ（既定）', () => {
     const dir = project({ roster: {}, web: {} });
     const config = composeRolesConfig(dir);
     expect(ruleOf(config, gitWith(dir, ORIGINS), 'me/roster')).toBe('report（既定）');
-    expect(docMismatchLines(config)).toEqual(['文書の食い違い: みな挙げるだけ（既定）']);
+    expect(docMismatchLines(config)).toEqual(['文書の食い違い: 全て挙げるだけ（既定）']);
   });
 
   test('project の folder の値は、folders に書いた ../ の folder にも、集めていない repo にも効く', () => {
@@ -58,7 +58,7 @@ describe('repo ごとの決め方: repo の設定 → project の folder の設�
     expect(ruleOf(config, exec, 'me/ext')).toBe('fix（この folder の設定）');
     expect(ruleOf(config, exec, 'someone/else')).toBe('fix（この folder の設定）');
     expect(ruleOf(config, exec, undefined)).toBe('fix（この folder の設定）');
-    expect(docMismatchLines(config)).toEqual(['文書の食い違い: みな直す（この folder の設定）']);
+    expect(docMismatchLines(config)).toEqual(['文書の食い違い: 全て直す（この folder の設定）']);
   });
 
   test('repo の設定が先に勝つ。origin は git@・https・.git・大文字小文字の違いを見ずに当てる', () => {

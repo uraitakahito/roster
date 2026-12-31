@@ -73,7 +73,7 @@ function lostGuards(was: McpGuards, config: Pick<RolesConfig, 'mcp' | 'mcpGuard'
   });
 }
 
-/** 控えを読む。無い・読めない・形が違う時は、無い時と同じに扱う（控えの誤りで、みなの命令を止めない）。 */
+/** 控えを読む。無い・読めない・形が違う時は、無い時と同じに扱う（控えの誤りで、全ての命令を止めない）。 */
 function readMemo(state: State, file: string): ConfigFoldersMemo {
   try {
     const memo = state.read<unknown>(file);

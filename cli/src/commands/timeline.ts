@@ -234,7 +234,7 @@ ${rows.join('\n')}
  * 件の番号か課題の Key を受け、時系列のページを置いて URL を返す。
  * 番号なら、引き金のメッセージの前後 minutes 分を拾い、件に URL を結ぶ。引き金が無い件は、出来事がいつかが分からない
  * （件は、出来事のしばらく後に書かれることが多い）ので、その Key の初めから、件を書いた minutes 分後までを拾う。
- * Key なら、その Key の記録をみな拾う。
+ * Key なら、その Key の記録を全て拾う。
  */
 export async function incidentTimeline(ctx: Context, target: string, options: { minutes?: number } = {}): Promise<string[]> {
   const minutes = options.minutes ?? DEFAULT_MINUTES;
@@ -253,7 +253,7 @@ export async function incidentTimeline(ctx: Context, target: string, options: { 
   if (n === undefined) {
     events = collect(ctx, key);
     title = `${key} の時系列`;
-    lead = [`${key} の記録をみな並べた（${events.length} 行）。`];
+    lead = [`${key} の記録を全て並べた（${events.length} 行）。`];
   }
   else {
     incident = requireIncident(ctx, Number(n));

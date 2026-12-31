@@ -142,7 +142,7 @@ describe('TPM メンバーの側の片付け（reviveStoppedStaff）', () => {
     expect(readIncidents(s.tpm)).toHaveLength(1);
   });
 
-  test('止まっていない・渡した頼みが無い（みな返った）・メンバーの session からは、何もしない', async () => {
+  test('止まっていない・渡した頼みが無い（全て返った）・メンバーの session からは、何もしない', async () => {
     const running = await stage([...STOPPED, started('2026-12-24T02:00:00Z')]);
     expect(await reviveStoppedStaff(running.tpm, { wait: 0 })).toEqual([]);
     expect(requireRole(running.tpm, 'AI-8.staff').address).toBe('file:2');
@@ -208,7 +208,7 @@ describe('roster ask review（居るメンバーへ渡す前）', () => {
     const queued = await askReview(busy.se, { url: await busy.put(), wait: 0 });
     expect(queued.some(l => l.includes('閉じた'))).toBe(false);
     expect(requireRole(busy.tpm, 'AI-8.staff')).toMatchObject({ address: 'file:2', cli: 'codex' });
-    // みな返った後の次の頼みは、Claude Code で起こし直したメンバーへ。
+    // 全て返った後の次の頼みは、Claude Code で起こし直したメンバーへ。
     const idle = await stage([codexLimit('2026-12-23T20:06:40Z', 85, 76), done('2026-12-23T20:10:00Z')]);
     for (const r of readReviews(idle.tpm)) idle.tpm.state.write(`reviews/${r.n}.jsonc`, { ...r, verdict: 'ok' });
     const out = await askReview(idle.se, { url: await idle.put(), wait: 0 });

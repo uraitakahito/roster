@@ -94,7 +94,7 @@ export function legacyEnvNotice(env: NodeJS.ProcessEnv): string[] {
   ];
 }
 
-/** env から roster の環境変数をみな抜いた物（試験が起こす roster に、試験を流すメンバーの居場所の物を渡さないため）。 */
+/** env から roster の環境変数を全て抜いた物（試験が起こす roster に、試験を流すメンバーの居場所の物を渡さないため）。 */
 export const withoutRosterEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => withEnv(env, Object.fromEntries(ENV_NAMES.map(name => [name, undefined])));
 
 /**

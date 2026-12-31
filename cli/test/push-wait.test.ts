@@ -126,7 +126,7 @@ describe('push を待たせる枠', () => {
     expect(holdingSlots(permits, 't-me', now)).toEqual([hold]);
     // Key がそのまま合う時だけ自分。分けた課題の repo のメンバー（<課題の Key>.<名>）は、課題の Key の枠で待つ。
     expect(holdingSlots([slot({ key: 't-me' })], 't-me.web', now)).toHaveLength(1);
-    // Key の無い TPM メンバーには、みな他人の物。
+    // Key の無い TPM メンバーには、全て他人の物。
     expect(holdingSlots([slot({ key: 't-me' })], undefined, now)).toHaveLength(1);
   });
 });
@@ -309,7 +309,7 @@ describe('待つ輪', () => {
     expect(gate.lines).toEqual(state.printed);
   });
 
-  test('欄の読めない許しの行（runs=1５ など）も飛ばし、読めた印の付いた割り当ては今までどおり待つ（local-32。前は t-mjns 段 2 の review-15 の提案で、読めない行でみなの push を待たせた）', () => {
+  test('欄の読めない許しの行（runs=1５ など）も飛ばし、読めた印の付いた割り当ては今までどおり待つ（local-32。前は t-mjns 段 2 の review-15 の提案で、読めない行で全ての push を待たせた）', () => {
     const { gate, state, writeSlots } = fake();
     writeSlots([slot({})], ['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | p | t-a | cargo test | runs=1５']);
     state.onSleep = () => {

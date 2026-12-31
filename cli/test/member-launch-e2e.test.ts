@@ -6,7 +6,7 @@
 //
 // 実の形の状態の folder: 古い名の .json の file を置き、命令が起こるたびの名替え（state.ts の migrateLegacyJson）が実際に起きる形にする。
 // 設定に MCP の宣言を 1 つ書き、--mcp-config の file を書かせる。
-// 外の口はみな閉じる: NATS・置き場・送った記録・four-keys・callboard の URL を、開いて閉じた 127.0.0.1 の port に向け（castlist は書かない。送らない）、
+// 外の口は全て閉じる: NATS・置き場・送った記録・four-keys・callboard の URL を、開いて閉じた 127.0.0.1 の port に向け（castlist は書かない。送らない）、
 // 状態と控えの folder を一時の folder にする（手元の roster push の cli-test では本物の共有の環境が動いているので、既定の口に戻すと本物に書きうる）。
 //
 // 当たらない物: 本物の Claude Code の旗の読み方（版が上がって旗が変わる など）と、本物の道具（herdr）の居場所の作り。
@@ -199,7 +199,7 @@ describe('メンバーを起こす道を通しで流す（t-3sew）', () => {
     const events = report.steps.map(s => s.event);
     expect(events, detail).toEqual(expect.arrayContaining(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Bash', 'PostToolUse', 'SessionEnd']));
     expect(report.steps.filter(s => s.event === 'PreToolUse').map(s => s.status), detail).toEqual([0]);
-    // 飛ばした物のほかの hook と命令は、みな 0 で終わった（hook の命令の名の崩れ・投げる hook も当てる）。
+    // 飛ばした物のほかの hook と命令は、全て 0 で終わった（hook の命令の名の崩れ・投げる hook も当てる）。
     expect(report.steps.filter(s => s.skipped === undefined && s.status !== 0), detail).toEqual([]);
     expect(report.steps.filter(s => s.skipped === 'async').length, detail).toBeGreaterThan(0);
     // 名乗りが名簿に書かれ、古い名の .json は名を替えられた（実の形の状態の folder で流した）。

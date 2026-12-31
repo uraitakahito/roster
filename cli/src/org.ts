@@ -1,5 +1,5 @@
 // 組織: Director の project（設定の欄 org が真の project）。組織に状態の folder が 1 つ在り、Director・部下の TPM メンバー・
-// そのメンバー・Staff Engineer・Auditor が、みなそれを使う（t-wr54 の PR 3）。部下の project の区切りは、名簿の行の team で持つ。
+// そのメンバー・Staff Engineer・Auditor が、全てそれを使う（t-wr54 の PR 3）。部下の project の区切りは、名簿の行の team で持つ。
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';

@@ -61,11 +61,11 @@ const tip = (sha: string): ExecResult => ({ status: 0, stdout: `${sha}\n`, stder
 const prMember = (answers: Record<string, ExecResult[]>) => member({ 'pr view': [head('new')], 'api': [tip('new')], ...answers });
 
 describe('roster watch pr', () => {
-  test('まだの check が、みな通るまで聞き続け、0 で終わる', async () => {
+  test('まだの check が、全て通るまで聞き続け、0 で終わる', async () => {
     const s = prMember({ 'pr checks': [checks(8, 'pass', 'pending'), checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass', 'skipping')] });
     const r = await watchPr(s.ctx, PR);
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: check 3 つ（1 分 35 秒）'] });
-    // 聞く間は、初めは短く、だんだん空ける。みな終わったのを見た後、間を空けてもう 1 度見てから終える。
+    // 聞く間は、初めは短く、だんだん空ける。全て終わったのを見た後、間を空けてもう 1 度見てから終える。
     expect(s.slept).toEqual([20_000, 30_000, 45_000]);
     expect(s.asked.slice(0, 3)).toEqual([
       `gh pr view ${PR} --json state,headRefOid,headRefName,headRepository,headRepositoryOwner`,
@@ -138,7 +138,7 @@ describe('roster watch pr', () => {
     expect(denied.slept).toEqual([]);
   });
 
-  test('1 度「みな終わった」を見ても、次に check が増えていれば（遅れて付く check）、待ち続ける', async () => {
+  test('1 度「全て終わった」を見ても、次に check が増えていれば（遅れて付く check）、待ち続ける', async () => {
     const s = prMember({ 'pr checks': [checks(0, 'pass'), checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
     const r = await watchPr(s.ctx, PR);
     expect(r.lines[0]).toMatch(/^通った: check 2 つ/);
@@ -162,7 +162,7 @@ describe('roster watch pr', () => {
     expect(s.records()[0]).toMatchObject({ result: 'timeout', code: 20, seconds: 180 });
   });
 
-  test('みな終わったのを 1 度見た所で長さを過ぎたら、20 で終わる（字は PR の check の物）', async () => {
+  test('全て終わったのを 1 度見た所で長さを過ぎたら、20 で終わる（字は PR の check の物）', async () => {
     const s = prMember({ 'pr checks': [checks(8, 'pending'), checks(8, 'pending'), checks(0, 'pass')] });
     const r = await watchPr(s.ctx, PR, { timeout: 0.75 });
     expect(r.code).toBe(WATCH_EXIT.timeout);
@@ -363,7 +363,7 @@ describe('roster watch pr（読むだけのメンバー。local-28）', () => {
 });
 
 describe('roster watch main', () => {
-  test('merge の commit の workflow が、みな終わるまで見張る', async () => {
+  test('merge の commit の workflow が、全て終わるまで見張る', async () => {
     const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'success')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'success')])] });
     const r = await watchMain(s.ctx, PR);
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: main の workflow 2 つ（25 秒）'] });
@@ -375,7 +375,7 @@ describe('roster watch main', () => {
   test('merge の直後で回がまだ無い時は「まだ」と見て待ち、作られたら判じる', async () => {
     const s = member({ 'pr view': [merged('2026-11-27T11:59:50Z')], 'run list': [ok([]), ok([]), ok([run('test', 'completed', 'success')])] });
     expect((await watchMain(s.ctx, PR)).code).toBe(WATCH_EXIT.passed);
-    // merge から 2 分の間は、在る回がみな終わっていても「まだ」（回が、まだ作られきっていないことがある）。
+    // merge から 2 分の間は、在る回が全て終わっていても「まだ」（回が、まだ作られきっていないことがある）。
     expect(s.slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(RUN_GRACE_MS - 10_000);
   });
 
@@ -393,7 +393,7 @@ describe('roster watch main', () => {
     expect(r.lines[0]).toMatch(/^まだ: main の workflow 1 つは終わっているが、merge から 2 分の内/);
   });
 
-  test('落ちた workflow が分かっても、ほかがまだ動いている間は待ち、みな終わってから 10 で終わる', async () => {
+  test('落ちた workflow が分かっても、ほかがまだ動いている間は待ち、全て終わってから 10 で終わる', async () => {
     const s = member({ 'pr view': [merged()], 'run list': [ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')]), ok([run('test', 'in_progress', ''), run('docs', 'completed', 'failure')]), ok([run('test', 'completed', 'success'), run('docs', 'completed', 'failure')])] });
     const r = await watchMain(s.ctx, PR);
     expect(r.code).toBe(WATCH_EXIT.failed);
@@ -473,7 +473,7 @@ describe('lookMain（roster report merged も使う判じ方）', () => {
     expect(look(runs, '2026-11-27T11:00:00Z', T0)).toEqual({ state: 'none' });
   });
 
-  test('merge から 2 分の内は、在る回がみな終わっていても「まだ」。落ちた回は、その間でも返す', () => {
+  test('merge から 2 分の内は、在る回が全て終わっていても「まだ」。落ちた回は、その間でも返す', () => {
     const at = '2026-11-27T12:00:00Z';
     expect(look([run('test', 'completed', 'success')], at, T0 + 60_000)).toEqual({ state: 'pending', done: 1, total: 1 });
     expect(look([run('test', 'completed', 'failure')], at, T0 + 60_000)).toMatchObject({ state: 'failed' });
@@ -499,7 +499,7 @@ describe('lookMain（roster report merged も使う判じ方）', () => {
 describe('lookChecks', () => {
   const pr = parsePr(PR);
   if (pr === undefined) throw new Error('PR の URL を読めない');
-  test('数では判じない: check が 3 つでも 5 つでも、みな終わっていれば「通った」', () => {
+  test('数では判じない: check が 3 つでも 5 つでも、全て終わっていれば「通った」', () => {
     expect(lookChecks(() => checks(0, 'pass', 'pass', 'skipping'), pr)).toEqual({ state: 'passed', total: 3 });
     expect(lookChecks(() => checks(0, 'pass', 'pass', 'pass', 'pass', 'pass'), pr)).toEqual({ state: 'passed', total: 5 });
   });
@@ -667,7 +667,7 @@ describe('lookTag', () => {
 });
 
 describe('roster watch tag', () => {
-  test('落ちた回が分かっても、ほかが動いている間は待ち、みな終わってから 10 で終わる', async () => {
+  test('落ちた回が分かっても、ほかが動いている間は待ち、全て終わってから 10 で終わる', async () => {
     const s = member({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'in_progress', '')]), ok([tagRun('release', 'completed', 'failure'), tagRun('docs', 'completed', 'success')])] });
     const r = await watchTag(s.ctx, 'v2.1.1', { repo: REPO });
     expect(r.code).toBe(WATCH_EXIT.failed);
@@ -675,7 +675,7 @@ describe('roster watch tag', () => {
     expect(s.records()).toEqual([{ at: '2026-11-27T12:00:00.000Z', kind: 'tag', target: 'o/r@v2.1.1', result: 'failed', code: 10, polls: 2, seconds: 20, key: 'AI-41' }]);
   });
 
-  test('みな通ったのを、間を空けて 2 度見てから 0 で終わる', async () => {
+  test('全て通ったのを、間を空けて 2 度見てから 0 で終わる', async () => {
     const s = member({ 'api': [tagSha()], 'run list': [ok([tagRun('release', 'in_progress', ''), tagRun('docs', 'completed', 'success')]), ok([tagRun('release', 'completed', 'success'), tagRun('docs', 'completed', 'success')])] });
     const r = await watchTag(s.ctx, 'v2.1.1', { repo: REPO });
     expect(r).toEqual({ code: WATCH_EXIT.passed, lines: ['通った: tag の workflow 2 つ（50 秒）'] });

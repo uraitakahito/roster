@@ -1,6 +1,6 @@
 // レビューのメンバー（Staff Engineer メンバー）の手元の命令を、通す側を並べた表で読む（t-n4j9。監査 audit-2 の R14）。
 // そのメンバーと subagent（/code-review の subagent など。guard は subagent の命令にも効く）が、手元で試験・build・script を流さないため。
-// 止める側を並べる表（試験の名の表）だと、表に無い名・script に包んだ試験がすり抜けるので、通す側を並べ、表に無い物はみな当たりにする。
+// 止める側を並べる表（試験の名の表）だと、表に無い名・script に包んだ試験がすり抜けるので、通す側を並べ、表に無い物は全て当たりにする。
 // 命令は頭を整えない形（scanCommand）で読む: 命令の名の path・頭の代入・前置きの語（env・xargs・time など）を、書いたままの字で見る（review-3 の指摘 3）。
 // 段 1a では止めずに、当たった命令を review-guard.jsonl に記録するだけ。記録を見て表を直してから、段 1b で止める。
 import { scanCommand } from './shell.ts';
@@ -53,7 +53,7 @@ function sedScriptSafe(script: string): boolean {
   return script.split(/[;\n]/).map(part => part.trim()).filter(part => part !== '').every(part => SED_SAFE.test(part));
 }
 
-/** sed の引数が、書き替え（-i）を持たず、命令の字がみな読むだけの形か。 */
+/** sed の引数が、書き替え（-i）を持たず、命令の字が全て読むだけの形か。 */
 function sedSafe(args: string[]): boolean {
   // GNU の -i と、BSD（macOS）の -I（どちらも file を書き替える。review-6 の指摘 1）。
   if (args.some(a => /^(?:--in-place(?:=.*)?|-[a-zA-Z]*[iI].*)$/.test(a))) return false;

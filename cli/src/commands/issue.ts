@@ -127,7 +127,7 @@ const SKIP_TEXT: Record<StartSkip, string> = { started: 'もう進行中', done:
 
 /**
  * start の結果の 1 行（出さない時は undefined）。assign は roster assign の中（もう進行中・状態を持たない道具は出さない）、
- * run と dry は roster issue start（名指した課題はみな 1 行を出す）。
+ * run と dry は roster issue start（名指した課題は全て 1 行を出す）。
  */
 function startLine(key: string, r: StartResult, mode: 'assign' | 'run' | 'dry'): string | undefined {
   const from = r.from || '状態なし';
@@ -208,7 +208,7 @@ export async function closeIssue(ctx: Context, key: string): Promise<CloseOutcom
   }
 }
 
-/** 課題を済みにする（TPM メンバー）。【end】で閉じられなかった課題の打ち直しに使う。名指した課題はみな 1 行を出す。 */
+/** 課題を済みにする（TPM メンバー）。【end】で閉じられなかった課題の打ち直しに使う。名指した課題は全て 1 行を出す。 */
 export async function issueClose(ctx: Context, keys: string[]): Promise<string[]> {
   requireTpmSide(ctx, 'roster issue close');
   if (keys.length === 0) throw new TpmError('課題の Key を 1 つ以上書いてください');
@@ -224,7 +224,7 @@ export async function issueClose(ctx: Context, keys: string[]): Promise<string[]
 
 /** roster issue start の旗。 */
 export interface IssueStartOptions {
-  /** 名簿で動いているメンバー（【dismiss】を受けていない）の課題をみな見る。 */
+  /** 名簿で動いているメンバー（【dismiss】を受けていない）の課題を全て見る。 */
   active?: boolean
   /** 状態を読むだけで替えない。 */
   dryRun?: boolean

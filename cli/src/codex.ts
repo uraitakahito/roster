@@ -131,7 +131,7 @@ export const CODEX_OFF = [
 
 /**
  * codex の引数。頭に、いつも切る機能の旗（CODEX_OFF）を付ける。
- * 付けるのは runCodex だけ（roster が codex を呼ぶ所は、みな runCodex を通る。旗の付け忘れた呼びを書けない形にする。試験が src を見る）。
+ * 付けるのは runCodex だけ（roster が codex を呼ぶ所は、全て runCodex を通る。旗の付け忘れた呼びを書けない形にする。試験が src を見る）。
  */
 export const codexCall = (rest: string[]): string[] => [...CODEX_OFF.flatMap(name => ['--disable', name]), ...rest];
 
@@ -147,7 +147,7 @@ const toml = (text: string): string => JSON.stringify(text);
 export interface CodexLaunch {
   /** 囲いの中から書ける folder（自分の場所のほか）。roster の命令が書く所: 状態の folder・台帳・ページの控え。 */
   writable: string[]
-  /** 置き場の設定に在る MCP の server の名。みな外す（メンバーには渡さない）。 */
+  /** 置き場の設定に在る MCP の server の名。全て外す（メンバーには渡さない）。 */
   mcp: string[]
   /** メンバーに渡す環境変数（run-role.ts の codexEnv）。名が絞りに当たる roster の変数を、ここから渡し直す。 */
   env: NodeJS.ProcessEnv

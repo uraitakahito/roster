@@ -48,7 +48,7 @@ describe('入口の確かめ', () => {
   const home = (states: Record<string, string>): string => JSON.stringify({ services: Object.entries(states).map(([id, state]) => ({ id, status: { state, ...(state === 'up' ? { version: '1.0.0' } : {}) } })) });
   const UP = { 'castlist': 'up', 'artifact-shelf': 'up', 'message-records': 'up' };
 
-  test('lightboard: /api/home の必ず要る 3 つがみな up で通る（任意の actions-stopwatch は unset・down でも通す）', () => {
+  test('lightboard: /api/home の必ず要る 3 つが全て up で通る（任意の actions-stopwatch は unset・down でも通す）', () => {
     const pass = BOARDS.lightboard.entrance.pass;
     expect(BOARDS.lightboard.entrance.path).toBe('/api/home');
     expect(pass({ status: 200, body: home({ ...UP, 'actions-stopwatch': 'up' }) })).toBe(true);

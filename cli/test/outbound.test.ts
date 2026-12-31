@@ -248,7 +248,7 @@ describe('guard の外へ出す字の分', () => {
     expect((await outboundGuard(c, 'gh pr create -R example-user/r --body local-9', dir, 'software-engineer')).allow).toBe(false);
   });
 
-  test('local-issues が応えない時は、外へ出る命令をみな止め、訳と直し方を出す。git commit は止めない', async () => {
+  test('local-issues が応えない時は、外へ出る命令を全て止め、訳と直し方を出す。git commit は止めない', async () => {
     const c = ctx(await deadUrl());
     const stopped = await outboundGuard(c, 'gh pr create -R example-user/r --body x', tmp('w'), 'software-engineer');
     expect(stopped.allow).toBe(false);
@@ -430,12 +430,12 @@ describe('roster task allow-owners・owners', () => {
 
   test('応えない時の owners は、外へ出る命令が止まることを出す', async () => {
     const c = ctx(await deadUrl());
-    expect((await ownerStatus(c))[0]).toMatch(/local-issues が応えない（その間、外へ出る命令はみな止まる/);
+    expect((await ownerStatus(c))[0]).toMatch(/local-issues が応えない（その間、外へ出る命令は全て止まる/);
   });
 });
 
 describe('push の分の止めない形（review-32 の提案 5）', () => {
-  test('TPM の素の push は、手元の path・file の remote なら当てない。網の host はみな当てる（review-33）', async () => {
+  test('TPM の素の push は、手元の path・file の remote なら当てない。網の host は全て当てる（review-33）', async () => {
     const c = ctx(await deadUrl());
     const dir = tmp('local');
     execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
@@ -513,7 +513,7 @@ describe('道具の入力の分（AI-119 の段 8・t-24xf）', () => {
     expect(v?.allow).toBe(false);
   });
 
-  test('入れ子の入力の字をみな集める', () => {
+  test('入れ子の入力の字を全て集める', () => {
     expect(inputTexts({ a: 'x', b: [{ c: 'y' }, 1, true, null], d: { e: 'z' } })).toEqual(['x', 'y', 'z']);
   });
 

@@ -643,7 +643,7 @@ export function memberOf(ctx: Context): Member {
   if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }), ...(boss === undefined ? {} : { boss }) };
   if (key !== undefined && role !== undefined) {
     const subject = record?.subject;
-    // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーがみな同じ名になる）。
+    // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーが全て同じ名になる）。
     const from = record !== undefined && isRepoMember(record) ? key : subject ?? key;
     const externalKey = record === undefined ? undefined : outNameOf(ctx, record).externalKey;
     return { prefix: memberPrefix(from, role), role, key, ...(subject === undefined ? {} : { subject }), ...(boss === undefined ? {} : { boss }), ...(externalKey === undefined ? {} : { externalKey }) };
@@ -720,7 +720,7 @@ export type Compaction = { kind: 'found', detail: Record<string, unknown> } | { 
 /**
  * 写しの、位置 from から until の前までに書かれた、初めの圧縮の印（`type` が system で `subtype` が compact_boundary の行）の欄を読む:
  * 自動か人か（trigger）・圧縮の前と後の長さ（preTokens・postTokens）。
- * Claude Code は、この印を SessionStart（source が compact）の hook がみな返った後に書く（AI-100）。だから hook の時の写しの長さを from に控え、
+ * Claude Code は、この印を SessionStart（source が compact）の hook が全て返った後に書く（AI-100）。だから hook の時の写しの長さを from に控え、
  * その後ろだけを前から読む（前の回の印を取り違えない）。until は次の回の hook の時の長さで、次の回の印を取らないための上限。
  * 開いた fd で file の印と長さを見て、読む末尾を先に決めてから until を聞く（聞いた後に次の回の印が足されても、末尾の後ろなので読まない）。
  * file が控えた物（ino・dev）でない・from より短いなら gone。

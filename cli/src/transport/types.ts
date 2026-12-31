@@ -38,7 +38,7 @@ export interface Runtime {
   list(): Workspace[]
   /** 居場所の UUID → 宛先と題。持たない口もある。 */
   workspacesById?(): Map<string, Workspace>
-  /** その UUID の居場所が、workspacesById の見る範囲に入るか。持たない口は、みな入る（herdr は、今の core の分だけを見る）。 */
+  /** その UUID の居場所が、workspacesById の見る範囲に入るか。持たない口は、全て入る（herdr は、今の core の分だけを見る）。 */
   sees?(uuid: string): boolean
   /** その宛先の居場所が今あるか。道具が答えない時は、無いと決めずに誤りで止まる（在る居場所を、無いとして名簿から消さないため）。 */
   alive(address: string): boolean

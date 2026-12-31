@@ -149,7 +149,7 @@ describe('roster issue start', () => {
     expect(w.tpm.state.lines<TrackerWrite>('tracker.jsonl').filter(l => l.op === 'start')).toEqual([]);
   });
 
-  test('--active は、【dismiss】を受けていないメンバーの課題をみな見る', async () => {
+  test('--active は、【dismiss】を受けていないメンバーの課題を全て見る', async () => {
     const w = await withMembers();
     answerStatus(w, 'AI-8', status('To Do', 'new'));
     answerStatus(w, 'AI-9', status('進行中', 'indeterminate'));

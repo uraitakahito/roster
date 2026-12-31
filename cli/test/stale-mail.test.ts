@@ -139,7 +139,7 @@ describe('届かない頼みの見回り（staleMail）', () => {
 });
 
 describe('見回りの範囲（台帳 #2708 の Director の決め）', () => {
-  test('部下の TPM メンバーは自分の班の行だけを見る。Director は組織のみなを見る。台帳はどちらが見つけても 1 度', async () => {
+  test('部下の TPM メンバーは自分の班の行だけを見る。Director は組織の全てを見る。台帳はどちらが見つけても 1 度', async () => {
     const w = world({ org: true, messages: 'nats' }, {}, {}, { name: 'engineering', handOver: false });
     const aiDir = join(dirname(w.project), 'ai');
     mkdirSync(join(aiDir, '.claude', 'roles'), { recursive: true });

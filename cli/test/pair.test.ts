@@ -1,7 +1,7 @@
 // 対の課題（t-ga44 の plan-7 の案 2・選び A）: Jira・GitHub の共有の課題 1 つに local-issues の対の課題を 1 つ持ち、対の local-N で振る。
 // roster key --pair・assign が対の Key を課題管理の課題に・外へ書く名（名簿に覚える・hello・push の知らせ）・済みの写し（report end・close・refresh）・
 // lost と movedTo・task status の断り・task pair・castlist に送る外へ書く名を、作り物の local-issues（helpers.ts の FakeLocalIssues）と作り物の acli・gh で流す。
-// 本物の 8811・Jira・GitHub には繋がない。値はみな作り物。
+// 本物の 8811・Jira・GitHub には繋がない。値は全て作り物。
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -254,7 +254,7 @@ describe('済みの写し', () => {
     expect(w.localIssues.issues[0]?.status).toBe('done');
   });
 
-  test('refresh は済んでいない対をみな読み直し、親が済んで開いた子を挙げる（済んだ対は読まない）', async () => {
+  test('refresh は済んでいない対を全て読み直し、親が済んで開いた子を挙げる（済んだ対は読まない）', async () => {
     const w = await jiraWorld();
     w.localIssues.add({ title: '作り物の対', status: 'in_progress', counterpart: 'EXAMPLE-1' });
     w.localIssues.add({ title: '作り物の済んだ対', status: 'done', counterpart: 'EXAMPLE-2' });
@@ -320,7 +320,7 @@ describe('roster task status と task pair', () => {
     expect(w.localIssues.sent.filter(s => s.op === 'UpdateIssue')).toHaveLength(1);
   });
 
-  test('task pair --roster は、名簿の Jira・GitHub の課題管理の課題にみな対を作る（2 度目は在る番号）', async () => {
+  test('task pair --roster は、名簿の Jira・GitHub の課題管理の課題に全て対を作る（2 度目は在る番号）', async () => {
     const w = await jiraWorld();
     const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
     writeRole(w.tpm, { ...row, key: 'EXAMPLE-1', issue: 'EXAMPLE-1' });
@@ -331,7 +331,7 @@ describe('roster task status と task pair', () => {
     expect(w.localIssues.issues.map(i => i.counterpart)).toEqual(['EXAMPLE-1']);
   });
 
-  test('task pair --roster: 部下の TPM メンバーは自分の班の行だけに対を作り、ほかの班の Key を 1 行で出す。Director の側はみなの行', async () => {
+  test('task pair --roster: 部下の TPM メンバーは自分の班の行だけに対を作り、ほかの班の Key を 1 行で出す。Director の側は全ての行', async () => {
     const w = await jiraWorld();
     const other = join(w.project, '..', 'example-team');
     const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };

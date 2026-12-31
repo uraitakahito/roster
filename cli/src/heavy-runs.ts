@@ -49,7 +49,7 @@ export interface RunStart {
   /** worktree の根（git の根。git の外なら打った folder）。 */
   worktree: string
   /**
-   * repo（git の共通の folder。同じ repo の worktree はみな同じ）。長さの覚えは worktree でなく repo で引き継ぐ（課題・PR ごとに worktree を切っても初回にしない。
+   * repo（git の共通の folder。同じ repo の worktree は全て同じ）。長さの覚えは worktree でなく repo で引き継ぐ（課題・PR ごとに worktree を切っても初回にしない。
    * DevOps の答え・Director の決め。t-mjns）。前の版の行（無い）は worktree で引く。
    */
   repo?: string
@@ -227,7 +227,7 @@ export const appendRun = (dir: string, now: () => Date, row: RunStart | RunEnd, 
 export interface RunProcs {
   /** その pid の process の始まった時刻の字。居なければ undefined。 */
   startedAt(pid: number): string | undefined
-  /** みなの process（1 つの写し）。ps が落ちた時は undefined。止めきれなかった回の残りを見るのに使う（無ければ、残りは居ると読む。締まる側）。 */
+  /** 全ての process（1 つの写し）。ps が落ちた時は undefined。止めきれなかった回の残りを見るのに使う（無ければ、残りは居ると読む。締まる側）。 */
   list?(): ProcRow[] | undefined
   /** process group の中の pid（照会が落ちた時は undefined）。照会できなかった group の残りを見るのに使う（無ければ居ると読む）。 */
   group?(pgid: number): number[] | undefined

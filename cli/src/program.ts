@@ -268,15 +268,15 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   };
   const notMine: [string, string] = ['--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて見張る（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、状態の合わない PR は、見張らずに 1 で終わる）'];
   const timeout = (kind: keyof typeof WATCH_MINUTES): [string, string] => ['--timeout <分>', `見張る長さ（単位は分。秒ではない。既定は ${WATCH_MINUTES[kind]}、上限は ${MAX_MINUTES}。0 なら、今の様子を 1 回見て、待たずに終わる）`];
-  watching.command('pr <url>').description('PR の今の head の commit の check が、みな終わるまで見張る（数では待たない。落ちた check が 1 つ分かれば、そこで終わる）')
+  watching.command('pr <url>').description('PR の今の head の commit の check が、全て終わるまで見張る（数では待たない。落ちた check が 1 つ分かれば、そこで終わる）')
     .option(timeout('pr')[0], `${timeout('pr')[1].slice(0, -1)}。読むだけのメンバー（Staff Engineer メンバー・Auditor）は、書かなければ 0）`)
     .option(...notMine)
     .action(async (url: string, options: { timeout?: string, notMine?: string }) => watched(await watchPr(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) })));
-  watching.command('main <url>').description('merge した PR の、merge の commit で main に動いた workflow が、みな終わるまで見張る（workflow ごとに、いちばん新しい回で判じる。落ちた物が分かっても、みな終わるまで待つ）')
+  watching.command('main <url>').description('merge した PR の、merge の commit で main に動いた workflow が、全て終わるまで見張る（workflow ごとに、いちばん新しい回で判じる。落ちた物が分かっても、全て終わるまで待つ）')
     .option(...timeout('main'))
     .option(...notMine)
     .action(async (url: string, options: { timeout?: string, notMine?: string }) => watched(await watchMain(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) })));
-  watching.command('tag <tag>').description('tag の push で動いた workflow（release・docs など）が、みな終わるまで見張る（tag の commit の回だけ。判じ方は main と同じ。落ちた物が分かっても、みな終わるまで待つ）')
+  watching.command('tag <tag>').description('tag の push で動いた workflow（release・docs など）が、全て終わるまで見張る（tag の commit の回だけ。判じ方は main と同じ。落ちた物が分かっても、全て終わるまで待つ）')
     .requiredOption('--repo <owner/repo>', 'tag を打った repo')
     .option(...timeout('tag'))
     .action(async (tag: string, options: { repo: string, timeout?: string }) => watched(await watchTag(createContext(), tag, { repo: options.repo, ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }) })));
@@ -295,7 +295,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       if (side !== undefined && side !== 'pr' && side !== 'main') throw new TpmError('side は pr か main にしてください');
       print(watchLog(createContext(), url, { ...(side === undefined ? {} : { side }), ...(options.job === undefined ? {} : { job: Number(options.job) }), ...(options.lines === undefined ? {} : { lines: Number(options.lines) }) }));
     });
-  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → みな通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。方法の旗は、repo が方法をいくつも許す時に要る。終了コード: merge していない 1 断った（旗が要るのに無い時も）・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
+  program.command('ship <url>').description('レビューの後の「PR の CI を待つ → 全て通った時だけ merge → main の workflow を待つ」を 1 つにまとめる（裏で起こして手を止める。待つ前と merge の直前に roster pr merge と同じ確かめを通す。方法の旗は、repo が方法をいくつも許す時に要る。終了コード: merge していない 1 断った（旗が要るのに無い時も）・10 CI が落ちた・20 長さを過ぎた・30 check が付いていない／merge した 0 main も通った・11 main が落ちた・12 main を見張れない・21 main が長さを過ぎた・31 main の workflow が無い／13 merge したか分からない）')
     .option('--timeout <分>', `全体の長さ（単位は分。秒ではない。既定は ${WATCH_MINUTES.ship}、上限は ${MAX_MINUTES}。PR の CI はそのうち ${WATCH_MINUTES.pr} 分まで、main の workflow は残りの全部）`)
     .option('--merge', 'merge の commit を作る')
     .option('--squash', 'squash して merge する')
@@ -305,7 +305,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const method = methodOf(options);
       watched(await ship(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(method === undefined ? {} : { method }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) }));
     });
-  program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）をみな流し、みな通った時だけ、確かめた commit を origin の同じ名の branch へ push する。確かめの受ける CARGO_TARGET_DIR が worktree の外を指す時は、外を指す初めの確かめの直前（待ちの後）に追われた file（submodule の中も）をみな touch する（共有の target の作り済みを使わせないため）。確かめ 1 つの前ごとに、cargo・vitest の確かめなら同じ種のほかの物が 1 本でも流れているか、1 分の load が 40 以上か、push を待たせる印の付いた他人の割り当てが始まっていれば、30 秒おきに見直して待つ。cargo・vitest・Playwright・image の build の確かめの回は roster heavy runs の記録にも残す（待つ行は 1 行ずつ出す。待ちは合わせて 60 分まで）（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない）・20 待ちの上限を過ぎた（push していない。打ち直す））')
+  program.command('push').description('repo に宣言した確かめ（push する commit の .claude/roles/config.jsonc の push の欄。branch が一覧を変えていれば、main と分かれた所からの差を出す）を全て流し、全て通った時だけ、確かめた commit を origin の同じ名の branch へ push する。確かめの受ける CARGO_TARGET_DIR が worktree の外を指す時は、外を指す初めの確かめの直前（待ちの後）に追われた file（submodule の中も）を全て touch する（共有の target の作り済みを使わせないため）。確かめ 1 つの前ごとに、cargo・vitest の確かめなら同じ種のほかの物が 1 本でも流れているか、1 分の load が 40 以上か、push を待たせる印の付いた他人の割り当てが始まっていれば、30 秒おきに見直して待つ。cargo・vitest・Playwright・image の build の確かめの回は roster heavy runs の記録にも残す（待つ行は 1 行ずつ出す。待ちは合わせて 60 分まで）（裏で起こして手を止める。終了コード: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない）・20 待ちの上限を過ぎた（push していない。打ち直す））')
     .option('--tag <tag>', 'release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）')
     .option('--force-with-lease', 'rebase した branch を、remote が動いていない時だけ上書きする（--force は受けない）')
     .option('--no-checks <訳>', 'push する commit に確かめの宣言が無い時に、確かめを流さずに push する訳（push する commit に宣言があれば断る。宣言が足される前に切った branch も断る。メンバーは自分で付けず、roster ask tpm で聞く）')
@@ -321,7 +321,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exit(r.code);
     });
   const task = program.command('task').description('ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場）');
-  task.command('allow-owners <names...>').description('出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（CEO が自分の terminal で打つ。残す名をみな打つ。container exec で local-issues.box の中の口へ送る。session からは guard が止める）')
+  task.command('allow-owners <names...>').description('出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（CEO が自分の terminal で打つ。残す名を全て打つ。container exec で local-issues.box の中の口へ送る。session からは guard が止める）')
     .action(async (names: string[]) => {
       if (rowKeyOf(process.env) !== undefined || insideCli(process.env) !== undefined) {
         print(['断った: roster task allow-owners は、CEO が自分の terminal（Claude Code の外）で打ちます（守りを外す向きの変えを CEO の手に限るため）']);
@@ -351,9 +351,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   task.command('status <key> <status>').description('状態を替える（todo・in_progress・waiting・done。対の課題は正本の Jira・GitHub で替えるので断る）')
     .option('--note <訳>', '読めない印の付いた対の課題を done にする時の訳（本文の終わりに足す）')
     .action(async (key: string, status: string, options: { note?: string }) => print(await taskStatus(createContext(), key, status, options.note)));
-  task.command('pair [key]').description('共有の課題（Jira・GitHub）の対にする（TPM 側だけ）: <Key> --to <local-N> は在る個人の課題を対にし、--roster は名簿の Jira・GitHub の課題管理の課題にみな対を作る')
+  task.command('pair [key]').description('共有の課題（Jira・GitHub）の対にする（TPM 側だけ）: <Key> --to <local-N> は在る個人の課題を対にし、--roster は名簿の Jira・GitHub の課題管理の課題に全て対を作る')
     .option('--to <local-N>', '対にする在る個人の課題')
-    .option('--roster', '名簿の Jira・GitHub の課題管理の課題に、みな対を作る（在れば番号を出す。部下の TPM メンバーは自分の班の行だけ）')
+    .option('--roster', '名簿の Jira・GitHub の課題管理の課題に、全て対を作る（在れば番号を出す。部下の TPM メンバーは自分の班の行だけ）')
     .action(async (key: string | undefined, options: PairOptions) => print(await taskPair(createContext(), key, options)));
   task.command('raise <key>').description('先に始める物として上げる（CEO の手。session からは CEO の言葉を --ceo で写す。guard も止める）')
     .option('--ceo <言葉>', 'CEO の言葉（そのまま）')
@@ -370,7 +370,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
-  program.command('setup').description('新しい環境で、CEO が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 みな在る・1 止まった・10 --check で作る物がある）')
+  program.command('setup').description('新しい環境で、CEO が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 全て在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {
       const r = await setup(createContext(), { check: o.check === true });
@@ -379,7 +379,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     });
 
   const mcp = program.command('mcp').description('メンバーに渡す MCP の server（設定の mcp 欄）');
-  mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 みなつながる・宣言が無い、1 つながらない物がある）')
+  mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 全てつながる・宣言が無い、1 つながらない物がある）')
     .option('--with-opt-in', '許したメンバーにだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。メンバーからは打てない）')
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
@@ -443,7 +443,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   infra.command('adopt [env...]').description('持ち主の DevOps Engineer メンバーが、repo の宣言を組織の設定に取り込む（書く前の控えと記録を残す。local-13）')
     .requiredOption('--from <repo>', '取り込みの元（clone の本体の checkout の folder か、GitHub の owner/repo）')
     .requiredOption('--note <訳>', '取り込む訳（--remove なら、減らすと決めた Director の言葉。組織の無い 1 班の形では CEO の言葉）')
-    .option('--all', '元の環境と mcp の守りを、みな取り込む')
+    .option('--all', '元の環境と mcp の守りを、全て取り込む')
     .option('--remove', '守りを元の宣言に揃える（項を消す・手続きを弱める・元に無い名を消すのも通す）')
     .option('--mcp <名...>', '取り込む mcp の守り（deny・protect）の名')
     .action((env: string[], options: { from: string, note: string, all?: boolean, remove?: boolean, mcp?: string[] }) => print(infraAdopt(createContext(), env, options)));
@@ -476,7 +476,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
     .action(async (key: string) => print(await issueView(createContext(), key)));
   issue.command('start [keys...]').description('TPM メンバーが課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')
-    .option('--active', '名簿で動いているメンバー（【dismiss】を受けていない）の課題をみな見る')
+    .option('--active', '名簿で動いているメンバー（【dismiss】を受けていない）の課題を全て見る')
     .option('--dry-run', '状態を読むだけで替えない（替える課題を並べる）')
     .action(async (keys: string[], options: IssueStartOptions) => print(await issueStart(createContext(), keys, options)));
   issue.command('close <keys...>').description('TPM メンバーが課題を済みにする（roster report end も【end】の時にする。【end】に「課題を閉じられなかった」と載った時の打ち直しに使う）')
@@ -509,8 +509,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--on <相手>', '待ちの相手（ceo＝既定・review はレビューのメンバー・tpm は TPM メンバー。上げた件が決まったら --answered --on tpm）')
     .action(async (urls: string[], options: { waiting?: boolean, answered?: boolean, on?: string }) => print(await pageReply(createContext(), urls, options)));
   page.command('delete [urls...]').description('ページを置き場と控えから消す（TPM メンバーだけ。戻せない。一覧を見せ、--yes で消す）')
-    .option('--key <key>', 'この Key のページをみな消す')
-    .option('--project <name>', 'この project（状態の folder の名）のページを消す。--key が無ければ project のページをみな消す（既定は今の project）')
+    .option('--key <key>', 'この Key のページを全て消す')
+    .option('--project <name>', 'この project（状態の folder の名）のページを消す。--key が無ければ project のページを全て消す（既定は今の project）')
     .option('--yes', '一覧を見せるだけでなく、本当に消す')
     .option('--ceo <言葉>', 'Auditor が置いたページを消す訳（CEO の言葉。記録に残る）')
     // 前の名（C2 より前の名）。help に出さず、--ceo と同じに動く（t-pdu8）。
