@@ -27,7 +27,7 @@ function setup() {
   mkdirSync(join(base, 'project'), { recursive: true });
   mkdirSync(join(root, 'ai'));
   clock.now = at(0);
-  const ctx = { state: { dir: join(base, 'project') }, env: { ROSTER_ROLE: 'devops-engineer' }, project: join(root, 'ai'), now: () => clock.now } as unknown as Context;
+  const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: join(base, 'project') }, env: { ROSTER_ROLE: 'devops-engineer' }, project: join(root, 'ai'), now: () => clock.now } as unknown as Context;
   return { ctx, base };
 }
 

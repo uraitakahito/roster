@@ -35,7 +35,7 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
   clock.now = new Date(NOW);
   takeQueued();
-  const ctx = { state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
+  const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
   const devops = { ...ctx, env: { ROSTER_KEY: 'devops', ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
   return { ctx, devops, base, worktree };
 }

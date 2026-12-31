@@ -20,7 +20,7 @@ function setup(role = 'devops-engineer') {
   const project = join(root, 'engineering');
   mkdirSync(project);
   clock.now = new Date(NOW);
-  const ctx = { state: { dir: state }, env: { ROSTER_ROLE: role }, project, now: () => clock.now } as unknown as Context;
+  const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: state }, env: { ROSTER_ROLE: role }, project, now: () => clock.now } as unknown as Context;
   return { ctx, base };
 }
 

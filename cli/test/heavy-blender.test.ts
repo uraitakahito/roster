@@ -97,7 +97,7 @@ describe('型の表と素の打ち', () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-blender-')));
     mkdirSync(join(root, 'state', 'project'), { recursive: true });
     mkdirSync(join(root, 'wt', '.git'), { recursive: true });
-    const ctx = { state: { dir: join(root, 'state', 'project') }, env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' }, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
+    const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: join(root, 'state', 'project') }, env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' }, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
     const v = heavyGuard(ctx, EXPORT.join(' '), join(root, 'wt'));
     expect(v?.allow).toBe(false);
     expect(v?.allow === false ? v.reason : '').toContain('roster heavy run --');
@@ -151,7 +151,7 @@ describe('roster heavy run の Blender', () => {
     const worktree = join(root, 'designs');
     mkdirSync(worktree);
     writeFileSync(join(worktree, 'CREDITS.md'), '');
-    const ctx = { state: { dir: join(base, 'project') }, env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' }, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
+    const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: join(base, 'project') }, env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' }, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
     return { ctx, base, worktree };
   }
   function fake(worktree: string, stopped?: string) {

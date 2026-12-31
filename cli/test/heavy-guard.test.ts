@@ -17,7 +17,7 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   mkdirSync(join(base, 'project'), { recursive: true });
   const worktree = join(root, 'wt');
   mkdirSync(join(worktree, '.git'), { recursive: true });
-  const ctx = { state: { dir: join(base, 'project') }, env, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
+  const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: join(base, 'project') }, env, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
   return { ctx, base, worktree };
 }
 
