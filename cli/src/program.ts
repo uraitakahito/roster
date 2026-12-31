@@ -383,7 +383,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
 
   const mcp = program.command('mcp').description('メンバーに渡す MCP の server（設定の mcp 欄）');
   mcp.command('check').description('宣言した MCP の server に initialize を送り、つながるかを見る（http の server は headersHelper の header で送り、stdio の server は command を起こして送る。読むだけ。終了コード: 0 全てつながる・宣言が無い、1 つながらない物がある）')
-    .option('--with-opt-in', '許したメンバーにだけ渡す server（optIn）も確かめる（headersHelper・command を動かす。書く利用者で login しうる。メンバーからは打てない）')
+    .option('--with-opt-in', '全ての項を確かめる（許したメンバーにだけ渡す server（optIn）と、打った人の役の限り（roles）の外の項も。headersHelper・command を動かす。書く利用者で login しうる。メンバーからは打てない）')
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
       const role = roleOf(ctx.env);

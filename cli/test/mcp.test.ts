@@ -343,9 +343,22 @@ describe('stdio の server と役の限り（roles。AI-136）', () => {
     symlinkSync(join(root, 'bin', 'real'), join(root, 'bin', 'in'));
     expect(mcpField({ bl: { command: 'bin/in' } }, file).bl?.command).toBe(join(root, 'bin', 'in'));
     expect(mcpField({ bl: { command: 'bin/not-yet' } }, file).bl?.command).toBe(join(root, 'bin', 'not-yet'));
+    // 宛先の無い symlink（その path か親）は断る（後で宛先を作れば外の file を起こせるため。review-7 の提案 2）。
+    symlinkSync(join(dir, `nowhere-${n++}`), join(root, 'bin', 'dangling'));
+    expect(() => mcpField({ bl: { command: 'bin/dangling' } }, file)).toThrow(/宛先の無い symlink があります/);
+    symlinkSync(join(dir, `nowhere-${n++}`), join(root, 'tools'));
+    expect(() => mcpField({ bl: { command: 'tools/s' } }, file)).toThrow(/宛先の無い symlink があります/);
   });
 
   const blender: McpServer = { command: '/r/scripts/blender-mcp', env: { BLENDER_MCP_PORT: '9876' }, deny: ['execute_blender_code_for_cli'], optIn: true, roles: ['visual-designer'] };
+
+  test('touchesProtected: protect の在る stdio の server は、その command を動かす形を止める（見る・直す命令は通す。review-7 の指摘 1）', () => {
+    const guarded: McpServer = { ...blender, protect: ['~/.config/x/pw'] };
+    expect(touchesProtected('/r/scripts/blender-mcp', { guarded })).toBe('blender-mcp');
+    expect(touchesProtected('sh scripts/blender-mcp', { guarded })).toBe('blender-mcp');
+    expect(touchesProtected('shellcheck scripts/blender-mcp', { guarded })).toBeUndefined();
+    expect(touchesProtected('/r/scripts/blender-mcp', { blender })).toBeUndefined();
+  });
 
   test('--mcp-config の stdio の項（command は shell を通らないので引用しない）', () => {
     expect(mcpConfigJson({ blender, om: om() })).toEqual({ mcpServers: {

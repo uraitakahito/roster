@@ -1,7 +1,7 @@
 // メンバーに渡す MCP の server（config.jsonc の mcp 欄）。roster がメンバーを起こすたびに、合わせた設定から Claude Code の MCP の設定の JSON を組み（--mcp-config）、
 // 書く道具を止める deny を guard の settings（--settings）に足す。宣言した server がつながらない時の警告の枠と、確かめ（roster mcp check）もここ。
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { accessSync, constants, existsSync, realpathSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import type { ConfigSource } from './config.ts';
 import type { RoleName } from './protocol.ts';
@@ -79,7 +79,10 @@ const PROTECT = /^(?:~\/|\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\s*]+$/;
 /** 宣言した設定の repo の root（<root>/.claude/roles/config.jsonc）。 */
 const configRoot = (configFile: string): string => dirname(dirname(dirname(configFile)));
 
-/** repo の中の path（.. で外へ出ない・絶対でない）を、絶対の path にする。links なら、在る file の symlink を解いた先も repo の中かを見る（まだ無い file は字だけ）。 */
+/**
+ * repo の中の path（.. で外へ出ない・絶対でない）を、絶対の path にする。links なら、在る file の symlink を解いた先も repo の中かを見て、
+ * 宛先の無い symlink（その path か、root までの親のどれか）は断る（後で宛先を作れば外の file を起こせるため。review-7 の提案 2）。まだ無い file は字だけで見る。
+ */
 function inRepo(value: unknown, field: string, configFile: string, links = false): string {
   if (typeof value !== 'string' || value.trim() === '' || isAbsolute(value)) throw new TpmError(`${configFile} の ${field} は、この repo の root からの path にしてください（絶対の path は書けません）`);
   const root = configRoot(configFile);
@@ -90,7 +93,22 @@ function inRepo(value: unknown, field: string, configFile: string, links = false
     const real = relative(realpathSync(root), realpathSync(path));
     if (real === '' || real === '..' || real.startsWith(`..${sep}`) || isAbsolute(real)) throw new TpmError(`${configFile} の ${field} は、symlink を解いた先も、この repo の中の file にしてください: ${value}`);
   }
+  if (links && !existsSync(path)) {
+    for (let p = path; p !== root && p !== dirname(p); p = dirname(p)) {
+      if (danglingLink(p)) throw new TpmError(`${configFile} の ${field} の path に、宛先の無い symlink があります（${p}）。宛先を repo の中に作ってから書いてください: ${value}`);
+    }
+  }
   return path;
+}
+
+/** 宛先の無い symlink か（lstat は読めるが、たどった先が無い）。 */
+function danglingLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink() && !existsSync(path);
+  }
+  catch {
+    return false;
+  }
 }
 
 /** mcp 欄の項を名ごとに分ける（形の誤りは投げる）。 */
@@ -291,15 +309,16 @@ function runs(words: string[], name: string): boolean {
 }
 
 /**
- * 守る file の名を命令の字のどこかに含むか、守る file を持つ server の headersHelper を動かす命令か（guard が Bash・Monitor の命令に当てる。字を替えれば回れる）。当たった字を返す。
- * headersHelper は動かす形だけを止める（script を直す・見る shellcheck・git add・git show などは通す。review-10 の指摘 1）。
+ * 守る file の名を命令の字のどこかに含むか、守る file を持つ server の headersHelper（stdio の server は command）を動かす命令か（guard が Bash・Monitor の命令に当てる。字を替えれば回れる）。当たった字を返す。
+ * headersHelper・command は動かす形だけを止める（script を直す・見る shellcheck・git add・git show などは通す。review-10 の指摘 1）。
+ * stdio の server の command は、守る file を読んで道具を出すので、Bash から起こすと optIn・roles・deny を回れる（AI-136 の review-7 の指摘 1）。
  */
 export function touchesProtected(command: string, mcp: Record<string, McpServer>, guards: Record<string, McpGuard> = {}): string | undefined {
-  const guarded = Object.values(mcp).filter((s): s is McpHttpServer => (s.protect ?? []).length > 0 && s.headersHelper !== undefined);
+  const guarded = Object.values(mcp).filter(s => (s.protect ?? []).length > 0).map(s => basename(s.command ?? s.headersHelper));
   const file = protectedFiles(mcp, guards).map(p => basename(p)).find(w => command.includes(w));
   if (file !== undefined) return file;
   const commands = splitCommands(command);
-  return guarded.map(s => basename(s.headersHelper)).find(name => commands.some(words => runs(words, name)));
+  return guarded.find(name => commands.some(words => runs(words, name)));
 }
 
 /**
@@ -398,7 +417,8 @@ export async function probeStdio(server: McpStdioServer, env: NodeJS.ProcessEnv,
   }
   let child: ChildProcessWithoutNullStreams;
   try {
-    // 子を group の頭にする（後始末で、子が起こした子孫にも合図を送る）。
+    // 子を group の頭にする（後始末で、子が起こした子孫にも合図を送る）。別の group なので、roster の命令を Ctrl-C で止めると子には合図が届かない
+    // （標準入力が閉じるので、EOF で終わる server は終わる。終わらない server は残りうる。review-7 の提案 4）。
     child = spawn(file, [], { env: { ...env, ...server.env }, stdio: 'pipe', detached: true });
   }
   catch (e) {
