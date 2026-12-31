@@ -1,10 +1,14 @@
 // CPU の割り当ての記録（load-permits.md）と、流した重い命令の記録（heavy-runs.jsonl）を読み書きする 1 つの口（AI-130 の段 9a・9b）。
 // 命令・守り・撮りは、記録をこの口だけで読み書きする（低い関数を直に引かない。eslint.config.mjs が止める）。
 // 口の操作は、操作の名で呼ぶ非同期の物（割り当てを置く・消す、回を始める・終える、人に見せる読み）と、host の記録を同期で読み書きする物（host）の 2 つ。
-// 今の裏は file だけで、動きは口を通す前と同じ。後で、同じ操作の裏に resource-scheduler（CPU の割り当てのサービス）を足す:
-// その時、判じと書きはサービスが持ち、host の記録は、サービスから読めた写し（控え）になる。
+// 非同期の操作の裏は 2 つで、操作のたびに道の印（heavy-path.ts）を読んで選ぶ: 印が無ければ file の裏（手の道。動きは口を通す前と同じ）、
+// 在ればサービスの裏（heavy-service.ts。判じと書きは resource-scheduler が持ち、host の記録は、サービスから読めた写し（控え）になる）。
 import { dropBadLine, givePermit, type Held, type Permit, type PermitResult, readPermits, type Removal, removePermit } from './heavy.ts';
+import { permitsDir } from './heavy.ts';
+import { readPath } from './heavy-path.ts';
 import { appendRun, peekRuns, readRuns, type RunEnd, type Runs, type RunStart, withRuns } from './heavy-runs.ts';
+import { realServiceDeps, type ServiceDeps, serviceRecords } from './heavy-service.ts';
+import type { Context } from './context.ts';
 
 /** 記録の folder を先に渡した形（低い関数の、初めの引数 dir を除いた形）。 */
 type OfDir<F> = F extends (dir: string, ...rest: infer R) => infer T ? (...rest: R) => T : never;
@@ -40,7 +44,8 @@ export interface HeavyRecords {
   /** 割り当てを置く。重なりは裏が判じる（file の裏では、鍵の中で読んで判じる。load と held は file の裏の判じに使う）。 */
   place(ask: PlaceAsk, now: () => Date, load?: () => number, held?: Held): Promise<PermitResult>
   /** Key と始まりの合う割り当てを消す。 */
-  remove(removal: Removal, slot: { key: string, from: number }, now: () => Date, held?: Held): Promise<{ removed: Permit[], bad: string[] }>
+  /** unsure は、サービスの裏で、答えの届かなかった呼びの後に聞き直して「消していない」と返った時（前の呼びが消したかは分からない）。 */
+  remove(removal: Removal, slot: { key: string, from: number }, now: () => Date, held?: Held): Promise<{ removed: Permit[], bad: string[], unsure?: true }>
   /** 読めない行を 1 つ消す（file の裏だけの操作）。 */
   dropBad(line: string): Promise<{ dropped: boolean, bad: string[] }>
   /**
@@ -52,8 +57,11 @@ export interface HeavyRecords {
   end(now: () => Date, row: RunEnd): Promise<void>
 }
 
-/** 記録の folder（permitsDir）の記録を読み書きする口を返す。裏は file。 */
-export function recordsOf(dir: string): HeavyRecords {
+/**
+ * 記録の folder（permitsDir）の記録を読み書きする口を返す。非同期の操作は、呼ぶたびに道の印を読み、手の道なら file の裏、
+ * サービスの道ならサービスの裏へ回す。service は、サービスの裏が使う物（無ければ本物）。
+ */
+export function recordsOf(dir: string, service: Partial<ServiceDeps> = {}): HeavyRecords {
   const host: HostRecords = {
     readPermits: () => readPermits(dir),
     readRuns: () => readRuns(dir),
@@ -62,7 +70,7 @@ export function recordsOf(dir: string): HeavyRecords {
     appendRun: (now, row) => appendRun(dir, now, row),
   };
   // file の裏の操作は、中で待つ物が無い。誤りは、呼び手の await に届く（async の関数なので、投げた誤りは断られた Promise になる）。
-  return {
+  const file: HeavyRecords = {
     host,
     permits: async () => Promise.resolve(host.readPermits()),
     runs: async () => Promise.resolve(host.readRuns()),
@@ -72,4 +80,22 @@ export function recordsOf(dir: string): HeavyRecords {
     begin: async (now, decide) => Promise.resolve(host.withRuns(now, decide)),
     end: async (now, row) => Promise.resolve(host.appendRun(now, row)),
   };
+  // 印は操作のたびに読む（命令の途中で DevOps Engineer メンバーが道を切り替えても、次の操作から新しい道になる）。
+  const back = (): HeavyRecords => {
+    const mark = readPath(dir);
+    return mark === undefined ? file : serviceRecords(dir, mark.url, host, { ...realServiceDeps, ...service });
+  };
+  return {
+    host,
+    permits: async () => back().permits(),
+    runs: async () => back().runs(),
+    place: async (ask, now, load, held) => back().place(ask, now, load, held),
+    remove: async (removal, slot, now, held) => back().remove(removal, slot, now, held),
+    dropBad: async line => back().dropBad(line),
+    begin: async (now, decide) => back().begin(now, decide),
+    end: async (now, row) => back().end(now, row),
+  };
 }
+
+/** 命令の文脈から、記録の口を返す（サービスの裏は、文脈の client を使う。試験は、偽の HTTP を持つ client を文脈に渡す）。 */
+export const recordsFor = (ctx: Pick<Context, 'state' | 'clients'>): HeavyRecords => recordsOf(permitsDir(ctx), { make: url => ctx.clients.resourceScheduler(url) });

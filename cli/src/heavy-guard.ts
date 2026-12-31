@@ -15,7 +15,7 @@ import { type RunStart, slotUse, spentOf } from './heavy-runs.ts';
 import { permitOpen, permitsDir, permitStarted } from './heavy.ts';
 import { keyOf, roleOf } from './self.ts';
 import { scanCommand, SHELLS, shellQuote, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
-import { recordsOf } from './heavy-records.ts';
+import { recordsFor, recordsOf } from './heavy-records.ts';
 
 /** `sh -c` の中を開く深さの上限。 */
 const MAX_DEPTH = 4;
@@ -137,7 +137,7 @@ export async function heavyGuard(ctx: Context, command: string, cwd: string): Pr
     const limited = raw.runs !== undefined || raw.per30 !== undefined;
     try {
       // 数えと行の書き込みは、heavy run と同じく記録の鍵の中の 1 手（2 本が同時に打っても越えない）。
-      const spent = await recordsOf(dir).begin<string[]>(ctx.now, (runs) => {
+      const spent = await recordsFor(ctx).begin<string[]>(ctx.now, (runs) => {
         const use = slotUse(runs, raw, now);
         const over = spentOf(raw, { total: use.total + all.count - 1, window: use.window + all.count - 1 });
         return over.length > 0 ? { rows: [], answer: over } : { rows, answer: [] };

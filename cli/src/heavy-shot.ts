@@ -11,7 +11,7 @@ import { type RunEnd, type RunProcs, running, type RunStart, shortCount, snapPro
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
-import { recordsOf } from './heavy-records.ts';
+import { recordsFor, recordsOf } from './heavy-records.ts';
 
 /** 撮りの数えに要る物（試験で替える）。 */
 export interface ShotDeps {
@@ -100,7 +100,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
   const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsOf(dir).begin<Answer>(ctx.now, (runs) => {
+  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsFor(ctx).begin<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
@@ -205,7 +205,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
 export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): Promise<string | undefined> {
   const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept };
   try {
-    await recordsOf(shot.dir).end(ctx.now, end);
+    await recordsFor(ctx).end(ctx.now, end);
     return undefined;
   }
   catch (e) {

@@ -117,7 +117,7 @@ export function askingJapanese<T extends CanAddMiddleware>(client: T): T {
  * failed は HTTP の誤りの答え（状態の数・訳・ValidationException の fieldList の path）。down は答えの無い物（つながらない・時間切れ）と、2xx なのに本文を読めない答え
  * （読めない 2xx は、その状態の数を status に持つ。形の違う答えを、応えないと見分けるため）。
  */
-export type Sent<O> = { kind: 'ok', out: O } | { kind: 'failed', code: number, message: string, fields: string[] } | { kind: 'down', status?: number };
+export type Sent<O> = { kind: 'ok', out: O } | { kind: 'failed', code: number, message: string, fields: string[], type?: string } | { kind: 'down', status?: number };
 
 /** 送り終えたら閉じる物（生成した client はどれも）。 */
 export interface Closable {
@@ -161,7 +161,7 @@ export async function sendOnce<C extends Closable, O>(make: () => C, send: (clie
     if (code >= 200 && code < 300) return { kind: 'down', status: code };
     const fields = ((e as { fieldList?: { path?: unknown }[] }).fieldList ?? []).map(f => f.path).filter((p): p is string => typeof p === 'string');
     const message = code === 404 && type !== 'NotFound' ? how.outdated : e instanceof Error ? e.message : String(e);
-    return { kind: 'failed', code, message, fields };
+    return { kind: 'failed', code, message, fields, ...(typeof type === 'string' ? { type } : {}) };
   }
   finally {
     client.destroy();

@@ -2960,7 +2960,7 @@ describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断
     const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-guard-state-')));
     const w = world({}, {}, {}, { name: 'web-capture', stateHome });
     const swe = { ...w.role('t-x7k2', 'file:2'), env: { ...w.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
-    // 割り当ての外: 断る（待たずに Promise を真と読むと、ここが通ってしまう）。
+    // 割り当ての外: 断る（待たないと、断りの字が出ず、下の roster heavy run の形も通らない）。
     const stop = await guard(swe, hook('cargo test'));
     expect(stop.allow).toBe(false);
     expect(stop.allow ? '' : stop.reason).toContain('roster heavy run -- cargo test');
