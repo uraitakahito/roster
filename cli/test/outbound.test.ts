@@ -77,6 +77,16 @@ describe('外へ出す命令を読む', () => {
     expect(outboundCalls('git -c a.b=c -C repo commit -m x', '/x', false)[0]?.cwd).toBe('/x/repo');
   });
 
+  test('gh の引数の PR・Issue の URL を的にする。旗の値の URL は的にしない（local-36）', () => {
+    expect(outboundCalls('gh pr edit https://github.com/Example-Org/r/pull/12 --body x', '/x', false)[0]?.repo).toBe('Example-Org/r');
+    expect(outboundCalls('gh pr merge --squash https://github.com/o/r/pull/1', '/x', false)[0]?.repo).toBe('o/r');
+    expect(outboundCalls('gh pr comment 5 --body https://github.com/o/x/pull/9', '/x', false)[0]?.repo).toBeUndefined();
+    expect(outboundCalls('gh issue create --title t --body https://github.com/o/x/issues/1', '/x', false)[0]?.repo).toBeUndefined();
+    expect(outboundCalls('gh pr comment 5 -R o/r --body https://github.com/o/x/pull/9', '/x', false)[0]?.repo).toBe('o/r');
+    expect(outboundCalls('gh pr review --comment https://github.com/o/r/pull/1 -b x', '/x', false)[0]?.repo).toBe('o/r');
+    expect(outboundCalls('gh pr edit --remove-milestone https://github.com/o/r/pull/1', '/x', false)[0]?.repo).toBe('o/r');
+  });
+
   test('字を出すだけの道具・読む命令は見ない', () => {
     expect(outboundCalls('echo gh pr create && grep -n "git commit" x && gh pr view 1 && git log', '/x', true)).toEqual([]);
   });
