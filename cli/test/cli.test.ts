@@ -147,6 +147,20 @@ describe('roster start が出す 1 行', () => {
   });
 });
 
+describe('roster infra run の出力（local-67）', () => {
+  test('子の標準出力は標準出力へ、標準エラーは標準エラーへ分けて渡し、終了コードも渡す（標準出力だけを file に向けても標準エラーの行が混ざらない）', () => {
+    const d = folder(JSON.stringify({ infra: { scratch: { guard: 'free', match: ['scratch-cmd '] } } }));
+    const out = join(d, 'out.txt');
+    const err = join(d, 'err.txt');
+    // 標準出力と標準エラーを別の file に向けて、本物の bin/roster を起こす（段 10 の `export > <file>` と同じ受け方）。
+    const r = spawnSync('sh', ['-c', `${shellQuote(entry)} infra run scratch -- sh -c 'echo "{\\"ok\\":true}"; echo "[1/6] Fetching image" >&2; exit 3' > ${shellQuote(out)} 2> ${shellQuote(err)}`], { cwd: d, encoding: 'utf8', env: env({ ROSTER_PROJECT: d, ROSTER_STATE: mkdirp(join(d, 'state')) }) });
+    expect(r.status).toBe(3);
+    expect(readFileSync(out, 'utf8')).toBe('{"ok":true}\n');
+    expect(readFileSync(err, 'utf8')).toContain('[1/6] Fetching image\n');
+    expect(readFileSync(err, 'utf8')).not.toContain('"ok"');
+  });
+});
+
 describe('直下の folder の設定', () => {
   /** 直下に、設定のある folder（a・b）と、設定の無い folder（c）・見ない folder（.hidden・node_modules）を持つ folder。 */
   const parent = (own: string | null): string => {

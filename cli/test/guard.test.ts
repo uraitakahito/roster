@@ -1470,6 +1470,15 @@ describe('roster infra と roster guard', () => {
     expect(() => infraApprove(w.tpm, 'castlist', { minutes: 30 })).toThrow(/CEO だけ/);
   });
 
+  test('infra run は子の標準出力と標準エラーを分けたまま・字を削らずに返し、終了コードを渡す（local-67）', () => {
+    const w = world({ infra });
+    w.answers.set('container run --rm img export', { status: 3, stdout: '{"rows":[]}\n', stderr: '[1/6] Fetching image\n' });
+    const r = infraRun(devops(w), 'apple-container', ['container', 'run', '--rm', 'img', 'export']);
+    expect(r.stdout).toBe('{"rows":[]}\n');
+    expect(r.stderr).toBe('[1/6] Fetching image\n');
+    expect(r.status).toBe(3);
+  });
+
   test('CEO だけの環境は、infra run でも打てない（どのメンバーも）', () => {
     const w = world({ infra });
     expect(() => infraRun(devops(w), 'castlist', ['container', 'stop', 'castlist'])).toThrow(/CEO が自分の terminal で/);
