@@ -10,7 +10,8 @@ import { dropFileLock } from '../file-lock.ts';
 import { addIncident, ledgerBlocked, type Incident } from '../incidents.ts';
 import { isTpmRole } from '../protocol.ts';
 import { openReviews } from '../reviews.ts';
-import { allRoles, CEO_BOSS, isAlive, isRepoMember, isStaffKey, readRole, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
+import { allRoles, CEO_BOSS, isAlive, isRepoMember, isStaffKey, readRole, relaunchHint, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
+import { shellQuote } from '../shell.ts';
 import { keyOf, rowKeyOf } from '../self.ts';
 import { lastSessionOf } from './castlist.ts';
 import { takeLock } from './usage.ts';
@@ -162,8 +163,9 @@ const scopeOf = (ctx: Context): string => sweepsOrg(ctx) ? 'org' : encodeURIComp
  */
 export async function claudeStopped(ctx: Context, options: { sweep: boolean }): Promise<string[]> {
   if (keyOf(ctx.env) !== undefined) return [];
-  if (ledgerBlocked(ctx) !== undefined) return [];
   try {
+    // 台帳の移しの印を読めない時も、呼んだ命令を止めない（review-5 の指摘 4）。
+    if (ledgerBlocked(ctx) !== undefined) return [];
     return await look(ctx, options);
   }
   catch (e) {
@@ -215,20 +217,26 @@ async function look(ctx: Context, options: { sweep: boolean }): Promise<string[]
         if (told[id] !== undefined) continue;
         // 書いた直後の止まりは、次の回に見る。
         if (f.kind === 'stopped' && now - Date.parse(f.at) < CLAUDE_STOP_GRACE_MS) continue;
-        const facts = factsOf(ctx, l.role, f);
-        let mark = noticed[id];
-        const fresh = mark === undefined;
-        if (mark === undefined) {
-          const incident = addIncident(ctx, { key: l.role.key, source: 'watch', type: 'efficiency', tags: [CLAUDE_LIMIT_TAG], text: facts });
-          written.push(incident);
-          mark = { n: incident.n, key: l.role.key };
-          noticed[id] = mark;
-          ctx.state.write(NOTICED_FILE, noticed);
+        // 1 件の誤りで、ほかの件の知らせと印を失わない。字をみな組んでから台帳と印を書く（review-5 の指摘 1）。
+        try {
+          const facts = factsOf(ctx, l.role, f);
+          const relay = relayOf(ctx, l.role, org, self, id, f);
+          let mark = noticed[id];
+          const fresh = mark === undefined;
+          if (mark === undefined) {
+            const incident = addIncident(ctx, { key: l.role.key, source: 'watch', type: 'efficiency', tags: [CLAUDE_LIMIT_TAG], text: facts });
+            written.push(incident);
+            mark = { n: incident.n, key: l.role.key };
+            noticed[id] = mark;
+            ctx.state.write(NOTICED_FILE, noticed);
+          }
+          told[id] = mark;
+          ctx.state.write(toldFile(scope), told);
+          out.push(`Claude Code の枠: ${facts}${relay}台帳 #${String(mark.n)}${fresh ? '' : '（書き済み）'}`);
         }
-        told[id] = mark;
-        ctx.state.write(toldFile(scope), told);
-        const relay = relayOf(ctx, l.role, org, self, id, facts);
-        out.push(`Claude Code の枠: ${facts}${relay}台帳 #${String(mark.n)}${fresh ? '' : '（書き済み）'}`);
+        catch (e) {
+          out.push(`Claude Code の枠: ${l.role.key} の 1 件を見送った（${e instanceof Error ? e.message : String(e)}）。次の回に見る`);
+        }
       }
     }
     ctx.state.write(NOTICED_FILE, noticed);
@@ -254,8 +262,11 @@ function prune(ctx: Context, marks: Record<string, Mark>, looks: readonly Look[]
   }
 }
 
-/** 秒の epoch の時刻の字。 */
-const isoOf = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(/\.000Z$/, 'Z');
+/** 秒の epoch の時刻の字。Date の範囲の外・数でない物は undefined（review-5 の指摘 1）。 */
+function isoOf(seconds: number): string | undefined {
+  const date = new Date(seconds * 1000);
+  return Number.isFinite(date.getTime()) ? date.toISOString().replace(/\.000Z$/, 'Z') : undefined;
+}
 
 /** 台帳と出力の字: 見た事実・CEO の手・手。 */
 export function factsOf(ctx: Context, role: RoleRecord, f: Finding): string {
@@ -263,12 +274,13 @@ export function factsOf(ctx: Context, role: RoleRecord, f: Finding): string {
   if (f.kind === 'fallback') {
     return `${who} が ${f.at} に model を ${f.from} から ${f.to} へ自分で替えた（「${f.text}」）。指定した model と違う。CEO の手: 決めてください（このまま続けるか、credits を足して指定の model に戻すか）。手: ${handOf(ctx, role)}。`;
   }
+  const resets = f.reason.kind === 'limit' && f.reason.resetsAt !== undefined ? isoOf(f.reason.resetsAt) : undefined;
   const reason = f.reason.kind === 'credits'
     ? 'credits 切れ'
     : f.reason.kind === 'limit'
-      ? `利用の枠（${f.reason.what}）切れ。${f.reason.resetsAt === undefined ? '戻る時刻は記録に無い' : `${isoOf(f.reason.resetsAt)} に戻る`}`
+      ? `利用の枠（${f.reason.what}）切れ。${resets === undefined ? '戻る時刻は記録に無い' : `${resets} に戻る`}`
       : `訳の分からない rate_limit（${f.reason.apiError}）`;
-  const ceo = f.reason.kind === 'limit' && f.reason.resetsAt !== undefined
+  const ceo = resets !== undefined
     ? '戻るまで待つなら要りません。急ぐなら決めてください（credits を足すか、別の model で起こし直すか）'
     : f.reason.kind === 'other'
       ? '決めてください（記録を確かめてから、credits を足すか、別の model で起こし直すか）'
@@ -278,7 +290,12 @@ export function factsOf(ctx: Context, role: RoleRecord, f: Finding): string {
 
 /** 役割ごとの手（打つ人も書く。review-1 の指摘 3・review-2 の指摘 2）。model の名は書かない（CEO の決めを TPM が読んで選ぶ）。 */
 export function handOf(ctx: Context, role: RoleRecord): string {
-  if (isTpmRole(role.role)) return 'CEO に伝える（TPM 側の行を起こし直すのは CEO の roster start。課題の命令では替えない）';
+  if (isTpmRole(role.role)) {
+    // 組織の上の行は CEO の roster start、部下の班の TPM メンバーは Director の roster assign で起こし直す（review-5 の指摘 3）。
+    return role.boss === undefined || role.boss === CEO_BOSS
+      ? `CEO に伝える（組織の上の行は、${relaunchHint(role)}。課題の命令では替えない）`
+      : `CEO に伝え、Director が居場所を確かめる（居場所が消えていれば、${relaunchHint(role)}。課題の命令では替えない）`;
+  }
   if (role.role === 'auditor') return 'CEO に伝える（Auditor を起こし直すのは CEO の roster audit start）';
   const subject = role.subject ?? '';
   if (isStaffKey(role.key)) {
@@ -287,7 +304,7 @@ export function handOf(ctx: Context, role: RoleRecord): string {
     return `班の TPM が roster close ${role.key} → roster assign ${subject} --role staff-engineer（model は設定の staff-engineer の欄。返っていない頼み ${open.map(r => `#${String(r.n)}`).join('・')} を起こし直しが渡し直す）`;
   }
   if (isRepoMember(role)) return `課題の Tech Lead メンバーに伝える（roster notify ${subject}。repo のメンバーを起こし直すのは Tech Lead の roster member）`;
-  const cwd = resolve(role.cwd) === resolve(ctx.project) ? '' : ` --cwd ${role.cwd}`;
+  const cwd = resolve(role.cwd) === resolve(ctx.project) ? '' : ` --cwd ${shellQuote(role.cwd)}`;
   const children = allRoles(ctx).filter(r => r.subject === role.key).map(r => r.key);
   const brief = role.brief === undefined ? '' : `今の依頼書 ${role.brief}・`;
   return [
@@ -301,15 +318,25 @@ export function handOf(ctx: Context, role: RoleRecord): string {
  * もう一方の範囲へ知らせる手（review-1 の指摘 6・review-2 の指摘 1）。もう一方の範囲でまだ出していない時だけ添える。
  * 部下の TPM メンバーからは Director へ、Director からは、行の班の TPM が部下の TPM メンバーの時だけ、その TPM メンバーへ（--no-reply で問いを閉じない）。
  */
-function relayOf(ctx: Context, role: RoleRecord, org: boolean, self: string | undefined, id: string, facts: string): string {
-  const short = facts.split('。')[0] ?? facts;
+function relayOf(ctx: Context, role: RoleRecord, org: boolean, self: string | undefined, id: string, f: Finding): string {
+  const short = shellQuote(summaryOf(role, f));
   if (!org) {
     if (ctx.state.read<Record<string, Mark>>(toldFile('org'))?.[id] !== undefined) return '';
-    return `Director にはまだ出ていない: roster report director "${short}" --no-reply で知らせる。`;
+    return `Director にはまだ出ていない: roster report director ${short} --no-reply で知らせる。`;
   }
   if (isTpmRole(role.role)) return '';
   const tpm = teamTpmOf(ctx, role);
   if (tpm === undefined || tpm.key === self || tpm.role !== 'tpm' || tpm.boss === undefined || tpm.boss === CEO_BOSS) return '';
   if (ctx.state.read<Record<string, Mark>>(toldFile(encodeURIComponent(tpm.key)))?.[id] !== undefined) return '';
-  return `班の TPM（${tpm.key}）にはまだ出ていない: roster instruct ${tpm.key} "${short}" --no-reply で知らせる。`;
+  return `班の TPM（${tpm.key}）にはまだ出ていない: roster instruct ${tpm.key} ${short} --no-reply で知らせる。`;
+}
+
+/**
+ * もう一方へ知らせる本文: 名簿の Key・役割と、見回りが決めた訳だけで組む（会話の記録の字（替わりの字・知らない apiError）は入れない。review-5 の指摘 2）。
+ * 打つ時は shellQuote で 1 つの引数にする。
+ */
+export function summaryOf(role: RoleRecord, f: Finding): string {
+  const what = f.kind === 'fallback' ? 'model が自分で替わった' : f.reason.kind === 'credits' ? 'credits 切れで止まっている' : f.reason.kind === 'limit' ? '利用の枠の切れで止まっている' : '訳の分からない rate_limit で止まっている';
+  const at = Number.isFinite(Date.parse(f.at)) ? new Date(f.at).toISOString() : '時刻は読めない';
+  return `${role.key}（${role.role}）の Claude Code が ${what}（${at}・台帳 tag ${CLAUDE_LIMIT_TAG}）`;
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { claudeStopped, CLAUDE_LIMIT_TAG, findingsOf, handOf, reasonOf, sameModel } from '../src/commands/claude-stopped.ts';
+import { notify } from '../src/commands/messages.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { takeLock } from '../src/commands/usage.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -220,6 +221,67 @@ describe('見回り（claudeStopped）', () => {
   });
 });
 
+describe('誤りと、呼ぶ命令（review-5 の指摘 1・2・5）', () => {
+  test('戻る時刻が Date の範囲の外なら「戻る時刻は記録に無い」にする。週の枠の戻る時刻と CEO の手を書く', async () => {
+    const s = await stage([...BEFORE, weekly(T_STOP, 'u-w', 1e20)]);
+    await claudeStopped(s.tpm, { sweep: true });
+    expect(readIncidents(s.tpm).at(-1)?.text).toContain('利用の枠（weekly）切れ。戻る時刻は記録に無い');
+    s.write([...BEFORE, weekly(T_STOP, 'u-w2', 1798606800)]);
+    await claudeStopped(at(s.tpm, NOW + 10 * MIN), { sweep: true });
+    const text = readIncidents(s.tpm).at(-1)?.text ?? '';
+    expect(text).toContain('利用の枠（weekly）切れ。2026-12-30T05:00:00Z に戻る');
+    expect(text).toContain('CEO の手: 戻るまで待つなら要りません。急ぐなら決めてください（credits を足すか、別の model で起こし直すか）');
+  });
+
+  test('1 件の誤り（頼みの記録が読めない Staff）でも、ほかの件は知らせ、印を書く。読めるようになれば残りを知らせる', async () => {
+    const s = await stage(STOPPED);
+    writeRole(s.tpm, { ...requireRole(s.tpm, 'AI-8'), key: 'AI-8.staff', role: 'staff-engineer', subject: 'AI-8', address: 'file:9' });
+    s.tpm.state.write('file-transport/seats/file-9.jsonc', { address: 'file:9', title: 'staff', command: 'x' });
+    sessionOf(s.tpm, 'AI-8.staff', 'L-staff', [{ sid: 'S-staff', file: transcript(STOPPED) }]);
+    mkdirSync(join(s.tpm.state.dir, 'reviews'), { recursive: true });
+    writeFileSync(join(s.tpm.state.dir, 'reviews', '1.jsonc'), '{ 壊れた');
+    const out = await claudeStopped(s.tpm, { sweep: true });
+    expect(out.find(l => l.startsWith('Claude Code の枠: AI-8（'))).toMatch(/台帳 #\d+$/);
+    expect(out.find(l => l.startsWith('Claude Code の枠: AI-8.staff の 1 件を見送った'))).toBeDefined();
+    expect(limits(s.tpm)).toBe(1);
+    rmSync(join(s.tpm.state.dir, 'reviews', '1.jsonc'));
+    const next = await claudeStopped(at(s.tpm, NOW + 10 * MIN), { sweep: true });
+    expect(next.map(l => l.split('（', 1)[0])).toEqual(['Claude Code の枠: AI-8.staff']);
+    expect(limits(s.tpm)).toBe(2);
+  });
+
+  test('替わりの字に引用符や $ が在っても、もう一方へ知らせる 1 行には入らない', async () => {
+    const w = world({ org: true }, {}, {}, { name: 'engineering', handOver: false });
+    const aiDir = join(dirname(w.project), 'ai');
+    mkdirSync(join(aiDir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(aiDir, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ director: 'engineering', transport: 'file' }));
+    const director = at(w.tpm, NOW);
+    await hello(director, { model: 'claude-opus-5-5', effort: 'medium' });
+    const row = { addDirs: [], model: 'claude-fable-5-2', effort: 'e', permissionMode: 'p' };
+    writeRole(director, { key: 'tpm/ai', role: 'tpm', title: 'ai｜Technical Program Manager', cwd: aiDir, team: aiDir, boss: 'director', ...row });
+    writeRole(director, { key: 'a-1', role: 'software-engineer', title: 'SWE a-1', cwd: aiDir, address: 'file:a-1', boss: 'tpm/ai', ...row });
+    director.state.write('file-transport/seats/file-a-1.jsonc', { address: 'file:a-1', title: 'a-1', command: 'x' });
+    const odd = JSON.stringify({ ...JSON.parse(fallback('2026-12-31T02:45:00.000Z', 'u-fb')) as Record<string, unknown>, content: 'x" ; echo $(id) \' `y`' });
+    sessionOf(director, 'a-1', 'L-a-1', [{ sid: 'S-a-1', file: transcript([...BEFORE, odd]) }]);
+    const ai = at(w.role('tpm/ai', 'file:ai', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: aiDir }), NOW);
+    const [lineOut] = await claudeStopped(ai, { sweep: true });
+    const relay = lineOut?.slice(lineOut.indexOf('Director にはまだ出ていない')) ?? '';
+    expect(relay).toContain('roster report director \'a-1（software-engineer）の Claude Code が model が自分で替わった（2026-12-31T02:45:00.000Z・台帳 tag Claudeの枠）\' --no-reply');
+    expect(relay).not.toContain('$(id)');
+  });
+
+  test('名乗る命令と送る命令から呼ばれ、命令は止まらずに行を出す', async () => {
+    const s = await stage(STOPPED);
+    const lines = await hello(s.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+    expect(lines.some(l => l.startsWith('Claude Code の枠: AI-8（'))).toBe(true);
+    s.write([...STOPPED, reply('2026-12-31T02:40:00.000Z', 'u-2'), credits('2026-12-31T02:50:00.000Z', 'u-stop2')]);
+    const printed: string[] = [];
+    const sent = await notify({ ...at(s.tpm, NOW + 10 * MIN), print: l => void printed.push(...l) }, 'AI-8', { text: '知らせ', noReply: true });
+    expect(sent.some(l => l.startsWith('送った'))).toBe(true);
+    expect(printed.some(l => l.startsWith('Claude Code の枠: AI-8（'))).toBe(true);
+  });
+});
+
 describe('範囲ともう一方への知らせ（部下の TPM と Director）', () => {
   test('部下の TPM は自分の班だけ。台帳はどちらが見つけても 1 度で、範囲ごとに 1 度出る。もう一方へまだ出ていない時だけ知らせる手を添える', async () => {
     const w = world({ org: true }, {}, {}, { name: 'engineering', handOver: false });
@@ -241,13 +303,13 @@ describe('範囲ともう一方への知らせ（部下の TPM と Director）',
     const team = await claudeStopped(ai, { sweep: true });
     expect(team).toHaveLength(1);
     expect(team[0]).toContain('Claude Code の枠: a-1（');
-    expect(team[0]).toContain('Director にはまだ出ていない: roster report director "a-1（software-engineer・指定 claude-fable-5-2）の Claude Code が止まっている: 最後の主会話の行が 2026-12-31T02:30:00.000Z の rate_limit の誤り（credits 切れ" --no-reply で知らせる。');
+    expect(team[0]).toContain('Director にはまだ出ていない: roster report director \'a-1（software-engineer）の Claude Code が credits 切れで止まっている（2026-12-31T02:30:00.000Z・台帳 tag Claudeの枠）\' --no-reply で知らせる。');
     sessionOf(director, 'a-2', 'L-a-2', [{ sid: 'S-a-2', file: transcript(STOPPED) }]);
     const all = await claudeStopped(director, { sweep: true });
     const a1 = all.find(l => l.startsWith('Claude Code の枠: a-1'));
     expect(a1).toMatch(/（書き済み）$/);
     expect(a1).not.toContain('まだ出ていない');
-    expect(all.find(l => l.startsWith('Claude Code の枠: a-2'))).toContain('班の TPM（tpm/ai）にはまだ出ていない: roster instruct tpm/ai "');
+    expect(all.find(l => l.startsWith('Claude Code の枠: a-2'))).toContain('班の TPM（tpm/ai）にはまだ出ていない: roster instruct tpm/ai \'a-2（software-engineer）の Claude Code が credits 切れで止まっている（');
     expect(all.find(l => l.startsWith('Claude Code の枠: a-2'))).toContain('--no-reply で知らせる。');
     // Director 自身の班の行には、下へ知らせる手を添えない。
     expect(all.find(l => l.startsWith('Claude Code の枠: e-1'))).not.toContain('まだ出ていない');
@@ -262,14 +324,15 @@ describe('役割ごとの手（handOf）', () => {
     const s = await stage(BEFORE);
     const base = requireRole(s.tpm, 'AI-8');
     const as = (more: Partial<RoleRecord>): RoleRecord => ({ ...base, ...more });
-    expect(handOf(s.tpm, as({ key: 'tpm/ai', role: 'tpm' }))).toContain('CEO に伝える（TPM 側の行を起こし直すのは CEO の roster start');
+    expect(handOf(s.tpm, as({ key: 'director', role: 'director' }))).toContain('CEO に伝える（組織の上の行は、CEO が roster start で起こし直し');
+    expect(handOf(s.tpm, as({ key: 'tpm/ai', role: 'tpm', boss: 'director', team: '/teams/ai' }))).toBe('CEO に伝え、Director が居場所を確かめる（居場所が消えていれば、Director が roster assign tpm/ai --role tpm --cwd /teams/ai で起こし直し。課題の命令では替えない）');
     expect(handOf(s.tpm, as({ key: 'audit', role: 'auditor' }))).toContain('CEO の roster audit start');
     expect(handOf(s.tpm, as({ key: 'AI-8.web', role: 'software-engineer', subject: 'AI-8' }))).toContain('課題の Tech Lead メンバーに伝える（roster notify AI-8');
     expect(handOf(s.tpm, as({ key: 'AI-8.staff', role: 'staff-engineer', subject: 'AI-8' }))).toBe('返っていないレビューの頼みは無い。次の roster ask review が起こすので、今は手が要らない');
     // 課題に子（Staff・repo のメンバー）が居れば、close がそれらも閉じると添える。起こした folder が project と違えば --cwd を添える。
     writeRole(s.tpm, as({ key: 'AI-8.staff', role: 'staff-engineer', subject: 'AI-8', address: 'file:9' }));
-    const hand = handOf(s.tpm, as({ cwd: '/elsewhere' }));
-    expect(hand).toContain('--cwd /elsewhere');
+    const hand = handOf(s.tpm, as({ cwd: '/else where' }));
+    expect(hand).toContain('--cwd \'/else where\'');
     expect(hand).toContain('（close は AI-8.staff も閉じる）');
     expect(readRole(s.tpm, 'AI-8.staff')).toBeDefined();
   });
