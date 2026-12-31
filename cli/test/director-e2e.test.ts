@@ -149,4 +149,34 @@ describe('組織の通しの流れ', () => {
     expect(w.wire.look('file:2')?.color).toBe('Pink');
     expect(claudeArgs(readRole(w.tpm, 't-vd12')!, '/r').at(-1)).toBe('/visual-designer');
   });
+
+  test('Director は Visual Designer メンバーに、roles に名指した optIn の server だけを許せる。起こす時も役を照らす（AI-136）', async () => {
+    const { w } = org();
+    const config = join(w.project, '.claude', 'roles', 'config.jsonc');
+    mkdirSync(join(w.project, 'scripts'), { recursive: true });
+    const declare = (roles: string[]): void => writeFileSync(config, JSON.stringify({
+      org: true,
+      transport: 'file',
+      mcp: {
+        'blender': { command: 'scripts/blender-mcp', env: { BLENDER_MCP_PORT: '9876' }, optIn: true, roles, deny: ['execute_blender_code_for_cli'] },
+        'om-write': { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/write', optIn: true },
+      },
+    }));
+    declare(['visual-designer']);
+    await hello(w.tpm, TPM);
+    const vd = { role: 'visual-designer', title: '置物のモデル', brief: BRIEF, wait: 0 } as const;
+    // roles の無い項（om-write）と、名をいくつも書いて 1 つでも合わない指定は断る。
+    await expect(assign(w.tpm, 't-vd12', { ...vd, mcp: ['om-write'] })).rejects.toThrow(/--mcp om-write は visual-designer には付けられません（om-write の roles: 無し/);
+    await expect(assign(w.tpm, 't-vd12', { ...vd, mcp: ['blender', 'om-write'] })).rejects.toThrow(/--mcp om-write は visual-designer/);
+    // ほかの役への blender（roles に無い役）も断る。
+    await expect(assign(w.tpm, 't-se12', { role: 'software-engineer', title: 'x', brief: BRIEF, wait: 0, mcp: ['blender'] })).rejects.toThrow(/--mcp blender は software-engineer には付けられません（blender の roles: visual-designer）/);
+    const lines = await assign(w.tpm, 't-vd12', { ...vd, mcp: ['blender'] });
+    expect(lines).toContain('書く MCP: blender（許した。このメンバーにだけ渡す）');
+    expect(readRole(w.tpm, 't-vd12')?.mcp).toEqual(['blender']);
+    const vdRole = w.role('t-vd12', 'file:2');
+    expect(await hello(vdRole)).toContain('書く MCP: blender（TPM メンバーが許した。道具は mcp__<名>__*）');
+    // 設定の roles を狭めると、名簿の許しが残っていても、次に起こす時から渡らない。
+    declare(['software-engineer']);
+    expect(await hello(vdRole)).toContain('書く MCP: blender は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）');
+  });
 });

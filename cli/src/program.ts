@@ -382,8 +382,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     });
 
   const mcp = program.command('mcp').description('メンバーに渡す MCP の server（設定の mcp 欄）');
-  mcp.command('check').description('宣言した MCP の server に、headersHelper の header で initialize を送り、つながるかを見る（読むだけ。終了コード: 0 全てつながる・宣言が無い、1 つながらない物がある）')
-    .option('--with-opt-in', '許したメンバーにだけ渡す server（optIn）の headersHelper も動かして確かめる（書く利用者で login しうる。メンバーからは打てない）')
+  mcp.command('check').description('宣言した MCP の server に initialize を送り、つながるかを見る（http の server は headersHelper の header で送り、stdio の server は command を起こして送る。読むだけ。終了コード: 0 全てつながる・宣言が無い、1 つながらない物がある）')
+    .option('--with-opt-in', '許したメンバーにだけ渡す server（optIn）も確かめる（headersHelper・command を動かす。書く利用者で login しうる。メンバーからは打てない）')
     .action(async (o: { withOptIn?: boolean }) => {
       const ctx = createContext();
       const role = roleOf(ctx.env);
@@ -948,7 +948,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp), orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role)), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp, isTpmRole(record.role) ? undefined : record.role), orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role)), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
     });
 
   return program;

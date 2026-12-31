@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
-import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpWarning, probeAll, probeMcp, redact, runHeadersHelper, memberServers, touchesProtected, writeMcpConfig, type McpServer } from '../src/mcp.ts';
+import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpGuardField, mcpWarning, roleAllows, probeAll, probeMcp, redact, runHeadersHelper, memberServers, touchesProtected, writeMcpConfig, type McpHttpServer, type McpServer } from '../src/mcp.ts';
 import { memberMcp } from '../src/run-role.ts';
 import { migrateLegacyJson, State } from '../src/state.ts';
 
@@ -147,7 +147,7 @@ describe('合わせる（composeRolesConfig の mcp）', () => {
       'glossary': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h' } } },
       'other': { mcp: { om: { url: 'http://127.0.0.1:8808/mcp', headersHelper: 'bin/h' } } },
     });
-    expect(() => composeRolesConfig(project)).toThrow(/mcp\.om を glossary・other が違う url・headersHelper・optIn で宣言/);
+    expect(() => composeRolesConfig(project)).toThrow(/mcp\.om を glossary・other が違う url・headersHelper・command・env・optIn・roles で宣言/);
   });
 
   test('同じ名・同じ url と file なら、deny を足し合わせる', () => {
@@ -169,7 +169,7 @@ describe('合わせる（composeRolesConfig の mcp）', () => {
   });
 });
 
-const om = (over: Partial<McpServer> = {}): McpServer => ({ url: 'http://127.0.0.1:8808/mcp', headersHelper: '/r/g/bin/om h', deny: ['create_entity', 'patch_entity'], ...over });
+const om = (over: Partial<McpHttpServer> = {}): McpHttpServer => ({ url: 'http://127.0.0.1:8808/mcp', headersHelper: '/r/g/bin/om h', deny: ['create_entity', 'patch_entity'], ...over });
 
 describe('Claude Code に渡す物', () => {
   test('--mcp-config の JSON（headersHelper は shell が読むので引用する）と deny の並び', () => {
@@ -271,5 +271,102 @@ describe('警告と roster mcp check', () => {
   test('宣言が無ければ、check は 0 で 1 行', async () => {
     expect(await probeAll({}, {})).toEqual([]);
     expect(mcpCheckLines({}, [])).toEqual({ lines: ['MCP の宣言（config.jsonc の mcp）がありません。メンバーに MCP の server を渡していません'], code: 0 });
+  });
+});
+
+describe('stdio の server と役の限り（roles。AI-136）', () => {
+  test('読む: command は repo の中の path を絶対に、env は名と 1 行の値、roles は役の名', () => {
+    const root = tree({ '': null });
+    const servers = mcpField({ bl: { command: 'scripts/blender-mcp', env: { BLENDER_MCP_HOST: '127.0.0.1', BLENDER_MCP_PORT: '9876' }, optIn: true, roles: ['visual-designer', 'visual-designer'], deny: ['x_for_cli'] } }, configFileIn(root));
+    expect(servers).toEqual({ bl: { command: join(root, 'scripts/blender-mcp'), env: { BLENDER_MCP_HOST: '127.0.0.1', BLENDER_MCP_PORT: '9876' }, deny: ['x_for_cli'], optIn: true, roles: ['visual-designer'] } });
+    expect(mcpField({ bl: { command: 'bin/s' } }, configFileIn(root)).bl).toEqual({ command: join(root, 'bin/s'), env: {}, deny: [] });
+  });
+
+  test.each([
+    [{ bl: { command: 'bin/s', url: 'http://127.0.0.1/mcp' } }, /どちらかだけ/],
+    [{ bl: { command: 'bin/s', headersHelper: 'h' } }, /どちらかだけ/],
+    [{ bl: { command: '/usr/bin/s' } }, /絶対の path は書けません/],
+    [{ bl: { command: '../x/s' } }, /\.\. で外へ出られません/],
+    [{ bl: { command: 'bin/s', env: { lower: 'x' } } }, /env は/],
+    [{ bl: { command: 'bin/s', env: { A: 1 } } }, /env は/],
+    [{ bl: { command: 'bin/s', env: { A: 'x\ny' } } }, /env は/],
+    [{ bl: { command: 'bin/s', env: ['A'] } }, /env は/],
+    [{ bl: { url: 'http://127.0.0.1/mcp', headersHelper: 'h', env: { A: 'x' } } }, /env は、command の在る/],
+    [{ bl: { command: 'bin/s', roles: [] } }, /roles は/],
+    [{ bl: { command: 'bin/s', roles: ['tpm'] } }, /roles は/],
+    [{ bl: { command: 'bin/s', roles: ['staff-engineer'] } }, /roles は/],
+    [{ bl: { command: 'bin/s', roles: 'visual-designer' } }, /roles は/],
+  ])('形が違えば止める: %j', (value, message) => {
+    expect(() => mcpField(value, configFileIn(tree({ '': null })))).toThrow(message);
+  });
+
+  test('守りだけの項は command も無い項だけ（command の在る項は渡す server）', () => {
+    const file = configFileIn(tree({ '': null }));
+    expect(mcpGuardField({ bl: { command: 'bin/s', deny: ['a'] }, g: { deny: ['b'] } }, file)).toEqual({ g: { deny: ['b'] } });
+  });
+
+  test('同じ名を違う command・env・roles で宣言したら止める', () => {
+    for (const other of [{ command: 'bin/t' }, { command: 'bin/s', env: { A: 'y' } }, { command: 'bin/s', roles: ['software-engineer'] }]) {
+      const project = tree({
+        '': { folders: ['a', 'b'] },
+        'a': { mcp: { bl: { command: 'bin/s', env: { A: 'x' }, roles: ['visual-designer'] } } },
+        'b': { mcp: { bl: { env: { A: 'x' }, roles: ['visual-designer'], ...other } } },
+      });
+      expect(() => composeRolesConfig(project)).toThrow(/mcp\.bl を a・b が違う url・headersHelper・command・env・optIn・roles で宣言/);
+    }
+  });
+
+  const blender: McpServer = { command: '/r/scripts/blender-mcp', env: { BLENDER_MCP_PORT: '9876' }, deny: ['execute_blender_code_for_cli'], optIn: true, roles: ['visual-designer'] };
+
+  test('--mcp-config の stdio の項（command は shell を通らないので引用しない）', () => {
+    expect(mcpConfigJson({ blender, om: om() })).toEqual({ mcpServers: {
+      blender: { type: 'stdio', command: '/r/scripts/blender-mcp', args: [], env: { BLENDER_MCP_PORT: '9876' } },
+      om: { type: 'http', url: 'http://127.0.0.1:8808/mcp', headersHelper: '\'/r/g/bin/om h\'' },
+    } });
+  });
+
+  test('memberServers: roles の在る項は、許した名でも、その役の時だけ渡す（起こす時の照らし）。役が合わない許しは missing', () => {
+    const open = om({ roles: ['software-engineer'] });
+    expect(Object.keys(memberServers({ blender, open }, ['blender'], 'visual-designer').servers)).toEqual(['blender']);
+    expect(memberServers({ blender, open }, ['blender'], 'software-engineer')).toEqual({ servers: { open }, missing: ['blender'] });
+    // TPM メンバー（役を渡さない）には、roles の在る項を渡さない。
+    expect(memberServers({ blender, open, read: om() }).servers).toEqual({ read: om() });
+    expect(roleAllows(om(), undefined)).toBe(true);
+    expect(roleAllows(blender, undefined)).toBe(false);
+  });
+
+  test('memberMcp: 名簿の許しが残っていても、役が合わなければ --mcp-config に書かず、deny にも足さない', () => {
+    const state = new State(join(dir, `state-${n++}`));
+    const ok = memberMcp({ mcp: { blender } }, state, 'vd', ['blender'], 'visual-designer');
+    expect(ok.deny).toEqual(['mcp__blender__execute_blender_code_for_cli']);
+    expect(JSON.parse(readFileSync(ok.file ?? '', 'utf8'))).toEqual({ mcpServers: { blender: { type: 'stdio', command: '/r/scripts/blender-mcp', args: [], env: { BLENDER_MCP_PORT: '9876' } } } });
+    const no = memberMcp({ mcp: { blender } }, state, 'swe', ['blender'], 'software-engineer');
+    expect(no).toEqual({ deny: [], missing: ['blender'] });
+  });
+
+  describe('確かめる（probeStdio）', () => {
+    const reply = (line: string): string => script('mcp', `read l\nprintf '%s\\n' '${line}'\nsleep 5`);
+    test('initialize に result で答えれば つながる。env を足して起こす', async () => {
+      const marker = join(dir, `env-${n++}`);
+      const file = script('mcp', `read l\nprintf '%s' "$BLENDER_MCP_PORT" > '${marker}'\nprintf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{}}'\nsleep 5`);
+      expect(await probeMcp({ command: file, env: { BLENDER_MCP_PORT: '9876' }, deny: [] }, {})).toEqual({ ok: true });
+      expect(readFileSync(marker, 'utf8')).toBe('9876');
+    });
+    test('ほかの行を飛ばし、id 1 の答えを読む', async () => {
+      const file = script('mcp', `read l\necho 'log line'\nprintf '%s\\n' '{"jsonrpc":"2.0","method":"x"}' '{"jsonrpc":"2.0","id":1,"result":{}}'\nsleep 5`);
+      expect(await probeMcp({ command: file, env: {}, deny: [] }, {})).toEqual({ ok: true });
+    });
+    test('断り・答える前の終わり・file が無い・実行できない', async () => {
+      expect(await probeMcp({ command: reply('{"jsonrpc":"2.0","id":1,"error":{"message":"no"}}'), env: {}, deny: [] }, {})).toMatchObject({ ok: false, reason: expect.stringMatching(/initialize を断りました: no$/) as string });
+      expect(await probeMcp({ command: script('mcp', 'echo boom >&2\nexit 3'), env: {}, deny: [] }, {})).toMatchObject({ ok: false, reason: expect.stringMatching(/答える前に 3 で終わりました: boom$/) as string });
+      expect(await probeMcp({ command: join(dir, 'nope'), env: {}, deny: [] }, {})).toEqual({ ok: false, reason: `command の file がありません: ${join(dir, 'nope')}` });
+      expect(await probeMcp({ command: script('mcp', 'exit 0', 0o644), env: {}, deny: [] }, {})).toMatchObject({ ok: false, reason: expect.stringMatching(/実行の権限が無い/) as string });
+    });
+  });
+
+  test('警告と check の行は、stdio の server を command で名指す', () => {
+    const lines = mcpWarning({ blender }, [['blender', { ok: false, reason: 'x' }]]);
+    expect(lines.join('\n')).toContain('mcp.blender（command /r/scripts/blender-mcp）');
+    expect(mcpCheckLines({ blender }, [['blender', { ok: true }]]).lines[0]).toBe('blender: つながる（/r/scripts/blender-mcp・止める道具 1）');
   });
 });
