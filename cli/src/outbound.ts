@@ -17,6 +17,7 @@ import { externalHead, outNameOf } from './out-name.ts';
 import { readRole } from './roster.ts';
 import { keyOf } from './self.ts';
 import { splitCommands } from './shell.ts';
+import { pushSignature } from './signature.ts';
 
 /** 外へ出す命令 1 つ。 */
 export interface OutboundCall {
@@ -387,7 +388,7 @@ function remoteUrl(ctx: Pick<Context, 'exec'>, cwd: string, remote: string): str
 }
 
 /** folder の、remote の URL の owner/repo（小文字）。 */
-function remoteRepo(ctx: Pick<Context, 'exec'>, cwd: string, remote = 'origin'): string | undefined {
+export function remoteRepo(ctx: Pick<Context, 'exec'>, cwd: string, remote = 'origin'): string | undefined {
   const r = ctx.exec('git', ['remote', 'get-url', remote], { cwd });
   return r.status === 0 ? repoOf(r.stdout.trim()) : undefined;
 }
@@ -550,9 +551,10 @@ export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'exec'
   const root = line(['rev-parse', '--show-toplevel'], cwd);
   const sha = root === undefined ? undefined : line(['rev-parse', '--verify', '--quiet', 'HEAD'], root);
   if (root === undefined || sha === undefined) return undefined;
-  const refusal = await outboundPush(ctx, root, sha);
-  if (refusal === undefined) return { sha };
+  const outbound = await outboundPush(ctx, root, sha);
   // 個人の課題の番号の branch なら、守りの訳の前に、外へ書く名で作り直す手を出す（t-ga44）。
-  const hint = localBranchHint(ctx, root);
-  return { sha, refusal: hint === undefined ? refusal : `${hint}。${refusal}` };
+  const hint = outbound === undefined ? undefined : localBranchHint(ctx, root);
+  // 公開の repo へ出す commit の文の署名（signature.ts。local-36）。
+  const refusals = [hint === undefined ? outbound : `${hint}。${outbound}`, pushSignature(ctx, root, sha)].filter(r => r !== undefined);
+  return refusals.length === 0 ? { sha } : { sha, refusal: refusals.join('。') };
 }

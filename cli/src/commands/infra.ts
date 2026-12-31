@@ -17,6 +17,7 @@ import { TpmError } from '../skill-sets.ts';
 import { castlistGuard } from './castlist.ts';
 import { mailGuard, settleWaiter } from './mail.ts';
 import { outboundGuard } from '../outbound.ts';
+import { signatureGuard } from '../signature.ts';
 import { outboundToolGuard } from '../outbound-tools.ts';
 import { pagesDir } from './store.ts';
 import { ledgerDir } from '../incidents.ts';
@@ -301,7 +302,9 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
   const mailed = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;
   // 外へ出す字（gh の本文・gh api の書く method・gist・commit の文）を、ローカルの課題に照らす（outbound.ts。AI-119 段 5）。外へ出す命令が無ければ網に出ない。
-  const mail = mailed.allow ? await outboundGuard(ctx, command, cwdOf(stdin), roleOf(ctx.env)) : mailed;
+  const outbound = mailed.allow ? await outboundGuard(ctx, command, cwdOf(stdin), roleOf(ctx.env)) : mailed;
+  // 公開の repo へ出す commit の文と gh の本文の、session の link と署名（signature.ts。local-36）。署名が無ければ網に出ない。
+  const mail = outbound.allow ? signatureGuard(ctx, command, cwdOf(stdin)) : outbound;
   if (!mail.allow) recordGuardStop(ctx, command, mail.reason);
   else if (roleOf(ctx.env) === 'staff-engineer') {
     // 段 1a は止めない: 記録が書けなくても命令は通す（guard の命令は、guard() の中の例外を「止める」に替えるため。review-6 の指摘 3）。
