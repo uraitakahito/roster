@@ -6,7 +6,8 @@
 set -eu
 
 want=1.0.2
-dir="${UV_TOOL_DIR:-$HOME/.local/share/uv/tools}/blender-mcp"
+# uv の tool の置き場（uv tool dir と同じ決め方: UV_TOOL_DIR → XDG_DATA_HOME/uv/tools → ~/.local/share/uv/tools）。
+dir="${UV_TOOL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/uv/tools}/blender-mcp"
 py="$dir/bin/python"
 bin="$dir/bin/blender-mcp"
 
