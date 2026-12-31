@@ -52,6 +52,60 @@ describe('splitCommands', () => {
     expect(splitCommands('sudo$(true) pkill$(true) -f x"$(y)":/d')).toEqual([['true'], ['true'], ['y'], ['pkill', '-f', 'x:/d']]);
     expect(splitCommandsMarked('sudo$(true) pkill$(true) -f x"$(y)":/d')).toEqual([['true'], ['true'], ['y'], ['pkill', '-f', `x${SUBSTITUTED}:/d`]]);
   });
+
+  // 前置きの旗の値・operand を命令の名と読まない（local-68。台帳 #3120。前は sudo -u root pkill の頭を root と読み、pkill の止めが外れた）。
+  test.each<[string, string[]]>([
+    ['sudo -u root pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo -g staff pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo --user root pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo -uroot pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo --user=root pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo -E -u root -- pkill -f x', ['pkill', '-f', 'x']],
+    ['sudo A=1 pkill -f x', ['pkill', '-f', 'x']],
+    ['doas -u root pkill -f x', ['pkill', '-f', 'x']],
+    ['env -u FOO pkill -f x', ['pkill', '-f', 'x']],
+    ['env -C /tmp pkill -f x', ['pkill', '-f', 'x']],
+    ['env --chdir /tmp pkill -f x', ['pkill', '-f', 'x']],
+    ['env -i A=1 -- pkill -f x', ['pkill', '-f', 'x']],
+    ['nice -n 5 pkill -f x', ['pkill', '-f', 'x']],
+    ['nice -5 pkill -f x', ['pkill', '-f', 'x']],
+    ['timeout 10 pkill -f x', ['pkill', '-f', 'x']],
+    ['timeout -s KILL 10 pkill -f x', ['pkill', '-f', 'x']],
+    ['timeout --kill-after=5 10s pkill -f x', ['pkill', '-f', 'x']],
+    ['gtimeout 5 pkill -f x', ['pkill', '-f', 'x']],
+    ['xargs -n 1 pkill -f x', ['pkill', '-f', 'x']],
+    ['xargs -P 4 -I {} pkill -f {}', ['pkill', '-f', '{}']],
+    ['xargs -I{} pkill -f {}', ['pkill', '-f', '{}']],
+    ['exec -a foo pkill -f x', ['pkill', '-f', 'x']],
+    ['time -p pkill -f x', ['pkill', '-f', 'x']],
+    ['caffeinate -i -t 60 pkill -f x', ['pkill', '-f', 'x']],
+    ['stdbuf -o0 -e L pkill -f x', ['pkill', '-f', 'x']],
+    ['arch -arch arm64 pkill -f x', ['pkill', '-f', 'x']],
+    ['nohup pkill -f x', ['pkill', '-f', 'x']],
+    ['builtin exec pkill -f x', ['pkill', '-f', 'x']],
+    ['command exec -a z pkill -f x', ['pkill', '-f', 'x']],
+    // path つきの前置き。
+    ['/usr/bin/env pkill -f x', ['pkill', '-f', 'x']],
+    ['/usr/bin/sudo -u root pkill -f x', ['pkill', '-f', 'x']],
+    // 重ねた前置き。
+    ['sudo -u root env -u X nice -n 3 pkill -f x', ['pkill', '-f', 'x']],
+    ['FOO=1 timeout 60 xargs -n 1 hc send x', ['hc', 'send', 'x']],
+    // env -S の値は命令の字（sh -c と同じに中を読む）。
+    ['env -S "pkill -f x"', ['pkill', '-f', 'x']],
+    ['env -S\'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['env --split-string="hc send x"', ['hc', 'send', 'x']],
+    ['env -u A -S "sudo -u root pkill -f x"', ['pkill', '-f', 'x']],
+    // 在り処を見るだけの command -v・-V は後ろを動かさないので、外さない（前は頭を pkill と読み、止めすぎた）。
+    ['command -v pkill', ['command', '-v', 'pkill']],
+    ['command -V hc', ['command', '-V', 'hc']],
+    ['command -pv pkill', ['command', '-pv', 'pkill']],
+    // 前置きの旗の値が命令の名の字でも、値と読む（前は頭を pkill と読み、止めすぎた）。
+    ['env -u pkill ls', ['ls']],
+    ['xargs -I pkill echo', ['echo']],
+    ['sudo -u hc ls', ['ls']],
+  ])('前置きの旗の値と operand を飛ばす: %s', (command, words) => {
+    expect(splitCommands(command)).toEqual([words]);
+  });
 });
 
 const infra: Record<string, InfraEnv> = {
@@ -829,7 +883,6 @@ describe('pattern で process に合図を送る命令（台帳 #89・#92）', (
     'pgrep -f x | xargs -I{} kill {}',
     // 誤って止まる物（docs に書いた）。pid の file は読んで、数字を書く。
     'kill $(cat x.pid)',
-    'command -v pkill',
   ])('止める: %s', (command) => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'staff-engineer'] as const) {
       expect(ask(command, role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('pgrep -fl') as string });
@@ -869,6 +922,29 @@ describe('pattern で process に合図を送る命令（台帳 #89・#92）', (
 
   test('止めた訳の命令の字に、$(…) の跡の空の語を残さない', () => {
     expect(ask('kill $(pgrep -f x)', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('止めます（kill）') as string });
+  });
+});
+
+describe('前置きの旗の値の後ろの命令（local-68。台帳 #3120）', () => {
+  // 試験は字を judge に渡すだけで、命令は打たない。前は頭を旗の値（root・FOO・5 など）と読み、splitCommands の頭だけを見る守りが外れた。
+  const PREFIXES = ['sudo -u root', 'env -u FOO', 'nice -n 5', 'timeout 10', 'xargs -n 1', 'exec -a foo', 'sudo -u root env -u X nice -n 3', '/usr/bin/env', 'env -C /tmp', 'stdbuf -o0'];
+  const BLOCKED = ['pkill -f x', 'roster start', 'hc send x', 'curl -X POST http://127.0.0.1:8811/issues/local-1/raise'];
+  test.each(PREFIXES.flatMap(prefix => BLOCKED.map(body => `${prefix} ${body}`)))('断る: %s', (command) => {
+    expect(ask(command, 'software-engineer').allow).toBe(false);
+  });
+
+  // Chrome の直起こし（guard-chrome.ts）も、splitCommands の後の語で見るので、同じ直しで止まる（前は docs の「すり抜ける物」）。
+  test.each(['stdbuf -o0 chromium --headless', 'sudo -u x chromium --headless'])('Chrome の直起こしも断る: %s', (command) => {
+    expect(ask(command, 'software-engineer').allow).toBe(false);
+  });
+
+  test.each(['env -S "pkill -f x"', 'env --split-string="hc send x"'])('env -S の中の命令も断る: %s', (command) => {
+    expect(ask(command, 'software-engineer').allow).toBe(false);
+  });
+
+  // 止めすぎの直し: 在り処を見るだけの命令と、旗の値が命令の名の字の物は通す。
+  test.each(['command -v pkill', 'command -V hc', 'env -u pkill ls', 'xargs -I pkill echo', 'sudo -u hc ls'])('通す: %s', (command) => {
+    expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
 });
 

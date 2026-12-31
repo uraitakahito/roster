@@ -6,8 +6,38 @@ export function shellQuote(word: string): string {
   return `'${word.replaceAll('\'', '\'\\\'\'')}'`;
 }
 
-/** 命令の頭に付いても、打つ命令そのものではない語（予約語・前に付けて命令を動かす命令）。 */
-const PREFIX_WORDS = new Set(['!', '{', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', 'time', 'exec', 'command', 'builtin', 'nohup', 'sudo', 'env', 'xargs', 'nice']);
+/** 命令の頭に付いても、打つ命令そのものではない予約語（書いたままの字で見る）。 */
+const RESERVED_WORDS = new Set(['!', '{', 'if', 'then', 'else', 'elif', 'do', 'while', 'until']);
+
+/**
+ * 前に付けて後ろの命令を動かす命令（path を外した名で見る。`/usr/bin/env` も）の読み方。values は値を次の語に取る旗、operands は旗の後ろで命令の前に来る語の数
+ * （timeout の時間）、split は値が命令の字の旗（env -S。sh -c と同じに中を読む）、lookup は後ろの命令を動かさずに在り処を見るだけの旗（command -v）。
+ * 値を取るか読み分けられない旗（sudo の -h は help と host）は values に入れない: 次の語を命令の名と読む向き（守りが止める向き）に倒す。
+ * 前は旗の値を飛ばさず、`sudo -u root pkill` の頭を root と読み、頭だけを見る守りが外れた（local-68。台帳 #3120）。
+ */
+interface Prefix {
+  values: ReadonlySet<string>
+  operands?: number
+  split?: ReadonlySet<string>
+  lookup?: RegExp
+}
+const PREFIX_COMMANDS: Readonly<Record<string, Prefix>> = {
+  sudo: { values: new Set(['-u', '-g', '-C', '-D', '-p', '-r', '-t', '-U', '-T', '-R', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--chroot', '--close-from']) },
+  doas: { values: new Set(['-u', '-C']) },
+  env: { values: new Set(['-u', '-C', '-P', '--unset', '--chdir']), split: new Set(['-S', '--split-string']) },
+  nice: { values: new Set(['-n', '--adjustment']) },
+  timeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1 },
+  gtimeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1 },
+  xargs: { values: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '-J', '-R', '-S', '--max-args', '--max-lines', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--replace', '--eof']) },
+  exec: { values: new Set(['-a']) },
+  time: { values: new Set(['-o', '-f', '--output', '--format']) },
+  caffeinate: { values: new Set(['-t', '-w']) },
+  stdbuf: { values: new Set(['-i', '-o', '-e', '--input', '--output', '--error']) },
+  arch: { values: new Set(['-arch', '-e', '-d']) },
+  nohup: { values: new Set() },
+  builtin: { values: new Set() },
+  command: { values: new Set(), lookup: /^-[A-Za-z]*[vV]/ },
+};
 /** -c で字の命令を動かす shell。 */
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 /** 変数への代入（FOO=1）。 */
@@ -378,19 +408,55 @@ export function rawCommands(src: string): string[][] {
 /** 語から、置き換えの跡の印を除く（前の形。`x$(…)` は x、`$(…)` は空の語）。 */
 const unmarkAll = (words: string[]): string[] => words.map(word => word.replaceAll(SUBSTITUTED, ''));
 
+/** 旗が、値が命令の字の旗（names）か。値が次の語なら true、くっ付いていれば（`-S<字>`・`--split-string=<字>`）その字、違えば undefined。 */
+function splitValue(flag: string, names: ReadonlySet<string>): string | true | undefined {
+  for (const name of names) {
+    if (flag === name) return true;
+    const head = name.startsWith('--') ? `${name}=` : name;
+    if (flag.startsWith(head)) return flag.slice(head.length);
+  }
+  return undefined;
+}
+
 /** 単純な命令 1 つの頭を整える。sh -c と eval は、中の字を命令として読む。決めるのは印を除いた字で、返す語には印を残す。 */
 function head(words: string[], bodies: boolean): string[][] {
   const plain = unmarkAll(words);
   let k = 0;
   for (;;) {
     while (k < plain.length && ASSIGNMENT.test(plain[k] ?? '')) k += 1;
-    if (k < plain.length && PREFIX_WORDS.has(plain[k] ?? '')) {
+    if (RESERVED_WORDS.has(plain[k] ?? '')) {
       k += 1;
-      // sudo -u x・env -i などの旗は飛ばす（旗の値までは見ない）。
-      while (k < plain.length && (plain[k] ?? '').startsWith('-')) k += 1;
       continue;
     }
-    break;
+    const prefix = PREFIX_COMMANDS[plain[k]?.split('/').at(-1) ?? ''];
+    if (prefix === undefined) break;
+    const at = k;
+    let lookup = false;
+    // 旗と旗の値（`-u root`。くっ付いた `-uroot`・`--user=root` は 1 語）を飛ばす。`--` で旗が終わる。
+    for (k += 1; k < plain.length && (plain[k] ?? '').startsWith('-'); k += 1) {
+      const flag = plain[k] ?? '';
+      if (flag === '--') {
+        k += 1;
+        break;
+      }
+      if (prefix.lookup?.test(flag) === true) lookup = true;
+      // env -S '<字>'（-S'<字>'・--split-string=<字> も）: 値の字と後ろの語を、命令として読む。
+      if (prefix.split !== undefined && splitValue(flag, prefix.split) !== undefined) {
+        // 字は印の残った語から取る（sh -c と同じ。決めるのは印を除いた字）。
+        const attached = splitValue(words[k] ?? '', prefix.split);
+        const next = attached === true;
+        const script = next ? words[k + 1] : attached;
+        const after = words.slice(next ? k + 2 : k + 1);
+        return script === undefined ? [] : splitCommandsMarked([script, ...after.map(shellQuote)].join(' '), bodies);
+      }
+      if (prefix.values.has(flag)) k += 1;
+    }
+    // 在り処を見るだけの `command -v x` は後ろを動かさないので、command を命令の名のまま残す。
+    if (lookup) {
+      k = at;
+      break;
+    }
+    k += prefix.operands ?? 0;
   }
   const rest = plain.slice(k);
   const name = rest[0]?.split('/').at(-1);
