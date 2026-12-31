@@ -39,6 +39,9 @@ import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { compare, declaredRecipe, handRecipe, tagVersion, upgradeSteps, versionNote as upgradeNote, type Running, type Target } from '../upgrade-steps.ts';
 import { hasMemberRole, keyOf } from '../self.ts';
+import { permitsDir } from '../heavy.ts';
+import { readPath } from '../heavy-path.ts';
+import { RESOURCE_SCHEDULER_CONTAINER } from '../resource-scheduler.ts';
 
 /** 外の物とのつなぎ（試験で替える）。 */
 export interface SetupDeps {
@@ -1219,6 +1222,28 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: bool
   ];
 }
 
+/**
+ * --check の頭の 1 行（AI-130 の段 9b-4）: CPU の割り当てをサービス（resource-scheduler）が判じる道の間に、その container が動いていない時。
+ * その間、割り当てと回の命令は始まらない（roster push の確かめだけは流れる）ので、一覧より前に目立たせる。
+ * 手の道の間（印が無い）と、container system ごと止まっている時（inspect が読めない）は、何も出さない（一覧が出す）。
+ */
+export function schedulerDownNote(ctx: Pick<Context, 'exec' | 'state'>): string[] {
+  let mark: ReturnType<typeof readPath>;
+  try {
+    mark = readPath(permitsDir(ctx));
+  }
+  catch (e) {
+    return [`⚠ CPU の割り当ての道の印が読めない（${e instanceof Error ? e.message : String(e)}）。割り当てと回の命令は断られる。DevOps Engineer メンバーが roster heavy path で見る`, ''];
+  }
+  if (mark === undefined) return [];
+  const seen = inspectContainer(ctx, RESOURCE_SCHEDULER_CONTAINER, 5000);
+  if (seen.kind === 'unreadable' || (seen.kind === 'ok' && seen.value.running)) return [];
+  return [
+    `⚠ resource-scheduler（CPU の割り当てのサービス。${RESOURCE_SCHEDULER_CONTAINER}）が${seen.kind === 'missing' ? '無い' : '止まっている'}: 今はサービスの道（${mark.since} から）なので、CPU の割り当てと、手で流す cargo・vitest などの命令が始まらない（roster push の確かめは流れる）。DevOps Engineer メンバーが起こすか、長引くなら roster heavy path manual --stopped で手の道へ切り替える`,
+    '',
+  ];
+}
+
 /** #1: CEO の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
   const tail = '。roster setup は、CEO が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
@@ -1236,6 +1261,10 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
   const url = requireProject(ctx);
   if (!options.check) requirePmTerminal(ctx, deps);
   tagCache.clear();
+  if (options.check) {
+    const down = schedulerDownNote(ctx);
+    if (down.length > 0) ctx.print(down);
+  }
   /** container system を起こす時の y で、続けて起こすだけの手も許された（t-8xwt）。 */
   let startsAllowed = false;
   const raised = new Set<string>();
