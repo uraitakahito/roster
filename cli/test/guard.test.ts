@@ -115,6 +115,14 @@ describe('splitCommands', () => {
     ['nice -n5 pkill -f x', ['pkill', '-f', 'x']],
     ['arch -x86_64 pkill -f x', ['pkill', '-f', 'x']],
     ['env - pkill -f x', ['pkill', '-f', 'x']],
+    // env -S の字は env と同じに割る（1 行に貼り直さない。# は字の中の注・; は字。review-2 の指摘 2）。
+    ['env -S \'#\' pkill -f x', ['pkill', '-f', 'x']],
+    ['env -S \'a;b\' pkill -f x', ['a;b', 'pkill', '-f', 'x']],
+    ['env -S \'pkill "-f" x # y\'', ['pkill', '-f', 'x']],
+    // chrt の値を取る旗（review-2 の提案 5）と、表の object の prototype の名（提案 7）。
+    ['chrt -T 100 0 pkill -f x', ['pkill', '-f', 'x']],
+    ['toString -x pkill', ['toString', '-x', 'pkill']],
+    ['constructor pkill -f x', ['constructor', 'pkill', '-f', 'x']],
     // 表に足した前置き（review-1 の提案 9）。
     ['setsid -w pkill -f x', ['pkill', '-f', 'x']],
     ['ionice -c 3 pkill -f x', ['pkill', '-f', 'x']],
@@ -138,6 +146,12 @@ describe('splitCommands', () => {
   test('読み分けられない旗は両方の読みを返す: sudo -h host pkill -f x', () => {
     expect(splitCommands('sudo -h host pkill -f x')).toEqual([['pkill', '-f', 'x'], ['host', 'pkill', '-f', 'x']]);
     expect(splitCommands('sudo --host=host pkill -f x')).toEqual([['pkill', '-f', 'x']]);
+  });
+
+  // 重ねた -h で読みの数が増えない（次の語が旗なら値でない・同じ所でまた分けない。review-2 の指摘 1）。
+  test('重ねた sudo -h の読みは -h の数に比例するまで', () => {
+    expect(splitCommands(`sudo ${'-h '.repeat(30)}pkill -f x`)).toEqual([['x'], ['pkill', '-f', 'x']]);
+    expect(splitCommands(`sudo ${'-h x '.repeat(30)}pkill`)).toHaveLength(31);
   });
 });
 
@@ -974,6 +988,11 @@ describe('前置きの旗の値の後ろの命令（local-68。台帳 #3120）',
 
   test.each(['env -S "pkill -f x"', 'env --split-string="hc send x"', 'env -S -i pkill -f x', 'xargs --replace pkill -f x', 'xargs --replace roster start', 'sudo -iu root pkill -f x', 'sudo -h host pkill -f x'])('env -S の中・まとめた旗・値を = で取る旗・読み分けられない旗の後ろも断る: %s', (command) => {
     expect(ask(command, 'software-engineer').allow).toBe(false);
+  });
+
+  // guard.ts の walkPrefix の xargs の表（--replace は = の時だけ値を取る）だけが決める形（review-2 の提案 7 の (b)。前は env を値と読み、役割の替えを見落とした）。
+  test('xargs --replace の後ろの env -u ROSTER_ROLE も役割の替えとして断る', () => {
+    expect(ask('xargs --replace env -u ROSTER_ROLE roster ask tpm x', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('役割と Key はメンバーの物を') as string });
   });
 
   // 止めすぎの直し: 在り処を見るだけの命令と、旗の値が命令の名の字の物は通す。

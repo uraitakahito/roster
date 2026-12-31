@@ -46,7 +46,7 @@ const PREFIX_COMMANDS: Readonly<Record<string, Prefix>> = {
   setsid: { values: new Set() },
   ionice: { values: new Set(['-c', '-n', '--class', '--classdata']) },
   taskset: { values: new Set(), operands: 1 },
-  chrt: { values: new Set(), operands: 1 },
+  chrt: { values: new Set(['-T', '-P', '-D', '--sched-runtime', '--sched-period', '--sched-deadline']), operands: 1 },
   flock: { values: new Set(['-w', '-E', '--timeout', '--conflict-exit-code']), operands: 1 },
   nohup: { values: new Set() },
   builtin: { values: new Set() },
@@ -445,6 +445,51 @@ export function rawCommands(src: string): string[][] {
 /** 語から、置き換えの跡の印を除く（前の形。`x$(…)` は x、`$(…)` は空の語）。 */
 const unmarkAll = (words: string[]): string[] => words.map(word => word.replaceAll(SUBSTITUTED, ''));
 
+/**
+ * env -S の字を、env と同じに語に割る（GNU coreutils の env の split-string）。空白で切り、`'…'`・`"…"` の引用を外し、`\_` は空白（引用の外では語の切れ目）、
+ * `\t`・`\n` などの印は字、語の頭の `#` から終わりは注。`\c`（残りの字を捨てる印）は、そこで割るのをやめる。`${VAR}` は字のまま残す（値は読めない）。
+ */
+const ENV_ESCAPES: Readonly<Record<string, string>> = { _: ' ', t: '\t', n: '\n', r: '\r', f: '\f', v: '\v' };
+function envSplit(script: string): string[] {
+  const parts: string[] = [];
+  let word: string | undefined;
+  let quote: '\'' | '"' | undefined;
+  for (let i = 0; i < script.length; i += 1) {
+    const c = script[i] ?? '';
+    if (quote === undefined && /\s/.test(c)) {
+      if (word !== undefined) parts.push(word);
+      word = undefined;
+      continue;
+    }
+    if (quote === undefined && c === '#' && word === undefined) break;
+    if (c === quote) {
+      quote = undefined;
+      word ??= '';
+      continue;
+    }
+    if (quote === undefined && (c === '\'' || c === '"')) {
+      quote = c;
+      word ??= '';
+      continue;
+    }
+    if (c === '\\' && quote !== '\'') {
+      const e = script[i + 1] ?? '';
+      i += 1;
+      if (e === 'c') break;
+      if (e === '_' && quote === undefined) {
+        if (word !== undefined) parts.push(word);
+        word = undefined;
+        continue;
+      }
+      word = (word ?? '') + (ENV_ESCAPES[e] ?? e);
+      continue;
+    }
+    word = (word ?? '') + c;
+  }
+  if (word !== undefined) parts.push(word);
+  return parts;
+}
+
 /** 単純な命令 1 つの頭を整える。sh -c と eval は、中の字を命令として読む。決めるのは印を除いた字で、返す語には印を残す。 */
 function head(words: string[], bodies: boolean): string[][] {
   const plain = unmarkAll(words);
@@ -455,7 +500,9 @@ function head(words: string[], bodies: boolean): string[][] {
       k += 1;
       continue;
     }
-    const prefix = PREFIX_COMMANDS[plain[k]?.split('/').at(-1) ?? ''];
+    const base = plain[k]?.split('/').at(-1) ?? '';
+    // 表は prototype を持つ object なので、自分の欄だけを引く（`toString`・`constructor` を前置きと読まない。review-2 の提案 7）。
+    const prefix = Object.hasOwn(PREFIX_COMMANDS, base) ? PREFIX_COMMANDS[base] : undefined;
     if (prefix === undefined) break;
     const at = k;
     let lookup = false;
@@ -469,17 +516,19 @@ function head(words: string[], bodies: boolean): string[][] {
       if (prefix.lookup?.test(flag) === true) lookup = true;
       const read = readFlag(prefix, flag);
       if (read.kind === 'next') k += 1;
-      else if (read.kind === 'ambiguous') {
-        // 値と読む形と、値を取らないと読む形の両方を読む。
-        return [...head([...words.slice(0, k), ...words.slice(k + 2)], bodies), ...head([...words.slice(0, k), ...words.slice(k + 1)], bodies)];
+      else if (read.kind === 'ambiguous' && !(plain[k + 1] ?? '-').startsWith('-')) {
+        // 値と読む形と、値を取らないと読む形の両方を読む。次の語が旗なら値でないので分けない（重ねた `-h -h …` で読みの数が増えない。review-2 の指摘 1）。
+        // 値を取らない側は、その旗を値の無い旗（`-`）に置き換えて読み直す（同じ所でまた分けない）。
+        return [...head([...words.slice(0, k), ...words.slice(k + 2)], bodies), ...head([...words.slice(0, k), '-', ...words.slice(k + 1)], bodies)];
       }
       else if (read.kind === 'split') {
-        // env -S '<字>': 字を語に割り（`\_` は空白）、旗の所に差し込んで env として読み直す。字は印の残った語から取る（sh -c と同じ）。
+        // env -S '<字>': 字を env と同じに語に割り、旗の所に差し込んで env として読み直す（1 行に貼り直さない。字の中の `;`・`#` を shell の演算子と読まない。
+        // review-2 の指摘 2）。字は印の残った語から取る（sh -c と同じ）。
         const attached = read.attached === undefined ? undefined : readFlag(prefix, words[k] ?? '');
         const script = attached === undefined ? words[k + 1] : attached.kind === 'split' ? attached.attached : undefined;
         const after = words.slice(attached === undefined ? k + 2 : k + 1);
         if (script === undefined) return [];
-        return splitCommandsMarked(['env', script.replaceAll('\\_', ' '), ...after.map(shellQuote)].join(' '), bodies);
+        return head(['env', ...envSplit(script), ...after], bodies);
       }
     }
     // 在り処を見るだけの `command -v x` は後ろを動かさないので、command を命令の名のまま残す。
