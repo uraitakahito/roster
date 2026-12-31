@@ -4,7 +4,7 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { clipBadLine, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { groupMembers } from '../heavy-group.ts';
 import { realProcs } from '../mail.ts';
@@ -24,6 +24,15 @@ const realLoad: Load = () => loadavg()[0] ?? 0;
 
 /** 今の load の 1 行。許すかの線（protocol.md）は DevOps Engineer メンバーが判じるので、数だけを出す。 */
 const loadLine = (load: Load): string => `今の load（1 分）: ${load().toFixed(2)}`;
+
+/**
+ * 割り当ての記録の読めない行を飛ばして読んだ時の 1 行（無ければ空）。permit・end・cancel の出力の終わりに足す（local-35。push の待ちの local-32 の 1 行にそろえる。
+ * 前は読めない行が在る間は書かずに止まり、直されるまで割り当てを書けなかった）。「答え:」の行は頭のまま（DevOps Engineer メンバーが写す）。
+ */
+function badNote(dir: string, bad: string[]): string[] {
+  if (bad.length === 0) return [];
+  return [`割り当ての記録（${join(dir, PERMITS_FILE)}）の読めない行 ${bad.length} つを飛ばして読んだ（初めの行: ${clipBadLine(bad[0] ?? '')}）。行は記録に残した。空きは読めた行だけで見たので、読めない行の割り当てとは重なりうる。roster heavy list の「読めない行」が本物の割り当てか（重なっていないか）を確かめ、片付けるなら roster heavy drop-bad --line '<行>' で消す（file を手で書かない）`];
+}
 
 /** 許しを書く・消すのは DevOps Engineer メンバーだけ（判じるのがそのメンバーなので）。 */
 function requireDevops(ctx: Context, command: string): void {
@@ -64,6 +73,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
         `待たせる: 重なる軽い割り当て（${r.holding.map(holdingText).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
         ...r.holding.map(permitRow),
         loadLine(load),
+        ...badNote(dir, r.bad),
       ],
       code: HEAVY_BUSY,
     };
@@ -76,6 +86,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
         ...r.holding.map(permitRow),
         `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
         loadLine(load),
+        ...badNote(dir, r.bad),
       ],
       code: HEAVY_BUSY,
     };
@@ -88,7 +99,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   const answer = ahead
     ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load)], code: 0 };
+  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...badNote(dir, r.bad)], code: 0 };
 }
 
 /** 種と回数の旗を読む（種は型の表の名と別の名・回数は 1〜MAX_RUNS の整数・per30 は runs 以下）。違えば断る。 */
@@ -148,6 +159,20 @@ export function heavyHold(ctx: Context, key: string, options: { what: string, un
   ];
 }
 
+/**
+ * 読めない行を 1 つ、鍵の中で消す（`roster heavy drop-bad --line "<行>"`。DevOps Engineer メンバーだけが打てる。local-35 の review-1 の指摘 1）。
+ * 字は roster heavy list の「読めない行」から写す（行の終わりの空白は見ない）。合う行が無ければ何も書かない。流している最中の割り当てだった行は消さずに残し、始まる前の約束だった行は、消した後に同じ始まりで permit を打ち直す（local-35 の review-2）。
+ */
+export function heavyDropBad(ctx: Context, options: { line: string }): string[] {
+  requireDevops(ctx, 'roster heavy drop-bad');
+  const dir = permitsDir(ctx);
+  const { dropped, bad } = dropBadLine(dir, options.line);
+  const left = bad.length === 0 ? '読めない行は、もう無い' : `残りの読めない行 ${bad.length} つ（roster heavy list で見る）`;
+  return dropped
+    ? [`消した（読めない行）: ${options.line.trimEnd()}`, left]
+    : [`何も消していない: 読めない行に、この字の行は無い（もう消してあるか、字が違う。roster heavy list の「読めない行」から行の字をそのまま写す）`, left];
+}
+
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */
 export function heavyList(ctx: Context, load: Load = realLoad): string[] {
   const { permits, bad } = readPermits(permitsDir(ctx));
@@ -155,7 +180,7 @@ export function heavyList(ctx: Context, load: Load = realLoad): string[] {
   const live = permits.filter(p => permitOpen(p, at));
   return [
     ...(live.length === 0 ? ['過ぎていない割り当て: 無し'] : ['過ぎていない割り当て:', ...live.map(permitRow)]),
-    ...(bad.length === 0 ? [] : ['読めない行（roster heavy permit は、これが在る間は書かない）:', ...bad]),
+    ...(bad.length === 0 ? [] : ['読めない行（roster heavy permit・end・cancel は飛ばして読み、記録に残す。片付けるなら roster heavy drop-bad --line \'<行>\'。file を手で書かない）:', ...bad]),
     loadLine(load),
   ];
 }
@@ -179,8 +204,8 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
   const from = utcTime(fromText);
   if (from === undefined) throw new TpmError(`--from に、消す割り当ての始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（割り当てた時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(fromText)}`);
   const dir = permitsDir(ctx);
-  const removed = removePermit(dir, removal, { key, from }, ctx.now);
-  if (removed.length > 0) return ['消した:', ...removed.map(permitRow)];
+  const { removed, bad } = removePermit(dir, removal, { key, from }, ctx.now);
+  if (removed.length > 0) return ['消した:', ...removed.map(permitRow), ...badNote(dir, bad)];
   const at = ctx.now();
   const same = readPermits(dir).permits.filter(p => p.key === key && permitOpen(p, at));
   const slot = same.find(p => utcTime(p.from) === from);
@@ -190,11 +215,15 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string): 
         ? '何も消していない: この割り当てはまだ始まっていない。流して止めた割り当てではない（前の割り当てを約束し直した物のことがある）。約束を取り消す時だけ roster heavy cancel を打つ'
         : '何も消していない: この割り当てはもう始まっている（流している最中のことがある）。流すメンバーが止めたと知らせてきた時だけ roster heavy end を打つ',
       permitRow(slot),
+      ...badNote(dir, bad),
     ];
   }
   return [
-    `過ぎていない割り当てに、${key} の ${fromText} に始まる割り当ては無い（何も消していない。その割り当てはもう過ぎたか、消してある）`,
+    bad.length === 0
+      ? `過ぎていない割り当てに、${key} の ${fromText} に始まる割り当ては無い（何も消していない。その割り当てはもう過ぎたか、消してある）`
+      : `読めた行の過ぎていない割り当てに、${key} の ${fromText} に始まる割り当ては無い（何も消していない。読めない行の中に在るかは確かめていない。下の 1 行と roster heavy list の「読めない行」を見る）`,
     ...(same.length === 0 ? [] : [`${key} の今の行は、始まりが違う別の割り当てなので消さない。この行の時刻で打ち直さない:`, ...same.map(permitRow)]),
+    ...badNote(dir, bad),
   ];
 }
 

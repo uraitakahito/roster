@@ -264,13 +264,22 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
   return { permits, bad };
 }
 
-/** 記録を書き直す。書きかけを読ませないように、隣に書いてから名を替える。 */
-function writePermits(dir: string, permits: Permit[]): void {
+/**
+ * 記録を書き直す。書きかけを読ませないように、隣に書いてから名を替える。
+ * 読めない行（bad）は、読めた行の後ろにそのまま残す（local-35。消すと、DevOps Engineer メンバーが roster heavy list で見て直す材料が無くなる。
+ * 時刻を読めないので、過ぎたかも読めず、命令は消さない）。
+ */
+function writePermits(dir: string, permits: Permit[], bad: string[]): void {
   const file = join(dir, PERMITS_FILE);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${[PERMITS_HEAD, ...permits.map(permitRow)].join('\n')}\n`);
+  writeFileSync(tmp, `${[PERMITS_HEAD, ...permits.map(permitRow), ...bad].join('\n')}\n`);
   renameSync(tmp, file);
 }
+
+/** 読めない行を出す長さの上限（字）。 */
+export const BAD_LINE_MAX = 120;
+/** 読めない行を、出す長さに切る（push の待ちと heavy permit・end・cancel の 1 行の知らせ。local-32・local-35）。 */
+export const clipBadLine = (line: string): string => line.length > BAD_LINE_MAX ? `${line.slice(0, BAD_LINE_MAX)}…` : line;
 
 /**
  * 記録の鍵を取って run を動かし、手放す。持ち主の process がもう居ない鍵は取り直す。
@@ -306,11 +315,6 @@ export function withDirLock<T>(dir: string, name: string, what: string, run: () 
   finally {
     dropLock(lock, owner);
   }
-}
-
-/** 読めない行が在れば、何も書かずに止まる（空きと読み違えない）。 */
-function requireReadable(dir: string, bad: string[]): void {
-  if (bad.length > 0) throw new TpmError(`割り当ての記録（${join(dir, PERMITS_FILE)}）に読めない行があります。何も書いていません。行を「- <始まり（UTC）> 〜 <いつまで（UTC）> | <project> | <メンバーの Key> | <何を>」の形に直すか消してから、打ち直してください:\n${bad.join('\n')}`);
 }
 
 /** slot（軽い割り当て）と今重なっている相手: 別の Key の、始まって過ぎていない軽い割り当て（無ければ undefined。slot が軽くなければいつも undefined）。 */
@@ -372,17 +376,21 @@ function nextFree(permits: Permit[], start: number, length: number, light?: { ke
  * 割り当てを頼んだ結果。given は書いた割り当て、busy は時刻の重なる割り当てが在って書かなかった（holding がその行、free は同じ長さの割り当てが入る、いちばん早い始まり）、
  * load は軽い割り当てを重ねてよい形だが、鍵の中で読んだ load が LIGHT_LOAD 以上で書かなかった（local-5。時刻の重なりとは別の答え）。
  */
-export type PermitResult = { kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string } | { kind: 'load', holding: Permit[], load: number };
+export type PermitResult = ({ kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string } | { kind: 'load', holding: Permit[], load: number }) & {
+  /** 飛ばして読んだ読めない行（記録に残す。local-35）。 */
+  bad: string[]
+};
 
 /**
  * 鍵の中で、start（ms。無ければ今）から minutes 分の枠が、過ぎていないどの許しとも重ならなければ 1 行書く（過ぎた行は消し、始まりの順に並べる）。
  * 重なれば何も書かずに busy を返す。同じ時に何人が打っても、重なる枠で given が返るのは 1 人だけ。
  * 今より前の start は断る: 消した枠と同じ始まりで許し直せると、打ち直した end が後の許しを消しうる（removePermit）。
+ * 読めない行は飛ばして読み（空きは読めた行だけで見る）、書く時も記録に残して、bad で返す（local-35。前は読めない行が在る間は書かずに止まり、
+ * 直されるまで DevOps Engineer メンバーが割り当てを書けなかった。push の待ちの local-32 にそろえる）。
  */
 export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0): PermitResult {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
-    requireReadable(dir, bad);
     // 時刻は鍵の中で読む（鍵を待った後の今で、空きと長さを決める）。
     const at = now();
     // 行の時刻は秒までなので、秒に揃えてから比べる。
@@ -394,16 +402,16 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const live = permits.filter(p => permitOpen(p, at));
     const holding = overlapping(live, start, length);
     const light = ask.light === true ? { key: ask.key } : undefined;
-    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light))) };
+    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light))), bad };
     // 重ねる 2 つ目の枠は、鍵の中で読んだ load が LIGHT_LOAD 未満の時だけ書く（共通の DevOps の線 (3)。表示用の読みでは遅い。review-3 の 2）。
     if (holding.length > 0) {
       const now1 = load();
-      if (now1 >= LIGHT_LOAD) return { kind: 'load', holding, load: now1 };
+      if (now1 >= LIGHT_LOAD) return { kind: 'load', holding, load: now1, bad };
     }
     const limits = { ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }), ...(ask.runs === undefined ? {} : { runs: ask.runs }), ...(ask.per30 === undefined ? {} : { per30: ask.per30 }) };
     const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.light === true ? { light: true as const } : {}), ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
-    writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)));
-    return { kind: 'given', permit };
+    writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)), bad);
+    return { kind: 'given', permit, bad };
   }, waitMs);
 }
 
@@ -411,7 +419,8 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
 export type Removal = 'end' | 'cancel';
 
 /**
- * 鍵の中で、Key と始まりの両方が合い、消し方に合う行を消す（end は始まった枠だけ、cancel は始まる前の枠だけ）。消した行を返す。
+ * 鍵の中で、Key と始まりの両方が合い、消し方に合う行を消す（end は始まった枠だけ、cancel は始まる前の枠だけ）。消した行（removed）と、
+ * 飛ばして読んだ読めない行（bad。記録に残す。givePermit と同じ。local-35）を返す。
  * 合う行が無ければ、記録を書き替えない（過ぎた行は、次の permit が消す）。
  * Key だけでは消さない: 遅れて届いた「止めた」の知らせで、同じ Key の後の許し（同じメンバーの次の枠・別の project の同じ Key）を消すと、
  * その後の頼みが通ってCPU負荷が高い試しが重なる。いつまででも名指さない: 早く消した後に許し直した枠は、前の枠と同じいつまでになりうる。
@@ -420,15 +429,30 @@ export type Removal = 'end' | 'cancel';
  * 始まった後の（流している最中の）枠を消し、別の頼みが通って重なる。分ければ、消えうるのは始まる前の枠だけで、流すメンバーが始まりの時刻に
  * roster heavy list で自分の枠を見て気づく。
  */
-export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): Permit[] {
+export function removePermit(dir: string, removal: Removal, slot: { key: string, from: number }, now: () => Date, waitMs = LOCK_WAIT_MS): { removed: Permit[], bad: string[] } {
   return withPermitsLock(dir, () => {
     const { permits, bad } = readPermits(dir);
-    requireReadable(dir, bad);
     const at = now();
     const live = permits.filter(p => permitOpen(p, at));
     const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from && permitStarted(p, at) === (removal === 'end');
     const removed = live.filter(hit);
-    if (removed.length > 0) writePermits(dir, live.filter(p => !hit(p)));
-    return removed;
+    if (removed.length > 0) writePermits(dir, live.filter(p => !hit(p)), bad);
+    return { removed, bad };
+  }, waitMs);
+}
+
+/**
+ * 鍵の中で、読めない行のうち line と字が同じ 1 つ（行の終わりの空白は見ない）を消す（`roster heavy drop-bad`。local-35 の review-1 の指摘 1）。
+ * 手で file を直すと、読み直してから保存するまでに別の命令が書いた割り当てを消しうるので、読めない行を片付けるのも鍵の中でする。
+ * 読めた割り当ては過ぎた物も残し、行は命令の形で書き直す（permit・end・cancel と同じ writePermits。別の名の種は型の表の名になる）。合う行が無ければ何も書かない。dropped は消したか、bad は残りの読めない行。
+ */
+export function dropBadLine(dir: string, line: string, waitMs = LOCK_WAIT_MS): { dropped: boolean, bad: string[] } {
+  return withPermitsLock(dir, () => {
+    const { permits, bad } = readPermits(dir);
+    const at = bad.indexOf(line.trimEnd());
+    if (at < 0) return { dropped: false, bad };
+    const rest = bad.filter((_, i) => i !== at);
+    writePermits(dir, permits, rest);
+    return { dropped: true, bad: rest };
   }, waitMs);
 }

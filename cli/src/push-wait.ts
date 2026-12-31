@@ -7,7 +7,7 @@
 // 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
 import { join } from 'node:path';
 import { WRAPPERS as PREFIXES } from './guard.ts';
-import { MAX_MINUTES, permitOpen, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
+import { clipBadLine, MAX_MINUTES, permitOpen, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
 
 /** 数える種。 */
@@ -219,11 +219,6 @@ function span(ms: number): string {
   return s >= 60 ? `${Math.floor(s / 60)} 分${s % 60 === 0 ? '' : ` ${s % 60} 秒`}` : `${s} 秒`;
 }
 
-/** 読めない行を出す長さの上限（字）。 */
-const BAD_LINE_MAX = 120;
-/** 行を出す長さに切る。 */
-const clip = (line: string): string => line.length > BAD_LINE_MAX ? `${line.slice(0, BAD_LINE_MAX)}…` : line;
-
 /** load の字（小数 1 桁まで）。 */
 const loadText = (load: number): string => `${Math.round(load * 10) / 10}`;
 
@@ -260,7 +255,7 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
     signs.push(...slots.map(permitRow));
   }
   // 読めない行は飛ばす（待つ訳にしない。local-32）。待つ訳にすると、直されるまで、みなの push が待ちの上限まで止まり、上限で 20 を返しても打ち直しでまた止まる。
-  // 読めない行が印の付いた割り当てでも、待つのはその枠の間だけなので、飛ばして流す害は待たないことだけ（heavy permit は今までどおり、読めない行が在る間は書かない）。
+  // 読めない行が印の付いた割り当てでも、待つのはその枠の間だけなので、飛ばして流す害は待たないことだけ（heavy permit・end・cancel も、読めない行を飛ばして書く。local-35）。
   // いつまでと始まりの間が MAX_MINUTES を越える行（heavy permit は書かない。いつまでを書き違えた行）も、読めない行と同じに飛ばす（上で除いた。review-1 の指摘 2）。
   if (bad.length > 0) onBad(bad);
   if (parts.length === 0) return undefined;
@@ -319,7 +314,7 @@ export class PushWait {
     const bad = (rows: string[]): void => {
       if (this.badSaid) return;
       this.badSaid = true;
-      this.say(`割り当ての記録（${join(this.deps.permitsDir, PERMITS_FILE)}）の読めない行 ${rows.length} つを飛ばして読む（初めの行: ${clip(rows[0] ?? '')}）。push を待たせる印は読めた行だけで見る。DevOps Engineer メンバーに roster heavy list の「読めない行」を直してもらう`);
+      this.say(`割り当ての記録（${join(this.deps.permitsDir, PERMITS_FILE)}）の読めない行 ${rows.length} つを飛ばして読む（初めの行: ${clipBadLine(rows[0] ?? '')}）。push を待たせる印は読めた行だけで見る。DevOps Engineer メンバーに roster heavy list の「読めない行」を直してもらう`);
     };
     const hint = timedOutBefore.length === 0 ? '' : `（前の確かめ ${timedOutBefore.join('・')} は時間切れで止めた。止めきれなかった孫は親が替わるので、その残り物を数えていることがある。ps -p <pid> で見る）`;
     const looked = (): Reason | undefined => {
