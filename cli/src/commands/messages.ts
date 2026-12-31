@@ -27,6 +27,7 @@ import { staleMail } from './stale-mail.ts';
 import { tidyUsage } from './usage.ts';
 import { incidentWork, messageWork, sendWork } from './work.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
+import { claudeStopped } from './claude-stopped.ts';
 import { copyMessageRecord, copyRelayed } from './message-record.ts';
 import { inputTimeBetween } from './input-time.ts';
 import { chooseCause, defaultRoute, markRelayed, openCauses, relayedAt, routeFields, type CauseBy, type CauseFlags, type Caused, type Route } from './route.ts';
@@ -507,6 +508,9 @@ async function toRoleSent(ctx: Context, role: RoleRecord, id: HeadingId, body: s
   // 残った Chrome の見回り（同じ範囲・5 分ごと。t-qsn6・台帳 #2723）。
   const chrome = await chromePatrol(ctx, { sweep: false });
   if (chrome.length > 0) ctx.print(chrome);
+  // Claude Code の枠・credits で止まったメンバーと、model の替わりの見回り（同じ範囲・5 分ごと。AI-131）。
+  const claude = await claudeStopped(ctx, { sweep: false });
+  if (claude.length > 0) ctx.print(claude);
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM メンバーの session だけ。誤りでも止めない）。
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];

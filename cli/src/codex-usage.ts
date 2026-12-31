@@ -236,7 +236,7 @@ export function limitText(limit: CodexLimit): string {
 }
 
 /** file の終わりの方（TAIL_BYTES）の行。whole は、file をみな読んだか（途中から読んだ時の初めの行は、切れているので捨ててある）。file が無い・読めない時は undefined。 */
-function tailLines(path: string): { lines: string[], whole: boolean } | undefined {
+export function tailLines(path: string): { lines: string[], whole: boolean } | undefined {
   try {
     const fd = openSync(path, 'r');
     try {
