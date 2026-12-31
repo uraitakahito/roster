@@ -91,9 +91,9 @@ export function holdOf(dir: string, now: () => Date, procs: HoldProcs): Held {
   const name = (p: Pick<Permit, 'key' | 'from'>): string => `${p.key}|${p.from}`;
   try {
     const at = now();
-    const near = recordsOf(dir).readPermits().permits.filter(p => Date.parse(p.until) <= at.getTime() + HOLD_AHEAD_MS);
+    const near = recordsOf(dir).host.readPermits().permits.filter(p => Date.parse(p.until) <= at.getTime() + HOLD_AHEAD_MS);
     if (near.length > 0) {
-      const runs = recordsOf(dir).readRuns();
+      const runs = recordsOf(dir).host.readRuns();
       for (const p of near) {
         const live = inSlot(runs, at, procs, of(p)).map(capAt);
         if (live.length > 0) caps.set(name(p), Math.max(...live));

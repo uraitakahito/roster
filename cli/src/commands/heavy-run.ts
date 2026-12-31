@@ -231,14 +231,14 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const realWorktree = realish(worktree, lightFs);
   type Decision = { go: false, code: number, lines: string[], busy?: string, head?: string } | { go: true, start: RunStart, slot?: Permit };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（鍵の中は file の読み書きだけにする。AI-130 の段 7）。見直すたびに控え直す。
-  const decide = (): Decision => decideWith(snapProcs(deps.procs, recordsOf(runsDir).peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: HeavyRunDeps['procs']): Decision => recordsOf(runsDir).withRuns<Decision>(ctx.now, (runs) => {
+  const decide = (): Promise<Decision> => decideWith(snapProcs(deps.procs, recordsOf(runsDir).host.peekRuns(), ctx.now(), [deps.procs.self]));
+  const decideWith = (procs: HeavyRunDeps['procs']): Promise<Decision> => recordsOf(runsDir).begin<Decision>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
     const ask = `割り当てを頼み直してください: roster ask devops --heavy ${shellQuote(what)} --minutes <分> --why "<なぜ>"（回数も書く）`;
     // 自分の枠。種の欄が在り、この命令の種が外なら、その枠が無いものとして短い物の線で判じる（Director の答え・t-mjns 段 2）。
-    const permits = recordsOf(runsDir).readPermits().permits;
+    const permits = recordsOf(runsDir).host.readPermits().permits;
     const held = ownSlot(permits, key, now);
     const slot = held !== undefined && (held.kinds === undefined || held.kinds.includes(kind)) ? held : undefined;
     const offKind = held !== undefined && slot === undefined ? held : undefined;
@@ -368,7 +368,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   // ほかの同じ種が流れている間は、roster push と同じく BUSY_RECHECK_MS おきに数え直し、BUSY_WAIT_MS まで待ってから断る（鍵の外で待つ。
   // DevOps の答えの (b)。t-mjns の段 1 の PR 3）。待つ行には相手（記録の Key・命令か、ps の pid と command line）を出す。load で断る時は待たない。
   const askedAt = ctx.now().getTime();
-  let decision = decide();
+  let decision = await decide();
   let shown: string | undefined;
   while (!decision.go && decision.busy !== undefined && ctx.now().getTime() - askedAt < BUSY_WAIT_MS) {
     if (decision.busy !== shown) {
@@ -377,7 +377,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       shown = decision.busy;
     }
     await (deps.sleep ?? realSleep)(BUSY_RECHECK_MS);
-    decision = decide();
+    decision = await decide();
   }
   if (!decision.go) return refuse(decision.code, decision.lines);
   const { start } = decision;
@@ -408,7 +408,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const mySlot = decision.slot;
   const check = (): string | undefined => {
     if (mySlot === undefined) return undefined;
-    const stop = lightStop(recordsOf(runsDir).readPermits().permits, mySlot, ctx.now(), deps.load, holdOf(runsDir, ctx.now, deps.procs));
+    const stop = lightStop(recordsOf(runsDir).host.readPermits().permits, mySlot, ctx.now(), deps.load, holdOf(runsDir, ctx.now, deps.procs));
     if (stop === undefined) return undefined;
     stopLoad = stop;
     return `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
@@ -427,7 +427,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const stuck = r.stuck ?? [];
   const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }), ...(built === undefined ? {} : { built }), ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(stuck.length === 0 ? {} : { stuck }) };
   try {
-    recordsOf(runsDir).appendRun(ctx.now, end);
+    await recordsOf(runsDir).end(ctx.now, end);
   }
   catch (e) {
     // 終わりの行を書けなくても、子の終了コードは返す（その回の長さは覚えられず、次は初回になる。review-5 の指摘 3）

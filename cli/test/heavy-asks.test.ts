@@ -85,44 +85,44 @@ describe('答えを頼みに結ぶ', () => {
 });
 
 describe('同じ Key の頼みが重なった時', () => {
-  test('答えの長さと合う頼みを先に選び、合う物が無ければいちばん古い頼み（DevOps Engineer メンバーが古い順に答えると、入れ替わらない）', () => {
+  test('答えの長さと合う頼みを先に選び、合う物が無ければいちばん古い頼み（DevOps Engineer メンバーが古い順に答えると、入れ替わらない）', async () => {
     const { ctx, base } = setup();
     recordAsk(base, { id: 'build', key: 't-x7k2', project: 'ai', what: 'release build', minutes: 20, load1: 3 }, at(-10));
     recordAsk(base, { id: 'tests', key: 't-x7k2', project: 'ai', what: 'vitest を 5 回', minutes: 30, load1: 3 }, at(-5));
     expect(openAsk(readAsks(base), 't-x7k2', at(0), 30)).toBe('tests');
     expect(openAsk(readAsks(base), 't-x7k2', at(0), 45)).toBe('build');
-    heavyPermit(ctx, 't-x7k2', { what: 'release build', minutes: 20 }, () => 3);
+    await heavyPermit(ctx, 't-x7k2', { what: 'release build', minutes: 20 }, () => 3);
     clock.now = at(1);
-    heavyPermit(ctx, 't-x7k2', { what: 'vitest', minutes: 30, start: '2026-12-27T12:21:00Z' }, () => 3);
+    await heavyPermit(ctx, 't-x7k2', { what: 'vitest', minutes: 30, start: '2026-12-27T12:21:00Z' }, () => 3);
     expect(readAsks(base).answers.map(a => [a.how, a.ask])).toEqual([['permit', 'build'], ['ahead', 'tests']]);
   });
 });
 
 describe('roster heavy permit・hold が答えを残す', () => {
-  test('今からの割り当ては permit、先の割り当ては ahead で、置いた割り当ての形と load を残す', () => {
+  test('今からの割り当ては permit、先の割り当ては ahead で、置いた割り当ての形と load を残す', async () => {
     const { ctx, base } = setup();
     ask(base, 'ask-1', 't-x7k2', at(-3));
-    expect(heavyPermit(ctx, 't-x7k2', { what: 'vitest を 5 回', minutes: 30, light: true, kind: ['vitest'], runs: '5' }, () => 14.911).code).toBe(0);
+    expect((await heavyPermit(ctx, 't-x7k2', { what: 'vitest を 5 回', minutes: 30, light: true, kind: ['vitest'], runs: '5' }, () => 14.911)).code).toBe(0);
     ask(base, 'ask-2', 't-aaaa', at(-1));
-    expect(heavyPermit(ctx, 't-aaaa', { what: 'e2e', minutes: 20, start: '2026-12-27T12:31:00Z', holdsPushes: true }, () => 14.9).code).toBe(0);
+    expect((await heavyPermit(ctx, 't-aaaa', { what: 'e2e', minutes: 20, start: '2026-12-27T12:31:00Z', holdsPushes: true }, () => 14.9)).code).toBe(0);
     expect(readAsks(base).answers).toEqual([
       { type: 'answer', at: NOW, ask: 'ask-1', key: 't-x7k2', project: 'engineering', what: 'vitest を 5 回', minutes: 30, how: 'permit', load1: 14.91, permit: { from: '2026-12-27T12:00:00Z', until: '2026-12-27T12:30:00Z', light: true, kinds: ['vitest'], runs: 5 } },
       { type: 'answer', at: NOW, ask: 'ask-2', key: 't-aaaa', project: 'engineering', what: 'e2e', minutes: 20, how: 'ahead', load1: 14.9, permit: { from: '2026-12-27T12:31:00Z', until: '2026-12-27T12:51:00Z', holdsPushes: true } },
     ]);
   });
 
-  test('重なって置かなかった回は busy（入るいちばん早い始まり・重なる数）、軽い割り当てを重ねる線の上は load で残す', () => {
+  test('重なって置かなかった回は busy（入るいちばん早い始まり・重なる数）、軽い割り当てを重ねる線の上は load で残す', async () => {
     const { ctx, base } = setup();
-    heavyPermit(ctx, 't-x7k2', { what: 'a', minutes: 30 }, () => 3);
+    await heavyPermit(ctx, 't-x7k2', { what: 'a', minutes: 30 }, () => 3);
     ask(base, 'ask-1', 't-aaaa', at(-1));
-    expect(heavyPermit(ctx, 't-aaaa', { what: 'b', minutes: 10 }, () => 3).code).not.toBe(0);
+    expect((await heavyPermit(ctx, 't-aaaa', { what: 'b', minutes: 10 }, () => 3)).code).not.toBe(0);
     expect(readAsks(base).answers.at(-1)).toEqual({ type: 'answer', at: NOW, ask: 'ask-1', key: 't-aaaa', project: 'engineering', what: 'b', minutes: 10, how: 'busy', load1: 3, retry: expect.stringMatching(/^2026-12-27T12:30:0\dZ$/) as string, holding: 1 });
 
     const light = setup();
-    heavyPermit(light.ctx, 't-x7k2', { what: 'a', minutes: 30, light: true, kind: ['vitest'] }, () => 3);
+    await heavyPermit(light.ctx, 't-x7k2', { what: 'a', minutes: 30, light: true, kind: ['vitest'] }, () => 3);
     // 始まりの秒が同じ割り当ては重なりの扱いなので、2 つ目は 1 分後に置く。
     clock.now = at(1);
-    expect(heavyPermit(light.ctx, 't-aaaa', { what: 'b', minutes: 10, light: true, kind: ['cargo'] }, () => 25).code).not.toBe(0);
+    expect((await heavyPermit(light.ctx, 't-aaaa', { what: 'b', minutes: 10, light: true, kind: ['cargo'] }, () => 25)).code).not.toBe(0);
     expect(readAsks(light.base).answers.at(-1)).toMatchObject({ how: 'load', load1: 25, key: 't-aaaa', holding: 1, retry: '2026-12-27T12:11:00Z' });
     expect(readAsks(light.base).answers.at(-1)).not.toHaveProperty('ask');
   });
@@ -135,9 +135,9 @@ describe('roster heavy permit・hold が答えを残す', () => {
     expect(existsSync(join(base, 'load-permits.md'))).toBe(false);
   });
 
-  test('断った命令（DevOps Engineer メンバーでない・形の誤り）は、何も残さない', () => {
+  test('断った命令（DevOps Engineer メンバーでない・形の誤り）は、何も残さない', async () => {
     const { ctx, base } = setup('software-engineer');
-    expect(() => heavyPermit(ctx, 't-x7k2', { what: 'a', minutes: 30 }, () => 3)).toThrow();
+    await expect(heavyPermit(ctx, 't-x7k2', { what: 'a', minutes: 30 }, () => 3)).rejects.toThrow();
     expect(() => heavyHold(ctx, 't-x7k2', { what: 'a', until: '2026-12-27T12:40:00Z' }, () => 3)).toThrow();
     expect(existsSync(join(base, ASKS_FILE))).toBe(false);
   });

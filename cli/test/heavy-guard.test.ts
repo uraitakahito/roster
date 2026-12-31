@@ -37,9 +37,9 @@ describe('heavyGuard', () => {
     'docker image build .',
     'maturin develop',
     'trunk build --release',
-  ])('素の %s を止め、roster heavy run を勧める', (command) => {
+  ])('素の %s を止め、roster heavy run を勧める', async (command) => {
     const { ctx, worktree } = setup();
-    const verdict = heavyGuard(ctx, command, worktree);
+    const verdict = await heavyGuard(ctx, command, worktree);
     expect(verdict?.allow).toBe(false);
     expect(verdict !== undefined && !verdict.allow ? verdict.reason : '').toContain('roster heavy run -- ');
   });
@@ -52,21 +52,21 @@ describe('heavyGuard', () => {
     'rg vitest src',
     'ssh box "cargo build --release"',
     'git status',
-  ])('%s は通す（ほかの決まりへ続ける）', (command) => {
+  ])('%s は通す（ほかの決まりへ続ける）', async (command) => {
     const { ctx, worktree } = setup();
-    expect(heavyGuard(ctx, command, worktree)).toBeUndefined();
+    expect(await heavyGuard(ctx, command, worktree)).toBeUndefined();
   });
 
-  test('止めの訳の打ち方: 頭の代入は roster heavy run の前に、前置きは外し、前の命令が在れば同じ folder で打つと添える（review-11 の指摘 2）', () => {
+  test('止めの訳の打ち方: 頭の代入は roster heavy run の前に、前置きは外し、前の命令が在れば同じ folder で打つと添える（review-11 の指摘 2）', async () => {
     const { ctx, worktree } = setup();
-    const reason = (command: string): string => {
-      const v = heavyGuard(ctx, command, worktree);
+    const reasonOf = async (command: string): Promise<string> => {
+      const v = await heavyGuard(ctx, command, worktree);
       return v !== undefined && !v.allow ? v.reason : '';
     };
-    expect(reason('CARGO_TARGET_DIR=/w/target-shared cargo test -p x')).toContain('CARGO_TARGET_DIR=/w/target-shared roster heavy run -- cargo test -p x で打って');
-    expect(reason('timeout 600 cargo build')).toContain('、roster heavy run -- cargo build で打って');
-    expect(reason('cd cli && npx vitest run')).toContain('同じ folder で');
-    expect(reason('cargo test')).not.toContain('同じ folder で');
+    expect(await reasonOf('CARGO_TARGET_DIR=/w/target-shared cargo test -p x')).toContain('CARGO_TARGET_DIR=/w/target-shared roster heavy run -- cargo test -p x で打って');
+    expect(await reasonOf('timeout 600 cargo build')).toContain('、roster heavy run -- cargo build で打って');
+    expect(await reasonOf('cd cli && npx vitest run')).toContain('同じ folder で');
+    expect(await reasonOf('cargo test')).not.toContain('同じ folder で');
   });
 
   test.each([
@@ -76,49 +76,49 @@ describe('heavyGuard', () => {
     'trunk -C Trunk.toml serve',
     'trunk --log info serve',
     'cargo test && trunk serve',
-  ])('素の %s を止め、trunk build を heavy run で流して dist を別の静かな server で見る訳を出す（local-5）', (command) => {
+  ])('素の %s を止め、trunk build を heavy run で流して dist を別の静かな server で見る訳を出す（local-5）', async (command) => {
     const { ctx, worktree } = setup();
-    const verdict = heavyGuard(ctx, command, worktree);
+    const verdict = await heavyGuard(ctx, command, worktree);
     const reason = verdict !== undefined && !verdict.allow ? verdict.reason : '';
     expect(reason).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し、出来た dist を別の静かな server で見て');
     expect(reason).toContain('serve が要るなら roster ask devops で割り当てを頼んで');
     expect(reason).not.toContain('roster heavy run -- trunk serve');
   });
 
-  test('素で打つ印の割り当ての内なら trunk serve も種 cargo で通し、mode raw の行を書く（serve の割り当ては DevOps が置く。local-5）', () => {
+  test('素で打つ印の割り当ての内なら trunk serve も種 cargo で通し、mode raw の行を書く（serve の割り当ては DevOps が置く。local-5）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, true);
-    expect(heavyGuard(ctx, 'trunk serve', worktree)).toBeUndefined();
+    await permit(ctx, true);
+    expect(await heavyGuard(ctx, 'trunk serve', worktree)).toBeUndefined();
     const rows = readFileSync(join(base, RUNS_FILE), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { kind: string, mode: string, shape: string });
     expect(rows.at(-1)).toMatchObject({ kind: 'cargo', mode: 'raw', shape: 'trunk serve' });
   });
 
-  test('Key の無い terminal（TPM メンバー・CEO）は止めない', () => {
+  test('Key の無い terminal（TPM メンバー・CEO）は止めない', async () => {
     const { ctx, worktree } = setup({ ROSTER_ROLE: 'tpm' });
-    expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
+    expect(await heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
   });
 
-  test('ROSTER_RAW=1 でも外れない。印の無い枠でも止める', () => {
+  test('ROSTER_RAW=1 でも外れない。印の無い枠でも止める', async () => {
     const { ctx, worktree } = setup({ ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer', ROSTER_RAW: '1' });
-    permit(ctx, false);
-    expect(heavyGuard(ctx, 'cargo test', worktree)?.allow).toBe(false);
+    await permit(ctx, false);
+    expect((await heavyGuard(ctx, 'cargo test', worktree))?.allow).toBe(false);
   });
 
-  test('自分の始まった枠に「素で打つ」印が在れば通し、記録に mode raw の行を書く', () => {
+  test('自分の始まった枠に「素で打つ」印が在れば通し、記録に mode raw の行を書く', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, true);
-    expect(heavyGuard(ctx, 'cargo test -p x', worktree)).toBeUndefined();
+    await permit(ctx, true);
+    expect(await heavyGuard(ctx, 'cargo test -p x', worktree)).toBeUndefined();
     const row = JSON.parse(readFileSync(join(base, RUNS_FILE), 'utf8').trim()) as Record<string, unknown>;
     expect(row).toMatchObject({ type: 'start', key: 't-x7k2', kind: 'cargo', mode: 'raw', shape: 'cargo test -p x', slot: '2026-12-30T12:00:00Z' });
   });
 
-  test('設定に並べた script は、script らしい命令の時だけ設定を読んで止める', () => {
+  test('設定に並べた script は、script らしい命令の時だけ設定を読んで止める', async () => {
     const { ctx, worktree } = setup();
     mkdirSync(join(worktree, '.claude', 'roles'), { recursive: true });
     writeFileSync(join(worktree, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ heavy: { scripts: ['ci/gen.sh'] } }));
-    expect(heavyGuard(ctx, './ci/gen.sh', worktree)?.allow).toBe(false);
-    expect(heavyGuard(ctx, 'bash ci/gen.sh', join(worktree))?.allow).toBe(false);
-    expect(heavyGuard(ctx, 'sh ci/other.sh', worktree)).toBeUndefined();
+    expect((await heavyGuard(ctx, './ci/gen.sh', worktree))?.allow).toBe(false);
+    expect((await heavyGuard(ctx, 'bash ci/gen.sh', join(worktree)))?.allow).toBe(false);
+    expect(await heavyGuard(ctx, 'sh ci/other.sh', worktree)).toBeUndefined();
     let read = 0;
     expect(heavyIn('git log', worktree, () => {
       read += 1;
@@ -140,7 +140,7 @@ describe('worktreeOf', () => {
 
 describe('素で打つ割り当ての種と回数（t-mjns 段 2。review-14 の指摘 2・review-17 の提案 2）', () => {
   const rawPermit = (ctx: Context, limits: { kind?: string[], runs?: string, per30?: string }) => heavyPermit({ ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'cargo test', minutes: 30, raw: true, ...limits }, () => 3);
-  const reason = (v: ReturnType<typeof heavyGuard>): string => (v !== undefined && !v.allow ? v.reason : '');
+  const reason = (v: Awaited<ReturnType<typeof heavyGuard>>): string => (v !== undefined && !v.allow ? v.reason : '');
   const lines = (base: string): Record<string, unknown>[] => readFileSync(join(base, RUNS_FILE), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
 
   test('1 度の Bash の重い命令を全て数える（同じ命令が 2 つの並びに出ても 2 回にしない）', () => {
@@ -152,44 +152,44 @@ describe('素で打つ割り当ての種と回数（t-mjns 段 2。review-14 の
     expect(heavyAll('sh -c "cargo test"', '/w', scripts).count).toBe(1);
   });
 
-  test('重い命令 1 つに 1 行を書き、回数を越える命令は通さない', () => {
+  test('重い命令 1 つに 1 行を書き、回数を越える命令は通さない', async () => {
     const { ctx, base, worktree } = setup();
-    rawPermit(ctx, { runs: '3' });
-    expect(heavyGuard(ctx, 'cargo test && cargo clippy', worktree)).toBeUndefined();
+    await rawPermit(ctx, { runs: '3' });
+    expect(await heavyGuard(ctx, 'cargo test && cargo clippy', worktree)).toBeUndefined();
     expect(lines(base).map(r => [r.mode, r.shape])).toEqual([['raw', 'cargo test'], ['raw', 'cargo clippy']]);
     // 残り 1 回に 2 つは越える。
-    const stop = heavyGuard(ctx, 'cargo test && cargo test', worktree);
+    const stop = await heavyGuard(ctx, 'cargo test && cargo test', worktree);
     expect(stop?.allow).toBe(false);
     expect(reason(stop)).toContain('この割り当ての回数を使い切った');
     expect(lines(base)).toHaveLength(2);
-    expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
-    expect(heavyGuard(ctx, 'cargo test', worktree)?.allow).toBe(false);
+    expect(await heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
+    expect((await heavyGuard(ctx, 'cargo test', worktree))?.allow).toBe(false);
   });
 
-  test('種の外の重い命令が混じれば、素では通さず roster heavy run へ寄せる', () => {
+  test('種の外の重い命令が混じれば、素では通さず roster heavy run へ寄せる', async () => {
     const { ctx, base, worktree } = setup();
-    rawPermit(ctx, { kind: ['cargo'] });
-    const stop = heavyGuard(ctx, 'cargo build && npx vitest run', worktree);
+    await rawPermit(ctx, { kind: ['cargo'] });
+    const stop = await heavyGuard(ctx, 'cargo build && npx vitest run', worktree);
     expect(stop?.allow).toBe(false);
     expect(reason(stop)).toContain('roster heavy run -- cargo build');
     expect(() => readFileSync(join(base, RUNS_FILE), 'utf8')).toThrow();
-    expect(heavyGuard(ctx, 'cargo build', worktree)).toBeUndefined();
+    expect(await heavyGuard(ctx, 'cargo build', worktree)).toBeUndefined();
   });
 
-  test('trunk serve は、種に cargo を持つ素で打つ割り当てでだけ通る（種 image の割り当てでは止める。review-1 の指摘 4）', () => {
+  test('trunk serve は、種に cargo を持つ素で打つ割り当てでだけ通る（種 image の割り当てでは止める。review-1 の指摘 4）', async () => {
     const image = setup();
-    rawPermit(image.ctx, { kind: ['image'] });
-    expect(reason(heavyGuard(image.ctx, 'trunk serve', image.worktree))).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し');
+    await rawPermit(image.ctx, { kind: ['image'] });
+    expect(reason(await heavyGuard(image.ctx, 'trunk serve', image.worktree))).toContain('CPU の割り当ての内で trunk build を roster heavy run で流し');
     const cargo = setup();
-    rawPermit(cargo.ctx, { kind: ['cargo'], runs: '1' });
-    expect(heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree)).toBeUndefined();
-    expect(heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree)?.allow).toBe(false);
+    await rawPermit(cargo.ctx, { kind: ['cargo'], runs: '1' });
+    expect(await heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree)).toBeUndefined();
+    expect((await heavyGuard(cargo.ctx, 'trunk serve', cargo.worktree))?.allow).toBe(false);
   });
 
-  test('per30 も同じく見る', () => {
+  test('per30 も同じく見る', async () => {
     const { ctx, worktree } = setup();
-    rawPermit(ctx, { per30: '1' });
-    expect(heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
-    expect(reason(heavyGuard(ctx, 'cargo test', worktree))).toContain('30 分の回数を使い切った');
+    await rawPermit(ctx, { per30: '1' });
+    expect(await heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
+    expect(reason(await heavyGuard(ctx, 'cargo test', worktree))).toContain('30 分の回数を使い切った');
   });
 });

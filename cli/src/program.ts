@@ -409,8 +409,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
-    .action((key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }) => {
-      const r = heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
+    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }) => {
+      const r = await heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;
     });
@@ -423,27 +423,27 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--since <分>', '何分前からの回か（既定 60）')
     .option('--slot <始まり>', 'この始まりの割り当ての内の回だけ（UTC。--since は見ない）')
     .option('--json', '1 回を 1 行の JSON で出す')
-    .action((options: { key?: string, since?: string, slot?: string, json?: boolean }) => print(heavyRuns(createContext(), { ...(options.key === undefined ? {} : { key: options.key }), ...(options.slot === undefined ? {} : { slot: options.slot }), ...(options.json === true ? { json: true } : {}), ...(options.since === undefined ? {} : { since: Number(options.since) }) })));
+    .action(async (options: { key?: string, since?: string, slot?: string, json?: boolean }) => print(await heavyRuns(createContext(), { ...(options.key === undefined ? {} : { key: options.key }), ...(options.slot === undefined ? {} : { slot: options.slot }), ...(options.json === true ? { json: true } : {}), ...(options.since === undefined ? {} : { since: Number(options.since) }) })));
   heavy.command('hold <key>').description('DevOps Engineer メンバーが、load が高くて待たせる時の「答え:」の行を作る（記録は書かない。待たせるかは DevOps Engineer メンバーが判じる）')
     .requiredOption('--what <何を>', '何を流す頼みか（1 行）')
     .requiredOption('--until <時刻>', '頼み直してよくなる時刻（UTC。例 2026-12-23T14:00:00Z）')
     .action((key: string, options: { what: string, until: string }) => print(heavyHold(createContext(), key, options)));
-  heavy.command('list').description('過ぎていない割り当てと、今の 1 分の load を出す（読むだけ）').action(() => print(heavyList(createContext())));
+  heavy.command('list').description('過ぎていない割り当てと、今の 1 分の load を出す（読むだけ）').action(async () => print(await heavyList(createContext())));
   heavy.command('end <key>').description('DevOps Engineer メンバーが、メンバーの割り当ての行を消す（流すメンバーが早く止めた時。Key と始まりの両方が合う、始まった割り当てだけ）')
     .requiredOption('--from <始まり>', '消す割り当ての始まり（UTC。割り当てた時に命令が出し、答えと「止めた」の知らせに添えられた時刻）')
-    .action((key: string, options: { from: string }) => print(heavyEnd(createContext(), key, options)));
+    .action(async (key: string, options: { from: string }) => print(await heavyEnd(createContext(), key, options)));
   heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の割り当てを取り消す（Key と始まりの両方が合う、始まる前の割り当てだけ）')
     .requiredOption('--from <始まり>', '取り消す割り当ての始まり（UTC。約束した時に命令が出した時刻）')
-    .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
+    .action(async (key: string, options: { from: string }) => print(await heavyCancel(createContext(), key, options)));
   heavy.command('return').description('流すメンバーが、自分の CPU の割り当てを返す（早く終えた時・使わない時。自分の Key の割り当てだけ。内の回が流れている間は返せない）')
     .option('--from <始まり>', '返す割り当ての始まり（UTC。無ければ、始まった割り当てが 1 つの時にそれを返す。始まる前の割り当てを返す時は必ず書く）')
-    .action((options: { from?: string }) => print(heavyReturn(createContext(), options)));
+    .action(async (options: { from?: string }) => print(await heavyReturn(createContext(), options)));
   heavy.command('mirror [action]').description('割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（on・off は DevOps Engineer メンバーだけ。何も書かなければ、控えを送ってから、送った数・断られた数・残りを出す。誰でも打てる。正は今の file のままで、割り当ての判じは変わらない）')
     .option('--url <URL>', 'on の時の resource-scheduler の URL（無ければ http://127.0.0.1:8812。同じ host の中だけ）')
     .action(async (action: string | undefined, options: { url?: string }) => print(await heavyMirror(createContext(), action, options)));
   heavy.command('drop-bad').description('DevOps Engineer メンバーが、割り当ての記録の読めない行を 1 つ、鍵の中で消す（file を手で書かない。字は roster heavy list の「読めない行」から写す）')
     .requiredOption('--line <行>', '消す読めない行の字（roster heavy list の「読めない行」の 1 行をそのまま）')
-    .action((options: { line: string }) => print(heavyDropBad(createContext(), options)));
+    .action(async (options: { line: string }) => print(await heavyDropBad(createContext(), options)));
   const infra = program.command('infra').description('インフラの環境の宣言と承認');
   infra.command('list').description('環境・手続き・承認を出す').action(() => print(infraList(createContext())));
   infra.command('diff').description('班の集めた設定の守りの宣言のうち、組織の守りに足りない物を出す（読むだけ。local-13）')

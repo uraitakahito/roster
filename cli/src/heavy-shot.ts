@@ -80,7 +80,7 @@ export function localPorts(args: string[]): number[] {
  * 撮りを数える: 共有の口を開くなら、鍵の中で 30 分の数と load を見て、通すなら始めの行を書く。数えない撮りは undefined。
  * 断る時は TpmError（訳と、待つか頼むかの 1 行）。設定が読めない時も断る（通す向きに判じない）。
  */
-export function beginShot(ctx: Context, what: string, args: string[], deps: ShotDeps): Shot | undefined {
+export async function beginShot(ctx: Context, what: string, args: string[], deps: ShotDeps): Promise<Shot | undefined> {
   const key = keyOf(ctx.env);
   if (key === undefined) return undefined;
   const asked = localPorts(args);
@@ -99,12 +99,12 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
-  const decide = (): Answer => decideWith(snapProcs(deps.procs, recordsOf(dir).peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: ShotDeps['procs']): Answer => recordsOf(dir).withRuns<Answer>(ctx.now, (runs) => {
+  const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]));
+  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsOf(dir).begin<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
-    const permits = recordsOf(dir).readPermits().permits;
+    const permits = recordsOf(dir).host.readPermits().permits;
     // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として見る（重なる相手。AI-130 の段 7）。
     const hold: Held = p => heldUntil(p, runs, now, procs);
     const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
@@ -186,7 +186,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   });
   // 軽い割り当ての内で、ほかの撮りか load を待つ間は、SHOT_RECHECK_MS おきに見直して SHOT_WAIT_MS まで待つ（heavy run と同じ形）。
   const waitFrom = ctx.now().getTime();
-  let answer = decide();
+  let answer = await decide();
   let shown: string | undefined;
   while ('wait' in answer && ctx.now().getTime() - waitFrom < SHOT_WAIT_MS) {
     if (answer.wait !== shown) {
@@ -194,7 +194,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
       shown = answer.wait;
     }
     (deps.sleep ?? sleepSync)(SHOT_RECHECK_MS);
-    answer = decide();
+    answer = await decide();
   }
   if ('wait' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', `  ${SHOT_WAIT_MS / 60_000} 分待っても空きませんでした:`, answer.wait, `  空いてから打ち直してください`].join('\n'));
   if ('refuse' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', ...answer.refuse.map(l => `  ${l}`)].join('\n'));
@@ -202,10 +202,10 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */
-export function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): string | undefined {
+export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): Promise<string | undefined> {
   const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept };
   try {
-    recordsOf(shot.dir).appendRun(ctx.now, end);
+    await recordsOf(shot.dir).end(ctx.now, end);
     return undefined;
   }
   catch (e) {

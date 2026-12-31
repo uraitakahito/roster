@@ -643,7 +643,7 @@ function recordCheck(ctx: Context, root: string, repo: string | undefined, check
   const dir = check.dir ?? '.';
   const id = randomUUID();
   try {
-    recordsOf(permitsDir(ctx)).withRuns(ctx.now, () => ({
+    recordsOf(permitsDir(ctx)).host.withRuns(ctx.now, () => ({
       rows: [
         {
           type: 'start',

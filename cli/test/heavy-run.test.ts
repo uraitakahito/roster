@@ -67,9 +67,9 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
 }
 
 /** CPU の割り当てを 1 つ置く（DevOps Engineer メンバーの命令で）。 */
-function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean, light?: boolean, start?: string, kind?: string[], runs?: string, per30?: string } = {}) {
+async function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean, light?: boolean, start?: string, kind?: string[], runs?: string, per30?: string } = {}) {
   const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
-  return heavyPermit(devops, key, { what: 'cargo test 2 回', minutes: 30, ...options }, () => 3);
+  return await heavyPermit(devops, key, { what: 'cargo test 2 回', minutes: 30, ...options }, () => 3);
 }
 
 /** 記録に回を書き足す（始めと、在れば終わり）。 */
@@ -205,7 +205,7 @@ describe('roster heavy run の判じ', () => {
 
   test('自分の始まった枠の内なら流し、始めと終わりの行を残す（CARGO_BUILD_JOBS=4 を付ける）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test', '-p', 'x'], f.deps)).toBe(0);
     expect(f.ran[0]?.argv).toEqual(['cargo', 'test', '-p', 'x']);
@@ -217,7 +217,7 @@ describe('roster heavy run の判じ', () => {
 
   test(`枠の内でも load が ${LOAD_LIMIT} 以上なら 75 で断り、--load の待ち方を出す`, async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree, { load: () => LOAD_LIMIT + 0.5 });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_BUSY);
     expect(f.lines.join('\n')).toContain('roster wait heavy \'cargo test\' --load --until 2026-12-27T12:10:00Z');
@@ -269,7 +269,7 @@ describe('roster heavy run の判じ', () => {
 
   test('repo の設定の heavy.scripts に並べた script は型 script（打った folder からの path でも）。設定が壊れていれば断る', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     mkdirSync(join(worktree, '.claude', 'roles'), { recursive: true });
     writeFileSync(join(worktree, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ heavy: { scripts: ['ci/gen.sh'] } }));
     expect(await heavyRun(ctx, ['sh', 'ci/gen.sh'], fake(worktree).deps)).toBe(0);
@@ -463,7 +463,7 @@ describe('roster heavy run の判じ', () => {
 
   test(`ほかの cargo が ps に ${HAND_LIMIT} 本あれば 75 で断り、--queue の待ち方を出す`, async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree, { procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }, { pid: 9001, ppid: 9000, args: 'cargo check' }] } });
     expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(RUN_BUSY);
     expect(f.lines.join('\n')).toContain('process: cargo の pid 9000');
@@ -472,7 +472,7 @@ describe('roster heavy run の判じ', () => {
 
   test('ほかの同じ種が流れている間は 30 秒おきに数え直して待ち、空けば流す（10 分まで。DevOps の答えの (b)）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     let calls = 0;
     const slept: number[] = [];
     const f = fake(worktree, {
@@ -492,7 +492,7 @@ describe('roster heavy run の判じ', () => {
 
   test('待っても空かなければ、10 分で 75 で断る（load で断る時は待たない）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     let waited = 0;
     const busy = fake(worktree, {
       procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] },
@@ -515,19 +515,19 @@ describe('roster heavy run の判じ', () => {
 
   test('記録の流れている回も本数に数える（pid の使い回し・90 分を過ぎた回・raw の行は数えない）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     seed(base, [startRow(worktree, { id: 'live', key: 't-other', pid: 7000, started: 'T1', mode: 'permit' })]);
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { alive: { 7000: 'T1' } }).deps)).toBe(RUN_BUSY);
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { alive: { 7000: 'T2-reused' } }).deps)).toBe(0);
     const b = setup();
-    permit(b.ctx);
+    await permit(b.ctx);
     seed(b.base, [startRow(b.worktree, { id: 'old', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', at: at(91) }), startRow(b.worktree, { id: 'raw', key: 't-other', mode: 'raw' })]);
     expect(await heavyRun(b.ctx, ['cargo', 'test'], fake(b.worktree, { alive: { 7000: 'T1' } }).deps)).toBe(0);
   });
 
   test('heavy run で起こした組み終えた cargo run（server）は、ほかの heavy run を待たせない。組んでいる間は数える（review-11 の指摘 1）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     seed(base, [startRow(worktree, { id: 'srv', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', shape: 'cargo run -p server', command: 'cargo run -p server' })]);
     const server = [{ pid: 7000, ppid: 1, args: 'node roster heavy run -- cargo run -p server' }, { pid: 7001, ppid: 7000, args: 'cargo run -p server' }, { pid: 7002, ppid: 7001, args: '/w/target/debug/server' }];
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { alive: { 7000: 'T1' }, procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => server } }).deps)).toBe(0);
@@ -537,7 +537,7 @@ describe('roster heavy run の判じ', () => {
 
   test('始まりから 30 秒の内の cargo run は、組み始める前でも数える（review-12 の提案 2）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     seed(base, [startRow(worktree, { id: 'srv', key: 't-other', pid: 7000, started: 'T1', mode: 'permit', shape: 'cargo run -p server', at: NOW })]);
     const idle = [{ pid: 7000, ppid: 1, args: 'node roster heavy run -- cargo run -p server' }, { pid: 7001, ppid: 7000, args: 'cargo run -p server' }];
     const early = fake(worktree, { procs: { self: 4242, startedAt: pid => (pid === 7000 ? 'T1' : 'x'), list: () => idle } });
@@ -547,7 +547,7 @@ describe('roster heavy run の判じ', () => {
 
   test('cargo run は組んだ binary が起きた秒を built に残し、長さの覚えはその秒を使う（起きた後は終わり方を問わず組めた回と見る）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const cargo = { pid: 4300, ppid: 4242, args: 'cargo run -p server' };
     // 組む間（rustc）の後に、cargo が binary に exec で替わる（子の名が cargo でなくなる）。
     let calls = 0;
@@ -566,7 +566,7 @@ describe('roster heavy run の判じ', () => {
 
   test('組み始める前に signal で止めた cargo run には built が付かず、組めた回と見ない（review-13 の指摘 1）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     // 依存の読み・鍵の待ちの間（cargo だけが居て、組む process も binary も居ない）に止める。
     const f = fake(worktree, {
       pollMs: 1,
@@ -582,7 +582,7 @@ describe('roster heavy run の判じ', () => {
   test('頭の代入は子の env に移して受ける（guard の止めの訳を写して打っても落ちない。review-11 の指摘 2）', async () => {
     expect(splitAssigns(['CARGO_TARGET_DIR=/w/t', 'RUST_LOG=a=b', 'cargo', 'test', 'X=1'])).toEqual({ assigns: { CARGO_TARGET_DIR: '/w/t', RUST_LOG: 'a=b' }, argv: ['cargo', 'test', 'X=1'] });
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['CARGO_TARGET_DIR=/w/t', 'cargo', 'test'], f.deps)).toBe(0);
     expect(f.ran[0]?.argv).toEqual(['cargo', 'test']);
@@ -591,7 +591,7 @@ describe('roster heavy run の判じ', () => {
 
   test('2 人が同じ時に打つと、後の者は先の者の始めの行で数えて断られる（子が ps に出る前でも）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     let finish: () => void = () => undefined;
     const slow = fake(worktree, { self: 5001, run: async () => new Promise((done) => {
       finish = () => done({ status: 0, signal: null });
@@ -605,7 +605,7 @@ describe('roster heavy run の判じ', () => {
 
   test('終わりの行を書けなくても、子の終了コードを返す（review-5 の指摘 3）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const { rmSync } = await import('node:fs');
     const f = fake(worktree, { run: () => {
       rmSync(join(base, RUNS_FILE));
@@ -618,14 +618,14 @@ describe('roster heavy run の判じ', () => {
 
   test('型は前置き（timeout・環境の値）を外した語の並び', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     expect(await heavyRun(ctx, ['timeout', '600', 'cargo', 'test'], fake(worktree).deps)).toBe(0);
     expect(readRuns(base).starts.at(-1)).toMatchObject({ shape: 'cargo test' });
   });
 
   test('子の終了コードをそのまま返し、signal で終われば終わりの行に名を書いて 128＋番号', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { run: () => Promise.resolve({ status: 3, signal: null }) }).deps)).toBe(3);
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree, { run: () => Promise.resolve({ status: null, signal: 'SIGTERM' }) }).deps)).toBe(143);
     expect([...readRuns(base).ends.values()].map(e => [e.status, e.signal])).toEqual([[3, undefined], [null, 'SIGTERM']]);
@@ -655,14 +655,14 @@ describe('記録の残し方と読み', () => {
 
   test('roster heavy runs が Key ごとに、枠ごと・短い物の数と回を並べる', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps);
     seed(base, [startRow(worktree, { id: 's', at: at(3), kind: 'vitest', shape: 'vitest run', command: 'vitest run' }), { type: 'end', id: 's', end: at(3), seconds: 4, status: 0 }]);
-    const lines = heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
+    const lines = await heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
     expect(lines[0]).toBe(`t-x7k2（2 回。${SHORT_WINDOW_MINUTES} 分の内の短い物: 1 回／${SHORT_COUNT} 回まで）`);
     expect(lines[1]).toBe('  数: 割り当て 2026-12-27T12:00:00Z・cargo 1 回・短い物・vitest 1 回');
-    expect(heavyRuns(ctx, { slot: '2026-12-27T12:00:00Z', json: true })).toHaveLength(1);
-    expect(heavyRuns(ctx, { key: 'nobody' })).toEqual(['流した記録: 無し（60 分の内・nobody）']);
+    expect(await heavyRuns(ctx, { slot: '2026-12-27T12:00:00Z', json: true })).toHaveLength(1);
+    expect(await heavyRuns(ctx, { key: 'nobody' })).toEqual(['流した記録: 無し（60 分の内・nobody）']);
   });
 
   test('roster push の確かめの回（mode push。local-11）は、heavy runs に「push の確かめ」で並ぶが、短い物の数・長さの覚えには入らない', async () => {
@@ -673,7 +673,7 @@ describe('記録の残し方と読み', () => {
       startRow(worktree, { id: 'p2', at: at(4), mode: 'push', print: fingerprint(worktree, worktree) }),
       { type: 'end', id: 'p2', end: at(4), seconds: 2, status: 0 },
     ]);
-    const lines = heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
+    const lines = await heavyRuns(ctx, { key: 't-x7k2' }, { startedAt: () => undefined });
     expect(lines[0]).toBe(`t-x7k2（2 回（うち push の確かめ 2 回。流した数に写すのは残りの 0 回）。${SHORT_WINDOW_MINUTES} 分の内の短い物: 0 回／${SHORT_COUNT} 回まで）`);
     expect(lines[1]).toBe('  数: push の確かめ・cargo 2 回');
     expect(lines.join('\n')).toContain('push cargo load 41.5 3 秒・終了 0: cargo test');
@@ -687,9 +687,9 @@ describe('記録の残し方と読み', () => {
 });
 
 describe('素で打つ印（heavy permit --raw）', () => {
-  test('2 つの印を並べて書き、前の形の行（印 1 つ・印無し）と同じに読む', () => {
+  test('2 つの印を並べて書き、前の形の行（印 1 つ・印無し）と同じに読む', async () => {
     const { ctx, base } = setup();
-    const r = permit(ctx, 't-x7k2', { raw: true, holdsPushes: true });
+    const r = await permit(ctx, 't-x7k2', { raw: true, holdsPushes: true });
     expect(r.code).toBe(0);
     expect(r.lines[0]).toContain('素で打つ割り当て');
     const text = readFileSync(join(base, PERMITS_FILE), 'utf8');
@@ -726,7 +726,7 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
 
   test('runs を使い切ったら、ほかの同じ種が流れていても待たずに 76 で断る（短い物の線にも回さない）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, 't-x7k2', { kind: ['cargo'], runs: '3' });
+    await permit(ctx, 't-x7k2', { kind: ['cargo'], runs: '3' });
     seed(base, [inSlot(worktree, 50), inSlot(worktree, 40), inSlot(worktree, 35, { mode: 'raw' })]);
     let slept = 0;
     const f = fake(worktree, { procs: { self: 4242, startedAt: () => 'x', list: () => [{ pid: 9000, ppid: 1, args: 'cargo test -p other' }] }, sleep: () => {
@@ -742,7 +742,7 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
 
   test('per30 を使い切ったら 76 で断り、次に流せる時刻を出す（数が per30 を越えていても合う）', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, 't-x7k2', { per30: '2' });
+    await permit(ctx, 't-x7k2', { per30: '2' });
     // 30 分の内に 3 回（前の版で流れた回などで per30 を越えている）。次は 2 番目に古い回（20 分前）の 30 分後 = 10 分後。
     seed(base, [inSlot(worktree, 25), inSlot(worktree, 20), inSlot(worktree, 5), inSlot(worktree, 40)]);
     const f = fake(worktree);
@@ -755,7 +755,7 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
 
   test('per30 の次の時刻が枠の終わりより後なら、この枠ではもう流せないと出す', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, 't-x7k2', { per30: '1' });
+    await permit(ctx, 't-x7k2', { per30: '1' });
     seed(base, [inSlot(worktree, 0)]);
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);
@@ -764,7 +764,7 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
 
   test('残りが在れば枠の内として流す。撮りの行と、ほかの Key・ほかの枠の回は数えない', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, 't-x7k2', { runs: '2', per30: '2' });
+    await permit(ctx, 't-x7k2', { runs: '2', per30: '2' });
     seed(base, [
       inSlot(worktree, 5),
       { ...inSlot(worktree, 4), kind: 'shot' } as unknown as RunStart,
@@ -775,13 +775,13 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
     expect(readRuns(base).starts.at(-1)).toMatchObject({ mode: 'permit', slot: SLOT });
     // 2 回目で runs を使い切る。
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(RUN_SPENT);
-    expect(heavyRuns(ctx, { key: 't-x7k2' }).join('\n')).toContain(`割り当て ${SLOT}: 2 度の内 2・30 分の内 2/2`);
+    expect((await heavyRuns(ctx, { key: 't-x7k2' })).join('\n')).toContain(`割り当て ${SLOT}: 2 度の内 2・30 分の内 2/2`);
   });
 
   test('種の合わない命令は、枠が無いものとして短い物の線で判じる（通れば短い物として流し、枠の回数に入れない）', async () => {
     const { fingerprint } = await import('../src/heavy-runs.ts');
     const { ctx, base, worktree } = setup();
-    permit(ctx, 't-x7k2', { kind: ['vitest'], runs: '1' });
+    await permit(ctx, 't-x7k2', { kind: ['vitest'], runs: '1' });
     const print = fingerprint(worktree, worktree);
     seed(base, [startRow(worktree, { id: 'a', print }), { type: 'end', id: 'a', end: at(9), seconds: 12, status: 0 }]);
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
@@ -792,12 +792,12 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
   test('種が合わず短い物の線にも当たらなければ 76。load だけの越えなら 75（待てば流れる。review-17 の提案 1）', async () => {
     const { fingerprint } = await import('../src/heavy-runs.ts');
     const a = setup();
-    permit(a.ctx, 't-x7k2', { kind: ['vitest'] });
+    await permit(a.ctx, 't-x7k2', { kind: ['vitest'] });
     const none = fake(a.worktree);
     expect(await heavyRun(a.ctx, ['cargo', 'test'], none.deps)).toBe(RUN_SPENT);
     expect(none.lines.join('\n')).toContain('は種 vitest だけで（この命令は cargo）、割り当てが無いものとして短い物の線で見ても流せません');
     const b = setup();
-    permit(b.ctx, 't-x7k2', { kind: ['vitest'] });
+    await permit(b.ctx, 't-x7k2', { kind: ['vitest'] });
     const print = fingerprint(b.worktree, b.worktree);
     seed(b.base, [startRow(b.worktree, { id: 'a', print }), { type: 'end', id: 'a', end: at(9), seconds: 12, status: 0 }]);
     const loaded = fake(b.worktree, { load: () => SHORT_LOAD });
@@ -807,7 +807,7 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
 
   test('欄の無い枠は、前のとおり回数でも種でも断らない', async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     seed(base, Array.from({ length: 20 }, (_, i) => inSlot(worktree, 1 + i, { kind: 'vitest' })));
     expect(await heavyRun(ctx, ['cargo', 'test'], fake(worktree).deps)).toBe(0);
   });
@@ -815,18 +815,18 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
 
 describe('前の割り当てが、いつまでを過ぎても空いていない間（AI-130 の段 7）', () => {
   /** t-aaaa の 11:30〜12:00 の割り当てと、t-x7k2 の 12:00〜12:30 の先の割り当てを置き、t-aaaa の割り当ての内の回（pid 7001 の heavy run）を 11:50 に始めておく。 */
-  function handover(end?: RunEnd) {
+  async function handover(end?: RunEnd) {
     const s = setup();
     clock.now = new Date(Date.parse(NOW) - 30 * 60_000);
-    expect(permit(s.ctx, 't-aaaa').code).toBe(0);
-    expect(permit(s.ctx, 't-x7k2', { start: '2026-12-27T12:00:00Z' }).code).toBe(0);
+    expect((await permit(s.ctx, 't-aaaa')).code).toBe(0);
+    expect((await permit(s.ctx, 't-x7k2', { start: '2026-12-27T12:00:00Z' })).code).toBe(0);
     seed(s.base, [startRow(s.worktree, { id: 'before', key: 't-aaaa', at: at(10), pid: 7001, started: 'S1', mode: 'permit', slot: '2026-12-27T11:30:00Z' }), ...(end === undefined ? [] : [end])]);
     clock.now = new Date(NOW);
     return s;
   }
 
   test('前の割り当ての内の回が流れている間は、自分の割り当ての回を始めずに 30 秒おきに見直して待ち、空かなければ 75 で断る', async () => {
-    const { ctx, worktree } = handover();
+    const { ctx, worktree } = await handover();
     const f = fake(worktree, { alive: { 7001: 'S1' } });
     expect(await heavyRun(ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_BUSY);
     expect(f.ran).toEqual([]);
@@ -837,18 +837,18 @@ describe('前の割り当てが、いつまでを過ぎても空いていない�
   });
 
   test('前の割り当ての内の回が終わっていれば（か、流した heavy run が居なければ）、待たずに流す', async () => {
-    const done = handover({ type: 'end', id: 'before', end: at(1), seconds: 540, status: 0 });
+    const done = await handover({ type: 'end', id: 'before', end: at(1), seconds: 540, status: 0 });
     const f = fake(done.worktree, { alive: { 7001: 'S1' } });
     expect(await heavyRun(done.ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(0);
     expect(f.ran).toHaveLength(1);
-    const gone = handover();
+    const gone = await handover();
     const g = fake(gone.worktree);
     expect(await heavyRun(gone.ctx, ['npx', 'vitest', 'run'], g.deps)).toBe(0);
     expect(g.ran).toHaveLength(1);
   });
 
   test('割り当ての外の命令は、前の割り当てが空いていなくても、今までどおり短い物の線で判じる（待たせるのは、次の割り当ての内の回だけ）', async () => {
-    const { ctx, worktree } = handover();
+    const { ctx, worktree } = await handover();
     const other = { ...ctx, env: { ROSTER_KEY: 't-cccc', ROSTER_ROLE: 'software-engineer' } } as unknown as Context;
     const f = fake(worktree, { alive: { 7001: 'S1' }, self: 4243 });
     expect(await heavyRun(other, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_NO_PERMIT);
@@ -861,9 +861,9 @@ describe('軽い割り当ての内の回（local-5）', () => {
   const PARTNER = `${NOW.slice(0, 19)}Z`;
   const MINE = `${new Date(Date.parse(NOW) + 1000).toISOString().slice(0, 19)}Z`;
   /** 相手（t-y）の軽い割り当てを今から、自分（t-x7k2）の軽い割り当てを 1 秒後から置き、時計を 2 秒進める（重なる。自分が後の割り当て）。 */
-  function pair(ctx: Context, kind = ['cargo']) {
-    permit(ctx, 't-y', { light: true, kind });
-    permit(ctx, 't-x7k2', { light: true, kind, start: MINE });
+  async function pair(ctx: Context, kind = ['cargo']) {
+    await permit(ctx, 't-y', { light: true, kind });
+    await permit(ctx, 't-x7k2', { light: true, kind, start: MINE });
     clock.now = new Date(Date.parse(NOW) + 2000);
   }
   /** 本物の file の口（cargo の家は一時の folder にする。手元の ~/.cargo の設定を読まない）と、group の替え（ran に残す）。 */
@@ -886,7 +886,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('軽い割り当ての内の回は process group で流し、始めの行に light と cargo の出力先を残す（deps.run は使わない）', async () => {
     const { ctx, base, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     const f = lightFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
     expect(f.grouped).toHaveLength(1);
@@ -896,7 +896,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('軽い割り当てで受けない形（build・release・並べの数の無い vitest）は 76 で断り、重い割り当ての頼み方を出す', async () => {
     const { ctx, worktree } = setup();
-    pair(ctx, ['cargo', 'vitest']);
+    await pair(ctx, ['cargo', 'vitest']);
     const f = lightFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(RUN_SPENT);
     expect(await heavyRun(ctx, ['cargo', 'test', '--release'], f.deps)).toBe(RUN_SPENT);
@@ -907,7 +907,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('cargo の並べの数（-j・--jobs）は 4 まで。前置きの env・代入と sh -c の中は断る（頭の代入は heavy run の前に書く）', async () => {
     const { ctx, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     const f = lightFake(worktree);
     for (const cmd of [['cargo', 'test', '--jobs=8'], ['cargo', 'test', '-j8'], ['cargo', 'test', '-j', '5'], ['env', 'CARGO_TARGET_DIR=/shared/t', 'cargo', 'test'], ['sh', '-c', 'CARGO_TARGET_DIR=/shared/t cargo test']]) {
       expect(await heavyRun(ctx, cmd, f.deps)).toBe(RUN_SPENT);
@@ -920,7 +920,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('重なる間は、load が 50 以上でも即座に断らず 20 未満まで待つ（50 から 19 へ下がれば流す・下がらなければ 10 分で 75）', async () => {
     const { ctx, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     let calls = 0;
     const f = lightFake(worktree, { load: () => (calls += 1) <= 1 ? 55 : 19 });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
@@ -931,7 +931,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('相手の枠の回（終わった回も）と同じ worktree か同じ出力先なら 76 で断る。別の worktree・別の出力先なら流す', async () => {
     const { ctx, base, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     seed(base, [startRow(worktree, { key: 't-y', mode: 'permit', slot: PARTNER, light: true, id: 'p1' }), { type: 'end', id: 'p1', end: at(1), seconds: 5, status: 0 }]);
     const f = lightFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);
@@ -940,7 +940,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('別の worktree でも、相手の枠の回と同じ cargo の出力先（.. を含む path も実体で照らす）なら 76 で断る。違う出力先なら流す', async () => {
     const { ctx, base, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     const root = dirname(worktree);
     seed(base, [startRow(join(root, 'wt2'), { key: 't-y', mode: 'permit', slot: PARTNER, light: true, target: join(root, 'shared'), id: 'p2' }), { type: 'end', id: 'p2', end: at(1), seconds: 5, status: 0 }]);
     const f = lightFake(worktree);
@@ -953,7 +953,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test(`重なる間は load が ${'20'} 以上なら 30 秒おきに見直して待ち、下がれば流す`, async () => {
     const { ctx, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     let calls = 0;
     const f = lightFake(worktree, { load: () => (calls += 1) <= 2 ? 25 : 10 });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
@@ -963,7 +963,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('相手の枠の流れている回 1 つと、その子孫の ps は本数に数えない。無関係の ps の根は数える', async () => {
     const { ctx, base, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     seed(base, [startRow(join(dirname(worktree), 'wt2'), { key: 't-y', mode: 'permit', slot: PARTNER, light: true, pid: 7000, started: 'S', at: at(0) })]);
     const tree = [{ pid: 7000, ppid: 1, args: 'node roster heavy run -- cargo test' }, { pid: 7001, ppid: 7000, args: 'cargo test -p y' }];
     const f = lightFake(worktree, { procs: { self: 4242, startedAt: pid => pid === 7000 ? 'S' : 'x', list: () => tree } });
@@ -980,7 +980,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('軽い割り当てが 2 つ重なっている間は、割り当ての外の短い物を 75 で断る', async () => {
     const { ctx, base, worktree } = setup({ ROSTER_KEY: 't-z', ROSTER_ROLE: 'software-engineer' });
-    pair(ctx);
+    await pair(ctx);
     seed(base, [startRow(worktree, { key: 't-z' }), { type: 'end', id: 'x', end: at(9), seconds: 3, status: 0 }]);
     const f = lightFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_BUSY);
@@ -989,7 +989,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('後から始まった枠は、流す間に load が 40 を越えたら止め、知らせ方を出す。先の枠は止めない', async () => {
     const { ctx, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     // 流し始めるまでは load 10、group で流し始めた後は 45。
     const state = { running: false };
     const load = (): number => state.running ? 45 : 10;
@@ -998,7 +998,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
     expect(f.lines.join('\n')).toContain('後から始まったこの割り当てを止めた。知らせてください: roster ask devops --what');
     expect(f.lines.join('\n')).toContain(`受けた割り当ての始まり: ${MINE}`);
     const { ctx: ctx2, worktree: wt2 } = setup({ ROSTER_KEY: 't-y', ROSTER_ROLE: 'software-engineer' });
-    pair(ctx2);
+    await pair(ctx2);
     const state2 = { running: false };
     const g = lightFake(wt2, { load: () => state2.running ? 45 : 10 }, { checks: 3, state: state2 });
     expect(await heavyRun(ctx2, ['cargo', 'test'], g.deps)).toBe(0);
@@ -1007,7 +1007,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('止めきれなかった process が残れば 1 で終わり、終わりの行に残し、居る間は流れている回に数える', async () => {
     const { ctx, base, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     const f = lightFake(worktree, {}, { stopped: '5 分を越えた', stuck: [{ pid: 8100, started: 'K' }] });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_REFUSED);
     expect(f.lines.join('\n')).toContain('止めきれない process が残っています（pid 8100）');
@@ -1021,7 +1021,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 
   test('確かめられない group は pid でなく group の番号で案内し、heavy runs の字と次の回の判じは group の照会で揃う', async () => {
     const { ctx, worktree } = setup();
-    pair(ctx);
+    await pair(ctx);
     const f = lightFake(worktree, {}, { stopped: '5 分を越えた', stuck: [{ pid: 8200, group: true }] });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_REFUSED);
     expect(f.lines.join('\n')).toContain('group 8200（中を確かめられない）');
@@ -1030,16 +1030,16 @@ describe('軽い割り当ての内の回（local-5）', () => {
     // 子だけが残る間は、heavy runs も次の回も残りと読み、group が空けば両方とも残りと読まない。
     let members: number[] | undefined = [8201];
     const procs = { self: 4242, startedAt: () => 'x', list: () => [], group: () => members };
-    expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).toContain('止めきれない');
+    expect((await heavyRuns(ctx, { key: 't-x7k2' }, procs)).join('\n')).toContain('止めきれない');
     const g = lightFake(worktree, { procs, sleep: (ms) => {
       clock.now = new Date(clock.now.getTime() + ms);
       return Promise.resolve();
     } });
     expect(await heavyRun(ctx, ['cargo', 'test'], g.deps)).toBe(RUN_BUSY);
     members = undefined;
-    expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).toContain('止めきれない');
+    expect((await heavyRuns(ctx, { key: 't-x7k2' }, procs)).join('\n')).toContain('止めきれない');
     members = [];
-    expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).not.toContain('止めきれない');
+    expect((await heavyRuns(ctx, { key: 't-x7k2' }, procs)).join('\n')).not.toContain('止めきれない');
     const h = lightFake(worktree, { procs });
     expect(await heavyRun(ctx, ['cargo', 'test'], h.deps)).toBe(0);
   });
@@ -1048,7 +1048,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
 describe('process の照会は、記録の鍵を取る前に済ませる（AI-130 の段 7）', () => {
   test('heavy run の判じは、鍵の中で process を照会しない（控えた口を使う）', async () => {
     const { ctx, base, worktree } = setup();
-    expect(permit(ctx).code).toBe(0);
+    expect((await permit(ctx)).code).toBe(0);
     seed(base, [startRow(worktree, { id: 'other', key: 't-aaaa', kind: 'vitest', at: at(1), pid: 7001, started: 'S1' })]);
     const locked = (): boolean => existsSync(join(base, RUNS_LOCK));
     const asked: { what: string, locked: boolean }[] = [];

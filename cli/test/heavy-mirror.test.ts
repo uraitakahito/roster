@@ -68,22 +68,22 @@ const start = (over: Partial<RunStart> = {}): RunStart => ({ type: 'start', id: 
 const ended = (over: Partial<RunEnd> = {}): RunEnd => ({ type: 'end', id: 'run-00000001', end: '2026-12-27T12:00:20.000Z', seconds: 20, status: 0, ...over });
 
 describe('控える（記録を書く所が、鍵の中で送る物を残す）', () => {
-  test('印が無ければ、割り当てを書いても回を書いても、何も控えない', () => {
+  test('印が無ければ、割り当てを書いても回を書いても、何も控えない', async () => {
     const { devops, base } = setup();
-    expect(heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3).code).toBe(0);
+    expect((await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3)).code).toBe(0);
     appendRun(base, () => clock.now, start());
     expect(existsSync(join(base, MIRROR_OUTBOX))).toBe(false);
     expect(takeQueued()).toEqual([]);
   });
 
-  test('印が在れば、置いた割り当て・取り消した割り当て・終えた割り当てを、書いた順に控える（消した物は、消した時刻と消し方を添える）', () => {
+  test('印が在れば、置いた割り当て・取り消した割り当て・終えた割り当てを、書いた順に控える（消した物は、消した時刻と消し方を添える）', async () => {
     const { devops, base } = setup();
     markOn(base);
-    heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30, kind: ['cargo'], runs: '5', light: true }, () => 3);
-    heavyPermit(devops, 't-aaaa', { what: 'e2e', minutes: 10, start: '2026-12-27T13:00:00Z', holdsPushes: true }, () => 3);
-    heavyCancel(devops, 't-aaaa', { from: '2026-12-27T13:00:00Z' });
+    await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30, kind: ['cargo'], runs: '5', light: true }, () => 3);
+    await heavyPermit(devops, 't-aaaa', { what: 'e2e', minutes: 10, start: '2026-12-27T13:00:00Z', holdsPushes: true }, () => 3);
+    await heavyCancel(devops, 't-aaaa', { from: '2026-12-27T13:00:00Z' });
     clock.now = new Date('2026-12-27T12:05:00.000Z');
-    heavyEnd(devops, 't-x7k2', { from: '2026-12-27T12:00:00Z' });
+    await heavyEnd(devops, 't-x7k2', { from: '2026-12-27T12:00:00Z' });
     expect(entries(base)).toEqual([
       { permits: [{ key: 't-x7k2', project: 'ai', what: 'cargo test', from: '2026-12-27T12:00:00Z', until: '2026-12-27T12:30:00Z', light: true, kinds: ['cargo'], runs: 5 }] },
       { permits: [{ key: 't-aaaa', project: 'ai', what: 'e2e', from: '2026-12-27T13:00:00Z', until: '2026-12-27T13:10:00Z', holdsPushes: true }] },
@@ -93,17 +93,17 @@ describe('控える（記録を書く所が、鍵の中で送る物を残す）'
     expect(takeQueued()).toEqual([base]);
   });
 
-  test('重なって書かなかった割り当ては控えない', () => {
+  test('重なって書かなかった割り当ては控えない', async () => {
     const { devops, base } = setup();
     markOn(base);
-    heavyPermit(devops, 't-x7k2', { what: 'a', minutes: 30 }, () => 3);
-    expect(heavyPermit(devops, 't-aaaa', { what: 'b', minutes: 30 }, () => 3).code).not.toBe(0);
+    await heavyPermit(devops, 't-x7k2', { what: 'a', minutes: 30 }, () => 3);
+    expect((await heavyPermit(devops, 't-aaaa', { what: 'b', minutes: 30 }, () => 3)).code).not.toBe(0);
     expect(entries(base)).toHaveLength(1);
   });
 
-  test('回は、始めの行と終わりの行を 1 つの写しにする。割り当ての内の回の始めには、その割り当ての写しを添える', () => {
+  test('回は、始めの行と終わりの行を 1 つの写しにする。割り当ての内の回の始めには、その割り当ての写しを添える', async () => {
     const { devops, base } = setup();
-    heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
+    await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
     // 印は、割り当てを置いた後に置く（印より前の割り当ての回も、割り当てを添えるので入れられる）。
     markOn(base);
     appendRun(base, () => clock.now, start({ mode: 'permit', slot: '2026-12-27T12:00:00Z', started: 'Sun Dec 27 12:00:00 2026' }));
@@ -163,7 +163,7 @@ describe('送る（書いた順に 1 件ずつ。送れなければ残す）', (
   test('生成した client で ImportRecords（POST /records）に送り、送れた控えを消す。時刻は UTC の字、入れる者は roster', async () => {
     const { devops, base } = setup();
     markOn(base);
-    heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30, kind: ['cargo'] }, () => 3);
+    await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30, kind: ['cargo'] }, () => 3);
     appendRun(base, () => clock.now, start({ mode: 'permit', slot: '2026-12-27T12:00:00Z' }));
     const f = service();
     expect(await flushMirror(base, f.send)).toEqual({ state: 'done', sent: 2, refused: 0, left: 0 });
@@ -365,7 +365,7 @@ describe('roster heavy run（写しを送っても、流し方と終了コード
 
   test('始めの行（と割り当て）を、回が終わるのを待たずに送り、流れている間は心拍を送り、終わりの行は命令の終わりに送る', async () => {
     const { ctx, devops, base, worktree } = setup();
-    heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
+    await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
     markOn(base);
     const s = scripted([]);
     let release: () => void = () => undefined;
@@ -389,7 +389,7 @@ describe('roster heavy run（写しを送っても、流し方と終了コード
 
   test('サービスが落ちていても、命令は止まらず、子の終了コードを返し、写しは控えに残る', async () => {
     const { ctx, devops, base, worktree } = setup();
-    heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
+    await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
     markOn(base);
     const dead: MirrorSend = () => Promise.resolve('down');
     const f = fake(worktree, { mirror: dead, beatMs: 5 });
@@ -402,7 +402,7 @@ describe('roster heavy run（写しを送っても、流し方と終了コード
 
   test('印が無ければ、送りの口を 1 度も呼ばない', async () => {
     const { ctx, devops, worktree } = setup();
-    heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
+    await heavyPermit(devops, 't-x7k2', { what: 'cargo test', minutes: 30 }, () => 3);
     const s = scripted([]);
     const f = fake(worktree, { mirror: s.send, beatMs: 5 });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);

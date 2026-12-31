@@ -188,7 +188,7 @@ export async function beatMirror(dir: string, id: string, send: MirrorSend = mir
     const mark = readMark(dir);
     if (mark === undefined) return;
     if ((await flushMirror(dir, send, FLUSH_MS, now)).state !== 'done') return;
-    const runs = recordsOf(dir).readRuns();
+    const runs = recordsOf(dir).host.readRuns();
     const start = runs.starts.find(s => s.id === id);
     if (start === undefined || runs.ends.has(id)) return;
     await send(mark.url, { runs: [{ ...runCopy(start), beat: now().toISOString() }] });
