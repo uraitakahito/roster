@@ -102,7 +102,7 @@ describe('メンバーの問いの命令', () => {
 
   test('ask devops: --what・--heavy・--why に当て、早く終えた時は送らないと勧める', async () => {
     const w = await started();
-    await expect(askDevops(w.se, { what: '枠を閉じる。答えは要らない', why: '早く終わった', urgent: false })).rejects.toThrow(/「答えは要らない」[\s\S]*早く終えた時は、何も送りません[\s\S]*--what のまま/);
+    await expect(askDevops(w.se, { what: '枠を閉じる。答えは要らない', why: '早く終わった', urgent: false })).rejects.toThrow(/「答えは要らない」[\s\S]*早く終えた時は、何も送らず roster heavy return で割り当てを返します[\s\S]*--what のまま/);
     await expect(askDevops(w.se, { heavy: 'e2e 3 回', minutes: 10, why: '揺れの確かめ。返事は不要', urgent: false })).rejects.toThrow(/「返事は不要」/);
     expect(texts(w, 'file:tpm')).toEqual([]);
     expect(await askDevops(w.se, { what: '止めた: e2e（load 85）', why: '線を越えた', urgent: false })).toEqual(['送った: 【ask-devops】→ file:tpm（相手の手が空いた時に届く。送り直さない）']);

@@ -39,7 +39,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
-import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyRuns } from './commands/heavy.ts';
+import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyReturn, heavyRuns } from './commands/heavy.ts';
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from './commands/heavy-run.ts';
@@ -401,7 +401,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .requiredOption('--minutes <分>', '割り当てる長さ（分。1〜60）')
     .option('--start <始まり>', '先の割り当てを約束する時の、割り当ての始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
     .option('--raw', '素で打つ印を付ける（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
-    .option('--holds-pushes', 'push を待たせる印を付ける（割り当てが始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき割り当てに付ける。早く終えたら heavy end で消す）')
+    .option('--holds-pushes', 'push を待たせる印を付ける（割り当てが始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき割り当てに付ける。早く終えたら、流すメンバーが roster heavy return で返す）')
     .option('--light', '軽い割り当ての印を付ける（--kind が要り、種は cargo・vitest・playwright だけ。別の Key の軽い割り当て 1 つと重ねてよい。--raw・--holds-pushes とは並べない）')
     .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
@@ -432,6 +432,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の割り当てを取り消す（Key と始まりの両方が合う、始まる前の割り当てだけ）')
     .requiredOption('--from <始まり>', '取り消す割り当ての始まり（UTC。約束した時に命令が出した時刻）')
     .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
+  heavy.command('return').description('流すメンバーが、自分の CPU の割り当てを返す（早く終えた時・使わない時。自分の Key の割り当てだけ。内の回が流れている間は返せない）')
+    .option('--from <始まり>', '返す割り当ての始まり（UTC。無ければ、始まった割り当てが 1 つの時にそれを返す。始まる前の割り当てを返す時は必ず書く）')
+    .action((options: { from?: string }) => print(heavyReturn(createContext(), options)));
   heavy.command('mirror [action]').description('割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（on・off は DevOps Engineer メンバーだけ。何も書かなければ、控えを送ってから、送った数・断られた数・残りを出す。誰でも打てる。正は今の file のままで、割り当ての判じは変わらない）')
     .option('--url <URL>', 'on の時の resource-scheduler の URL（無ければ http://127.0.0.1:8812。同じ host の中だけ）')
     .action(async (action: string | undefined, options: { url?: string }) => print(await heavyMirror(createContext(), action, options)));

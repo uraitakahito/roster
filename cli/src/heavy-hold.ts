@@ -46,6 +46,9 @@ function inSlot(runs: Runs, now: Date, procs: HoldProcs, which: (s: RunStart) =>
 /** 回が、その割り当ての内の回か（Key と始まりの両方が合う）。 */
 const of = (p: Pick<Permit, 'key' | 'from'>) => (s: RunStart): boolean => s.key === p.key && s.slot === p.from;
 
+/** その割り当ての内で始めて、今も流れている回（流す側が割り当てを返す前に見る。組み終えた server は数えない）。 */
+export const runningIn = (p: Pick<Permit, 'key' | 'from'>, runs: Runs, now: Date, procs: HoldProcs): RunStart[] => inSlot(runs, now, procs, of(p));
+
 /**
  * 割り当てを空けない時刻（ms）: 内で流れている回の、上限に届く時刻のうち、いちばん遅い物。今より後の物だけ（上限を越えた回は空ける）。無ければ undefined。
  * いつまでが過ぎるまでは答えない（undefined）: 回がいつまでを越えるかは、過ぎるまで分からないので、先の割り当ては今までどおり、いつまでの直後から置ける

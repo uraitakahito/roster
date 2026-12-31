@@ -530,7 +530,7 @@ describe('push を待たせる印（--holds-pushes。t-7pju）', () => {
     const { ctx, file, base } = setup();
     const r = heavyPermit(ctx, 't-e2e', { what: 'browserhive の e2e 一式', minutes: 40, holdsPushes: true }, LOAD);
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toContain('（40 分）。push を待たせる割り当て（早く終えたら「止めた」を知らせる）。');
+    expect(r.lines[0]).toContain('（40 分）。push を待たせる割り当て（早く終えたら roster heavy return で返す）。');
     expect(r.lines[1]).toContain('push を待たせる印を付けた');
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:40:00Z | web-capture | t-e2e | browserhive の e2e 一式 | push を待たせる']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:40:00Z', project: 'web-capture', key: 't-e2e', what: 'browserhive の e2e 一式', holdsPushes: true }]);
