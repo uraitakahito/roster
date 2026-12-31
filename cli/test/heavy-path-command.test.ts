@@ -10,7 +10,7 @@ import type { Context } from '../src/context.ts';
 import { givePermit, PERMITS_FILE, PERMITS_LOCK, withDirLock } from '../src/heavy.ts';
 import { flushMirror } from '../src/heavy-mirror.ts';
 import { queueMirror, writeMark } from '../src/heavy-outbox.ts';
-import { readPath, writePath } from '../src/heavy-path.ts';
+import { readPath, removePath, writePath } from '../src/heavy-path.ts';
 import { recordsOf } from '../src/heavy-records.ts';
 import { RUNS_LOCK } from '../src/heavy-runs.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
@@ -19,6 +19,8 @@ import { type NextAnswer, nextHandler, type NextSeen } from './next-fake.ts';
 const NOW = '2026-12-27T12:00:00.000Z';
 const STAMP = '2026-12-27T12:00:00Z';
 const URL = 'http://127.0.0.1:8812';
+/** 道の印を置いた時刻（記録を出す時刻 STAMP より前）。 */
+const SINCE = '2026-12-27T11:00:00.000Z';
 const ask = { project: 'ai', key: 't-x7k2', what: 'cargo test', minutes: 30 };
 
 /** 一時の folder と、偽のサービスを作る。service.manual が「手の道の間」か、service.permits が出す割り当て。before で答えを替える。 */
@@ -50,7 +52,7 @@ function world(role = 'devops-engineer', before: (seen: NextSeen) => NextAnswer 
   });
   const make = (url: string) => resourceSchedulerClient(url, handler);
   // container inspect の偽物: box.state が 'missing' なら無い、ほかは、その状態の container。
-  const box = { state: 'running' as 'running' | 'stopped' | 'missing' };
+  const box = { state: 'running' as 'running' | 'stopped' | 'stopping' | 'missing' };
   const exec = (_cmd: string, args: string[]) => {
     if (args[0] !== 'inspect') return { status: 1, stdout: '', stderr: `知らない命令: ${args.join(' ')}` };
     if (box.state === 'missing') return { status: 1, stdout: '', stderr: 'Error: not found' };
@@ -287,8 +289,11 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
     const w = world();
     writePath(w.base, { url: URL, since: NOW, by: 'devops' });
     await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true })).rejects.toThrow(/resource-scheduler\.box が動いている.*先に container を止める/);
+    w.box.state = 'stopping';
+    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true })).rejects.toThrow(/止まりきっていない（今の状態: stopping）/);
+    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: '/x' })).rejects.toThrow(/止まりきっていない/);
     w.box.state = 'missing';
-    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true })).rejects.toThrow(/container resource-scheduler\.box が無い/);
+    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true })).rejects.toThrow(/打つ行を出せません: container resource-scheduler\.box が無い/);
     expect(readPath(w.base)).toBeDefined();
     expect(w.seen).toEqual([]);
     await expect(heavyPath(w.ctx, 'service', {}, { stopped: true })).rejects.toThrow(/--stopped は manual と一緒に/);
@@ -305,7 +310,9 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
     const run = 'roster infra run resource-scheduler -- container run --rm -v resource-scheduler-data-v1:/data -e RESOURCE_SCHEDULER_DB=/data/resource-scheduler.sqlite ghcr.io/uraitakahito/resource-scheduler@sha256:abc';
     expect(lines[1]).toBe(`  1. DB を「手の道の間」にする:  ${run} manual on --by devops`);
     expect(lines[2]).toBe(`  2. 記録を出す:  (umask 077; ${run} export > ${join(w.base, 'resource-scheduler-export.json')})`);
+    expect(lines[4]).toContain('15 分の内の記録だけを受ける');
     expect(lines[4]).toContain('消さずに残す');
+    expect(lines[5]).toContain('3 が済むまで container を起こさない');
     expect(lines[3]).toContain('roster heavy path manual --stopped --records');
     expect(readPath(w.base)).toBeDefined();
     expect(w.seen).toEqual([]);
@@ -313,7 +320,7 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
 
   test('止めた後に DB から出した記録で、手の道になる（「手の道の間」にする前の記録・読めない file は受けない）', async () => {
     const w = world();
-    writePath(w.base, { url: URL, since: NOW, by: 'devops' });
+    writePath(w.base, { url: URL, since: SINCE, by: 'devops' });
     w.box.state = 'stopped';
     writeFileSync(join(w.base, PERMITS_FILE), '<!-- 頭 -->\n- 2026-12-27T10:00:00Z 〜 2026-12-27T10:30:00Z | ai | t-old | 古い控え\n');
     const file = join(w.root, 'export.json');
@@ -322,8 +329,15 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
     await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file })).rejects.toThrow(/「手の道の間」にする前に出した物/);
     writeFileSync(file, '{');
     await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file })).rejects.toThrow(/JSON として読めない/);
-    writeFileSync(file, JSON.stringify({ manual: true, permits: [{ ...permitWire, from: 'いつか' }], runs: [] }));
+    writeFileSync(file, JSON.stringify({ manual: true, permits: [{ ...permitWire, from: 'いつか' }], runs: [], now: STAMP }));
     await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file })).rejects.toThrow(/読めない時刻が在る/);
+    // 今のサービスの道に切り替える前の記録・出してから 15 分を越えた記録は受けない。
+    writeFileSync(file, JSON.stringify({ ...out, manual: true, now: '2026-12-27T10:59:59Z' }));
+    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file })).rejects.toThrow(/今のサービスの道に切り替える（.*）より前に出した物/);
+    writeFileSync(file, JSON.stringify({ ...out, manual: true, now: '2026-12-27T11:44:00Z' }));
+    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file })).rejects.toThrow(/出してから 16 分経っている/);
+    writeFileSync(file, JSON.stringify({ manual: true, permits: [], runs: [] }));
+    await expect(heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file })).rejects.toThrow(/出した時刻（now）が無い/);
     expect(readPath(w.base)).toBeDefined();
     expect(w.rows()).toHaveLength(1);
 
@@ -339,6 +353,31 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
     expect(w.seen).toEqual([]);
     expect(existsSync(join(w.base, PERMITS_LOCK))).toBe(false);
     expect((await recordsOf(w.base).place(ask, w.now, () => 3)).kind).toBe('busy');
+  });
+
+  test('container が無い時も、--records の記録は受ける。鍵を待つ間にほかの命令が切り替えていたら、何も替えない', async () => {
+    const file = (w: { root: string }): string => {
+      const path = join(w.root, 'export.json');
+      writeFileSync(path, JSON.stringify({ manual: true, permits: [permitWire], runs: [], now: STAMP }));
+      return path;
+    };
+    const gone = world();
+    writePath(gone.base, { url: URL, since: SINCE, by: 'devops' });
+    gone.box.state = 'missing';
+    expect((await heavyPath(gone.ctx, 'manual', {}, { stopped: true, records: file(gone) }))[0]).toContain('手の道に切り替えた');
+    expect(gone.rows()).toHaveLength(1);
+
+    // 記録を読んだ後・鍵を取る前に、ほかの命令が手の道にして、割り当てを書いた形（時計を読む所で起こす）。
+    const late = world();
+    writePath(late.base, { url: URL, since: SINCE, by: 'devops' });
+    late.box.state = 'stopped';
+    const path = file(late);
+    (late.ctx as { now: () => Date }).now = () => {
+      removePath(late.base);
+      return new Date(NOW);
+    };
+    expect((await heavyPath(late.ctx, 'manual', {}, { stopped: true, records: path }))[0]).toContain('もう手の道です（鍵を待つ間に');
+    expect(late.rows()).toEqual([]);
   });
 });
 

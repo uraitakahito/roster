@@ -235,7 +235,7 @@ const exec = (ctx: Pick<Context, 'exec'>, args: string[], options?: ExecOptions)
 const notFound = (stderr: string): boolean => /not found/i.test(stderr);
 
 /** container を見る（読むだけ）。address は host から見える番地（動いていなければ無い）。timeout（ミリ秒）を渡せば、答えない inspect を切って「読めない」にする。 */
-export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, reference: string, env: string[], mounts?: NonNullable<Running['mounts']>, address?: string }> {
+export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeout?: number): Probe<{ running: boolean, state: string, reference: string, env: string[], mounts?: NonNullable<Running['mounts']>, address?: string }> {
   const r = exec(ctx, ['inspect', name], timeout === undefined ? undefined : { timeout });
   if (r.status !== 0) return notFound(r.stderr) ? { kind: 'missing' } : { kind: 'unreadable', why: `container inspect ${name}: ${(r.stderr || r.stdout).trim()}` };
   try {
@@ -251,6 +251,7 @@ export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeo
       kind: 'ok',
       value: {
         running: state === 'running',
+        state,
         reference: first?.configuration?.image?.reference ?? '',
         env: Array.isArray(env) ? env.filter((e): e is string => typeof e === 'string') : [],
         ...(Array.isArray(mounts) ? { mounts: mounts.map(mountOf) } : {}),

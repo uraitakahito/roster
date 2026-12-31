@@ -38,6 +38,9 @@ const DATA_DIR = '/data';
 /** 止めた container の DB から出した記録を置く file の名（記録の folder の中。打つ行に出すだけで、命令は自分では書かない）。 */
 const EXPORT_FILE = 'resource-scheduler-export.json';
 
+/** 止めた container の DB から出した記録を、出してからどれだけの間受けるか。 */
+const EXPORT_FRESH_MS = 15 * 60_000;
+
 /** 1 度に入れられる割り当ての数（サービスの定義の上限）。 */
 const IMPORT_MAX = 2000;
 
@@ -190,6 +193,8 @@ async function toManual(ctx: Context, dir: string, deps: Required<HeavyPathDeps>
   }
   const { url } = mark;
   return holdBoth(dir, async () => {
+    // 鍵の中で印を読み直す（同じ命令が重なった時に、先の命令が手の道にした後の割り当てを、後の命令が消さない）。
+    if (readPath(dir) === undefined) return ['もう手の道です（鍵を待つ間に、ほかの命令が切り替えた。何も替えていない）'];
     await once(deps.make, url, '「手の道の間」にする', (client, options) => client.send(new api.SetManualCommand({ on: true, by }), options), IN_LOCK_MS);
     // この後、サービスは何も書かない。記録を出して、host の記録を置き換える。
     const out = await once(deps.make, url, '記録の出し', (client, options) => client.send(new api.ExportRecordsCommand({}), options), IN_LOCK_MS);
@@ -218,7 +223,7 @@ function land(ctx: Context, dir: string, permits: Permit[], serviceRuns: { id?: 
 }
 
 /** 止めた container の DB から出した記録（`resource-scheduler-server export` の出力。ExportRecords の答えの JSON）を読む。 */
-function readExport(file: string): { permits: Permit[], runs: { id?: string, key?: string }[] } {
+function readExport(file: string, since: string, now: Date): { permits: Permit[], runs: { id?: string, key?: string }[] } {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'));
@@ -226,10 +231,15 @@ function readExport(file: string): { permits: Permit[], runs: { id?: string, key
   catch (e) {
     throw new TpmError(`切り替えていません: 記録の file（${file}）を JSON として読めない（${e instanceof Error ? e.message : String(e)}）`);
   }
-  const r = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as { manual?: unknown, permits?: unknown, runs?: unknown } : undefined;
+  const r = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as { manual?: unknown, permits?: unknown, runs?: unknown, now?: unknown } : undefined;
   if (r === undefined || !Array.isArray(r.permits) || !Array.isArray(r.runs)) throw new TpmError(`切り替えていません: 記録の file（${file}）に permits・runs の並びが無い（resource-scheduler-server export の出力をそのまま渡す）`);
   // 「手の道の間」にする前に出した記録は、その後にサービスが書いた物を持たないかもしれないので、受けない。
   if (r.manual !== true) throw new TpmError(`切り替えていません: 記録の file（${file}）は、DB を「手の道の間」にする前に出した物（manual が真でない）。先に manual on を打ってから、出し直す`);
+  // 前の切り替えの時の file・出してから時間の経った file は受けない（今の割り当てを、古い物で置き換えない）。
+  const at = typeof r.now === 'string' ? Date.parse(r.now) : Number.NaN;
+  if (Number.isNaN(at)) throw new TpmError(`切り替えていません: 記録の file（${file}）に、出した時刻（now）が無い`);
+  if (at <= Date.parse(since)) throw new TpmError(`切り替えていません: 記録の file（${file}）は、今のサービスの道に切り替える（${since}）より前に出した物（${String(r.now)}）。前の切り替えの時の file かもしれない。出し直す`);
+  if (now.getTime() - at > EXPORT_FRESH_MS) throw new TpmError(`切り替えていません: 記録の file（${file}）は、出してから ${Math.round((now.getTime() - at) / 60_000)} 分経っている（${String(r.now)}。受けるのは ${EXPORT_FRESH_MS / 60_000} 分の内）。出し直す`);
   const permits = (r.permits as Record<string, unknown>[]).map((p) => {
     const from = new Date(String(p.from));
     const until = new Date(String(p.until));
@@ -253,9 +263,11 @@ function toManualStopped(ctx: Context, dir: string, records: string | undefined)
   if (mark === undefined) return ['もう手の道です（印が無い。何も替えていない）'];
   const seen = inspectContainer(ctx, RESOURCE_SCHEDULER_CONTAINER, INSPECT_MS);
   if (seen.kind === 'unreadable') throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} が止まっているかを読めない（${seen.why}）`);
-  if (seen.kind === 'missing') throw new TpmError(`切り替えていません: container ${RESOURCE_SCHEDULER_CONTAINER} が無い（image と volume を読めないので、DB の在り処を確かめられない。volume が残っていれば、同じ image の使い捨ての container で manual on と export を打ち、container を作り直してから打ち直す）`);
-  if (seen.value.running) throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} が動いている（--stopped は、止まった container の DB から記録を出す形）。応えるなら --stopped を外して roster heavy path manual、応えないなら先に container を止める（共有の環境の手続きで。止めずに進めると、遅いだけのサービスが後から割り当てを書きうる）`);
+  // 止まったと読むのは、state が stopped の時と、container が無い時だけ（止まりかけ（stopping など）は、まだ DB に書いているかもしれない）。
+  if (seen.kind === 'ok' && seen.value.running) throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} が動いている（--stopped は、止まった container の DB から記録を出す形）。応えるなら --stopped を外して roster heavy path manual、応えないなら先に container を止める（共有の環境の手続きで。止めずに進めると、遅いだけのサービスが後から割り当てを書きうる）`);
+  if (seen.kind === 'ok' && seen.value.state !== 'stopped') throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} が止まりきっていない（今の状態: ${seen.value.state}）。stopped になってから打ち直す`);
   if (records === undefined) {
+    if (seen.kind === 'missing') throw new TpmError(`打つ行を出せません: container ${RESOURCE_SCHEDULER_CONTAINER} が無いので、image と volume を読めない（何も替えていない）。volume が残っていれば、同じ版の image の使い捨ての container（roster infra run ${RESOURCE_SCHEDULER_ENV} -- container run --rm -v <volume>:${DATA_DIR} <image> …）で manual on と export を打ち、出した file を --records で渡す（その前に container を作り直して起こさない: 起こすと、この命令は断る）`);
     const data = (seen.value.mounts ?? []).find(m => m.destination === DATA_DIR)?.value;
     const db = seen.value.env.find(e => e.startsWith('RESOURCE_SCHEDULER_DB='));
     if (data === undefined || seen.value.reference === '') throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} の inspect から、image か ${DATA_DIR} の volume を読めない`);
@@ -268,15 +280,19 @@ function toManualStopped(ctx: Context, dir: string, records: string | undefined)
       // 記録は、メンバーの名・命令の字・worktree の path を持つので、自分だけが読める file に出す。
       `  2. 記録を出す:  (umask 077; ${run} export > ${shellQuote(out)})`,
       `  3. 手の道にする:  roster heavy path manual --stopped --records ${shellQuote(out)}`,
-      `3 の後も、2 の file（${out}）は消さずに残す（サービスの道へ戻す時に、切り替えた時の DB の記録と照らす控えになる）`,
-      '3 が済むまで、割り当てと回の命令は断られる（roster push の確かめは流れる）。container を起こし直しても、DB は「手の道の間」のまま起きる',
+      `3 は、2 で出してから ${EXPORT_FRESH_MS / 60_000} 分の内の記録だけを受ける（古い file で、今の割り当てを置き換えない）。3 の後も、2 の file（${out}）は消さずに残す（サービスの道へ戻す時に、切り替えた時の DB の記録と照らす控えになる）`,
+      '3 が済むまで、割り当てと回の命令は断られる（roster push の確かめは流れる）。3 が済むまで container を起こさない（起こすと 3 は断る）。3 の後に起こし直した container は、DB が「手の道の間」のまま起きる',
     ];
   }
-  const { permits, runs } = readExport(records);
-  return holdBoth(dir, () => Promise.resolve([
-    `手の道に切り替えた: これから、割り当てと回は host の file の仕組みが判じる（止めた ${RESOURCE_SCHEDULER_CONTAINER} の DB から出した記録 ${records} を置き、印を外した。この file は消さずに残す: 戻す時の控え）`,
-    ...land(ctx, dir, permits, runs),
-  ]));
+  const { permits, runs } = readExport(records, mark.since, ctx.now());
+  return holdBoth(dir, () => {
+    // 鍵の中で印を読み直す（同じ命令が重なった時に、先の命令が手の道にした後の割り当てを、後の命令が消さない）。
+    if (readPath(dir) === undefined) return Promise.resolve(['もう手の道です（鍵を待つ間に、ほかの命令が切り替えた。何も替えていない）']);
+    return Promise.resolve([
+      `手の道に切り替えた: これから、割り当てと回は host の file の仕組みが判じる（止めた ${RESOURCE_SCHEDULER_CONTAINER} の DB から出した記録 ${records} を置き、印を外した。この file は消さずに残す: 戻す時の控え）`,
+      ...land(ctx, dir, permits, runs),
+    ]);
+  });
 }
 
 /** roster heavy path [service|manual]。何も書かなければ、今を見る。 */
