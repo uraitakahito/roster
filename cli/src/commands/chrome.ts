@@ -229,7 +229,7 @@ export async function tidyUp(ctx: Context, ops: ChromeOps, profile: string, own:
 /** roster chrome run: 前で動かし、終わるまで待つ（撮り・--dump-dom）。Chrome の出力と終了コードを返す。 */
 export async function chromeRun(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps = realChromeOps): Promise<{ status: number, stdout: string, stderr: string }> {
   if (ops.shot !== undefined) precheck(ctx, args, options, ops);
-  const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome run', args, ops.shot);
+  const shot = ops.shot === undefined ? undefined : await beginShot(ctx, 'roster chrome run', args, ops.shot);
   let status = 1;
   let kept: Pick<RunEnd, 'stopped' | 'stuck'> = {};
   // 撮りの始めの行の写しを送り、撮っている間は心拍を送る（写しの印が在る時だけ。AI-130 の段 6）。
@@ -243,7 +243,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   finally {
     stopBeat();
     // 止めた訳と止めきれなかった process を終わりの行に残す（残りが居る間、次の撮りはこの撮りを流れている回に数えて待つ。review-6 の 2）。
-    const note = shot === undefined ? undefined : endShot(ctx, shot, status, kept);
+    const note = shot === undefined ? undefined : await endShot(ctx, shot, status, kept);
     if (note !== undefined) process.stderr.write(`${note}\n`);
   }
 }
@@ -260,7 +260,7 @@ async function runChrome(ctx: Context, args: string[], options: ChromeOptions, o
     if (light !== undefined && ops.runWatched !== undefined) {
       let stop: { load: number, partner: Permit } | undefined;
       const r = await ops.runWatched(exe, full, seconds * 1000, { everyMs: LIGHT_SHOT_WATCH_MS, check: () => {
-        stop = lightStop(recordsOf(light.dir).readPermits().permits, light.slot, ctx.now(), light.load, holdOf(light.dir, ctx.now, { ...ctx.procs, group: groupMembers }));
+        stop = lightStop(recordsOf(light.dir).host.readPermits().permits, light.slot, ctx.now(), light.load, holdOf(light.dir, ctx.now, { ...ctx.procs, group: groupMembers }));
         return stop === undefined ? undefined : `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
       } });
       const kept = { ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(r.stuck.length === 0 ? {} : { stuck: r.stuck }) };
@@ -310,12 +310,12 @@ export async function chromeStart(ctx: Context, args: string[], options: ChromeO
     const written = flagValue(normalizeChromeArgs(args), '--remote-debugging-port');
     precheck(ctx, args, options, ops, options.port ?? (written === undefined ? 0 : undefined));
   }
-  const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome start', args, ops.shot);
+  const shot = ops.shot === undefined ? undefined : await beginShot(ctx, 'roster chrome start', args, ops.shot);
   try {
     return await startChrome(ctx, args, options, ops, minutes);
   }
   catch (e) {
-    const note = shot === undefined ? undefined : endShot(ctx, shot, 1);
+    const note = shot === undefined ? undefined : await endShot(ctx, shot, 1);
     if (note !== undefined) process.stderr.write(`${note}\n`);
     throw e;
   }

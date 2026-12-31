@@ -250,7 +250,7 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
     parts.push(`環境が混んでいる（1 分の load ${loadText(load)}。${PUSH_LOAD_LIMIT} 以上の間は待つ）`);
     signs.push('load');
   }
-  const read = recordsOf(deps.permitsDir).readPermits();
+  const read = recordsOf(deps.permitsDir).host.readPermits();
   const tooLong = (p: Permit): boolean => Date.parse(p.until) - Date.parse(p.from) > MAX_MINUTES * 60_000;
   const permits = read.permits.filter(p => !tooLong(p));
   const bad = [...read.bad, ...read.permits.filter(tooLong).map(permitRow)];

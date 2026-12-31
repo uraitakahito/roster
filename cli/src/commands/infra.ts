@@ -309,7 +309,7 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
   // 段 1 の間は、持ち主でない project の DevOps Engineer メンバーの手を通して記録した（t-sgnw）。断る形では judge が断るので、ここには来ない。
   if (verdict.allow) recordOwnerHits(ctx, foreignTouches(asked), command, 'guard');
   // 素で打った重い命令を、roster heavy run に寄せる（heavy-guard.ts。t-mjns の段 1 の PR 3）。
-  const heavy = verdict.allow ? heavyGuard(ctx, command, cwdOf(stdin)) ?? verdict : verdict;
+  const heavy = verdict.allow ? (await heavyGuard(ctx, command, cwdOf(stdin))) ?? verdict : verdict;
   const castlist = heavy.allow ? await castlistGuard(ctx, stdin, cli) : heavy;
   // subagent の中からの送る命令と、同じ返答の中で渡した物がある時の送る命令（mail.ts の mailGuard）。
   const mailed = castlist.allow ? mailGuard(ctx, stdin, command) : castlist;

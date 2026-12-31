@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
+import { heavyPermit } from '../src/commands/heavy.ts';
+import { permitsDir } from '../src/heavy.ts';
+import { RUNS_FILE } from '../src/heavy-runs.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
 import { codexHooks, commandOf, guardSettings, judge, hitsWords, judgeMcp, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
@@ -2951,6 +2954,25 @@ describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断
     expect((await guard(swe, hook('container build -t x .'))).allow).toBe(false);
     expect((await guard(swe, hook('container run --rm --name t-x7k2-try alpine true'))).allow).toBe(true);
     expect(hits(web)).toEqual([]);
+  });
+
+  test('守りの入口（guard）は、非同期の heavyGuard を待ってから判じる: 素の重い命令は断り、素で打つ印の割り当ての内では通して回を記す（AI-130 の段 9b）', async () => {
+    const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-guard-state-')));
+    const w = world({}, {}, {}, { name: 'web-capture', stateHome });
+    const swe = { ...w.role('t-x7k2', 'file:2'), env: { ...w.role('t-x7k2', 'file:2').env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } };
+    // 割り当ての外: 断る（待たずに Promise を真と読むと、ここが通ってしまう）。
+    const stop = await guard(swe, hook('cargo test'));
+    expect(stop.allow).toBe(false);
+    expect(stop.allow ? '' : stop.reason).toContain('roster heavy run -- cargo test');
+    expect((await guard(swe, hook('npx vitest run'))).allow).toBe(false);
+    expect((await guard(swe, hook('roster heavy run -- cargo test'))).allow).toBe(true);
+    // 素で打つ印の割り当て（回数 1）の内: 1 度目は通して回を記し、2 度目は回数を使い切ったと断る（鍵の中の判じが、待った後の答えで効く）。
+    expect((await heavyPermit(devops(w), 't-x7k2', { what: 'cargo test', minutes: 30, raw: true, runs: '1' }, () => 3)).code).toBe(0);
+    expect((await guard(swe, hook('cargo test'))).allow).toBe(true);
+    const rows = readFileSync(join(permitsDir(swe), RUNS_FILE), 'utf8').trim().split('\n').map(r => JSON.parse(r) as { mode?: string, shape?: string });
+    expect(rows.map(r => [r.mode, r.shape])).toEqual([['raw', 'cargo test']]);
+    const spent = await guard(swe, hook('cargo test'));
+    expect(spent.allow ? '' : spent.reason).toContain('この割り当ての回数を使い切った');
   });
 
   test('持ち主でない project の DevOps の手は断る（hook と infra run）。読むだけの手・持ち主の DevOps・欄の無い環境は通す。記録は書かない', async () => {

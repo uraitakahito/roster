@@ -1,42 +1,75 @@
-// CPU の割り当ての記録（load-permits.md）と、流した重い命令の記録（heavy-runs.jsonl）を読み書きする 1 つの口（AI-130 の段 9a）。
-// 命令・守り・push の待ち・撮りは、記録をこの口だけで読み書きする（低い関数を直に引かない。eslint.config.mjs が止める）。
-// 今の裏は file だけで、動きは口を通す前と同じ。後の段で、同じ口の裏に resource-scheduler（CPU の割り当てのサービス）を足す。
-import { dropBadLine, givePermit, LOCK_WAIT_MS, readPermits, removePermit } from './heavy.ts';
+// CPU の割り当ての記録（load-permits.md）と、流した重い命令の記録（heavy-runs.jsonl）を読み書きする 1 つの口（AI-130 の段 9a・9b）。
+// 命令・守り・撮りは、記録をこの口だけで読み書きする（低い関数を直に引かない。eslint.config.mjs が止める）。
+// 口の操作は、操作の名で呼ぶ非同期の物（割り当てを置く・消す、回を始める・終える、人に見せる読み）と、host の記録を同期で読み書きする物（host）の 2 つ。
+// 今の裏は file だけで、動きは口を通す前と同じ。後で、同じ操作の裏に resource-scheduler（CPU の割り当てのサービス）を足す:
+// その時、判じと書きはサービスが持ち、host の記録は、サービスから読めた写し（控え）になる。
+import { dropBadLine, givePermit, type Held, type Permit, type PermitResult, readPermits, type Removal, removePermit } from './heavy.ts';
 import { appendRun, peekRuns, readRuns, type RunEnd, type Runs, type RunStart, withRuns } from './heavy-runs.ts';
 
 /** 記録の folder を先に渡した形（低い関数の、初めの引数 dir を除いた形）。 */
 type OfDir<F> = F extends (dir: string, ...rest: infer R) => infer T ? (...rest: R) => T : never;
 
-/** 記録を読み書きする口。書く操作は、裏が鍵を取る（file の裏では、記録の隣の鍵の file）。 */
-export interface HeavyRecords {
+/**
+ * host の記録を、同期で読み書きする口。待てない所だけが使う: push の待ちと確かめの回・流している間の見張り・守りの素で打つ印の読み・
+ * 空けない時刻の読み（holdOf）・心拍と、file の裏の鍵の中の判じ。手の道では host の記録が正で、サービスの道では控え（サービスから読めた写し）。
+ */
+export interface HostRecords {
   /** 割り当ての記録を読む（鍵は取らない）。 */
   readPermits: OfDir<typeof readPermits>
-  /** 鍵の中で読み、重なりを判じて、割り当てを 1 行書く。 */
-  givePermit: OfDir<typeof givePermit>
-  /** 鍵の中で、Key と始まりの合う割り当ての行を消す。 */
-  removePermit: OfDir<typeof removePermit>
-  /** 鍵の中で、読めない行を 1 つ消す。 */
-  dropBadLine: OfDir<typeof dropBadLine>
   /** 流した回の記録を読む（鍵は取らない）。 */
   readRuns: OfDir<typeof readRuns>
   /** 流した回の記録の、鍵の外の下見（読めなければ undefined）。 */
   peekRuns: OfDir<typeof peekRuns>
   /** 鍵の中で流した回の記録を読んで decide に渡し、decide が返した行を書き足す。decide の答えを返す。 */
-  withRuns<T>(now: () => Date, decide: (runs: Runs) => { rows: (RunStart | RunEnd)[], answer: T }, waitMs?: number): T
+  withRuns<T>(now: () => Date, decide: (runs: Runs) => { rows: (RunStart | RunEnd)[], answer: T }): T
   /** 流した回の記録に 1 行を書き足す。 */
-  appendRun: OfDir<typeof appendRun>
+  appendRun(now: () => Date, row: RunStart | RunEnd): void
+}
+
+/** 置く割り当ての頼み（givePermit の ask）。 */
+export type PlaceAsk = Parameters<typeof givePermit>[1];
+
+/** 記録を読み書きする口。 */
+export interface HeavyRecords {
+  /** host の記録を同期で読み書きする口。 */
+  host: HostRecords
+  /** 割り当てを読む（人に見せる・判じに使う今の割り当て）。 */
+  permits(): Promise<{ permits: Permit[], bad: string[] }>
+  /** 流した回を読む。 */
+  runs(): Promise<Runs>
+  /** 割り当てを置く。重なりは裏が判じる（file の裏では、鍵の中で読んで判じる。load と held は file の裏の判じに使う）。 */
+  place(ask: PlaceAsk, now: () => Date, load?: () => number, held?: Held): Promise<PermitResult>
+  /** Key と始まりの合う割り当てを消す。 */
+  remove(removal: Removal, slot: { key: string, from: number }, now: () => Date, held?: Held): Promise<{ removed: Permit[], bad: string[] }>
+  /** 読めない行を 1 つ消す（file の裏だけの操作）。 */
+  dropBad(line: string): Promise<{ dropped: boolean, bad: string[] }>
+  /**
+   * 回を始める判じをして、始めるなら始めの行を記す。file の裏では、鍵の中で decide を呼び、decide が返した行を書き足す
+   * （判じと始めの行が 1 手なので、2 人が同時に打っても、後の者は先の者の始めの行を数える）。
+   */
+  begin<T>(now: () => Date, decide: (runs: Runs) => { rows: (RunStart | RunEnd)[], answer: T }): Promise<T>
+  /** 回の終わりを記す。 */
+  end(now: () => Date, row: RunEnd): Promise<void>
 }
 
 /** 記録の folder（permitsDir）の記録を読み書きする口を返す。裏は file。 */
 export function recordsOf(dir: string): HeavyRecords {
-  return {
+  const host: HostRecords = {
     readPermits: () => readPermits(dir),
-    givePermit: (...rest) => givePermit(dir, ...rest),
-    removePermit: (...rest) => removePermit(dir, ...rest),
-    dropBadLine: (...rest) => dropBadLine(dir, ...rest),
     readRuns: () => readRuns(dir),
     peekRuns: () => peekRuns(dir),
-    withRuns: (now, decide, waitMs = LOCK_WAIT_MS) => withRuns(dir, now, decide, waitMs),
-    appendRun: (...rest) => appendRun(dir, ...rest),
+    withRuns: (now, decide) => withRuns(dir, now, decide),
+    appendRun: (now, row) => appendRun(dir, now, row),
+  };
+  // file の裏の操作は、中で待つ物が無い。誤りは、呼び手の await に届く（async の関数なので、投げた誤りは断られた Promise になる）。
+  return {
+    host,
+    permits: async () => Promise.resolve(host.readPermits()),
+    runs: async () => Promise.resolve(host.readRuns()),
+    place: async (ask, now, load, held) => Promise.resolve(givePermit(dir, ask, now, undefined, load, held)),
+    remove: async (removal, slot, now, held) => Promise.resolve(removePermit(dir, removal, slot, now, undefined, held)),
+    dropBad: async line => Promise.resolve(dropBadLine(dir, line)),
+    begin: async (now, decide) => Promise.resolve(host.withRuns(now, decide)),
+    end: async (now, row) => Promise.resolve(host.appendRun(now, row)),
   };
 }

@@ -219,48 +219,48 @@ describe('割り当てを置く・消す（givePermit・removePermit）', () => 
 describe('命令の出力（roster heavy permit・list・end）', () => {
   const live = procsOf({ 7001: 'S1' });
 
-  test('待たせる答えと一覧に、空いていない訳と、遅くても空く時刻を出す', () => {
+  test('待たせる答えと一覧に、空いていない訳と、遅くても空く時刻を出す', async () => {
     const { ctx, base } = setup();
-    heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
+    await heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
     seed(base, [run()]);
     clock.now = at(12);
-    const r = heavyPermit(ctx, 't-bbbb', { what: 'vitest', minutes: 20 }, () => 3, live);
+    const r = await heavyPermit(ctx, 't-bbbb', { what: 'vitest', minutes: 20 }, () => 3, live);
     expect(r.code).toBe(10);
     expect(r.lines[0]).toContain(`t-aaaa の cargo test、内の回が流れている間（遅くても ${utc(65)} まで）`);
     expect(r.lines[0]).toContain(`${utc(65)} の後に頼み直す`);
     expect(r.lines.join('\n')).toContain(`（いつまでは過ぎたが、内の回が流れているので空けていない。回が終われば空く。遅くても ${utc(65)} に空ける）`);
-    const list = heavyList(ctx, () => 3, live);
+    const list = await heavyList(ctx, () => 3, live);
     expect(list[0]).toBe('過ぎていない割り当て:');
     expect(list[1]).toContain('t-aaaa');
     expect(list[1]).toContain('内の回が流れているので空けていない');
   });
 
-  test('上限を越えて流れ続けている回を、permit と list の出力に出す（割り当ては空けてある）', () => {
+  test('上限を越えて流れ続けている回を、permit と list の出力に出す（割り当ては空けてある）', async () => {
     const { ctx, base } = setup();
-    heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
+    await heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
     seed(base, [run()]);
     clock.now = at(66);
-    const list = heavyList(ctx, () => 3, live).join('\n');
+    const list = (await heavyList(ctx, () => 3, live)).join('\n');
     expect(list).toContain('過ぎていない割り当て: 無し');
     expect(list).toContain('1 回の上限を越えて流れ続けている回（割り当ては空けた。');
     expect(list).toContain(`- t-aaaa | cargo test（${utc(5)} から`);
-    const r = heavyPermit(ctx, 't-bbbb', { what: 'vitest', minutes: 20 }, () => 3, live);
+    const r = await heavyPermit(ctx, 't-bbbb', { what: 'vitest', minutes: 20 }, () => 3, live);
     expect(r.code).toBe(0);
     expect(r.lines.join('\n')).toContain('1 回の上限を越えて流れ続けている回');
   });
 
-  test('流れている回が無ければ、出力は今までどおり', () => {
+  test('流れている回が無ければ、出力は今までどおり', async () => {
     const { ctx } = setup();
-    heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
-    expect(heavyList(ctx, () => 3, live).join('\n')).not.toMatch(/内の回|上限を越えて/);
+    await heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
+    expect((await heavyList(ctx, () => 3, live)).join('\n')).not.toMatch(/内の回|上限を越えて/);
   });
 
-  test('roster heavy end は、空いていない行を消す', () => {
+  test('roster heavy end は、空いていない行を消す', async () => {
     const { ctx, base } = setup();
-    heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
+    await heavyPermit(ctx, 't-aaaa', { what: 'cargo test', minutes: 10 }, () => 3, live);
     seed(base, [run()]);
     clock.now = at(12);
-    expect(heavyEnd(ctx, 't-aaaa', { from: utc(0) }, live)[0]).toBe('消した:');
+    expect((await heavyEnd(ctx, 't-aaaa', { from: utc(0) }, live))[0]).toBe('消した:');
     expect(readPermits(base).permits).toEqual([]);
   });
 });
@@ -301,66 +301,66 @@ describe('流す側が、自分の割り当てを返す（roster heavy return）
   const member = (ctx: Context, key = 't-aaaa'): Context => ({ ...ctx, env: { ROSTER_KEY: key, ROSTER_ROLE: 'software-engineer' } });
   const rows = (base: string): string[] => readPermits(base).permits.map(p => `${p.key} ${p.from}`);
 
-  test('始まった自分の割り当てを返すと、行が消え、次の割り当てがすぐ置ける', () => {
+  test('始まった自分の割り当てを返すと、行が消え、次の割り当てがすぐ置ける', async () => {
     const { ctx, base } = setup();
     give(base, 't-aaaa', 30);
     clock.now = at(5);
-    const out = heavyReturn(member(ctx), {}, none);
+    const out = await heavyReturn(member(ctx), {}, none);
     expect(out[0]).toBe('返した（割り当てを終えた。この後の回は、割り当ての内として流れない）:');
     expect(out[1]).toContain(`- ${utc(0)} 〜 ${utc(30)} | ai | t-aaaa`);
     expect(rows(base)).toEqual([]);
     expect(give(base, 't-bbbb', 20).kind).toBe('given');
   });
 
-  test('ほかのメンバーの割り当ては返せない（自分の Key の行だけを見る）。Key の無い session・TPM 側は打てない', () => {
+  test('ほかのメンバーの割り当ては返せない（自分の Key の行だけを見る）。Key の無い session・TPM 側は打てない', async () => {
     const { ctx, base } = setup();
     give(base, 't-aaaa', 30);
     clock.now = at(5);
-    expect(heavyReturn(member(ctx, 't-bbbb'), {}, none)[0]).toBe('返す割り当てが無い（t-bbbb の、始まって過ぎていない割り当ては無い。何も消していない）');
-    expect(heavyReturn(member(ctx, 't-bbbb'), { from: utc(0) }, none)[0]).toContain('返す割り当てが無い');
+    expect((await heavyReturn(member(ctx, 't-bbbb'), {}, none))[0]).toBe('返す割り当てが無い（t-bbbb の、始まって過ぎていない割り当ては無い。何も消していない）');
+    expect((await heavyReturn(member(ctx, 't-bbbb'), { from: utc(0) }, none))[0]).toContain('返す割り当てが無い');
     expect(rows(base)).toEqual([`t-aaaa ${utc(0)}`]);
-    expect(() => heavyReturn({ ...ctx, env: {} }, {}, none)).toThrow('名簿の Key を持つメンバーが、自分の CPU の割り当てを返す命令です');
-    expect(() => heavyReturn({ ...ctx, env: { ROSTER_KEY: 'tpm', ROSTER_ROLE: 'tpm' } }, {}, none)).toThrow('名簿の Key を持つメンバー');
+    await expect(heavyReturn({ ...ctx, env: {} }, {}, none)).rejects.toThrow('名簿の Key を持つメンバーが、自分の CPU の割り当てを返す命令です');
+    await expect(heavyReturn({ ...ctx, env: { ROSTER_KEY: 'tpm', ROSTER_ROLE: 'tpm' } }, {}, none)).rejects.toThrow('名簿の Key を持つメンバー');
   });
 
-  test('内で始めた回が流れている間は返さない。終わりの行が付けば返せる', () => {
+  test('内で始めた回が流れている間は返さない。終わりの行が付けば返せる', async () => {
     const { ctx, base } = setup();
     give(base, 't-aaaa', 30);
     seed(base, [run({ id: 'r1' })]);
     clock.now = at(8);
-    expect(() => heavyReturn(member(ctx), {}, live)).toThrow('この割り当ての内で始めた回が、まだ流れている');
+    await expect(heavyReturn(member(ctx), {}, live)).rejects.toThrow('この割り当ての内で始めた回が、まだ流れている');
     expect(rows(base)).toEqual([`t-aaaa ${utc(0)}`]);
     // 流した heavy run が居なくなれば（親が止まった・終わりの行が欠けた）、流れていないと読んで返せる。
-    expect(heavyReturn(member(ctx), {}, none)[0]).toContain('返した');
+    expect((await heavyReturn(member(ctx), {}, none))[0]).toContain('返した');
     expect(rows(base)).toEqual([]);
   });
 
-  test('--from が無ければ、始まる前の割り当ては返さない。名指せば取り消す', () => {
+  test('--from が無ければ、始まる前の割り当ては返さない。名指せば取り消す', async () => {
     const { ctx, base } = setup();
     give(base, 't-aaaa', 30, { start: at(20).getTime() });
-    const out = heavyReturn(member(ctx), {}, none);
+    const out = await heavyReturn(member(ctx), {}, none);
     expect(out[0]).toBe('返す割り当てが無い（t-aaaa の、始まって過ぎていない割り当ては無い。何も消していない）');
     expect(out[1]).toBe('t-aaaa の今の行（返すなら --from <始まり> で名指す）:');
     expect(rows(base)).toEqual([`t-aaaa ${utc(20)}`]);
-    expect(heavyReturn(member(ctx), { from: utc(20) }, none)[0]).toBe('返した（始まる前の割り当てを取り消した）:');
+    expect((await heavyReturn(member(ctx), { from: utc(20) }, none))[0]).toBe('返した（始まる前の割り当てを取り消した）:');
     expect(rows(base)).toEqual([]);
-    expect(() => heavyReturn(member(ctx), { from: 'きのう' }, none)).toThrow('UTC の形');
+    await expect(heavyReturn(member(ctx), { from: 'きのう' }, none)).rejects.toThrow('UTC の形');
   });
 
-  test('いつまでを過ぎても空いていない割り当て（内の回が流れている）は返せず、回が終われば、過ぎた割り当ては返す物が無い', () => {
+  test('いつまでを過ぎても空いていない割り当て（内の回が流れている）は返せず、回が終われば、過ぎた割り当ては返す物が無い', async () => {
     const { ctx, base } = setup();
     give(base, 't-aaaa', 10);
     seed(base, [run({ id: 'r1' })]);
     clock.now = at(12);
-    expect(() => heavyReturn(member(ctx), {}, live)).toThrow('まだ流れている');
-    expect(heavyReturn(member(ctx), {}, none)[0]).toContain('返す割り当てが無い');
+    await expect(heavyReturn(member(ctx), {}, live)).rejects.toThrow('まだ流れている');
+    expect((await heavyReturn(member(ctx), {}, none))[0]).toContain('返す割り当てが無い');
   });
 
-  test('push を待たせる印の付いた割り当てを返すと、知らせが要らない事を出す', () => {
+  test('push を待たせる印の付いた割り当てを返すと、知らせが要らない事を出す', async () => {
     const { ctx, base } = setup();
     give(base, 't-aaaa', 30, { holdsPushes: true });
     clock.now = at(5);
-    expect(heavyReturn(member(ctx), {}, none)).toContain('push を待たせる印も外れた（DevOps Engineer メンバーへの「止めた」の知らせは要らない）');
+    expect(await heavyReturn(member(ctx), {}, none)).toContain('push を待たせる印も外れた（DevOps Engineer メンバーへの「止めた」の知らせは要らない）');
     expect(holdingSlots(readPermits(base).permits, 't-bbbb', clock.now)).toEqual([]);
   });
 });

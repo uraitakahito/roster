@@ -70,7 +70,7 @@ describe('guard: Blender の窓を開く起こしを止める', () => {
     const w = world();
     const member = { ...w.role('t-x7k2', 'file:1'), env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' } };
     expect((await guard(member, hook(EXPORT.join(' ')))).allow).toBe(false);
-    heavyPermit({ ...member, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'Blender の書き出し', minutes: 30, raw: true }, () => 3);
+    await heavyPermit({ ...member, env: { ROSTER_ROLE: 'devops-engineer' } }, 't-x7k2', { what: 'Blender の書き出し', minutes: 30, raw: true }, () => 3);
     expect((await guard(member, hook(EXPORT.join(' ')))).allow).toBe(false);
     expect((await guard({ ...member, env: {} }, hook(EXPORT.join(' ')))).allow).toBe(false);
     expect((await guard(member, hook(`roster heavy run -- ${EXPORT.join(' ')}`))).allow).toBe(true);
@@ -93,12 +93,12 @@ describe('型の表と素の打ち', () => {
     expect(backgroundFirst(['--', '-b'])).toBe(false);
   });
 
-  test('素で打った --background の Blender は heavy-guard が止め、roster heavy run を勧める', () => {
+  test('素で打った --background の Blender は heavy-guard が止め、roster heavy run を勧める', async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-blender-')));
     mkdirSync(join(root, 'state', 'project'), { recursive: true });
     mkdirSync(join(root, 'wt', '.git'), { recursive: true });
     const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: join(root, 'state', 'project') }, env: { ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'visual-designer' }, project: join(root, 'ai'), now: () => new Date(NOW) } as unknown as Context;
-    const v = heavyGuard(ctx, EXPORT.join(' '), join(root, 'wt'));
+    const v = await heavyGuard(ctx, EXPORT.join(' '), join(root, 'wt'));
     expect(v?.allow).toBe(false);
     expect(v?.allow === false ? v.reason : '').toContain('roster heavy run --');
   });
@@ -177,7 +177,7 @@ describe('roster heavy run の Blender', () => {
 
   test('本数の無い形は、割り当ての内でも流さずに断る（1）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree);
     expect(await heavyRun(ctx, [BIN, '--background', '--python', 'x.py'], f.deps)).toBe(RUN_REFUSED);
     expect(f.grouped).toEqual([]);
@@ -185,7 +185,7 @@ describe('roster heavy run の Blender', () => {
 
   test('-b が後ろ・-- の後ろだけの形は、型に当たらないので流さずに断る（1）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree);
     expect(await heavyRun(ctx, [BIN, '--python', 'x.py', '-b', '-t', '4'], f.deps)).toBe(RUN_REFUSED);
     expect(await heavyRun(ctx, [BIN, '-t', '4', '--python', 'x.py', '--', '-b'], f.deps)).toBe(RUN_REFUSED);
@@ -194,7 +194,7 @@ describe('roster heavy run の Blender', () => {
 
   test(`割り当ての内なら render も流し、group で ${BLENDER_RUN_SECONDS / 60} 分の上限を付ける`, async () => {
     const { ctx, base, worktree } = setup();
-    permit(ctx, ['blender']);
+    await permit(ctx, ['blender']);
     const f = fake(worktree);
     expect(await heavyRun(ctx, [BIN, '-b', '-t', '4', '--python', 'render_preview.py'], f.deps)).toBe(0);
     expect(f.grouped).toEqual([{ argv: [BIN, '-b', '-t', '4', '--python', 'render_preview.py'], limitMs: BLENDER_RUN_SECONDS * 1000 }]);
@@ -203,7 +203,7 @@ describe('roster heavy run の Blender', () => {
 
   test('割り当ての外の render は、前の回が短くても短い物にしない（77）。書き出しだけの回は短い物にする', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx, ['blender']);
+    await permit(ctx, ['blender']);
     const first = fake(worktree);
     expect(await heavyRun(ctx, EXPORT, first.deps)).toBe(0);
     const render = [BIN, '-b', '-t', '4', '--python', 'src/render.py'];
@@ -218,7 +218,7 @@ describe('roster heavy run の Blender', () => {
 
   test('先に render する script を流す回は、前の回が割り当ての内で短く 0 で終わっていても、割り当ての外では 77（review-5 の指摘 4）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx, ['blender']);
+    await permit(ctx, ['blender']);
     const both = [BIN, '-b', '-t', '4', '--python', 'src/render_preview.py', '--python', 'src/export_glb.py'];
     expect(await heavyRun(ctx, both, fake(worktree).deps)).toBe(0);
     const later = { ...ctx, now: () => new Date(Date.parse(NOW) + 40 * 60_000) };
@@ -227,14 +227,14 @@ describe('roster heavy run の Blender', () => {
 
   test('種 cargo だけの割り当ての内の render は、割り当てが無いものとして断る（76）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx, ['cargo']);
+    await permit(ctx, ['cargo']);
     const f = fake(worktree);
     expect(await heavyRun(ctx, [BIN, '-b', '-t', '4', '--python', 'render.py'], f.deps)).toBe(RUN_SPENT);
   });
 
   test('上限を越えて止めた回は、DevOps Engineer メンバーへの知らせ方を出す（DevOps の線 (4)）', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx);
+    await permit(ctx);
     const f = fake(worktree, '10 分を越えた');
     expect(await heavyRun(ctx, [BIN, '-b', '-t', '4', '--python', 'render.py'], f.deps)).toBe(1);
     expect(f.lines.join('\n')).toContain('Blender の 1 回が 10 分を越えたので止めた');
@@ -245,7 +245,7 @@ describe('roster heavy run の Blender', () => {
 
   test('割り当ての外の短い回を止めた時は、始まりを添えない', async () => {
     const { ctx, worktree } = setup();
-    permit(ctx, ['blender']);
+    await permit(ctx, ['blender']);
     expect(await heavyRun(ctx, EXPORT, fake(worktree).deps)).toBe(0);
     const later = { ...ctx, now: () => new Date(Date.parse(NOW) + 40 * 60_000) };
     const f = fake(worktree, '10 分を越えた');

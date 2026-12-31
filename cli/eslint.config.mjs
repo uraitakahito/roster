@@ -37,7 +37,7 @@ export default defineConfig(
     },
   },
 
-  // CPU の割り当ての記録と、流した重い命令の記録は、src/heavy-records.ts の口（recordsOf）だけで読み書きする（AI-130 の段 9a）。
+  // CPU の割り当ての記録と、流した重い命令の記録は、src/heavy-records.ts の口（recordsOf）だけで読み書きする（AI-130 の段 9a・9b）。
   // 低い関数を直に引くのは、口と、関数を持つ 2 つの file だけ。裏を足す時に、読み書きする所が 1 つで済むようにする。
   {
     files: ['src/**/*.ts'],

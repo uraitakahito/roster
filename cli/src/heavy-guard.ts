@@ -85,7 +85,7 @@ export function heavyIn(command: string, cwd: string, scripts: () => string[]): 
  * guard の素の重い命令の止め。通すなら undefined を返す（ほかの決まりへ続ける）。止めるなら止める判じ。
  * 「素で打つ」印の割り当ての内なら通し、記録に mode raw の始めの行を書く（書けなくても通す。流れている回にも長さの元にも使わない行）。
  */
-export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict | undefined {
+export async function heavyGuard(ctx: Context, command: string, cwd: string): Promise<Verdict | undefined> {
   const key = keyOf(ctx.env);
   if (key === undefined) return undefined;
   const worktree = worktreeOf(cwd);
@@ -104,7 +104,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
   const dir = permitsDir(ctx);
   const raw = (() => {
     try {
-      return recordsOf(dir).readPermits().permits.find(p => p.key === key && p.raw === true && permitStarted(p, now) && permitOpen(p, now));
+      return recordsOf(dir).host.readPermits().permits.find(p => p.key === key && p.raw === true && permitStarted(p, now) && permitOpen(p, now));
     }
     catch {
       return undefined;
@@ -137,7 +137,7 @@ export function heavyGuard(ctx: Context, command: string, cwd: string): Verdict 
     const limited = raw.runs !== undefined || raw.per30 !== undefined;
     try {
       // 数えと行の書き込みは、heavy run と同じく記録の鍵の中の 1 手（2 本が同時に打っても越えない）。
-      const spent = recordsOf(dir).withRuns<string[]>(ctx.now, (runs) => {
+      const spent = await recordsOf(dir).begin<string[]>(ctx.now, (runs) => {
         const use = slotUse(runs, raw, now);
         const over = spentOf(raw, { total: use.total + all.count - 1, window: use.window + all.count - 1 });
         return over.length > 0 ? { rows: [], answer: over } : { rows, answer: [] };

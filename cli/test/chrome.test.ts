@@ -464,13 +464,13 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   const shot = (load = 3) => ({ load: () => load, procs: { self: 4242, startedAt: () => 'T', list: () => [] }, ports: () => [8801], sleep: () => undefined });
   const URL = 'http://127.0.0.1:8801/x.html';
   /** 相手（t-y）の軽い割り当てを今から、t-x の軽い割り当てを 1 秒後から置き、時計を 2 秒進める。 */
-  function pair() {
+  async function pair() {
     const w = world();
     const ctx = w.role('t-x', 'file:x');
     const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
     const now = ctx.now().getTime();
-    expect(heavyPermit(devops, 't-y', { what: 'y', minutes: 30, kind: ['playwright'], light: true }, () => 3).code).toBe(0);
-    expect(heavyPermit(devops, 't-x', { what: 'x', minutes: 30, kind: ['playwright'], light: true, start: new Date(now + 1000).toISOString().slice(0, 19) + 'Z' }, () => 3).code).toBe(0);
+    expect((await heavyPermit(devops, 't-y', { what: 'y', minutes: 30, kind: ['playwright'], light: true }, () => 3)).code).toBe(0);
+    expect((await heavyPermit(devops, 't-x', { what: 'x', minutes: 30, kind: ['playwright'], light: true, start: new Date(now + 1000).toISOString().slice(0, 19) + 'Z' }, () => 3)).code).toBe(0);
     w.pass(2000);
     return { w, ctx, now };
   }
@@ -482,8 +482,8 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
     const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
     const from = Math.floor(ctx.now().getTime() / 1000) * 1000;
     const utc = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
-    expect(heavyPermit(devops, 't-y', { what: 'y', minutes: 10 }, () => 3).code).toBe(0);
-    expect(heavyPermit(devops, 't-x', { what: 'x', minutes: 30, start: utc(from + 600_000) }, () => 3).code).toBe(0);
+    expect((await heavyPermit(devops, 't-y', { what: 'y', minutes: 10 }, () => 3)).code).toBe(0);
+    expect((await heavyPermit(devops, 't-x', { what: 'x', minutes: 30, start: utc(from + 600_000) }, () => 3)).code).toBe(0);
     appendFileSync(join(dirname(ctx.state.dir), 'heavy-runs.jsonl'), `${JSON.stringify({ type: 'start', id: 'y1', at: new Date(from + 60_000).toISOString(), pid: 900, started: 'S', project: 'x', key: 't-y', kind: 'cargo', command: 'cargo test', worktree: '/w', dir: '.', shape: 'cargo test', print: '', load: 2, mode: 'permit', slot: utc(from) })}\n`);
     w.pass(601_000);
     let alive = true;
@@ -500,14 +500,14 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   });
 
   test('start は断り、Chrome を起こさない', async () => {
-    const { ctx } = pair();
+    const { ctx } = await pair();
     const ops = { ...fakeOps(), shot: shot() };
     await expect(chromeStart(ctx, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('roster chrome start を起こしません');
     expect(ops.procs.size).toBe(0);
   });
 
   test('run は見張って流し、長さは 5 分までに縮め、後の枠で load が 40 を越えたら止めて知らせ方を出す', async () => {
-    const { ctx } = pair();
+    const { ctx } = await pair();
     const asked: number[] = [];
     let load = 3;
     const ops = { ...fakeOps(), shot: { ...shot(), load: () => load }, runWatched: (_exe: string, _args: string[], timeoutMs: number, control: { check: () => string | undefined }) => {
@@ -524,7 +524,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   });
 
   test('2 つの割り当てを通じて Chrome は 1 つ: ほかの軽い割り当ての撮りが流れていれば待ち、10 分で断る', async () => {
-    const { w, ctx } = pair();
+    const { w, ctx } = await pair();
     seedShot(ctx, {});
     let slept = 0;
     const ops = { ...fakeOps(), shot: { ...shot(), sleep: (ms: number) => {
@@ -537,7 +537,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   });
 
   test('重なる間は load 20 以上なら待ち、下がれば撮る', async () => {
-    const { w, ctx } = pair();
+    const { w, ctx } = await pair();
     let calls = 0;
     const ops = { ...fakeOps(), shot: { ...shot(), load: () => (calls += 1) <= 2 ? 25 : 5, sleep: (ms: number) => w.pass(ms) } };
     expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).status).toBe(0);
@@ -545,7 +545,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   });
 
   test('止めきれなかった撮りは終わりの行に残りを書き、残りが居る間は次の軽い割り当ての撮りを待たせる。消えれば撮る', async () => {
-    const { w, ctx } = pair();
+    const { w, ctx } = await pair();
     let alive = true;
     const procs = { self: 4242, startedAt: (pid: number) => pid === 777 && alive ? 'S' : 'T', list: () => alive ? [{ pid: 777, ppid: 1, args: 'chrome_crashpad_handler' }] : [] };
     const ops = { ...fakeOps(), shot: { ...shot(), procs, sleep: (ms: number) => {
@@ -566,7 +566,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   });
 
   test('2 つの軽い割り当てが重なる間は、割り当ての外の撮りを断る', async () => {
-    const { w } = pair();
+    const { w } = await pair();
     const other = w.role('t-z', 'file:z');
     const ops = { ...fakeOps(), shot: shot() };
     await expect(chromeRun(other, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('軽い割り当てが 2 つ重なっている間');
