@@ -18,6 +18,7 @@ import { realProcs } from '../mail.ts';
 import { TpmError } from '../skill-sets.ts';
 import { keyOf } from '../self.ts';
 import { recordsOf } from '../heavy-records.ts';
+import { rereadPermits } from '../heavy-service.ts';
 
 /** 起こした・止めた記録の file（state の中）。 */
 export const CHROME_RECORD = 'chrome.jsonl';
@@ -235,6 +236,11 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   // 撮りの始めの行の写しを送り、撮っている間は心拍を送る（写しの印が在る時だけ。AI-130 の段 6）。
   const stopBeat = shot === undefined ? (): void => undefined : beating(shot.dir, shot.id, mirrorSend(url => ctx.clients.resourceScheduler(url)), undefined, ctx.now, { beat: beatSend(url => ctx.clients.resourceScheduler(url)), idle: () => false });
   try {
+    // サービスの道の間は、軽い割り当ての見張りが読む割り当ての控えを、撮る前に 1 度だけ読み直す（3 秒で切る）。
+    if (shot?.light !== undefined) {
+      const stale = await rereadPermits(shot.dir, url => ctx.clients.resourceScheduler(url), ctx.now);
+      if (stale !== undefined) process.stderr.write(`roster chrome: ${stale}\n`);
+    }
     const r = await runChrome(ctx, args, options, ops, shot?.light === undefined || ops.shot === undefined ? undefined : { slot: shot.light, dir: shot.dir, load: ops.shot.load });
     status = r.status;
     kept = { ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(r.stuck === undefined ? {} : { stuck: r.stuck }) };

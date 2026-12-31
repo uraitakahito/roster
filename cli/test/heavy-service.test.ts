@@ -14,7 +14,7 @@ import { MIRROR_OUTBOX } from '../src/heavy-outbox.ts';
 import { PATH_MARK, readPath, removePath, writePath } from '../src/heavy-path.ts';
 import { recordsOf } from '../src/heavy-records.ts';
 import type { RunStart } from '../src/heavy-runs.ts';
-import { SERVICE_RETRY_MS, SERVICE_WAIT_MS } from '../src/heavy-service.ts';
+import { rereadPermits, SERVICE_RETRY_MS, SERVICE_WAIT_MS } from '../src/heavy-service.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { type NextAnswer, nextHandler, type NextSeen } from './next-fake.ts';
@@ -348,4 +348,59 @@ test('終了コード 10 の答え（待たせる）は、サービスの道で�
   const w = world(true);
   await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 30 }, LOAD);
   expect((await heavyPermit(w.ctx, 't-aaaa', { what: 'e2e', minutes: 20 }, LOAD)).code).toBe(HEAVY_BUSY);
+});
+
+describe('控えの割り当ての読み直し（push の待ち・軽い割り当ての見張りの前に 1 度。AI-130 の段 9b）', () => {
+  const light = { project: 'ai', key: 't-bbbb', what: 'vitest', minutes: 20, light: true, kinds: ['vitest' as const] };
+
+  test('手の道では何もしない（サービスを呼ばない）', async () => {
+    const w = world(false);
+    expect(await rereadPermits(w.base, w.make, w.now)).toBeUndefined();
+    expect(w.seen).toEqual([]);
+  });
+
+  test('サービスの道では、割り当てを 1 度読んで控えを置き換える（控えに無かった相手の割り当てが入る）', async () => {
+    const w = world(true);
+    givePermit(w.shadow, light, w.now);
+    expect(rows(w.file)).toEqual([]);
+    expect(await rereadPermits(w.base, w.make, w.now)).toBeUndefined();
+    expect(w.seen.map(s => `${s.method} ${s.path}`)).toEqual(['GET /permits']);
+    expect(rows(w.file)).toHaveLength(1);
+    expect(rows(w.file)[0]).toContain('t-bbbb');
+    expect(permitsCopiedAt(w.base)).toBe(w.now().getTime());
+  });
+
+  test('読み直せない時は、聞き直さずに戻る。控えが 10 分より古い（か、読んだ時刻が無い）時だけ 1 行を返す', async () => {
+    const w = world(true, () => ({ throws: new Error('ECONNREFUSED') }));
+    // 読んだ時刻が無い。
+    expect(await rereadPermits(w.base, w.make, w.now)).toMatch(/^注意: 割り当ての控えが古い（サービスから読んだ時刻が無い。resource-scheduler（http:\/\/127\.0\.0\.1:8812）から読み直せなかった: 応えない）。控えのまま判じる$/);
+    expect(w.seen).toHaveLength(1);
+    // 今、読めた控え（新しい）。
+    copyPermits(w.base, { all: [] }, w.now);
+    w.clock.now = new Date(w.now().getTime() + 10 * 60_000);
+    expect(await rereadPermits(w.base, w.make, w.now)).toBeUndefined();
+    w.clock.now = new Date(w.now().getTime() + 60_000);
+    expect(await rereadPermits(w.base, w.make, w.now)).toContain('11 分前にサービスから読んだ物');
+    expect(rows(w.file)).toEqual([]);
+  });
+
+  test('読んでいる間に、ほかの命令が控えに割り当てを足したら、置き換えを見送る（置く前の一覧で、足された行を消さない）', async () => {
+    const placed = '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | ai | t-cccc | 間に置いた割り当て';
+    // サービスが答える時（置く前の一覧を返す）に、別の命令が控えに 1 行を足したことにする。
+    const w = world(true, () => {
+      writeFileSync(w.file, `<!-- 頭 -->\n${placed}\n`);
+      return undefined;
+    });
+    expect(await rereadPermits(w.base, w.make, w.now)).toBeUndefined();
+    expect(rows(w.file)).toEqual([placed]);
+    // サービスの裏の読み（permits）も同じ。
+    writeFileSync(w.file, '<!-- 頭 -->\n');
+    expect((await recordsOf(w.base, { make: w.make }).permits()).permits).toEqual([]);
+    expect(rows(w.file)).toEqual([placed]);
+  });
+
+  test('サービスが断った時（形の違う答えなど）も、控えのまま戻る', async () => {
+    const w = world(true, () => ({ status: 500, type: 'InternalServerError', body: '落ちた' }));
+    expect(await rereadPermits(w.base, w.make, w.now)).toContain('読み直せなかった: 500');
+  });
 });

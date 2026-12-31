@@ -47,6 +47,8 @@ import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, 
 import { groupMembers } from './heavy-group.ts';
 import { assertNotSharedKey, assign, close, newKey, roles, type AssignOptions, type KeyOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
+import { permitsDir } from './heavy.ts';
+import { rereadPermits } from './heavy-service.ts';
 import { outboundTagGate } from './outbound.ts';
 import { allowSet, ownerNames, ownerStatus } from './commands/task-owner.ts';
 import { type AddOptions, type ListOptions, type PairOptions, taskAdd, taskLink, taskList, taskLower, taskPair, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
@@ -316,6 +318,10 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const ctx = createContext();
       // push する commit の文と差分を、ローカルの課題に照らし、公開の repo なら commit の文の署名も当てる（outbound.ts。AI-119 段 5・signature.ts。local-36。tag は main に在る commit なので当てない）。
       const outbound = options.tag === undefined ? await pushGate(ctx, process.cwd()) : await outboundTagGate(ctx, process.cwd(), options.tag);
+      // サービスの道の間は、待ちの門が読む割り当ての控えを、始める前に 1 度だけ読み直す（3 秒で切る。読み直せなくても push は止めない）。
+      const stale = options.tag === undefined ? await rereadPermits(permitsDir(ctx), url => ctx.clients.resourceScheduler(url), ctx.now) : undefined;
+      // 待ちの行より先に、その場で出す（古い控えで待っている間に、控えのまま判じていると分かるように）。
+      if (stale !== undefined) print([stale]);
       const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }), ...(outbound === undefined ? {} : { outbound }) });
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);

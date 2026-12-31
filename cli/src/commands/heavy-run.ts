@@ -18,7 +18,7 @@ import type * as ResourceScheduler from '../../gen/resource-scheduler-client/dis
 import { resourceSchedulerApi } from '../clients.ts';
 import { schedulerLines } from '../heavy-lines.ts';
 import { type BeatSend, beating, beatSend, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
-import { permitOf, SERVICE_LIST, SERVICE_NAME, SERVICE_WAIT_MS, type ServiceDeps, type ServiceWay } from '../heavy-service.ts';
+import { permitOf, rereadPermits, SERVICE_LIST, SERVICE_NAME, SERVICE_WAIT_MS, type ServiceDeps, type ServiceWay } from '../heavy-service.ts';
 import { TpmError } from '../skill-sets.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
@@ -479,6 +479,11 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   // （流す間も枠の記録を読み直し、途中で相手の枠が始まった時も後の枠かを決め直す。review-3 の 4）。
   let stopLoad: { load: number, partner: Permit } | undefined;
   const mySlot = decision.slot;
+  // サービスの道の間は、見張りが読む割り当ての控えを、流す前に 1 度だけ読み直す（重なる相手の割り当てが、控えに無いことがある。3 秒で切る）。
+  if (start.light === true) {
+    const stale = await rereadPermits(runsDir, url => ctx.clients.resourceScheduler(url), ctx.now);
+    if (stale !== undefined) deps.print(`roster heavy run: ${stale}`);
+  }
   const check = (): string | undefined => {
     if (mySlot === undefined) return undefined;
     const stop = lightStop(recordsOf(runsDir).host.readPermits().permits, mySlot, ctx.now(), deps.load, holdOf(runsDir, ctx.now, deps.procs));
