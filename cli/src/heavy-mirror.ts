@@ -13,9 +13,9 @@ import { join } from 'node:path';
 import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { resourceSchedulerApi, sendOnce } from './clients.ts';
 import { type MirrorEntry, MIRROR_OUTBOX, type PermitCopy, readMark, type RunCopy, runCopy, takeQueued } from './heavy-outbox.ts';
-import { readRuns } from './heavy-runs.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { RESOURCE_SCHEDULER_TIMEOUT_MS, resourceSchedulerClient } from './resource-scheduler.ts';
+import { recordsOf } from './heavy-records.ts';
 
 /** 送る間だけ持つ鍵の名（記録の隣）。 */
 export const MIRROR_LOCK = 'resource-scheduler-outbox.lock';
@@ -188,7 +188,7 @@ export async function beatMirror(dir: string, id: string, send: MirrorSend = mir
     const mark = readMark(dir);
     if (mark === undefined) return;
     if ((await flushMirror(dir, send, FLUSH_MS, now)).state !== 'done') return;
-    const runs = readRuns(dir);
+    const runs = recordsOf(dir).readRuns();
     const start = runs.starts.find(s => s.id === id);
     if (start === undefined || runs.ends.has(id)) return;
     await send(mark.url, { runs: [{ ...runCopy(start), beat: now().toISOString() }] });

@@ -4,13 +4,13 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, permitStarted, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, permitStarted, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, type Removal, retryTime, utcTime } from '../heavy.ts';
 import { permitShape, recordAnswer } from '../heavy-asks.ts';
 import { ASKS_FLUSH_MS, type AsksSend, asksSend, flushAsks } from '../heavy-asks-mirror.ts';
 import { type HoldProcs, holdOf, overCap, overCapRow, runningIn } from '../heavy-hold.ts';
 import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, outboxNames, refusedCount } from '../heavy-mirror.ts';
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
-import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
+import { endText, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { groupMembers } from '../heavy-group.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { DEFAULT_RESOURCE_SCHEDULER_URL, LOCAL_SCHEDULER_URL } from '../resource-scheduler.ts';
@@ -18,6 +18,7 @@ import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { keyOf, roleOf } from '../self.ts';
+import { recordsOf } from '../heavy-records.ts';
 
 /** 待たせた時（時刻の重なる許しが在って、書かなかった）の終了コード。 */
 export const HEAVY_BUSY = 10;
@@ -56,7 +57,7 @@ const heldNote = (p: Permit, now: Date, held: Held): string => permitHeldOver(p,
  */
 function overCapNote(dir: string, now: Date, procs: HoldProcs): string[] {
   try {
-    const over = overCap(readPermits(dir).permits, readRuns(dir), now, procs);
+    const over = overCap(recordsOf(dir).readPermits().permits, recordsOf(dir).readRuns(), now, procs);
     return over.length === 0 ? [] : ['1 回の上限を越えて流れ続けている回（割り当ては空けた。固まっていないかを確かめ、止めるなら流したメンバーに頼む）:', ...over.map(overCapRow)];
   }
   catch {
@@ -98,7 +99,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い割り当てで頼む）`);
     if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重い割り当て）');
   }
-  const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load, held);
+  const r = recordsOf(dir).givePermit({ project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load, held);
   // 答えを、頼みと答えの記録に残す（後の測りに使う。判じには使わない。AI-130 の段 6）。
   const answered = { key, project: basename(ctx.project), what, minutes: options.minutes };
   if (r.kind === 'load') {
@@ -211,7 +212,7 @@ export function heavyHold(ctx: Context, key: string, options: { what: string, un
 export function heavyDropBad(ctx: Context, options: { line: string }): string[] {
   requireDevops(ctx, 'roster heavy drop-bad');
   const dir = permitsDir(ctx);
-  const { dropped, bad } = dropBadLine(dir, options.line);
+  const { dropped, bad } = recordsOf(dir).dropBadLine(options.line);
   const left = bad.length === 0 ? '読めない行は、もう無い' : `残りの読めない行 ${bad.length} つ（roster heavy list で見る）`;
   return dropped
     ? [`消した（読めない行）: ${options.line.trimEnd()}`, left]
@@ -291,7 +292,7 @@ export async function heavyMirror(ctx: Context, action: string | undefined, opti
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */
 export function heavyList(ctx: Context, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): string[] {
   const dir = permitsDir(ctx);
-  const { permits, bad } = readPermits(dir);
+  const { permits, bad } = recordsOf(dir).readPermits();
   const at = ctx.now();
   const held = holdOf(dir, ctx.now, procs);
   // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として出す（記録の行は、次に割り当てを書く命令まで残る）。
@@ -330,7 +331,7 @@ export function heavyReturn(ctx: Context, options: { from?: string }, procs: Hol
   const dir = permitsDir(ctx);
   const held = holdOf(dir, ctx.now, procs);
   const at = ctx.now();
-  const { permits, bad } = readPermits(dir);
+  const { permits, bad } = recordsOf(dir).readPermits();
   const mine = permits.filter(p => p.key === key && permitBusy(p, at, held));
   const picked = from === undefined ? mine.filter(p => permitStarted(p, at)) : mine.filter(p => utcTime(p.from) === from);
   const [slot] = picked;
@@ -344,7 +345,7 @@ export function heavyReturn(ctx: Context, options: { from?: string }, procs: Hol
     ];
   }
   if (picked.length > 1) throw new TpmError(['返していない: 始まった割り当てが 2 つ以上在る。返す物を --from <始まり> で名指してください:', ...picked.map(permitRow)].join('\n'));
-  const live = runningIn(slot, readRuns(dir), at, procs);
+  const live = runningIn(slot, recordsOf(dir).readRuns(), at, procs);
   if (live.length > 0) {
     throw new TpmError([
       '返していない: この割り当ての内で始めた回が、まだ流れている。終わるのを待つか、止めてから打ち直してください:',
@@ -352,7 +353,7 @@ export function heavyReturn(ctx: Context, options: { from?: string }, procs: Hol
     ].join('\n'));
   }
   const started = permitStarted(slot, at);
-  const { removed, bad: left } = removePermit(dir, started ? 'end' : 'cancel', { key, from: utcTime(slot.from) ?? Date.parse(slot.from) }, ctx.now, undefined, held);
+  const { removed, bad: left } = recordsOf(dir).removePermit(started ? 'end' : 'cancel', { key, from: utcTime(slot.from) ?? Date.parse(slot.from) }, ctx.now, undefined, held);
   if (removed.length === 0) return ['返していない: 読んだ後に、その割り当ての行が変わった（何も消していない）。roster heavy list で見て、要るなら打ち直す', ...badNote(dir, left)];
   return [
     started ? '返した（割り当てを終えた。この後の回は、割り当ての内として流れない）:' : '返した（始まる前の割り当てを取り消した）:',
@@ -370,10 +371,10 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string, p
   if (from === undefined) throw new TpmError(`--from に、消す割り当ての始まりを、UTC の形（例 2026-12-23T14:00:00Z）で書いてください（割り当てた時に命令が出し、答えと「止めた」の知らせに添えられた時刻）: ${JSON.stringify(fromText)}`);
   const dir = permitsDir(ctx);
   const held = holdOf(dir, ctx.now, procs);
-  const { removed, bad } = removePermit(dir, removal, { key, from }, ctx.now, undefined, held);
+  const { removed, bad } = recordsOf(dir).removePermit(removal, { key, from }, ctx.now, undefined, held);
   if (removed.length > 0) return ['消した:', ...removed.map(permitRow), ...badNote(dir, bad)];
   const at = ctx.now();
-  const same = readPermits(dir).permits.filter(p => p.key === key && permitBusy(p, at, held));
+  const same = recordsOf(dir).readPermits().permits.filter(p => p.key === key && permitBusy(p, at, held));
   const slot = same.find(p => utcTime(p.from) === from);
   if (slot !== undefined) {
     return [
@@ -400,7 +401,7 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string, p
  */
 export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = hostProcs(ctx)): string[] {
   const at = ctx.now();
-  const runs = readRuns(permitsDir(ctx));
+  const runs = recordsOf(permitsDir(ctx)).readRuns();
   const since = options.since ?? 60;
   if (!Number.isFinite(since) || since <= 0) throw new TpmError('--since は、何分前からを正の数で書いてください');
   if (options.slot !== undefined && utcTime(options.slot) === undefined) throw new TpmError(`--slot に、割り当ての始まりを UTC の形（例 2026-12-23T14:00:00Z）で書いてください: ${JSON.stringify(options.slot)}`);
@@ -420,7 +421,7 @@ export function heavyRuns(ctx: Context, options: { key?: string, since?: number,
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     // 回数の欄の在る枠は、使った数を出す（`枠 <始まり>: 15 度の内 14・30 分の内 8/8`。撮りは数えない。t-mjns 段 2）。
-    const slots = readPermits(permitsDir(ctx)).permits.filter(p => p.key === key && (p.runs !== undefined || p.per30 !== undefined) && mine.some(s => s.slot === p.from));
+    const slots = recordsOf(permitsDir(ctx)).readPermits().permits.filter(p => p.key === key && (p.runs !== undefined || p.per30 !== undefined) && mine.some(s => s.slot === p.from));
     return [
       `${key}（${mine.length} 回${pushes === 0 ? '' : `（うち push の確かめ ${pushes} 回。流した数に写すのは残りの ${mine.length - pushes} 回）`}。${SHORT_WINDOW_MINUTES} 分の内の短い物: ${shortCount(runs, key, at)} 回／${SHORT_COUNT} 回まで）`,
       `  数: ${[...counts].map(([k, n]) => `${k} ${n} 回`).join('・')}`,

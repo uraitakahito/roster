@@ -3,10 +3,11 @@
 // DevOps Engineer メンバーの命令（roster heavy permit・list）の出力に出す。値と境は resource-scheduler の芯（crates/core/src/run.rs の cap_secs・held_until・over_cap）と同じ。
 // 割り当ての判じ（heavy.ts）は記録（heavy-runs.ts）を知らないので、ここで記録から「空けない時刻を答える口」（Held）を作って渡す。
 import { BLENDER_RUN_SECONDS } from './heavy-blender.ts';
-import { type Held, LIGHT_RUN_SECONDS, LOCK_WAIT_MS, MAX_MINUTES, type Permit, permitOpen, readPermits } from './heavy.ts';
-import { readRuns, running, type RunProcs, type Runs, type RunStart } from './heavy-runs.ts';
+import { type Held, LIGHT_RUN_SECONDS, LOCK_WAIT_MS, MAX_MINUTES, type Permit, permitOpen } from './heavy.ts';
+import { running, type RunProcs, type Runs, type RunStart } from './heavy-runs.ts';
 import type { ProcRow } from './mail.ts';
 import { cargoRuns, compilingUnder } from './push-wait.ts';
+import { recordsOf } from './heavy-records.ts';
 
 /** 長さで止める回（軽い割り当ての内の回・Blender の回）が止まりきるまでの猶予（秒。SIGTERM の後の待ちと SIGKILL の後の待ちの和。芯の STOP_GRACE_SECS と同じ）。 */
 export const STOP_GRACE_SECONDS = 15;
@@ -90,9 +91,9 @@ export function holdOf(dir: string, now: () => Date, procs: HoldProcs): Held {
   const name = (p: Pick<Permit, 'key' | 'from'>): string => `${p.key}|${p.from}`;
   try {
     const at = now();
-    const near = readPermits(dir).permits.filter(p => Date.parse(p.until) <= at.getTime() + HOLD_AHEAD_MS);
+    const near = recordsOf(dir).readPermits().permits.filter(p => Date.parse(p.until) <= at.getTime() + HOLD_AHEAD_MS);
     if (near.length > 0) {
-      const runs = readRuns(dir);
+      const runs = recordsOf(dir).readRuns();
       for (const p of near) {
         const live = inSlot(runs, at, procs, of(p)).map(capAt);
         if (live.length > 0) caps.set(name(p), Math.max(...live));

@@ -345,11 +345,10 @@ export const lightPartner = (permits: Permit[], slot: Permit, now: Date, held?: 
 export const startsLater = (slot: Permit, partner: Permit): boolean => Date.parse(slot.from) > Date.parse(partner.from);
 
 /**
- * 流している軽い割り当ての回を止めるか（local-5。共通の DevOps の線 (3)）: 記録を読み直して今の相手を引き、自分の割り当てが後から始まった割り当てで、load が
+ * 流している軽い割り当ての回を止めるか（local-5。共通の DevOps の線 (3)）: 読み直した今の割り当て（permits）から今の相手を引き、自分の割り当てが後から始まった割り当てで、load が
  * LIGHT_STOP_LOAD を越えていれば、その load と相手を返す（途中で相手の枠が始まった時も、ここで決め直す。review-3 の 4）。heavy run と撮りが使う。
  */
-export function lightStop(dir: string, slot: Permit, now: Date, load: () => number, held?: Held): { load: number, partner: Permit } | undefined {
-  const permits = readPermits(dir).permits;
+export function lightStop(permits: Permit[], slot: Permit, now: Date, load: () => number, held?: Held): { load: number, partner: Permit } | undefined {
   const current = permits.find(p => p.key === slot.key && p.from === slot.from) ?? slot;
   const partner = lightPartner(permits, current, now, held);
   if (partner === undefined || !startsLater(current, partner)) return undefined;

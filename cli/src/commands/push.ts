@@ -17,12 +17,13 @@ import { permitsDir } from '../heavy.ts';
 import { groupMembers } from '../heavy-group.ts';
 import { holdOf } from '../heavy-hold.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
-import { fingerprint, withRuns } from '../heavy-runs.ts';
+import { fingerprint } from '../heavy-runs.ts';
 import { parseJsonc } from '../jsonc.ts';
 import { CHECK_TIMEOUT_SECONDS, missingDirLine, SIDE_LOAD_LIMIT, type SideRun, spawnErrorLine, startSide, TIMED_OUT, timeoutLine } from '../push-side.ts';
 import { type HeavyKind, PushWait } from '../push-wait.ts';
 import { keyOf, selfOf } from '../self.ts';
 import { scanShellVars, SHELL_VAR_CHECK, shellVarLines } from '../shell-vars.ts';
+import { recordsOf } from '../heavy-records.ts';
 
 /** 終了コード（roster watch に合わせる）。 */
 export const PUSH_EXIT = { pushed: 0, error: 1, pushFailed: 2, failed: 10, waitedOut: 20 } as const;
@@ -642,7 +643,7 @@ function recordCheck(ctx: Context, root: string, repo: string | undefined, check
   const dir = check.dir ?? '.';
   const id = randomUUID();
   try {
-    withRuns(permitsDir(ctx), ctx.now, () => ({
+    recordsOf(permitsDir(ctx)).withRuns(ctx.now, () => ({
       rows: [
         {
           type: 'start',
