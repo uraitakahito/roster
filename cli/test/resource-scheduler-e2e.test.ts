@@ -11,10 +11,10 @@ import { describe, expect, test, vi } from 'vitest';
 import { resourceSchedulerApi } from '../src/clients.ts';
 import { heavyList, heavyPermit, heavyReturn } from '../src/commands/heavy.ts';
 import { heavyPath } from '../src/commands/heavy-path.ts';
-import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT } from '../src/commands/heavy-run.ts';
+import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT, RUN_SPENT } from '../src/commands/heavy-run.ts';
 import type { Context } from '../src/context.ts';
 import { givePermit, PERMITS_FILE } from '../src/heavy.ts';
-import { mirrorSend, mirrorSettled } from '../src/heavy-mirror.ts';
+import { beatSend, mirrorSend, mirrorSettled } from '../src/heavy-mirror.ts';
 import { writeMark } from '../src/heavy-outbox.ts';
 import { readPath } from '../src/heavy-path.ts';
 import { recordsOf } from '../src/heavy-records.ts';
@@ -29,6 +29,7 @@ const RUN = Date.now().toString(36);
 const A = `e2e-a-${RUN}`;
 const B = `e2e-b-${RUN}`;
 const C = `e2e-c-${RUN}`;
+const D = `e2e-d-${RUN}`;
 
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT * 4 });
 
@@ -89,7 +90,8 @@ async function reset(): Promise<void> {
 
 describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
   test('手の道 → サービスの道 → 割り当て・回・撮り・返し → 手の道 → サービスの道 → 記録の file から手の道', async () => {
-    if (URL_ === DEFAULT_RESOURCE_SCHEDULER_URL) throw new Error(`共有の環境（${DEFAULT_RESOURCE_SCHEDULER_URL}）には向けない: この試験は、サービスの割り当てを空にする`);
+    // 口で見る（localhost:8812 などの書き方も断る）。
+    if (new URL(URL_).port === new URL(DEFAULT_RESOURCE_SCHEDULER_URL).port) throw new Error(`共有の環境（${DEFAULT_RESOURCE_SCHEDULER_URL}）には向けない: この試験は、サービスの割り当てを空にする`);
     const api = resourceSchedulerApi();
     const client = resourceSchedulerClient(URL_);
     const s = setup();
@@ -117,7 +119,10 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       let placed: Awaited<ReturnType<typeof heavyPermit>> | undefined;
       let flowing: string[] = [];
       const during = async (): Promise<void> => {
-        flowing = ((await client.send(new api.ListRunsCommand({}))).runs ?? []).map(r => r.key ?? '');
+        const open = (await client.send(new api.ListRunsCommand({}))).runs ?? [];
+        flowing = open.map(r => r.key ?? '');
+        // 心拍（BeatRun）が、流れている回に届く。
+        await beatSend(s.make)(URL_, open[0]?.id ?? '', false);
         placed = await heavyPermit(s.devops, B, { what: 'vitest（つなぎの試験）', minutes: 20, start: until, light: true, kind: ['vitest'], runs: '3' }, () => 3);
       };
       expect(await heavyRun(s.as('software-engineer', A), ['cargo', 'test', '-p', 'x'], s.run(during)), s.lines.join('\n')).toBe(0);
@@ -150,6 +155,18 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       expect((await heavyReturn(s.as('software-engineer', A), {})).join('\n')).toContain('返した');
       expect(await keys()).toEqual([B]);
 
+      // 6b. 割り当ての回数（1 度まで）を使い切ると、次の回は 76 で始まらない（断りの訳と数の欄を、本物の答えから読む）。
+      const spent = await heavyPermit(s.devops, D, { what: 'vitest 1 度（つなぎの試験）', minutes: 5, kind: ['vitest'], runs: '1' }, () => 3);
+      expect(spent.code, spent.lines.join('\n')).toBe(0);
+      const vitest = ['npx', 'vitest', 'run', '--maxWorkers=4', 'test/x.test.ts'];
+      expect(await heavyRun(s.as('software-engineer', D), vitest, s.run()), s.lines.join('\n')).toBe(0);
+      await s.settle();
+      const at = s.lines.length;
+      expect(await heavyRun(s.as('software-engineer', D), vitest, s.run())).toBe(RUN_SPENT);
+      expect(s.lines.slice(at).join('\n')).toContain('回数を使い切った（1/1');
+      expect((await heavyReturn(s.as('software-engineer', D), {})).join('\n')).toContain('返した');
+      expect(await keys()).toEqual([B]);
+
       // 7. 手の道へ戻す: サービスが「手の道の間」になり、サービスの割り当て（B）が host の file に置かれる。
       const toManual = await heavyPath(s.devops, 'manual');
       expect(toManual[0]).toContain('手の道に切り替えた');
@@ -165,6 +182,11 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       // 9. サービスが応えない時の戻り道（--stopped --records）: 「手の道の間」にした DB から出した記録（resource-scheduler-server export の出力。
       //    GET /records と同じ形）を、命令が読める。container は無い物として答える（この試験の exec は、inspect に「無い」と返す）。
       await client.send(new api.SetManualCommand({ on: true, by: 'e2e' }));
+      // 印はサービスの道なのに、サービスが「手の道の間」: 命令は、誤りの型（409 ManualMode）を読んで、食い違いの字で断る。
+      await expect(heavyRun(s.as('software-engineer', C), ['cargo', 'test', '-p', 'y'], s.run())).rejects.toThrow(/「手の道の間」と答えました/);
+      // 記録を出す時刻（サービスの時計）が、印を置いた時刻（host の時計）より後になるまで待つ（container の時計は host と少しずれうる。
+      // 本物の手では、切り替えから記録を出すまでに分の間が在る）。
+      await new Promise(resolve => setTimeout(resolve, 2000));
       const exported = join(s.base, 'resource-scheduler-export.json');
       writeFileSync(exported, await (await fetch(`${URL_}/records`)).text());
       const stopped = await heavyPath(s.devops, 'manual', {}, { stopped: true, records: exported });
