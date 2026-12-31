@@ -220,7 +220,7 @@ export function composeMcp(sources: ConfigSource[], label: (s: ConfigSource) => 
 }
 
 /** Claude Code の --mcp-config の server 1 つ。 */
-type McpConfigEntry = { type: 'http', url: string, headersHelper: string } | { type: 'stdio', command: string, args: string[], env: Record<string, string> };
+export type McpConfigEntry = { type: 'http', url: string, headersHelper: string } | { type: 'stdio', command: string, args: string[], env: Record<string, string> };
 
 /** Claude Code の --mcp-config に渡す JSON。headersHelper は shell が読むので、path を引用する（stdio の command は shell を通らないので引用しない）。 */
 export function mcpConfigJson(mcp: Record<string, McpServer>): { mcpServers: Record<string, McpConfigEntry> } {

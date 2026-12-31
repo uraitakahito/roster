@@ -151,18 +151,12 @@ describe('組織の通しの流れ', () => {
   });
 
   test('Director は Visual Designer メンバーに、roles に名指した optIn の server だけを許せる。起こす時も役を照らす（AI-136）', async () => {
-    const { w } = org();
-    const config = join(w.project, '.claude', 'roles', 'config.jsonc');
-    mkdirSync(join(w.project, 'scripts'), { recursive: true });
-    const declare = (roles: string[]): void => writeFileSync(config, JSON.stringify({
-      org: true,
-      transport: 'file',
-      mcp: {
-        'blender': { command: 'scripts/blender-mcp', env: { BLENDER_MCP_PORT: '9876' }, optIn: true, roles, deny: ['execute_blender_code_for_cli'] },
-        'om-write': { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/write', optIn: true },
-      },
-    }));
-    declare(['visual-designer']);
+    const mcp = (roles: string[]): Record<string, unknown> => ({
+      'blender': { command: 'scripts/blender-mcp', env: { BLENDER_MCP_PORT: '9876' }, optIn: true, roles, deny: ['execute_blender_code_for_cli'] },
+      'om-write': { url: 'http://127.0.0.1:1/mcp', headersHelper: 'bin/write', optIn: true },
+    });
+    // context は作る時に設定を読むので、mcp 欄は world を作る時に書く（roles を狭めた後は、新しい context で読む）。
+    const w = world({ org: true, mcp: mcp(['visual-designer']) }, {}, {}, { name: 'engineering' });
     await hello(w.tpm, TPM);
     const vd = { role: 'visual-designer', title: '置物のモデル', brief: BRIEF, wait: 0 } as const;
     // roles の無い項（om-write）と、名をいくつも書いて 1 つでも合わない指定は断る。
@@ -176,7 +170,7 @@ describe('組織の通しの流れ', () => {
     const vdRole = w.role('t-vd12', 'file:2');
     expect(await hello(vdRole)).toContain('書く MCP: blender（TPM メンバーが許した。道具は mcp__<名>__*）');
     // 設定の roles を狭めると、名簿の許しが残っていても、次に起こす時から渡らない。
-    declare(['software-engineer']);
-    expect(await hello(vdRole)).toContain('書く MCP: blender は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）');
+    writeFileSync(join(w.project, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ org: true, transport: 'file', mcp: mcp(['software-engineer']) }));
+    expect(await hello(w.role('t-vd12', 'file:2'))).toContain('書く MCP: blender は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）');
   });
 });
