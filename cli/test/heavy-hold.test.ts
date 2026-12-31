@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { heavyEnd, heavyList, heavyPermit } from '../src/commands/heavy.ts';
 import type { Context } from '../src/context.ts';
 import { BLENDER_RUN_SECONDS } from '../src/heavy-blender.ts';
-import { capSeconds, heldUntil, type HoldProcs, holdOf, IDLE_GRACE_MS, overCap, overCapRow, STOP_GRACE_SECONDS } from '../src/heavy-hold.ts';
+import { capSeconds, heldUntil, HOLD_AHEAD_MS, type HoldProcs, holdOf, IDLE_GRACE_MS, overCap, overCapRow, STOP_GRACE_SECONDS } from '../src/heavy-hold.ts';
 import { givePermit, LIGHT_RUN_SECONDS, lightPairUntil, lightPartner, MAX_MINUTES, type Permit, permitBusy, permitEnd, permitHeldOver, PERMITS_FILE, readPermits, removePermit } from '../src/heavy.ts';
 import { readRuns, type RunEnd, RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
 import { KILL_WAIT_MS, TERM_WAIT_MS } from '../src/heavy-group.ts';
@@ -177,6 +177,24 @@ describe('割り当てを置く・消す（givePermit・removePermit）', () => 
     clock.now = at(14);
     expect(give(base, 't-cccc', 10, {}, live).kind).toBe('given');
     expect(rows(base).some(l => l.includes('t-aaaa'))).toBe(false);
+  });
+
+  test('空けない時刻の口を作った後（鍵を待つ間）にいつまでが過ぎた割り当ても、空いていないと読む', () => {
+    const { base } = setup();
+    give(base, 't-aaaa', 10);
+    seed(base, [run()]);
+    // いつまでの 3 秒前に作り、いつまでの 1 秒後に聞く。
+    clock.now = new Date(at(10).getTime() - 3000);
+    const held = holdOf(base, () => clock.now, live);
+    expect(held({ ...A, project: 'ai', what: 'x' })).toBeUndefined();
+    clock.now = new Date(at(10).getTime() + 1000);
+    expect(held({ ...A, project: 'ai', what: 'x' })).toBe(at(65).getTime());
+    expect(givePermit(base, { project: 'ai', key: 't-bbbb', what: 'x', minutes: 20 }, () => clock.now, undefined, () => 3, held).kind).toBe('busy');
+    // 作った時に、いつまでが HOLD_AHEAD_MS より先の割り当ては照らさない（先の割り当ては、今までどおり置ける）。
+    clock.now = new Date(at(10).getTime() - HOLD_AHEAD_MS - 1000);
+    const early = holdOf(base, () => clock.now, live);
+    clock.now = new Date(at(10).getTime() + 1000);
+    expect(early({ ...A, project: 'ai', what: 'x' })).toBeUndefined();
   });
 
   test('空けない時刻を渡さなければ、今までどおり、いつまでだけで見る', () => {

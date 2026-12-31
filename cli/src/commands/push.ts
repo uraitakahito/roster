@@ -14,6 +14,7 @@ import { originRepo } from '../doc-mismatch.ts';
 import { gitEnv } from '../exec.ts';
 import { walkPrefix } from '../guard.ts';
 import { permitsDir } from '../heavy.ts';
+import { groupMembers } from '../heavy-group.ts';
 import { holdOf } from '../heavy-hold.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { fingerprint, withRuns } from '../heavy-runs.ts';
@@ -772,7 +773,7 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   const brief = (r: CheckResult): PushCheckRecord => ({ ...briefOf(r), ...(sideRan.has(r.name) ? { lane: 'side' as const } : {}) });
   // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の割り当てを待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
   const load = options.load ?? ((): number => loadavg()[0] ?? 0);
-  const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), held: () => holdOf(permitsDir(ctx), ctx.now, ctx.procs), key, load, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
+  const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), held: () => holdOf(permitsDir(ctx), ctx.now, { ...ctx.procs, group: groupMembers }), key, load, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
   const waited = (): { waited?: PushRecord['waited'] } => gate.lines.length === 0 ? {} : { waited: { seconds: Math.round(gate.waitedMs / 1000), lines: gate.lines } };
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
-import { type Held, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
+import { type Held, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
 import { heldUntil } from './heavy-hold.ts';
 import { appendRun, type RunEnd, type RunProcs, running, type RunStart, shortCount, withRuns } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
@@ -129,6 +129,9 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
         ] } };
       }
     }
+    // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての内の撮りも起こさずに待つ（heavy run と同じ。軽い割り当てどうしは除く）。
+    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && !(slot.light === true && p.light === true));
+    if (before.length > 0) return { rows: [], answer: { wait: `  前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）: ${before.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}` } };
     const refusal = ((): string[] | undefined => {
       if (slot !== undefined && load >= LOAD_LIMIT) {
         return [
@@ -184,7 +187,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   let shown: string | undefined;
   while ('wait' in answer && ctx.now().getTime() - waitFrom < SHOT_WAIT_MS) {
     if (answer.wait !== shown) {
-      process.stderr.write(`roster chrome: 軽い割り当ての内の撮りを、${SHOT_RECHECK_MS / 1000} 秒おきに見直して待つ（${SHOT_WAIT_MS / 60_000} 分まで）:\n${answer.wait}\n`);
+      process.stderr.write(`roster chrome: 割り当ての内の撮りを、${SHOT_RECHECK_MS / 1000} 秒おきに見直して待つ（${SHOT_WAIT_MS / 60_000} 分まで）:\n${answer.wait}\n`);
       shown = answer.wait;
     }
     (deps.sleep ?? sleepSync)(SHOT_RECHECK_MS);

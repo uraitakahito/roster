@@ -3,7 +3,7 @@
 // DevOps Engineer メンバーの命令（roster heavy permit・list）の出力に出す。値と境は resource-scheduler の芯（crates/core/src/run.rs の cap_secs・held_until・over_cap）と同じ。
 // 割り当ての判じ（heavy.ts）は記録（heavy-runs.ts）を知らないので、ここで記録から「空けない時刻を答える口」（Held）を作って渡す。
 import { BLENDER_RUN_SECONDS } from './heavy-blender.ts';
-import { type Held, LIGHT_RUN_SECONDS, MAX_MINUTES, type Permit, permitOpen, readPermits } from './heavy.ts';
+import { type Held, LIGHT_RUN_SECONDS, LOCK_WAIT_MS, MAX_MINUTES, type Permit, permitOpen, readPermits } from './heavy.ts';
 import { readRuns, running, type RunProcs, type Runs, type RunStart } from './heavy-runs.ts';
 import type { ProcRow } from './mail.ts';
 import { cargoRuns, compilingUnder } from './push-wait.ts';
@@ -72,27 +72,36 @@ export function overCap(permits: Permit[], runs: Runs, now: Date, procs: HoldPro
 /** 上限を越えて流れ続けている回の 1 行（roster heavy permit・list の出力に出す）。 */
 export const overCapRow = (s: RunStart): string => `- ${s.key} | ${s.command}（${s.at.slice(0, 19)}Z から・1 回の上限 ${capSeconds(s) >= 3600 ? `${capSeconds(s) / 60} 分` : `${capSeconds(s)} 秒`}${s.pid === undefined ? '' : `・heavy run の pid ${s.pid}`}・割り当ての始まり ${s.slot ?? '?'}）`;
 
+/** 作る時に、いつまでがこの長さの内に来る割り当ても照らす（ms。割り当ての鍵の待ちの上限と、process の照会の長さの分）。 */
+export const HOLD_AHEAD_MS = LOCK_WAIT_MS + 5000;
+
 /**
- * 空けない時刻を答える口を、記録から作る。作る時に、いつまでが過ぎた割り当てだけを記録と照らして、空けない時刻を控える（答えるのは控えた値だけ）:
- * process の照会（ps）は、割り当ての鍵を取る前に済ませる（鍵の中は file の読み書きだけにする）。待つ輪では、見るたびに作り直す（流れている回は待つ間に変わる）。
+ * 空けない時刻を答える口を、記録から作る。作る時に、いつまでが過ぎた（か、HOLD_AHEAD_MS の内に過ぎる）割り当ての内の流れている回を照らして、
+ * 上限に届く時刻を控える: process の照会（ps）は、割り当ての鍵を取る前に済ませる（鍵の中は file の読み書きだけにする）。
+ * 答える時に、その時の時刻（now。鍵の中で呼ばれれば、鍵を待った後の今）で、いつまでが過ぎたか・上限に届いていないかを見る
+ * （鍵を待つ間にいつまでが過ぎた割り当ても、空いていないと答える）。待つ輪では、見るたびに作り直す（流れている回は待つ間に変わる）。
  * 記録が読めない時は、空けない時刻は無いと答える（割り当ての判じを、回の記録の傷みで止めない）。
  */
 export function holdOf(dir: string, now: () => Date, procs: HoldProcs): Held {
-  const until = new Map<string, number>();
+  const caps = new Map<string, number>();
   const name = (p: Pick<Permit, 'key' | 'from'>): string => `${p.key}|${p.from}`;
   try {
     const at = now();
-    const past = readPermits(dir).permits.filter(p => !permitOpen(p, at));
-    if (past.length > 0) {
+    const near = readPermits(dir).permits.filter(p => Date.parse(p.until) <= at.getTime() + HOLD_AHEAD_MS);
+    if (near.length > 0) {
       const runs = readRuns(dir);
-      for (const p of past) {
-        const t = heldUntil(p, runs, at, procs);
-        if (t !== undefined) until.set(name(p), t);
+      for (const p of near) {
+        const live = inSlot(runs, at, procs, of(p)).map(capAt);
+        if (live.length > 0) caps.set(name(p), Math.max(...live));
       }
     }
   }
   catch {
     // 読めない時は、空けない時刻は無い。
   }
-  return p => until.get(name(p));
+  return (p) => {
+    const cap = caps.get(name(p));
+    const at = now();
+    return cap !== undefined && !permitOpen(p, at) && cap > at.getTime() ? cap : undefined;
+  };
 }
