@@ -1,6 +1,6 @@
 // roster heavy run（t-mjns の段 1）: 手で流す重い命令の型の表・メンバーの側の線・流した記録・guard が heavy run の後ろを開くこと。
 // 記録と鍵は、試験ごとの一時の folder に閉じる（本物の ~/.local/state/roster/heavy-runs.jsonl を読み書きしない）。子は動かさない（deps.run を替える）。
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -12,7 +12,7 @@ import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
 import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
-import { fingerprint, keptRuns, lastLength, lengthOf, readRuns, type RunEnd, RUNS_FILE, type RunStart, type StuckProc } from '../src/heavy-runs.ts';
+import { fingerprint, keptRuns, lastLength, lengthOf, peekRuns, readRuns, type RunEnd, RUNS_FILE, RUNS_LOCK, type RunStart, snapProcs, type StuckProc } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
 
 const NOW = '2026-12-27T12:00:00.000Z';
@@ -37,7 +37,7 @@ function setup(env: Record<string, string> = { ROSTER_KEY: 't-x7k2', ROSTER_ROLE
   writeFileSync(join(worktree, 'target', 'debug', '.fingerprint', 'x'), '');
   writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
   clock.now = new Date(NOW);
-  const ctx = { state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
+  const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: state }, env, project, now: () => clock.now } as unknown as Context;
   return { ctx, base, worktree, clock };
 }
 
@@ -1042,5 +1042,65 @@ describe('軽い割り当ての内の回（local-5）', () => {
     expect(heavyRuns(ctx, { key: 't-x7k2' }, procs).join('\n')).not.toContain('止めきれない');
     const h = lightFake(worktree, { procs });
     expect(await heavyRun(ctx, ['cargo', 'test'], h.deps)).toBe(0);
+  });
+});
+
+describe('process の照会は、記録の鍵を取る前に済ませる（AI-130 の段 7）', () => {
+  test('heavy run の判じは、鍵の中で process を照会しない（控えた口を使う）', async () => {
+    const { ctx, base, worktree } = setup();
+    expect(permit(ctx).code).toBe(0);
+    seed(base, [startRow(worktree, { id: 'other', key: 't-aaaa', kind: 'vitest', at: at(1), pid: 7001, started: 'S1' })]);
+    const locked = (): boolean => existsSync(join(base, RUNS_LOCK));
+    const asked: { what: string, locked: boolean }[] = [];
+    let alive = true;
+    const f = fake(worktree, { procs: {
+      self: 4242,
+      list: () => {
+        asked.push({ what: 'list', locked: locked() });
+        return [];
+      },
+      startedAt: (pid) => {
+        asked.push({ what: `startedAt ${pid}`, locked: locked() });
+        return pid === 4242 ? 'S0' : pid === 7001 && alive ? 'S1' : undefined;
+      },
+    }, sleep: (ms) => {
+      clock.now = new Date(clock.now.getTime() + ms);
+      alive = false;
+      return Promise.resolve();
+    } });
+    // ほかの vitest（pid 7001）が流れている間は待ち、見直しで控え直して、居なくなったのを見て流す。
+    expect(await heavyRun(ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(0);
+    expect(f.ran).toHaveLength(1);
+    expect(asked.some(a => a.what === 'startedAt 7001')).toBe(true);
+    expect(asked.filter(a => a.locked)).toEqual([]);
+  });
+
+  test('控えた口は、控えた時の答えを返し、控えに無い pid は聞かれた時に照会する', () => {
+    const { base, worktree } = setup();
+    seed(base, [
+      startRow(worktree, { id: 'live', pid: 7001, started: 'S1', at: at(1) }),
+      startRow(worktree, { id: 'done', pid: 7002, started: 'S2', at: at(2) }),
+      { type: 'end', id: 'done', end: at(1), seconds: 5, status: 0 },
+      startRow(worktree, { id: 'raw', pid: 7003, mode: 'raw', at: at(1) }),
+      startRow(worktree, { id: 'old', pid: 7004, started: 'S4', at: at(200) }),
+    ]);
+    const calls: number[] = [];
+    let now: Record<number, string> = { 7001: 'S1', 7002: 'S2', 7003: 'S3', 7004: 'S4', 9000: 'S9' };
+    const snap = snapProcs({ self: 4242, list: () => [{ pid: 1, ppid: 0, args: 'x' }], startedAt: (pid: number) => {
+      calls.push(pid);
+      return now[pid];
+    } }, peekRuns(base), new Date(NOW), [4242]);
+    // 控えるのは、流れているかを聞かれうる回（終わりの行が無く、raw でなく、90 分の内）の pid と、名指した pid だけ。
+    expect(calls.sort()).toEqual([4242, 7001]);
+    now = {};
+    expect(snap.startedAt(7001)).toBe('S1');
+    expect(snap.startedAt(4242)).toBeUndefined();
+    expect(snap.list()).toEqual([{ pid: 1, ppid: 0, args: 'x' }]);
+    expect(snap.self).toBe(4242);
+    // 控えに無い pid（控えた後に書き足された回）は、その場で照会する。
+    now = { 9000: 'S9' };
+    expect(snap.startedAt(9000)).toBe('S9');
+    // 記録が読めない時（undefined）は、ps の写しと名指した pid だけを控える。
+    expect(snapProcs({ startedAt: (pid: number) => `S${pid}` }, undefined, new Date(NOW), [5]).startedAt(5)).toBe('S5');
   });
 });

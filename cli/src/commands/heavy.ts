@@ -11,7 +11,6 @@ import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, out
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { groupMembers } from '../heavy-group.ts';
-import { realProcs } from '../mail.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
 import { DEFAULT_RESOURCE_SCHEDULER_URL, LOCAL_SCHEDULER_URL } from '../resource-scheduler.ts';
 import { assertKey } from '../roster.ts';
@@ -39,8 +38,8 @@ function badNote(dir: string, bad: string[]): string[] {
   return [`割り当ての記録（${join(dir, PERMITS_FILE)}）の読めない行 ${bad.length} つを飛ばして読んだ（初めの行: ${clipBadLine(bad[0] ?? '')}）。行は記録に残した。空きは読めた行だけで見たので、読めない行の割り当てとは重なりうる。roster heavy list の「読めない行」が本物の割り当てか（重なっていないか）を確かめ、片付けるなら roster heavy drop-bad --line '<行>' で消す（file を手で書かない）`];
 }
 
-/** 流れている回を見る本物の口。 */
-const hostProcs: HoldProcs = { ...realProcs, group: groupMembers };
+/** 流れている回を見る口（ctx の process の口に、process group の照会を足す。試験は ctx の口を作り物にすれば、本物の ps を読まない）。 */
+const hostProcs = (ctx: Context): HoldProcs => ({ ...ctx.procs, group: groupMembers });
 
 /** 秒までの UTC の字（秒に切り上げる）。 */
 const upTo = (ms: number): string => `${new Date(Math.ceil(ms / 1000) * 1000).toISOString().slice(0, 19)}Z`;
@@ -75,7 +74,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad, procs: HoldProcs = hostProcs): { lines: string[], code: number } {
+export function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): { lines: string[], code: number } {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -277,7 +276,7 @@ export async function heavyMirror(ctx: Context, action: string | undefined, opti
 }
 
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */
-export function heavyList(ctx: Context, load: Load = realLoad, procs: HoldProcs = hostProcs): string[] {
+export function heavyList(ctx: Context, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): string[] {
   const dir = permitsDir(ctx);
   const { permits, bad } = readPermits(dir);
   const at = ctx.now();
@@ -296,13 +295,13 @@ export function heavyList(ctx: Context, load: Load = realLoad, procs: HoldProcs 
  * Key と始まりの両方が合う、始まった枠の行を消す（`roster heavy end <Key> --from <始まり>`。流すメンバーが早く止めた時）。DevOps Engineer メンバーだけが打てる。
  * 合う行が無ければ何も書き替えず、その Key の今の行を出す（遅れて届いた知らせ・打ち直した end で、後の許しを消さない）。
  */
-export const heavyEnd = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs): string[] => remove(ctx, 'end', key, options.from, procs);
+export const heavyEnd = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs(ctx)): string[] => remove(ctx, 'end', key, options.from, procs);
 
 /**
  * Key と始まりの両方が合う、始まる前の枠の行を消す（`roster heavy cancel <Key> --from <始まり>`。約束の取り消し）。DevOps Engineer メンバーだけが打てる。
  * 始まった枠は消さない（遅れた取り消しで、約束し直して流している最中の枠を消さない。heavy.ts の removePermit）。
  */
-export const heavyCancel = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs): string[] => remove(ctx, 'cancel', key, options.from, procs);
+export const heavyCancel = (ctx: Context, key: string, options: { from: string }, procs: HoldProcs = hostProcs(ctx)): string[] => remove(ctx, 'cancel', key, options.from, procs);
 
 /**
  * 流す側が、自分の割り当てを返す（`roster heavy return [--from <始まり>]`。AI-130 の段 7）。名簿の Key を持つメンバーが、自分の Key の割り当てだけを返せる。
@@ -310,7 +309,7 @@ export const heavyCancel = (ctx: Context, key: string, options: { from: string }
  * --from が無ければ、始まった割り当てが 1 つの時だけ、それを返す（先の割り当てを誤って返さない）。
  * 内で始めた回がまだ流れている割り当ては返さない（返すと、流れている回を残したまま次の割り当てが置かれる）。返す物が無い時は、何も書かずに訳を出す。
  */
-export function heavyReturn(ctx: Context, options: { from?: string }, procs: HoldProcs = hostProcs): string[] {
+export function heavyReturn(ctx: Context, options: { from?: string }, procs: HoldProcs = hostProcs(ctx)): string[] {
   const key = keyOf(ctx.env);
   if (key === undefined) throw new TpmError('roster heavy return は、名簿の Key を持つメンバーが、自分の CPU の割り当てを返す命令です（ほかのメンバーの割り当てを消すのは、DevOps Engineer メンバーの roster heavy end・cancel）');
   const from = options.from === undefined ? undefined : utcTime(options.from);
@@ -386,7 +385,7 @@ function remove(ctx: Context, removal: Removal, key: string, fromText: string, p
  * DevOps Engineer メンバーが割り当ての内かを判じる時と、メンバーが【done】・結果のページに流した数を書く時に読む（人の手の数えを道具へ移す。roster#758）。
  * 既定は今から 60 分前より後の回。--slot は、その始まりの枠の内の回だけ（--since は見ない）。
  */
-export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = { ...realProcs, group: groupMembers }): string[] {
+export function heavyRuns(ctx: Context, options: { key?: string, since?: number, slot?: string, json?: boolean }, procs: RunProcs = hostProcs(ctx)): string[] {
   const at = ctx.now();
   const runs = readRuns(permitsDir(ctx));
   const since = options.since ?? 60;

@@ -17,7 +17,7 @@ import { BLENDER_RUN_SECONDS, blenderShape } from '../heavy-blender.ts';
 import { beating, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
-import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
+import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, peekRuns, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
 import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
@@ -229,7 +229,9 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const light = lightShape(kind, shape.words, env, deps.cwd, lightFs, shape.words !== argv);
   const realWorktree = realish(worktree, lightFs);
   type Decision = { go: false, code: number, lines: string[], busy?: string, head?: string } | { go: true, start: RunStart, slot?: Permit };
-  const decide = (): Decision => withRuns<Decision>(runsDir, ctx.now, (runs) => {
+  // process の照会（ps）は、記録の鍵を取る前に済ませて控える（鍵の中は file の読み書きだけにする。AI-130 の段 7）。見直すたびに控え直す。
+  const decide = (): Decision => decideWith(snapProcs(deps.procs, peekRuns(runsDir), ctx.now(), [deps.procs.self]));
+  const decideWith = (procs: HeavyRunDeps['procs']): Decision => withRuns<Decision>(runsDir, ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = stamp(now.getTime() + RETRY_MINUTES * 60_000);
@@ -242,7 +244,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const use = slot === undefined ? undefined : slotUse(runs, slot, now);
     // 軽い割り当ての内の回（local-5）: 形が外れれば流さない。重なる相手の割り当ての回（終わった回も）と worktree か出力先が同じなら流さない（review-3 の 1）。
     // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として見る（重なる相手・前の割り当て。AI-130 の段 7）。
-    const hold: Held = p => heldUntil(p, runs, now, deps.procs);
+    const hold: Held = p => heldUntil(p, runs, now, procs);
     const partner = slot === undefined ? undefined : lightPartner(permits, slot, now, hold);
     if (slot?.light === true) {
       if (light.problem !== undefined) {
@@ -265,7 +267,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         `続けるなら、${ask}`,
       ] } };
     }
-    const busy = busyOf(kind, runs, now, deps, slot?.light === true ? partner : undefined);
+    const busy = busyOf(kind, runs, now, { ...deps, procs }, slot?.light === true ? partner : undefined);
     if (busy.count >= HAND_LIMIT) {
       return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
         `ほかの ${kind} が ${busy.count} 本流れています（手で流す同じ種は同時に ${HAND_LIMIT} 本まで）:`,
@@ -349,8 +351,8 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       type: 'start',
       id,
       at: now.toISOString(),
-      pid: deps.procs.self,
-      ...(started(deps) === undefined ? {} : { started: started(deps) }),
+      pid: procs.self,
+      ...(started({ ...deps, procs }) === undefined ? {} : { started: started({ ...deps, procs }) }),
       ...base,
       ...(roleOf(ctx.env) === undefined ? {} : { role: roleOf(ctx.env) }),
       kind,

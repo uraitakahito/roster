@@ -262,6 +262,46 @@ export interface RunProcs {
   group?(pgid: number): number[] | undefined
 }
 
+/**
+ * process を今 1 度照会して控え、その控えを答える口を作る（AI-130 の段 7: 記録の鍵の中を file の読み書きだけにするため、鍵を取る前に呼ぶ）。
+ * 控えるのは、ps の写し（list）・記録の中で流れているかを聞かれうる pid（running が照会する回: 終わりの行が無く、raw でなく、RUNNING_MAX_MINUTES 分の内の回の pid。
+ * 止めきれなかった残りの pid）と extra の pid の始まった時刻・照会できなかった group の中身。控えに無い pid・group（控えた後に書き足された回）は、聞かれた時に照会する。
+ * runs が無い（記録が読めない）時は、ps の写しと extra だけを控える。
+ */
+export function snapProcs<P extends RunProcs>(procs: P, runs: Runs | undefined, now: Date, extra: number[] = []): P {
+  const rows = procs.list?.();
+  const edge = now.getTime() - RUNNING_MAX_MINUTES * 60_000;
+  const want = new Set(extra);
+  const groups = new Map<number, number[] | undefined>();
+  for (const s of runs?.starts ?? []) {
+    if (s.pid !== undefined && s.mode !== 'raw' && !runs?.ends.has(s.id) && Date.parse(s.at) >= edge) want.add(s.pid);
+  }
+  for (const e of runs?.ends.values() ?? []) {
+    for (const p of e.stuck ?? []) {
+      if (p.group === true) groups.set(p.pid, procs.group?.(p.pid));
+      else want.add(p.pid);
+    }
+  }
+  const started = new Map<number, string | undefined>();
+  for (const pid of want) started.set(pid, procs.startedAt(pid));
+  return {
+    ...procs,
+    startedAt: (pid: number) => started.has(pid) ? started.get(pid) : procs.startedAt(pid),
+    ...(procs.list === undefined ? {} : { list: () => rows }),
+    ...(procs.group === undefined ? {} : { group: (pgid: number) => groups.has(pgid) ? groups.get(pgid) : procs.group?.(pgid) }),
+  };
+}
+
+/** 記録を読めれば返す（鍵の外の下見。読めない時は undefined。鍵の中の読みが、読めない訳を出す）。 */
+export function peekRuns(dir: string): Runs | undefined {
+  try {
+    return readRuns(dir);
+  }
+  catch {
+    return undefined;
+  }
+}
+
 /** 止めきれなかった process の字（照会できなかった group は、pid でなく group の番号と書く。kill の的に読ませない）。 */
 export const stuckText = (stuck: StuckProc[]): string => stuck.map(p => p.group === true ? `group ${p.pid}（中を確かめられない）` : `pid ${p.pid}`).join('・');
 

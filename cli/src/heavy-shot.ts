@@ -7,7 +7,7 @@ import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
 import { type Held, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
 import { heldUntil } from './heavy-hold.ts';
-import { appendRun, type RunEnd, type RunProcs, running, type RunStart, shortCount, withRuns } from './heavy-runs.ts';
+import { appendRun, peekRuns, type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs, withRuns } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
@@ -97,13 +97,15 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
   const id = randomUUID();
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
-  const decide = (): Answer => withRuns<Answer>(dir, ctx.now, (runs) => {
+  // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
+  const decide = (): Answer => decideWith(snapProcs(deps.procs, peekRuns(dir), ctx.now(), [deps.procs.self]));
+  const decideWith = (procs: ShotDeps['procs']): Answer => withRuns<Answer>(dir, ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
     const permits = readPermits(dir).permits;
     // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として見る（重なる相手。AI-130 の段 7）。
-    const hold: Held = p => heldUntil(p, runs, now, deps.procs);
+    const hold: Held = p => heldUntil(p, runs, now, procs);
     const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
     // 軽い割り当ての内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
     // 2 つの枠を通じて Chrome は同時に 1 つ、重なる間は起こす前に load LIGHT_LOAD 未満（どちらも待つ）。
@@ -114,7 +116,7 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
           'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）割り当てを roster ask devops --heavy で頼んでください',
         ] } };
       }
-      const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && !(s.pid === deps.procs.self && !runs.ends.has(s.id)) && running(s, runs, now, deps.procs));
+      const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && !(s.pid === procs.self && !runs.ends.has(s.id)) && running(s, runs, now, procs));
       if (other !== undefined) return { rows: [], answer: { wait: `  軽い割り当ての撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの割り当てを通じて Chrome は同時に 1 つ）` } };
       const partner = lightPartner(permits, slot, now, hold);
       if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）` } };
@@ -157,13 +159,13 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
       return undefined;
     })();
     if (refusal !== undefined) return { rows: [], answer: { refuse: refusal } };
-    const started = deps.procs.startedAt(deps.procs.self);
+    const started = procs.startedAt(procs.self);
     const role = roleOf(ctx.env);
     const start: RunStart = {
       type: 'start',
       id,
       at: now.toISOString(),
-      pid: deps.procs.self,
+      pid: procs.self,
       ...(started === undefined ? {} : { started }),
       project: basename(ctx.project),
       key,

@@ -31,7 +31,7 @@ function setup(role: string | null = 'devops-engineer', now = NOW): { ctx: Conte
   mkdirSync(state, { recursive: true });
   const project = join(root, 'web-capture');
   mkdirSync(project);
-  const ctx = { state: { dir: state }, env: role === null ? {} : { ROSTER_ROLE: role }, project, now: () => new Date(now) } as unknown as Context;
+  const ctx = { procs: { startedAt: () => undefined, list: () => [] }, state: { dir: state }, env: role === null ? {} : { ROSTER_ROLE: role }, project, now: () => new Date(now) } as unknown as Context;
   return { ctx, base, file: join(base, PERMITS_FILE) };
 }
 
