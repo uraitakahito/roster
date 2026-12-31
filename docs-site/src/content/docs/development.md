@@ -129,7 +129,7 @@ CPU の割り当てと流した回を誰が判じるか（道）は 2 つ（[運
 - **偽物**: ふだんの試験（`cli/test/heavy-service.test.ts`・`heavy-run-service.test.ts`・`heavy-path-command.test.ts` など）は、偽の HTTP の handler（`cli/test/next-fake.ts`）で流す。サービスの答えは試験が決めるので、判じそのものは見ない。
 - **つなぎの試験**: `cli/test/resource-scheduler-e2e.test.ts` が、本物の resource-scheduler に向けて、手の道 → サービスの道 → 割り当てを置く・回を流す・撮り・返し → 手の道、を順に流す（API の形と、サービスの判じとのずれを見つける）。`$ROSTER_E2E_RESOURCE_SCHEDULER_URL` に動いている resource-scheduler の URL が在る時だけ流れる（無ければ飛ばされる。ふだんの `pnpm test`）。CI は `.github/workflows/resource-scheduler-e2e.yml` が、workflow の `env` に書いた版と digest の image を起こして流す。
 - **版を上げる時**: 共有の環境の resource-scheduler を上げたら、workflow の `env` の版と digest（resource-scheduler の release に在る）も同じ PR で上げる。定義（Smithy）が替わった版では、`cli/gen/gen.sh` の `DEFS` の行も上げる（下の「生成した client」）。
-- **手元で流す**: 使い捨ての container を、共有の環境と重ならない port で起こして向ける。**共有の環境（`http://127.0.0.1:8812`）には向けない**（試験は、頭と終わりでサービスを「手の道の間」にして割り当てを空にする。8812 の URL は試験が断る）。
+- **手元で流す**: 使い捨ての container を、共有の環境と重ならない port で起こして向ける。**共有の環境（`http://127.0.0.1:8812`）には向けない**（試験は、頭と終わりでサービスを「手の道の間」にして割り当てを空にする。口が 8812 の URL は、host の書き方に依らず試験が断る）。
 
   ```sh
   container run -d --rm --name <使い捨ての名> -p 127.0.0.1:<port>:8080 -m 200M --cpus 1 ghcr.io/uraitakahito/resource-scheduler:v<版>
