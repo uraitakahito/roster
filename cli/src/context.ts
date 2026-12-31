@@ -47,7 +47,7 @@ export interface Clients {
   localIssues: (url: string) => LocalIssuesClient
 }
 
-/** 命令が動くときの周り。命令はみなこれを受け取り、試験では偽物の道具を入れて組む。 */
+/** 命令が動くときの周り。命令は全てこれを受け取り、試験では偽物の道具を入れて組む。 */
 export interface Context {
   /** 自分の班の project の folder（名簿の行の team。無ければ $ROSTER_PROJECT か組織の project。createContext）。設定（ここと直下の folder の .claude/roles/config.jsonc）はここで決まる。状態の folder は組織の物（state）。 */
   project: string
@@ -67,7 +67,7 @@ export interface Context {
   sleep: (ms: number) => Promise<void>
   /** 今の時刻（試験で替える）。 */
   now: () => Date
-  /** 生成した client を作る関数（castlist・artifact-shelf・message-records に送る物は、みなこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
+  /** 生成した client を作る関数（castlist・artifact-shelf・message-records に送る物は、全てこれで作った client で送る。試験は偽の HTTP を差し込む）。 */
   clients: Clients
   /**
    * 配りの口（NATS JetStream。メンバーどうしのメッセージは、いつもこれで運ぶ）。要る時に 1 度だけ作る（使わない命令は、NATS の client を読まない）。
@@ -97,7 +97,7 @@ async function openMailroom(url: string, space: string): Promise<Mailroom> {
   return room;
 }
 
-/** 作った配りの口をみな閉じる（取り置いたままの物は返る）。命令の終わりに呼ぶ。誤りは投げない。 */
+/** 作った配りの口を全て閉じる（取り置いたままの物は返る）。命令の終わりに呼ぶ。誤りは投げない。 */
 export async function mailroomsClosed(): Promise<void> {
   const rooms = [...opened];
   opened.clear();

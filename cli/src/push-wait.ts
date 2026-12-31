@@ -179,7 +179,7 @@ export function countHeavy(rows: ProcRow[], self: number): HeavyCount {
   return count;
 }
 
-/** push を待たせる枠: 印が付き、始まっていて、いつまでが過ぎていない、自分でない Key の枠（Key がそのまま合う時だけ自分。Key の無い TPM メンバーには、みな他人の物）。 */
+/** push を待たせる枠: 印が付き、始まっていて、いつまでが過ぎていない、自分でない Key の枠（Key がそのまま合う時だけ自分。Key の無い TPM メンバーには、全て他人の物）。 */
 export function holdingSlots(permits: Permit[], key: string | undefined, now: Date): Permit[] {
   return permits.filter(p => p.holdsPushes === true && permitStarted(p, now) && permitOpen(p, now) && p.key !== key);
 }
@@ -254,7 +254,7 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
     parts.push(`他人の割り当て（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}）`);
     signs.push(...slots.map(permitRow));
   }
-  // 読めない行は飛ばす（待つ訳にしない。local-32）。待つ訳にすると、直されるまで、みなの push が待ちの上限まで止まり、上限で 20 を返しても打ち直しでまた止まる。
+  // 読めない行は飛ばす（待つ訳にしない。local-32）。待つ訳にすると、直されるまで、全ての push が待ちの上限まで止まり、上限で 20 を返しても打ち直しでまた止まる。
   // 読めない行が印の付いた割り当てでも、待つのはその枠の間だけなので、飛ばして流す害は待たないことだけ（heavy permit・end・cancel も、読めない行を飛ばして書く。local-35）。
   // いつまでと始まりの間が MAX_MINUTES を越える行（heavy permit は書かない。いつまでを書き違えた行）も、読めない行と同じに飛ばす（上で除いた。review-1 の指摘 2）。
   if (bad.length > 0) onBad(bad);
@@ -304,7 +304,7 @@ export class PushWait {
     // giveUp が関数なら、待つ間も数え直すたびに見る（横の列の確かめが、主の列の待ちの間に落ちることがある。local-28 の review-9 の指摘 2）。
     const given = (): boolean => typeof giveUp === 'function' ? giveUp() : giveUp;
     // ps が読めない時は、待たずに流し、push 1 回に 1 度だけそう出す（黙って数えずに流すと、重なっても訳を追えない。review-3 の提案 3）。
-    // 待たない訳: ps が壊れたままだと、みなの push が止まる。CPU の割り当ては見る。
+    // 待たない訳: ps が壊れたままだと、全ての push が止まる。CPU の割り当ては見る。
     const unread = (): void => {
       if (this.unreadSaid) return;
       this.unreadSaid = true;

@@ -222,7 +222,7 @@ export async function openParts(ctx: Ctx, target: string): Promise<{ keys: strin
   return { keys: found.filter(i => i.status !== 'done' && (i.links ?? []).some(l => l.target === target && l.kind === 'part_of')).map(i => i.key ?? '') };
 }
 
-/** openParts の課題を、みな済みにする（roster close）。出す行を返す（投げない。閉じるのは止めない）。 */
+/** openParts の課題を、全て済みにする（roster close）。出す行を返す（投げない。閉じるのは止めない）。 */
 export async function doneParts(ctx: Ctx, target: string): Promise<string[]> {
   const open = await openParts(ctx, target);
   if ('error' in open) return [`${target} に結んだ個人の課題を引けなかった（${open.error}）。済みにするなら roster task list --linked-to ${target} で見て roster task status <番号> done`];
@@ -326,8 +326,8 @@ export function readExternal(ctx: Pick<Context, 'exec'>, target: string): Copied
 }
 
 /**
- * refresh: 課題（無ければ、みな）に結んだ外の課題を読み、写しを入れる。対の課題（t-ga44）も読み直して書く（SyncCounterpart。Key を名指せばその課題、
- * 無ければ済んでいない対をみな）。外の課題が移っていれば、名簿の課題管理の課題も今の Key に替える。みなを見る時は、親が済んで開いた子も挙げる。
+ * refresh: 課題（無ければ、全て）に結んだ外の課題を読み、写しを入れる。対の課題（t-ga44）も読み直して書く（SyncCounterpart。Key を名指せばその課題、
+ * 無ければ済んでいない対を全て）。外の課題が移っていれば、名簿の課題管理の課題も今の Key に替える。全てを見る時は、親が済んで開いた子も挙げる。
  */
 export async function taskRefresh(ctx: Ctx, key: string | undefined): Promise<string[]> {
   if (insideJiraFence(ctx.env)) throw new TpmError('Codex CLI の囲いの中では、外の課題を読めないので refresh を断ります（Claude Code のメンバーか TPM メンバーに頼む）');
@@ -560,7 +560,7 @@ function movedRows(ctx: Pick<Context, 'state'>, from: string, to: string): strin
   return lines;
 }
 
-/** 親が済んで、まだ開いた子（refresh がみなを見る時に挙げる。親が済んでも子は自動で閉じない）。 */
+/** 親が済んで、まだ開いた子（refresh が全てを見る時に挙げる。親が済んでも子は自動で閉じない）。 */
 function openChildren(issues: Issue[]): string[] {
   const done = new Set(issues.filter(i => i.status === 'done').map(i => i.key));
   return issues.filter(i => i.parent !== undefined && done.has(i.parent) && i.status !== 'done').map(i => `親が済んで開いた子: ${i.key ?? ''}（親 ${i.parent ?? ''}）  ${i.title ?? ''}`);
@@ -610,21 +610,21 @@ export async function makePair(ctx: Ctx, counterpart: string): Promise<MadePair>
 export interface PairOptions {
   /** 対にする在る課題（local-N）。 */
   to?: string
-  /** 名簿の Jira・GitHub の課題管理の課題に、みな対を作る。 */
+  /** 名簿の Jira・GitHub の課題管理の課題に、全て対を作る。 */
   roster?: boolean
 }
 
 /**
  * 対にする（TPM 側だけ。外を読むので Codex CLI の囲いの中では断る）。
  * - `roster task pair <Key> --to local-N`: 在る課題を対にする（PairIssue。個人の課題が先の時。題を外の題に替え、子はそのまま）。
- * - `roster task pair --roster`: 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（使い始めの 1 度。今動く共有の課題を画面に載せる）。
- *   部下の TPM メンバーは自分の班の行だけ（inOwnTeam。ほかの班の Key は 1 行で出す）。Director と CEO の terminal は、みなの行。
+ * - `roster task pair --roster`: 名簿の行の課題管理の課題（Jira・GitHub）に、全て対を作る（使い始めの 1 度。今動く共有の課題を画面に載せる）。
+ *   部下の TPM メンバーは自分の班の行だけ（inOwnTeam。ほかの班の Key は 1 行で出す）。Director と CEO の terminal は、全ての行。
  */
 export async function taskPair(ctx: Context, key: string | undefined, options: PairOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster task pair');
   if (insideJiraFence(ctx.env)) throw new TpmError('Codex CLI の囲いの中では、外の課題を読めないので対にできません（TPM メンバーが打つ）');
   if (options.roster === true) {
-    if (key !== undefined || options.to !== undefined) throw new TpmError('--roster には Key と --to を付けません（名簿の課題管理の課題にみな対を作る）');
+    if (key !== undefined || options.to !== undefined) throw new TpmError('--roster には Key と --to を付けません（名簿の課題管理の課題に全て対を作る）');
     const head = await notice(ctx);
     return [...head, ...await pairRoster(ctx)];
   }
@@ -667,7 +667,7 @@ function hintOf(issue: string, counterpart: string, kept: string | undefined): s
   return issue === counterpart ? `名簿の課題管理の課題と外へ書く名が ${counterpart} に替わる` : `名簿の課題管理の課題が ${issue}、外へ書く名が ${counterpart} に替わる`;
 }
 
-/** 名簿の行の課題管理の課題（Jira・GitHub）に、みな対を作る（在れば番号を出す）。 */
+/** 名簿の行の課題管理の課題（Jira・GitHub）に、全て対を作る（在れば番号を出す）。 */
 async function pairRoster(ctx: Context): Promise<string[]> {
   const shared = allRoles(ctx).filter(r => !isTpmRole(r.role) && r.issue !== undefined && !isLocalKey(r.issue));
   const own = shared.filter(r => inOwnTeam(ctx, r));

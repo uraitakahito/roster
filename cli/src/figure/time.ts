@@ -79,7 +79,7 @@ function realTime(date: string, time: string): boolean {
   return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(`${date}T${time}`);
 }
 
-/** 時系列の下書きを読む。書き違いは、みな行の番号つきで並べて止まる。 */
+/** 時系列の下書きを読む。書き違いは、全て行の番号つきで並べて止まる。 */
 export function readTimeline(text: string): TimeDraft {
   const errors: string[] = [];
   const once = new Once(errors);
@@ -148,7 +148,7 @@ function shownUnit(total: number): string {
   return total < 7200 ? '分' : '時間';
 }
 
-/** 時間割の下書きを読む。書き違いは、みな行の番号つきで並べて止まる。 */
+/** 時間割の下書きを読む。書き違いは、全て行の番号つきで並べて止まる。 */
 export function readWaterfall(text: string): TimeDraft {
   const errors: string[] = [];
   const once = new Once(errors);

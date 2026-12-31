@@ -54,7 +54,7 @@ describe('やりとりの下書き', () => {
     expect(() => readDrafted(text)).toThrow(why);
   });
 
-  test('書き違いはみな行の順に並べる。書き違えた相手を指す線に「知らない相手」を重ねない', () => {
+  test('書き違いは全て行の順に並べる。書き違えた相手を指す線に「知らない相手」を重ねない', () => {
     const text = TALK.replace('上げる | 誤り', ' | 誤り').replace('相手 st: レビュー', '相手 st:');
     expect(() => readDrafted(text)).toThrow(/4 行: 相手「st」の名が空[\s\S]*10 行: 線の字が空/);
     expect(() => readDrafted(text)).not.toThrow(/知らない相手/);
@@ -92,7 +92,7 @@ describe('関わりの図の SVG を整える', () => {
   test.each([
     ['talk', ['data-node-context="Sequence participant"', ' · Sequence participant</title>', 'class="a-dashed"', 'class="a-security"', 'data-graph-role="message-note-background"', 'data-graph-role="segment-label"']],
     ['states', ['data-node-context="Lifecycle state"', ' · Lifecycle state</title>', 'data-lifecycle-initial-marker', 'style="fill: #', 'a-emphasis', 'data-graph-role="automatic-crossover-underlay"', 'data-node-kind="success"', 'data-node-kind="waiting"', 'data-node-kind="failure"']],
-  ] as const)('%s の生の SVG に、整える側が探す印がみな在る', (type, marks) => {
+  ] as const)('%s の生の SVG に、整える側が探す印が全て在る', (type, marks) => {
     const raw = rawSvg(type);
     expect(marks.filter(m => !raw.includes(m))).toEqual([]);
   });

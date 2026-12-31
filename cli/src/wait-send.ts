@@ -242,7 +242,7 @@ export function startWaitSend(ctx: Context, item: PendingWait, deadline: number)
   sending.add(run);
 }
 
-/** 始めた送りがみな済むのを待つ（どれも替えた時に決めた締めで切れる）。命令の終わりと、試験が呼ぶ。誤りは投げない。 */
+/** 始めた送りが全て済むのを待つ（どれも替えた時に決めた締めで切れる）。命令の終わりと、試験が呼ぶ。誤りは投げない。 */
 export async function waitSendsSettled(): Promise<void> {
   while (sending.size > 0) await Promise.all(sending);
 }
@@ -257,7 +257,7 @@ export interface FlushedWaits {
 
 /**
  * 控えに残った待ちを、同じ id と同じ本文で、並べて送り直す（TPM メンバーの側の片付けから）。替えてから MAX_AGE_MS を過ぎた物は送らずに消す。
- * 締めは入口で決め、期限切れの書き直し・送り・控えの書き直しが、みなその残りを使う（全体で budgetMs まで）。
+ * 締めは入口で決め、期限切れの書き直し・送り・控えの書き直しが、全てその残りを使う（全体で budgetMs まで）。
  * AI の CLI の外（会話の id が無い）では送らない（新しい待ちを送らない時と揃える）。この process が送っている途中の物も送らない。
  */
 export async function flushWaits(ctx: Context, url: string, budgetMs: number = WAIT_BUDGET_MS): Promise<FlushedWaits> {

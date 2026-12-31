@@ -121,7 +121,7 @@ export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, cand
     const id = flags.for;
     const parent = sentLog(ctx.state).find(l => l.id === id);
     if (parent === undefined) throw new TpmError(`--for の ${id} は、送った記録（log.jsonl）にありません。id を確かめて打ち直してください。送っていません`);
-    // 道を開いた頼み（道の欄の無い前の版の行も）は、その id が道の id（前の版の頼みは、みな元の頼みの無い頼み）。
+    // 道を開いた頼み（道の欄の無い前の版の行も）は、その id が道の id（前の版の頼みは、全て元の頼みの無い頼み）。
     const route = parent.routeId === undefined && parent.causeBy === undefined && OPENERS.has(parent.heading) && parent.replyTo === undefined
       ? { routeId: parent.id, causeId: id, causeBy: 'named' as const }
       : follow(parent, 'named', id);

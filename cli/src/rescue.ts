@@ -57,7 +57,7 @@ export interface Stranded {
 /**
  * 見分けた結果。
  * - none: 落ちた物の中に、外の障害で説明できない物がある（本当の落ち・人の取り消し・読めない）。今までどおり落ちたで終える。
- * - stranded: 落ちた物は、みな外の障害（runner の付かない取り消しか、action の取り落とし。job ごとの kind）。
+ * - stranded: 落ちた物は、全て外の障害（runner の付かない取り消しか、action の取り落とし。job ごとの kind）。
  */
 export type StrandLook = { state: 'none' } | { state: 'stranded', jobs: Stranded[] };
 
@@ -201,9 +201,9 @@ function describe(exec: Exec, repo: string, job: ApiJob, kind: StrandKind, now: 
 }
 
 /**
- * 落ちた物（見張りの Named）が、みな外の障害（runner の付かない取り消しか、action の取り落とし）かを見る。
+ * 落ちた物（見張りの Named）が、全て外の障害（runner の付かない取り消しか、action の取り落とし）かを見る。
  * - PR の check は、link の job の id で job を読む（取り消しの印の無い check も、action の取り落としでありうるので読む。形の合わない job は annotation を読まない）。
- * - main・tag の workflow は、回の URL から、いちばん新しい試みの job を引き、落ちた job がみな外の障害かを見る。
+ * - main・tag の workflow は、回の URL から、いちばん新しい試みの job を引き、落ちた job が全て外の障害かを見る。
  * - 取り消しの訳を GitHub から読めなかった回（doubt が unread）は脇に置き、残りだけで見る（後の回に替わっただけかもしれない回が 1 度読めないだけで、流し直しを止めない。流し直した後の見回りで、また読む）。
  * 1 つでも説明できない落ちがあれば none（本当の落ちを、流し直しで 15 分遅らせない）。
  * now は、流し直しの数の 1 続きを切るのに使う（EPISODE_GAP_MS）。
@@ -293,7 +293,7 @@ const LATER_SCAN = 20;
 
 /**
  * 回が終わっていて、ほかが流し直しておらず、同じ workflow・branch に後の commit の回が無ければ、回の落ちた job を流し直す（`gh run rerun <回> --failed`。頼る job も GitHub が流す）。
- * 落ちた job がみな外の障害と分かった回だけを渡す。1 つの回に取り消しが 2 つあっても、1 度で同じ試みにまとめて流す
+ * 落ちた job が全て外の障害と分かった回だけを渡す。1 つの回に取り消しが 2 つあっても、1 度で同じ試みにまとめて流す
  * （job ごとに --job で流すと、1 つ目で回が動き、2 つ目は次の試みに持ち越されて annotation が写らず、見分けられなくなる。review-2 の指摘 2）。
  */
 export function rerunStranded(exec: Exec, s: Pick<Stranded, 'repo' | 'run'>): RerunResult {

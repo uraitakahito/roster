@@ -19,7 +19,7 @@ const judged = (reviews: Review[], pr: PrView = OPEN, url = PR): string => {
 };
 
 describe('pullKey（PR の名を揃える）', () => {
-  test('URL の 4 つの書き方は、みな同じ名になる。大文字と小文字は同じに見る', () => {
+  test('URL の 4 つの書き方は、全て同じ名になる。大文字と小文字は同じに見る', () => {
     for (const url of [PR, `${PR}/files`, `${PR}/`, 'o/r#7', 'https://github.com/O/R/pull/7?w=1', `${PR}#discussion_r1`]) expect(pullKey(url), url).toBe('o/r#7');
     expect(pullKey('http://127.0.0.1:8801/p/AI-8/plan-1.html')).toBeUndefined();
     expect(pullKey(PR2)).toBe('o/r#8');

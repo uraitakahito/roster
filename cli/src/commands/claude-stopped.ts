@@ -157,7 +157,7 @@ const scopeOf = (ctx: Context): string => sweepsOrg(ctx) ? 'org' : encodeURIComp
 /**
  * 見回り（TPM 側の命令が、名乗る時・メンバーへ送る時に呼ぶ）: Claude Code で動くメンバーの会話の記録の終わりに、枠・credits の止まりの行か、
  * 指定と違う model への替わりの行があれば、台帳に 1 度だけ書き、打った TPM 側の行の命令の出力に、範囲ごとに 1 度だけ出す。【incident】は送らない。
- * 範囲: 部下の TPM メンバーは自分の班の行（自分と TPM 側の行を除く）、組織の見回りは名簿のみな（自分を除く）。
+ * 範囲: 部下の TPM メンバーは自分の班の行（自分と TPM 側の行を除く）、組織の見回りは名簿の全て（自分を除く）。
  * 見るのは、castlist の起こしの控え（launch）が在り、居場所の生きているメンバーだけ（castlist を設定していない project では見回れない）。
  * メンバーの session では何もしない。誤りは呼んだ命令を止めない。
  */
@@ -217,7 +217,7 @@ async function look(ctx: Context, options: { sweep: boolean }): Promise<string[]
         if (told[id] !== undefined) continue;
         // 書いた直後の止まりは、次の回に見る。
         if (f.kind === 'stopped' && now - Date.parse(f.at) < CLAUDE_STOP_GRACE_MS) continue;
-        // 1 件の誤りで、ほかの件の知らせと印を失わない。字をみな組んでから台帳と印を書く（review-5 の指摘 1）。
+        // 1 件の誤りで、ほかの件の知らせと印を失わない。字を全て組んでから台帳と印を書く（review-5 の指摘 1）。
         try {
           const facts = factsOf(ctx, l.role, f);
           const relay = relayOf(ctx, l.role, org, self, id, f);

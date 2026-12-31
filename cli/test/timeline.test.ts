@@ -120,7 +120,7 @@ describe('roster incident timeline', () => {
     expect(html).not.toContain('<script');
   });
 
-  test('課題の Key: その Key の記録をみな拾う。件には結ばない', async () => {
+  test('課題の Key: その Key の記録を全て拾う。件には結ばない', async () => {
     const w = await crossed();
     expect((await incidentTimeline(w.tpm, 't-x7k2'))[0]).toMatch(/^時系列を置いた（7 行）: .*\/t-x7k2\/timeline-1\.html$/);
     expect((await incidentTimeline(w.se, 't-x7k2'))[0]).toMatch(/timeline-2\.html$/);

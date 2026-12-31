@@ -40,7 +40,7 @@ export interface ProcInfo {
 }
 
 /**
- * みなの process の 1 行（Procs.list）。args は引数の並び（ps の args=。語の境は空白）で、ProcInfo の command（ps の comm=。動かした file の path）とは違う字なので、欄の名を分ける。
+ * 全ての process の 1 行（Procs.list）。args は引数の並び（ps の args=。語の境は空白）で、ProcInfo の command（ps の comm=。動かした file の path）とは違う字なので、欄の名を分ける。
  */
 export interface ProcRow {
   pid: number
@@ -58,7 +58,7 @@ export interface Procs {
   info(pid: number): ProcInfo | undefined
   /** 終わるよう合図（SIGTERM）を送る。もう居なくても誤りにしない。 */
   stop(pid: number): void
-  /** みなの process（1 つの写し）。ps が落ちた・答えない時は undefined（roster push の待ち（push-wait.ts）が、重い確かめを数える。読めなかったと 1 行出す）。 */
+  /** 全ての process（1 つの写し）。ps が落ちた・答えない時は undefined（roster push の待ち（push-wait.ts）が、重い確かめを数える。読めなかったと 1 行出す）。 */
   list(): ProcRow[] | undefined
 }
 
@@ -372,7 +372,7 @@ export function newestWrite(transcript: string): number | undefined {
 }
 
 /**
- * 受け手の待つ者が切れていれば、その印と最後に動いた時刻を返す。切れたとみなすのは、みな当たる時だけ:
+ * 受け手の待つ者が切れていれば、その印と最後に動いた時刻を返す。切れたとみなすのは、全て当たる時だけ:
  * 名乗りが効いている（Claude Code が居る）・印が在って transcript と始まりの時刻を持つ・印の pid が居ない・会話の記録と ended の新しい方が
  * WAITER_IDLE_MS（ended の在る印は WAITER_WOKE_IDLE_MS）より前・WAITER_RECHECK_MS 待って読み直しても同じ印（pid と始まり）で pid が居ない。
  * 名乗りが無い・前の形の印・始まりの時刻が空の印（ps が答えなかった。生きているかを見分けられない）・記録が読めない時は、見分けずに undefined。

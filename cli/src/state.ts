@@ -165,7 +165,7 @@ export class State {
 /**
  * 古い名の状態（*.json）を *.jsonc に移す。folder の下まで見る。.jsonl と書きかけ（*.tmp）には触らない。
  * 両方あれば（古いコードの命令が移した後に書いた）新しい方を .jsonc に残す。
- * メンバーが同時に移して先を越された物（ENOENT）は無視する。命令はみな createContext でこれを通る。
+ * メンバーが同時に移して先を越された物（ENOENT）は無視する。命令は全て createContext でこれを通る。
  * 古い .json を書く版はもう無いので、使う project のどれでも 1 度 roster を打った後は消してよい。
  */
 export function migrateLegacyJson(dir: string): void {

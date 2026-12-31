@@ -8,7 +8,7 @@ import { envOf } from './env.ts';
 import { insideCli } from './session.ts';
 
 /**
- * 起こすか（そうでなければ、今までどおり 1 行を stdout に出す）。--print が無く、stdin・stdout・stderr がみな端末で、
+ * 起こすか（そうでなければ、今までどおり 1 行を stdout に出す）。--print が無く、stdin・stdout・stderr が全て端末で、
  * AI の CLI の中（insideCli。Claude Code・Codex CLI）でない時だけ起こす（stderr は、警告と「Enter で起こす」の問いを出す所。逸らされていれば、見えない問いで待たないよう起こさない）。
  * 端末でない時（$(roster start)・試験・メンバーの Bash の中）と、AI の CLI の中から pty を持つ形（script・tmux）で打たれた時は起こさない:
  * メンバーや TPM メンバーの中で claude が入れ子に起きないように。

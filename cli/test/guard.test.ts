@@ -232,12 +232,12 @@ describe('touched: 名を書かずに的を選ぶ命令（t-9tac）', () => {
   const hit = (command: string): string[] => touched(command, real);
 
   test.each<[string, string[]]>([
-    // 名を書かない形は、その動詞を持つ環境にみな当たる。
+    // 名を書かない形は、その動詞を持つ環境に全て当たる。
     ['container stop --all', ['callboard', 'castlist', 'builder']],
     ['container stop -a', ['callboard', 'castlist', 'builder']],
     ['container stop -t 5 --all', ['callboard', 'castlist', 'builder']],
     ['container --debug stop --all', ['callboard', 'castlist', 'builder']],
-    // 動詞を宣言しない環境にも当たる（名を宣言した container は、宣言に無い動詞でもみな当たる。t-d37r）。
+    // 動詞を宣言しない環境にも当たる（名を宣言した container は、宣言に無い動詞でも全て当たる。t-d37r）。
     ['container kill -a', ['callboard', 'castlist', 'builder']],
     ['container delete -af', ['callboard', 'castlist', 'builder']],
     ['container delete -fa', ['callboard', 'castlist', 'builder']],
@@ -1510,7 +1510,7 @@ describe('roster infra と roster guard', () => {
     ]);
   });
 
-  test('Codex CLI の apply_patch: 読むだけのメンバーは、patch の書く先がみな守る folder の外なら通し、1 つでも下なら止める（local-24）', async () => {
+  test('Codex CLI の apply_patch: 読むだけのメンバーは、patch の書く先が全て守る folder の外なら通し、1 つでも下なら止める（local-24）', async () => {
     const w = world();
     const data = mkdtempSync(join(tmpdir(), 'roster-guard-data-'));
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'roster-guard-scratch-')));
@@ -2624,7 +2624,7 @@ describe('命令の位置の語で当てる（t-wdgr）', () => {
     ['roster infra run の中', 'roster infra run pagetray -- container stop pagetray.box', ['pagetray']],
     // 名を宣言しない環境の、* で終わる項目（setup の「前方一致の起こす項」と同じ当て方）。
     ['名を宣言しない環境の前方一致', 'container start authzdesk-pg.box', ['authzdesk']],
-    // 開く処理の分かれ道ごとの行（PR #568 の review-3 の指摘 1〜5・7）。置き換えで渡した値は分からないので、頭に書いた時と同じく、旗の項目の環境にみな当たる。
+    // 開く処理の分かれ道ごとの行（PR #568 の review-3 の指摘 1〜5・7）。置き換えで渡した値は分からないので、頭に書いた時と同じく、旗の項目の環境に全て当たる。
     ['timeout の後の bash --login -c', `timeout 60 bash --login -c '${C}'`, ['callboard']],
     ['sudo -u の後の bash --norc -c', `sudo -u root bash --norc -c '${C}'`, ['callboard']],
     ['fish --command', `fish --command '${C}'`, ['callboard']],

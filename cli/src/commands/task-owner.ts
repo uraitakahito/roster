@@ -39,7 +39,7 @@ function stamp(ctx: Pick<Context, 'state'>, at: string): void {
  * exec が落ちた・答えを読めない時も、server は書く操作を commit まで走らせるので、一覧を読み直し、打った名と同じなら書けたとする（review-32 の提案 4）。
  */
 export async function allowSet(ctx: Pick<Context, 'env' | 'clients' | 'exec' | 'state'>, names: string[]): Promise<{ code: number, lines: string[] }> {
-  if (names.length === 0) return { code: 1, lines: ['断った: 名が 1 つも無い（一覧を置き換えるので、残す名をみな打つ。何も変えていない）'] };
+  if (names.length === 0) return { code: 1, lines: ['断った: 名が 1 つも無い（一覧を置き換えるので、残す名を全て打つ。何も変えていない）'] };
   const before = await allowedOwners(ctx);
   const r = setAllowedOwners(ctx, names);
   if (r.kind === 'ok') {
@@ -58,7 +58,7 @@ export async function allowSet(ctx: Pick<Context, 'env' | 'clients' | 'exec' | '
 /** owners の本体: 今の一覧と、最後に変えた時刻・道を出す。 */
 export async function ownerStatus(ctx: Pick<Context, 'env' | 'clients' | 'state'>): Promise<string[]> {
   const got = await allowedOwners(ctx);
-  if (got === undefined) return ['出してよい owner の一覧: local-issues が応えない（その間、外へ出る命令はみな止まる。roster ask tpm）'];
+  if (got === undefined) return ['出してよい owner の一覧: local-issues が応えない（その間、外へ出る命令は全て止まる。roster ask tpm）'];
   const last = got.updatedAt === undefined ? '（まだ一度も入っていない）' : `（最後に変えた: ${got.updatedAt}・${got.updatedBy ?? '道が無い'}）`;
   return [`出してよい owner の一覧: ${got.owners.length === 0 ? '（空）' : got.owners.join('・')}${last}`, ...ownersNotice(ctx, got)];
 }

@@ -305,7 +305,7 @@ describe('castlist を設定していない時の警告', () => {
     expect((await startTpm(configured.w.tpm)).alert).toEqual([]);
     const byEnv = world({}, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(byEnv.tpm)).alert).toEqual([]);
-    // castlist の有る道でも、infra の警告は infra の欄で返す（共有の物の宣言が足りなければ枠、みな在れば空。AI-61・t-c36s）。
+    // castlist の有る道でも、infra の警告は infra の欄で返す（共有の物の宣言が足りなければ枠、全て在れば空。AI-61・t-c36s）。
     expect((await startTpm(byEnv.tpm)).infra).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');
     const declared = world({ infra: Object.fromEntries(SHARED_INFRA.map(name => [name, { guard: 'tpm', match: [`stop fake-${name}`] }])) }, { ROSTER_CASTLIST_URL: fake.url });
     expect((await startTpm(declared.tpm)).infra).toEqual([]);
@@ -1377,7 +1377,7 @@ describe('castlist が止まっている時の 1 行は roster setup（t-8xwt）
 });
 
 describe('roster start の w（警告の後に待ち、書いてから起こす。t-c36s・review-3 の指摘 1・2）', () => {
-  // 写す元（SHARED_INFRA のみなの宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
+  // 写す元（SHARED_INFRA の全ての宣言と castlist の宛先）。match の字は作り物（共有の物を止める命令に見えないように）。
   const lookupOf = (castlist: string): SourceLookup => ({ kind: 'found', source: {
     dir: '/src',
     file: '/src/.claude/roles/config.jsonc',

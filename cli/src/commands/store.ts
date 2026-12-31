@@ -34,7 +34,7 @@ export const KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /**
  * 課題の Key の、置き場の folder の名。課題の Key は # と / も持てる（Dependabot の PR の <repo>#<PR> など。roster.ts の assertKey）が、
  * 置き場の folder の名は持てないので、2 つを _ に替える（名簿の file の名と同じ替え方。roster#330 → roster_330）。
- * 置き場の記録・URL の Key はこの名、名簿・頼みの Key は元の字なので、2 つを比べる・置き場を Key で引く所は、みなこれを通す。
+ * 置き場の記録・URL の Key はこの名、名簿・頼みの Key は元の字なので、2 つを比べる・置き場を Key で引く所は、全てこれを通す。
  * 名簿の file の名と同じく、_ を持つ Key（roster_330）とはぶつかる（今の Key の形 AI-12・gh-12・t-xxxx・<repo>#<PR> では起きない）。
  */
 export const pageKey = (key: string): string => key.replaceAll(/[#/]/g, '_');

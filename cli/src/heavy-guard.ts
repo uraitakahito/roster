@@ -21,7 +21,7 @@ const MAX_DEPTH = 4;
 
 /**
  * 単純な命令の語（印を外した物）の 2 つの並び。頭を整えない形（scanCommand。頭の代入を残す）と、頭を整えた形（eval・頭の sh -c を開く）。
- * どちらも命令の列をみな並べた物なので、同じ命令が両方に出る（回を数える時は、並びごとに数えて多い方を取る）。
+ * どちらも命令の列を全て並べた物なので、同じ命令が両方に出る（回を数える時は、並びごとに数えて多い方を取る）。
  * 頭の sh -c・bash -lc の中も開く（ssh の先の字は手元で流れないので開かない）。
  */
 function commandLists(command: string, depth = 0): [string[][], string[][]] {
@@ -59,8 +59,8 @@ function mayBeScript(words: string[]): boolean {
 export interface HeavyHit { kind: RunKind, words: string[], serve?: true }
 
 /**
- * 素で打った命令の、型に当たる単純な命令をみな（t-mjns 段 2。review-14 の指摘 2）。hits は頭を整えない形の並びで当たった物（止めの訳に代入を写すため、初めの物を使う）、
- * count は回の数（2 つの並びのそれぞれで当たった数の多い方。同じ命令が両方の並びに出るので足さない）、each はその並びの命令、kinds は当たった種みな。
+ * 素で打った命令の、型に当たる単純な命令を全て（t-mjns 段 2。review-14 の指摘 2）。hits は頭を整えない形の並びで当たった物（止めの訳に代入を写すため、初めの物を使う）、
+ * count は回の数（2 つの並びのそれぞれで当たった数の多い方。同じ命令が両方の並びに出るので足さない）、each はその並びの命令、kinds は当たった種全て。
  */
 export function heavyAll(command: string, cwd: string, scripts: () => string[]): { hits: HeavyHit[], count: number, each: HeavyHit[], kinds: RunKind[] } {
   const hitOf = (words: string[]): HeavyHit | undefined => {

@@ -108,7 +108,7 @@ describe('【done】の返事の先は、済ませる依頼書', () => {
     const w = await started();
     await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(2), wait: 0, after: true });
     await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(3), wait: 0, after: true });
-    await reportDone(w.se, { ...DONE, summary: 'みな', briefs: ['brief-1', 'brief-2', 'brief-3'] });
+    await reportDone(w.se, { ...DONE, summary: '全て', briefs: ['brief-1', 'brief-2', 'brief-3'] });
     expect(last(w, 'done')?.replyTo).toBe(idOf(launches(w, 'brief')[0]));
     // 前の版で起こしたメンバー（最初の依頼書に行が無い）は、id の分かるいちばん古い物
     const u = await legacy();
@@ -365,7 +365,7 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
     expect(last(w, 'notify')?.replyTo).toBe(asked);
   });
 
-  test('先無しで送った物（前の版の返事・知らせ）は、それまでの問いをみな応えた物にする（溜めない）', async () => {
+  test('先無しで送った物（前の版の返事・知らせ）は、それまでの問いを全て応えた物にする（溜めない）', async () => {
     const w = await started();
     await ask(w, '古い問い');
     // 前の版の TPM メンバーの返事の形: 返事の先も、--no-reply の印も無い行。

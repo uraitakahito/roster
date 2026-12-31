@@ -253,7 +253,7 @@ describe('redact', () => {
 });
 
 describe('警告と roster mcp check', () => {
-  test('みなつながれば、警告は出さない', () => {
+  test('全てつながれば、警告は出さない', () => {
     expect(mcpWarning({ om: om() }, [['om', { ok: true }]])).toEqual([]);
     expect(mcpCheckLines({ om: om() }, [['om', { ok: true }]])).toEqual({ lines: ['om: つながる（http://127.0.0.1:8808/mcp・止める道具 2）'], code: 0 });
   });

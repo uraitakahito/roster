@@ -397,7 +397,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
   ] as const;
   const gates = (w: World): string[] => w.tpm.state.lines<{ gate: string, detail: string }>('gate.jsonl').map(g => `${g.gate} ${g.detail}`);
 
-  test.each(senders)('%s: みな通っていれば、結果を足して送る', async (_, send) => {
+  test.each(senders)('%s: 全て通っていれば、結果を足して送る', async (_, send) => {
     const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
     await send(w);
     expect(texts(w, 'file:tpm')[0]).toMatch(/／main: workflow 2 つ通った／レビュー: 記録無し$/);
@@ -432,10 +432,10 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
     expect(texts(w, 'file:tpm')[0]).toBe(`【merged】${PR} 入れた／main: 落ちた docs（https://github.com/o/r/actions/runs/docs）（ほか: 通った 1）${REVIEW_NONE}`);
   });
 
-  test('落ちた回があっても、ほかがまだ動いている間・merge から 2 分の内は送らない（みな終わってから送る）', async () => {
+  test('落ちた回があっても、ほかがまだ動いている間・merge から 2 分の内は送らない（全て終わってから送る）', async () => {
     const w = await started();
     w.mainRuns.list = [mainRun('test', 'in_progress', ''), mainRun('docs', 'completed', 'failure')];
-    await expect(reportMerged(w.se, { pr: PR, note: '入れた' })).rejects.toThrow(/落ちた物（docs（.*）がありますが、まだ 1 つが動いています.*\n送っていません。みな終わってから送ります/);
+    await expect(reportMerged(w.se, { pr: PR, note: '入れた' })).rejects.toThrow(/落ちた物（docs（.*）がありますが、まだ 1 つが動いています.*\n送っていません。全て終わってから送ります/);
     w.mainRuns.list = [mainRun('test', 'completed', 'success'), mainRun('docs', 'completed', 'failure')];
     w.mainRuns.mergedAt = new Date(w.se.now().getTime() - 30_000).toISOString();
     await expect(reportMerged(w.se, { pr: PR, note: '入れた' })).rejects.toThrow(/merge から 2 分の内で、回が作られきっていないかもしれません/);
@@ -501,7 +501,7 @@ describe('merge の後の main の workflow を、命令が見て本文に足す
     expect(texts(w, 'file:tpm')[0]).toBe(`【merged】${PR} 入れた／main: workflow 1 つ通った・取り消し 1 つ（後の回が済ませたかは見ていない）${REVIEW_NONE}`);
   });
 
-  test('merge から 2 分の内は、在る回がみな終わっていても止まる', async () => {
+  test('merge から 2 分の内は、在る回が全て終わっていても止まる', async () => {
     const w = await started();
     w.mainRuns.mergedAt = new Date(w.se.now().getTime() - 30_000).toISOString();
     await expect(reportMerged(w.se, { pr: PR, note: '入れた' })).rejects.toThrow(/merge から 2 分の内。在る 2 つは終わっているが/);
@@ -783,7 +783,7 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     expect((await dismiss(w.tpm, 't-x7k2', { handover: false }))[0]).toMatch(/^送った: 【dismiss】/);
   });
 
-  test('#110 の形: 1 通の【done】で --briefs に名指した依頼書は、みな済む（名指さなければ今までどおり古い 1 つ）', async () => {
+  test('#110 の形: 1 通の【done】で --briefs に名指した依頼書は、全て済む（名指さなければ今までどおり古い 1 つ）', async () => {
     const B2 = B4.replace('brief-4', 'brief-2');
     const B3 = B4.replace('brief-4', 'brief-3');
     const build = async (): Promise<World & { se: ReturnType<World['role']> }> => {
@@ -827,7 +827,7 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     expect(texts(w, 'file:tpm').at(-1)).toBe(`【done】要点: x／残り: なし／決めてほしいこと: なし／済ませた依頼書: brief-2（${B2}）`);
   });
 
-  test('--briefs: 名と URL で同じ依頼書を名指しても 1 つ。同じ依頼書を送り直していても、URL で名指せばみな済む', async () => {
+  test('--briefs: 名と URL で同じ依頼書を名指しても 1 つ。同じ依頼書を送り直していても、URL で名指せば全て済む', async () => {
     const w = await started();
     const B2 = B4.replace('brief-4', 'brief-2');
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B2, wait: 0, after: true });
@@ -956,9 +956,9 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     for (const n of [2, 3, 4, 5, 6]) await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(n), wait: 0, after: true });
     expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(6)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}を済ませてから、これをする`);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(7), wait: 0, after: true });
-    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(7)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 1 件（みなで 6 件）を済ませてから、これをする`);
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(7)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 1 件（全てで 6 件）を済ませてから、これをする`);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(8), wait: 0, supersede: true });
-    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(8)} 取り消す: brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 2 件（みなで 7 件）`);
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(8)} 取り消す: brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 2 件（全てで 7 件）`);
   });
 
   test('最初の依頼書（roster hello で受けた物）も、【done】が無ければ dismiss は止まり、あれば通る', async () => {

@@ -1,7 +1,7 @@
 // 文書やコメントの食い違いを見つけた時、repo ごとに直すか挙げるだけかを決める（設定の欄 on-doc-mismatch。t-z82k）。
 // 決め方: その repo の設定（集めた folder の設定）→ project の folder の設定 → 既定 report（挙げるだけ）。先に値がある物を使う。
 // infra のような「厳しい方を取る」合わせ方にしない（repo ごとに分けるのが目的なので、近い方の宣言が勝つ）。
-// メンバーの roster hello・TPM メンバーの roster hello・roster ask review の依頼書・roster report doc-fix は、みなここで決める。
+// メンバーの roster hello・TPM メンバーの roster hello・roster ask review の依頼書・roster report doc-fix は、全てここで決める。
 import { OWN_LABEL, sourceLabel, type ConfigSource, type DocMismatch, type RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
 
@@ -61,7 +61,7 @@ export const ruleText = (rule: DocMismatchRule): string => `${DOC_MISMATCH_LABEL
 
 /**
  * roster hello に出す行。project の folder の扱い（集めていない repo もこれ）を「ほかの repo」とし、それと違う folder だけを扱いと出所でまとめて並べ、覆う時の ⚠ を足す。
- * 例「文書の食い違い: みな直す（この folder の設定）」「文書の食い違い: 直す＝roster（roster の設定）。ほかの repo（この folder を含む）は挙げるだけ（既定）」。
+ * 例「文書の食い違い: 全て直す（この folder の設定）」「文書の食い違い: 直す＝roster（roster の設定）。ほかの repo（この folder を含む）は挙げるだけ（既定）」。
  */
 export function docMismatchLines(config: Pick<RolesConfig, 'sources'>): string[] {
   const rest = projectRule(config);
@@ -77,7 +77,7 @@ export function docMismatchLines(config: Pick<RolesConfig, 'sources'>): string[]
   const warn = config.sources.filter(s => sourceRule(config, s).overrides)
     .map(s => `⚠ ${sourceLabel(s)} は repo の設定で直す（${OWN_LABEL} の設定の report を覆う）`);
   const line = parts.length === 0
-    ? `文書の食い違い: みな${ruleText(rest)}`
+    ? `文書の食い違い: 全て${ruleText(rest)}`
     : `文書の食い違い: ${parts.join('／')}。ほかの repo（${OWN_LABEL} を含む）は${ruleText(rest)}`;
   return [line, ...warn];
 }

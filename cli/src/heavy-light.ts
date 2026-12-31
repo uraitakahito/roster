@@ -66,7 +66,7 @@ export function realish(path: string, fs: Pick<LightFs, 'real'>): string {
   }
 }
 
-/** 旗の値（`--x N`・`--x=N`）をみな集める（names のどれか）。 */
+/** 旗の値（`--x N`・`--x=N`）を全て集める（names のどれか）。 */
 function flagValues(words: string[], names: string[]): (string | undefined)[] {
   const out: (string | undefined)[] = [];
   for (let k = 0; k < words.length; k++) {

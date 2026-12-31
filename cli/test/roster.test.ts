@@ -30,7 +30,7 @@ const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks
 describe('hello（TPM メンバー）', () => {
   test('役 tpm の行として名乗る: 宛先を名簿の行に書き、状態を出し、名簿を出す（自分の行は出さない。t-wr54）', async () => {
     const w = world();
-    expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '文書の食い違い: みな挙げるだけ（既定）', '名簿: メンバーはいない']);
+    expect(await hello(w.tpm)).toEqual([...missingCastlistWarning(w.tpm), 'TPM メンバーの宛先: file:tpm', `設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: none（既定）・連携: file', '文書の食い違い: 全て挙げるだけ（既定）', '名簿: メンバーはいない']);
     expect(readRole(w.tpm, 'tpm')).toMatchObject({ key: 'tpm', role: 'tpm', address: 'file:tpm', seat: 'file:tpm', cwd: w.tpm.project, team: w.tpm.project, boss: 'ceo', title: `${basename(w.tpm.project)}｜Technical Program Manager` });
     expect(w.tpm.state.read('tpm.jsonc')).toBeUndefined();
     expect(w.wire.status('file:tpm')).toEqual({ model: 'Opus 5.5 · medium', wait: '作業中: 起動' });
@@ -458,12 +458,12 @@ describe('設定の出どころ（roster hello・roster assign）', () => {
   test('設定の file がどこにも無ければ、無いので既定と出す', () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-bare-')));
     const ctx = createContext({ XDG_STATE_HOME: join(dir, 'state') }, dir);
-    expect(configLines(ctx)).toEqual([`設定: ${dir}/.claude/roles/config.jsonc（無いので既定）`, '課題管理: none（既定）・連携: herdr（既定）', '文書の食い違い: みな挙げるだけ（既定）']);
+    expect(configLines(ctx)).toEqual([`設定: ${dir}/.claude/roles/config.jsonc（無いので既定）`, '課題管理: none（既定）・連携: herdr（既定）', '文書の食い違い: 全て挙げるだけ（既定）']);
   });
 
   test('直下の folder の設定を合わせていなければ、設定の file と値。書いた値に「既定」は付けない', () => {
     const w = world({ tracker: 'jira' });
-    expect(config(w)).toEqual([`設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: jira・連携: file', '文書の食い違い: みな挙げるだけ（既定）']);
+    expect(config(w)).toEqual([`設定: ${w.project}/.claude/roles/config.jsonc`, '課題管理: jira・連携: file', '文書の食い違い: 全て挙げるだけ（既定）']);
   });
 
   test('合わせていれば、設定ごとの中身と、Key の形ごとの記録の先を出す', () => {
@@ -517,7 +517,7 @@ describe('hello', () => {
       '課題の Key: t-x7k2',
       `依頼書: ${BRIEF}`,
       '課題管理の課題: 無し（記録しない）',
-      '文書の食い違い: みな挙げるだけ（既定）',
+      '文書の食い違い: 全て挙げるだけ（既定）',
       'TPM メンバーの宛先: file:tpm',
       '自分の宛先: file:1',
     ]);

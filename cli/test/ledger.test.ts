@@ -301,7 +301,7 @@ describe('roster incident migrate --retire（t-jdcu）', () => {
 });
 
 describe('移した後の見え方と扱い', () => {
-  test('review は既定で自分の project の件だけ、--all-projects でみな。Auditor はみな', async () => {
+  test('review は既定で自分の project の件だけ、--all-projects で全て。Auditor は全て', async () => {
     const { w } = await withLegacy();
     migrate(w.tpm);
     expect(incidentReview(w.tpm).filter(l => l.startsWith('#')).map(l => l.split(' ')[0])).toEqual(['#1', '#2', '#3']);

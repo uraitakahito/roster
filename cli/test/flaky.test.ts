@@ -142,7 +142,7 @@ describe('揺れを探す（lookFlaky）', () => {
     expect(lookFlaky(fake({ [runsPath()]: runs(2), ...answers }).exec, REPO, SHA, 'main')).toEqual({ state: 'none' });
   });
 
-  test('試みを 3 つ流した時は、隣り合う試みをみな見る（試み 1 で A・試み 2 で B が落ちて、試み 3 で通った）', () => {
+  test('試みを 3 つ流した時は、隣り合う試みを全て見る（試み 1 で A・試み 2 で B が落ちて、試み 3 で通った）', () => {
     const f = fake({
       [runsPath()]: ok({ workflow_runs: [run(11, 3, 'success')] }),
       [jobsPath(11, 1)]: jobs(['a', 'failure'], ['b', 'success']),

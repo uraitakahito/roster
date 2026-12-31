@@ -49,7 +49,7 @@ async function ask(w: Team, key: string, text: string): Promise<string> {
 const repliedTo = (w: World): Set<string> => new Set(log(w).flatMap(l => l.replyTo ?? []));
 
 describe('12:53:16 の形（4 人へ同じ決めを --no-reply で）', () => {
-  test('答えの問いを 1 つずつ持つ 4 人へ --no-reply で送ると、どこにも送らずに止まる。旗を外すと、1 行で 4 つの問いがみな閉じる', async () => {
+  test('答えの問いを 1 つずつ持つ 4 人へ --no-reply で送ると、どこにも送らずに止まる。旗を外すと、1 行で 4 つの問いが全て閉じる', async () => {
     const w = await team();
     // 頼みは片道の【notify】（問いの無い相手への --no-reply は、今までどおり送る）。
     w.pass(60_000);

@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 describe('findCopySource（写す元を上へ探す）', () => {
-  test('castlist を持ち、合わせた設定で共有の物をみな宣言する、いちばん近い folder', () => {
+  test('castlist を持ち、合わせた設定で共有の物を全て宣言する、いちばん近い folder', () => {
     const ai = join(home, 'projects', 'ai');
     // 直下の repo（roster）の設定の宣言は、段 5 から infra に読まない（local-13）。組織の守りを重ねる合わせ（roster start が渡す）なら、そこから集まる。
     write(ai, { castlist: CASTLIST });
@@ -281,7 +281,7 @@ describe('持ち主の写し（t-sgnw）', () => {
 
 describe('sharedInfraWarning', () => {
   const config = (infra: Record<string, unknown>) => ({ project: '/s', config: { infra, sources: [] } as unknown as ReturnType<typeof composeRolesConfig> });
-  test('みな在れば出さない', () => {
+  test('全て在れば出さない', () => {
     expect(sharedInfraWarning(config(allShared()), { kind: 'none' })).toEqual([]);
   });
   test('写す元が無ければ、手で写す手順を添える。読めなければ訳も', () => {
@@ -299,14 +299,14 @@ describe('sharedInfraWarning', () => {
 });
 
 describe('共有の物の一覧の漏れ', () => {
-  test('roster setup が作る物は、みな SETUP_INFRA に在る（local-issues は OPTIONAL_SHARED_INFRA に残す。local-27）', () => {
+  test('roster setup が作る物は、全て SETUP_INFRA に在る（local-issues は OPTIONAL_SHARED_INFRA に残す。local-27）', () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-shared-setup-')));
     const root = join(import.meta.dirname, '..', '..');
     const runs = serviceRuns({ root, now: () => new Date(), project: dir, config: composeRolesConfig(dir) }, CASTLIST);
     // メッセージの記録の環境の名は、前の名の物を片付けるまで pagetray のまま（AI-110）。
     const envOf = (name: string): string => name === 'message-records' ? 'pagetray' : name;
     expect(Object.keys(runs).map(envOf).filter(name => !(SETUP_INFRA as readonly string[]).includes(name))).toEqual([]);
-    // setup の作る名でも、local-issues は基盤の名（写す元を探す時に、みな要る名）に入れない。入れると local-issues の無い folder を写す元と見なくなる。
+    // setup の作る名でも、local-issues は基盤の名（写す元を探す時に、全て要る名）に入れない。入れると local-issues の無い folder を写す元と見なくなる。
     expect(SETUP_INFRA.filter(name => !(SHARED_INFRA as readonly string[]).includes(name))).toEqual(['local-issues']);
     expect(OPTIONAL_SHARED_INFRA).toContain('local-issues');
   });

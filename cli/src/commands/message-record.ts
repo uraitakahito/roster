@@ -188,7 +188,7 @@ export function copyRelayed(ctx: Context, sent: Sent, at: string): void {
   track(ctx, sent, put(ctx, sent, undefined, undefined, at));
 }
 
-/** 始めた写しがみな済む（置けた・写しの記録に残した）のを待つ。命令の終わりと、試験が呼ぶ。誤りは投げない。 */
+/** 始めた写しが全て済む（置けた・写しの記録に残した）のを待つ。命令の終わりと、試験が呼ぶ。誤りは投げない。 */
 export async function messageRecordsSettled(): Promise<void> {
   while (pending.size > 0) await Promise.all(pending);
 }

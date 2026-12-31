@@ -57,7 +57,7 @@ protocol.md の「roster を動かす環境の負荷」の「Blender」の項に
 - CC0（Blender に付く CC0 の物・Poly Haven など）
 - 字: SIL OFL の字（Noto Sans JP など）と macOS に入っている字。外へ配る資料の型には OFL の字を勧める。.pptx には字を埋め込まない（字の名を指すだけ）
 
-CC BY（出どころの表示が要る物）・買った素材・会社の素材は使わない。使いたい物があれば `roster ask tpm` で聞く。使った物はみな `CREDITS.md` に、名・出どころの URL・license を書く。
+CC BY（出どころの表示が要る物）・買った素材・会社の素材は使わない。使いたい物があれば `roster ask tpm` で聞く。使った物は全て `CREDITS.md` に、名・出どころの URL・license を書く。
 
 ## 5. レビュー
 

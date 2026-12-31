@@ -292,7 +292,7 @@ describe('composeRolesConfig', () => {
     expect(describeTrackers(config.sources)).toBe('この folder＝none・api＝jira・skills＝jira・web＝github・x＝none');
   });
 
-  test('folders を書き、課題管理を宣言した設定が 1 つも無い時だけ、⚠ の 1 行を出す（Jira の clone をみな外した班。local-13 の段 5）', () => {
+  test('folders を書き、課題管理を宣言した設定が 1 つも無い時だけ、⚠ の 1 行を出す（Jira の clone を全て外した班。local-13 の段 5）', () => {
     const none = composeRolesConfig(tree({ '': { folders: ['web'] }, 'web': { tracker: 'none' } }));
     expect(trackerNote(none)).toEqual([`⚠ 課題管理を宣言した設定がありません（読んだ設定: この folder＝none・web＝none）。Jira の形の Key（ABC-12）の課題には記録を書きません。Jira に書くなら ${none.sources[0]!.file} に "tracker": "jira" を足してください`]);
     expect(trackerNote(composeRolesConfig(tree({ '': { folders: ['api'] }, 'api': { tracker: 'jira' } })))).toEqual([]);

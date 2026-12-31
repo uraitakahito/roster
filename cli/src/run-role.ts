@@ -108,7 +108,7 @@ export function telemetrySettingsEnv(castlist: string): Record<string, string> {
   };
 }
 
-/** 受け継いだ計測の変数を消す（OTEL_* をみなと BETA の変数。telemetryEnv が付ける物は、後ろで書き直す）。 */
+/** 受け継いだ計測の変数を消す（OTEL_* を全てと BETA の変数。telemetryEnv が付ける物は、後ろで書き直す）。 */
 function dropTelemetry(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries([...Object.keys(env).filter(name => name.startsWith('OTEL_')), ...BETA_TELEMETRY].map(name => [name, undefined]));
 }
@@ -120,7 +120,7 @@ export interface MemberMcp {
   missing?: string[]
 }
 
-/** 組織の守りの file への Edit の rule（Edit・Write の道具の手をみな止める。org-adopt.ts の orgFileDenies）を、settings の permissions.deny に足す（local-13・local-26）。 */
+/** 組織の守りの file への Edit の rule（Edit・Write の道具の手を全て止める。org-adopt.ts の orgFileDenies）を、settings の permissions.deny に足す（local-13・local-26）。 */
 export const withOrgDenies = (mcp: MemberMcp, denies: string[]): MemberMcp => ({ ...mcp, deny: [...mcp.deny, ...denies] });
 
 /**
@@ -145,7 +145,7 @@ export function codexEnv(record: RoleRecord, project: string, state: string, roo
 }
 
 /**
- * codex を起こし、終わるまで待って終了コードを返す。起こす前に、置き場の MCP の server の名を読み（みな外す）、hook の束・役割の手順書・指示の file を自分の場所に書く。
+ * codex を起こし、終わるまで待って終了コードを返す。起こす前に、置き場の MCP の server の名を読み（全て外す）、hook の束・役割の手順書・指示の file を自分の場所に書く。
  * writable は、囲いの中から書ける folder（自分の場所のほかに、roster の命令が書く状態の folder など）。
  */
 function runCodexRole(record: RoleRecord, project: string, state: string, root: string, env: NodeJS.ProcessEnv, writable: string[]): number {

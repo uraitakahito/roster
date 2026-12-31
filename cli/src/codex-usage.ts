@@ -34,7 +34,7 @@ export interface CodexLimit {
   resetsAt: number
 }
 
-/** 枠を読んだ結果（枠の行 1 つの、読めた枠みな）。読めない時は、訳（出力の 1 行に書く字）。 */
+/** 枠を読んだ結果（枠の行 1 つの、読めた枠全て）。読めない時は、訳（出力の 1 行に書く字）。 */
 export type LimitRead = { kind: 'ok', limits: CodexLimit[] } | { kind: 'none', reason: string };
 
 /** 枠の判じ: ok（そのまま）・switch（Claude Code に替える）・spent（尽きた。switch でもある）。 */
@@ -235,7 +235,7 @@ export function limitText(limit: CodexLimit): string {
   return `${Math.floor(limit.usedPercent)}%（${day}${two(at.getHours())}:${two(at.getMinutes())} に戻る）`;
 }
 
-/** file の終わりの方（TAIL_BYTES）の行。whole は、file をみな読んだか（途中から読んだ時の初めの行は、切れているので捨ててある）。file が無い・読めない時は undefined。 */
+/** file の終わりの方（TAIL_BYTES）の行。whole は、file を全て読んだか（途中から読んだ時の初めの行は、切れているので捨ててある）。file が無い・読めない時は undefined。 */
 export function tailLines(path: string): { lines: string[], whole: boolean } | undefined {
   try {
     const fd = openSync(path, 'r');
@@ -295,7 +295,7 @@ export type SeenSetting = { kind: 'found', model: string, effort: string } | { k
 /**
  * rollout の行から、最後の turn の初めの行（`turn_context`）の model と effort を読む。turnId（hook の入力の `turn_id`）が在り、行の `turn_id` と違えば none（stale）
  * （前の turn の行なので、今の turn の model と effort ではない。どちらかに id が無ければ照らさない。同じ turn で続けば、呼ぶ側が形の変わりとみなす）。
- * whole は、渡した行が file のみなか。turn の初めの行が 1 つも無い時、みな読んだのに無ければ形が変わったとみなし（`no-turn-context`。JSON の行が 1 つも無ければ `not-jsonl`）、
+ * whole は、渡した行が file の全てか。turn の初めの行が 1 つも無い時、全て読んだのに無ければ形が変わったとみなし（`no-turn-context`。JSON の行が 1 つも無ければ `not-jsonl`）、
  * 終わりの方だけなら none（長い turn の途中。turn の初めに送ってある）。行に model か effort の字が無ければ `no-model`・`no-effort`。
  */
 export function lastSetting(lines: readonly string[], whole: boolean, turnId?: string): SeenSetting {

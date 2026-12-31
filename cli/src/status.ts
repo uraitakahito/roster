@@ -53,7 +53,7 @@ export function presentLines(ctx: Context, address: string, view: View): string[
  * hand は、CEO の手を待つ回（`roster wait ceo --hand`）。
  */
 export function putWait(ctx: Context, address: string, text: string, options: { hand?: boolean } = {}): void {
-  // castlist への送りの締め（替えた時から INLINE_MS）は、ここで決める。鍵を待つ・見せる・送る・控えを書き直すのは、みなその残りを使う。
+  // castlist への送りの締め（替えた時から INLINE_MS）は、ここで決める。鍵を待つ・見せる・送る・控えを書き直すのは、全てその残りを使う。
   const deadline = Date.now() + INLINE_MS;
   const at = ctx.now();
   const queued = queueWait(ctx, { text, hand: options.hand === true, at }, deadline, () => ctx.state.write(statusFile(address), { wait: text, at: at.toISOString() } satisfies ShownStatus));

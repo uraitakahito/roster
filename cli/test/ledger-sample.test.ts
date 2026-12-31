@@ -102,6 +102,6 @@ describe.skipIf(sample === undefined || keep === undefined)('本物の状態の�
     // 移した後は書ける。
     const added = run(['incident', 'add', 't-sample', '試し', '--type', 'safety']);
     expect(added.status).toBe(0);
-    process.stdout.write(`${moved.stdout}\n引いた番号: ${cited.length} 件・残した project: ${kept.size} 件・みな: ${total} 件\n`);
+    process.stdout.write(`${moved.stdout}\n引いた番号: ${cited.length} 件・残した project: ${kept.size} 件・全て: ${total} 件\n`);
   });
 });

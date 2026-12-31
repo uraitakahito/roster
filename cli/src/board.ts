@@ -62,7 +62,7 @@ export function homeNotUp(body: string): string[] | undefined {
   });
 }
 
-/** lightboard の /api/home の答えで、必ず要る上流がみな up か（homeNotUp が空）。 */
+/** lightboard の /api/home の答えで、必ず要る上流が全て up か（homeNotUp が空）。 */
 export function homeUp(body: string): boolean {
   return homeNotUp(body)?.length === 0;
 }
@@ -76,8 +76,8 @@ export const BOARDS = {
     // 入口は canvas なので、JSON の /api/home を読み、必ず要る 3 つを 1 つずつ見る（/healthz は上流に聞かないので、名でつながるかを見られない）。
     entrance: {
       path: '/api/home',
-      want: '/api/home の castlist・artifact-shelf・message-records（前の名 pagetray）がみな up',
-      /** 200 で、必ず要る 3 つがみな up（homeUp）。 */
+      want: '/api/home の castlist・artifact-shelf・message-records（前の名 pagetray）が全て up',
+      /** 200 で、必ず要る 3 つが全て up（homeUp）。 */
       pass: r => r.status === 200 && homeUp(r.body),
       /** 通らない時に、up でない上流（homeNotUp）か、答えの形が違う事を添える。 */
       detail: (r) => {

@@ -59,7 +59,7 @@ describe('--reply-to で送った後の残り', () => {
     expect(await notify(w.tpm, KEY, { text: '起こした', replyTo: id })).toEqual([expect.stringMatching(/^送った: 【notify】/)]);
   });
 
-  test('名指した id が、もう閉じた問いでも、開いた問いをみな並べる（13:59:40 の形）', async () => {
+  test('名指した id が、もう閉じた問いでも、開いた問いを全て並べる（13:59:40 の形）', async () => {
     const w = await one();
     const open = await askOps(w, 'container を起こす');
     const closed = await askOps(w, 'gen.sh を 1 回');

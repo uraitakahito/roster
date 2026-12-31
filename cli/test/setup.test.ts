@@ -145,7 +145,7 @@ const infraLines = (ctx: Context): Array<Record<string, unknown>> => {
   }
 };
 
-describe('roster setup: 今の環境（みな在って動いている）', () => {
+describe('roster setup: 今の環境（全て在って動いている）', () => {
   test('何も打たず、[y/N] も sudo も聞かず、確かめが通って 0', async () => {
     const { w, ctx } = setupWorld(PRESENT);
     const f = fakes();
@@ -154,7 +154,7 @@ describe('roster setup: 今の環境（みな在って動いている）', () =>
     expect(changes(w)).toEqual([]);
     expect(f.ttyCalls).toEqual([]);
     expect(f.asked).toEqual([]);
-    expect(r.lines.at(-1)).toBe('みな在ります。何も打っていません');
+    expect(r.lines.at(-1)).toBe('全て在ります。何も打っていません');
     expect(w.printed).toContain('2. DNS の domain box: 在る');
   });
 
@@ -309,7 +309,7 @@ describe('roster setup: 新しい環境', () => {
     expect(w.printed.join('\n')).toContain('管理者のパスワードを聞きます');
   });
 
-  test('みな無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・message-records・lightboard の手を via: setup で infra.jsonl に残す', async () => {
+  test('全て無い: 順に作り（image は版と digest で名指す）、NATS・artifact-shelf・message-records・lightboard の手を via: setup で infra.jsonl に残す', async () => {
     const { w, ctx } = setupWorld({ system: 'running', domains: [] });
     const f = fakes();
     const r = await setup(ctx, { check: false }, f);
@@ -484,7 +484,7 @@ describe('roster setup: 新しい環境', () => {
     f.get = url => Promise.resolve(url.endsWith(':8803/api/home') ? { status: 200, body: home({ 'artifact-shelf': 'down' }) } : { status: 200, body: '{}' });
     const r = await setup(ctx, { check: false }, f);
     expect(r.status).toBe(1);
-    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・message-records（前の名 pagetray）がみな up）');
+    expect(r.lines).toContain('    通らない: lightboard の入口（castlist・artifact-shelf・message-records（前の名 pagetray）に、container の名でつながるか）（http://127.0.0.1:8803/api/home・状態 200・up でない: artifact-shelf（down）・見たい物: /api/home の castlist・artifact-shelf・message-records（前の名 pagetray）が全て up）');
     expect(r.lines.join('\n')).toContain('DNS の domain box');
   });
 });
@@ -635,7 +635,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
     expect(r.lines.join('\n')).not.toContain('DNS の domain box');
   });
 
-  test('DNS の domain box が無ければ、container がみな動いていても入口は確かめない（作れば直る物を「通らない」と出さない）', async () => {
+  test('DNS の domain box が無ければ、container が全て動いていても入口は確かめない（作れば直る物を「通らない」と出さない）', async () => {
     const { ctx } = setupWorld({ ...PRESENT, domains: ['waggle'] });
     const f = fakes();
     const get = f.get;
@@ -754,7 +754,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
   const CASTLIST_REF = 'ghcr.io/uraitakahito/castlist@sha256:4891fe4835ff0573cec8c3767f8c539d45fa0bc7608230eb01f2c9c51490055e';
   const LIGHTBOARD_ENV = ['LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080', 'LIGHTBOARD_LISTEN=0.0.0.0:8080', 'LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080', 'LIGHTBOARD_PAGETRAY_URL=http://pagetray.box:8080', PATH, 'LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', 'LIGHTBOARD_FOUR_KEYS_URL=http://four-keys.box:8080'];
 
-  /** みな版の file と同じ版で動いている環境。 */
+  /** 全て版の file と同じ版で動いている環境。 */
   function pinnedWorld(): { w: World, ctx: Context } {
     const made = setupWorld(PRESENT);
     for (const [name, pin] of PINS) made.w.answers.set(`container inspect ${name}`, box(name, 'running', pinnedImage(made.ctx.root, pin)));
@@ -948,7 +948,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       expect(commands(out).filter(l => l === 'date -u +%Y-%m-%dT%H:%M:%SZ')).toHaveLength(2);
     });
 
-    test('打つ行はみな 72 字より短く、つなぐと版の file の参照・頁の写す script・setup の作る 1 行と同じ', async () => {
+    test('打つ行は全て 72 字より短く、つなぐと版の file の参照・頁の写す script・setup の作る 1 行と同じ', async () => {
       const { w, ctx } = beforeRosterWorld();
       await setup(ctx, { check: true }, fakes());
       const lines = commands(block(w.printed));
@@ -1239,7 +1239,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(r.lines[0]).toBe('10. 確かめ:');
   });
 
-  test('みな動いていれば何も打たず、確かめで healthz と container の様子を見て 0', async () => {
+  test('全て動いていれば何も打たず、確かめで healthz と container の様子を見て 0', async () => {
     const { w, ctx } = declaredWorld(RUNNING);
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
@@ -1248,7 +1248,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(w.printed).toContain('9. 設定が宣言した container（heptascope）: 在る（動いている）');
     expect(r.lines).toContain('    通った: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 200）');
     expect(r.lines).toContain('    通った: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200）');
-    expect(r.lines.at(-1)).toBe('みな在ります。何も打っていません');
+    expect(r.lines.at(-1)).toBe('全て在ります。何も打っていません');
   });
 
   test('止まっている heptascope は、--check で行を出して 10（ほかが動いていても）。--check の無い一覧には「y で打つ」を出す', async () => {
@@ -1265,11 +1265,11 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(asked.w.printed[row + 1]).toBe('    y で打つ: container start heptascope');
   });
 
-  test('--check で 11 個がみな止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
+  test('--check で 11 個が全て止まっていれば、先頭に 1 行、段は名と状態だけ（authzdesk は起こす名を添える。材料の B。t-8xwt）', async () => {
     const m: Machine = { ...PRESENT, containers: { 'castlist.box': 'stopped', 'roster-nats': 'stopped', 'artifact-shelf.box': 'stopped', 'message-records.box': 'stopped', 'lightboard': 'stopped', 'local-issues.box': 'stopped' } };
     const { w, ctx } = declaredWorld({ 'heptascope': 'stopped', 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' }, { m });
     const r = await setup(ctx, { check: true }, fakes());
-    // みな止まっていれば、どれも確かめない（t-53kq の案 A）。
+    // 全て止まっていれば、どれも確かめない（t-53kq の案 A）。
     expect(r).toEqual({
       lines: [
         '10. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:',
@@ -1410,7 +1410,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
   });
 
-  test('名の一部だけが守りの外でも、その環境はみな起こさず、確かめもしない（欠けたまま起こさない。review-10 の指摘 1）', async () => {
+  test('名の一部だけが守りの外でも、その環境は全て起こさず、確かめもしない（欠けたまま起こさない。review-10 の指摘 1）', async () => {
     const { w, ctx } = declaredWorld({ ...RUNNING, 'authzdesk-pg.box': 'stopped', 'authzdesk-openfga.box': 'stopped', 'authzdesk.box': 'stopped' });
     const c = withInfra(ctx, { authzdesk: { guard: 'tpm', match: ['container start authzdesk-pg.box', 'container start authzdesk.box'], start: AUTHZ, healthz: 'http://127.0.0.1:8805/healthz' } });
     const r = await setup(c, { check: false }, fakes());
@@ -1462,7 +1462,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(text).not.toContain('y で打つ: container start lightboard');
   });
 
-  test('起こす名をみな段 3〜8 に譲った環境（local-issues の運びの欄を持つ組織の設定）は、段 9 の行も段 10 の確かめも出さない（local-27）', async () => {
+  test('起こす名を全て段 3〜8 に譲った環境（local-issues の運びの欄を持つ組織の設定）は、段 9 の行も段 10 の確かめも出さない（local-27）', async () => {
     const { w, ctx } = declaredWorld(RUNNING);
     const c = withInfra(ctx, { 'local-issues': { guard: 'tpm', match: ['--name local-issues.box', 'container start local-issues.box'], start: ['local-issues.box'], healthz: 'http://127.0.0.1:8811/healthz' } });
     const r = await setup(c, { check: true }, fakes());
@@ -1732,7 +1732,7 @@ describe('roster setup: 受け付けるのを待って起こす（infra の read
     expect(clock()).toBe(0);
   });
 
-  test.each([true, false])('みな動いていて healthz だけが落ちている時は、長く待たずに 10 回で 1（check: %s）', async (check) => {
+  test.each([true, false])('全て動いていて healthz だけが落ちている時は、長く待たずに 10 回で 1（check: %s）', async (check) => {
     const { w, ctx, f, log, clock } = appWorld({ 'app-db.box': 'running', 'app-search.box': 'running', 'app.box': 'running' }, { tries: { [HEALTHZ]: 999 } });
     expect((await setup(ctx, { check }, f)).status).toBe(1);
     expect(log).toHaveLength(11);
@@ -2085,7 +2085,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     expect(row?.note).toContain('roster setup');
     expect(existsSync(join(ctx.state.dir, 'infra-history', row?.history ?? 'x', 'config.jsonc'))).toBe(true);
     expect(changes(w)).toEqual([]);
-    // 2 度目: みな在るので、行も問いも無い。
+    // 2 度目: 全て在るので、行も問いも無い。
     const again = await setup(ctx, { check: false }, fakes());
     expect(again.status).toBe(0);
     expect(adopted(ctx)).toHaveLength(1);

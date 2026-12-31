@@ -72,7 +72,7 @@ export function localIssuesClient(url: string, requestHandler?: HttpHandler): Lo
 /** 外へ出す字の当ての答え。 */
 export type Outbound =
   | { kind: 'checked', checked: boolean, allowedSet: boolean, matches: { key: string, by: string }[] }
-  /** 応えない・混んでいる・断った（400 など）。呼ぶ側が、外へ出る命令をみな止める（commit は通す）。 */
+  /** 応えない・混んでいる・断った（400 など）。呼ぶ側が、外へ出る命令を全て止める（commit は通す）。 */
   | { kind: 'unknown', reason: string };
 
 /** CheckOutbound を 1 度だけ送る（送り直さない。答えの字は返さない物なので、記録に書いてよい）。 */

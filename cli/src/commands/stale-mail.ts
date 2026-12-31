@@ -129,7 +129,7 @@ function scopeOf(ctx: Context): string {
  * 見回り（TPM 側の命令が、名乗る時・メンバーへ送る時に呼ぶ）: 受け箱に STALE_AFTER_MS より長く残り、受け手の会話の記録が STALE_IDLE_MS より
  * 動いていない物を、台帳に 1 通に 1 度だけ書き、打った TPM 側の行の命令の出力に、範囲ごとに 1 度だけ出す。待つ者が生きていても除かない（字を分ける）。
  * 範囲（Director の決め。台帳 #2708・t-wr54 の assertOwnTeam に合わせる）: 部下の TPM メンバーの命令は、自分の班の行（自分を除く）の受け箱だけを見る。
- * Director（組織の上の TPM 側の行）の命令は、組織のみなの受け箱を見る（班の TPM メンバーへは、Director が【director-notify】で知らせる。手が要る時は【instruct】）。【incident】は送らない。
+ * Director（組織の上の TPM 側の行）の命令は、組織の全ての受け箱を見る（班の TPM メンバーへは、Director が【director-notify】で知らせる。手が要る時は【instruct】）。【incident】は送らない。
  * メンバーの session では何もしない。名簿に無い受け手は見ない（片付けが掃く）。配りの口が応えなければ何も出さない（次の回に見る）。
  */
 export async function staleMail(ctx: Context, options: { sweep: boolean }): Promise<string[]> {

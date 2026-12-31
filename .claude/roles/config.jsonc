@@ -6,7 +6,7 @@
   // 読む所・効く時は docs-site の設定のページの「push の前の確かめ」。e2e（nats-e2e.yml・message-records-e2e.yml）と生成の検査（test.yml の gen）は CI に任せる。
   // 長さ（2026-11-28 に一時の worktree で測った）: 型 2 秒・lint 5〜6 秒・doccheck 2 秒・試験 21 秒・docs の check 2〜4 秒・format 1 秒。
   // 2026-12 の記録では、通った push の中央が 108 秒（試験 76・lint 15・ほか 4・4・4・1）。試験のほかの 5 つは横の列（"lane": "side"）で、試験と同じ時に流す
-  // （2026-12-31 の測りで、試験 87 秒・横の列 61 秒・1 分の load の最大 20.58）。確かめを流し始める時の load が 20 以上なら、命令がみな順に流す。
+  // （2026-12-31 の測りで、試験 87 秒・横の列 61 秒・1 分の load の最大 20.58）。確かめを流し始める時の load が 20 以上なら、命令が全て順に流す。
   "push": {
     "checks": [
       {
@@ -107,7 +107,7 @@
       ],
     },
     // 手元で image を build する builder（Apple Container の container build が使う container。名は buildkit）。
-    // roster を動かす環境に 1 つで、並べて動くメンバーがみな使う。止める・消す・作り直すと、ほかのメンバーの build が途中で落ちる。
+    // roster を動かす環境に 1 つで、並べて動くメンバーが全て使う。止める・消す・作り直すと、ほかのメンバーの build が途中で落ちる。
     // container build は builder が止まっていれば自分で起こすので、メンバーは builder start を打たない（CPU・メモリなどの旗を付けた start は、
     // 動いている builder を止めて作り直す）。container build と container builder status は止めない（どの match も含まない）。
     // build に -c・-m・--ssh・--dns…・--debug と、頭の NO_COLOR=・BUILDKIT_COLORS= を付けても作り直す。名の無い命令なので match には書かず、

@@ -143,7 +143,7 @@ describe('素で打つ割り当ての種と回数（t-mjns 段 2。review-14 の
   const reason = (v: ReturnType<typeof heavyGuard>): string => (v !== undefined && !v.allow ? v.reason : '');
   const lines = (base: string): Record<string, unknown>[] => readFileSync(join(base, RUNS_FILE), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
 
-  test('1 度の Bash の重い命令をみな数える（同じ命令が 2 つの並びに出ても 2 回にしない）', () => {
+  test('1 度の Bash の重い命令を全て数える（同じ命令が 2 つの並びに出ても 2 回にしない）', () => {
     const scripts = (): string[] => [];
     expect(heavyAll('cargo test -p x', '/w', scripts).count).toBe(1);
     expect(heavyAll('FOO=1 cargo test', '/w', scripts).count).toBe(1);

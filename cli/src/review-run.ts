@@ -313,7 +313,7 @@ export function pruneReview(ctx: Context, isAlive: (key: string) => boolean): st
   return out;
 }
 
-/** 課題の container を止める（名を名指すか、その課題の物をみな）。止めた名。 */
+/** 課題の container を止める（名を名指すか、その課題の物を全て）。止めた名。 */
 export function reviewStop(ctx: Context, key: string, name: string | undefined): string[] {
   const mine = reviewContainers(ctx, key);
   const targets = name === undefined ? mine : [name];

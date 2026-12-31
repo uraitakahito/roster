@@ -139,7 +139,7 @@ describe('下書きを読む（parseDraft・draftToJson）', () => {
     expect(() => parseDraft(text)).toThrow(why);
   });
 
-  test('書き違いは、みな並べて止まる（1 つ直して打ち直す、を繰り返させない）', () => {
+  test('書き違いは、全て並べて止まる（1 つ直して打ち直す、を繰り返させない）', () => {
     expect(() => parseDraft('題: t\n帯 a: A\n箱 a.b: x | | 青\n箱 a.c: | | 今')).toThrow(/3 行: 箱の色[\s\S]*4 行: 箱の名が空/);
   });
 });

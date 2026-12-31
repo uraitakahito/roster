@@ -37,7 +37,7 @@ export interface ChromePatrolDeps {
 
 /**
  * 見回り（TPM 側の命令が、名乗る時・メンバーへ送る時に呼ぶ）。範囲は staleMail と同じ: 部下の TPM メンバーは自分の班の Key の Chrome だけ、
- * 組織の見回り（Director・組織の上の TPM 側の行・CEO の terminal）はみな。止める物（名簿に無い Key・Archify の孤児）と、Key の無い起こしと、
+ * 組織の見回り（Director・組織の上の TPM 側の行・CEO の terminal）は全て。止める物（名簿に無い Key・Archify の孤児）と、Key の無い起こしと、
  * 古い Archify の profile の folder は、組織の見回りだけが見る。メンバーの session では何もしない。誤りは呼んだ命令を止めない。
  */
 export async function chromePatrol(ctx: Context, options: { sweep: boolean }, deps: ChromePatrolDeps = { ops: realChromeOps, tmp: tmpdir() }): Promise<string[]> {
@@ -154,7 +154,7 @@ function ownedByArchify(profile: string, tmp: string): boolean {
 
 /**
  * Archify の Chrome の孤児（起こし役の見張りが落ちた時の受け）: 同じ Archify の profile を持つ Chrome の仲間の process の組みのうち、
- * 組みの外に親を持つ物（本体）が、みな親 1 の物。本体を止め、残りを片付け、profile の folder を消してから台帳に書く。
+ * 組みの外に親を持つ物（本体）が、全て親 1 の物。本体を止め、残りを片付け、profile の folder を消してから台帳に書く。
  * 本体がまだ Archify の子なら（使っている）、helper が親 1 でも止めない（review-1 の指摘 3）。ps が読めなければ何もしない。
  */
 async function archifyOrphans(ctx: Context, deps: ChromePatrolDeps): Promise<string[]> {

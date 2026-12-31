@@ -134,7 +134,7 @@ describe('roster start が出す 1 行', () => {
     expect(run(link, ['start'], folder(null))).toMatch(new RegExp(`--add-dir ${root}/skill-sets/core -- /tpm$`));
   });
 
-  test('共有の物の宣言（infra）が無ければ警告の枠を出し、みな在れば出さない（止めはしない。AI-61・t-c36s）', () => {
+  test('共有の物の宣言（infra）が無ければ警告の枠を出し、全て在れば出さない（止めはしない。AI-61・t-c36s）', () => {
     const bare = folder(null);
     const r = spawnSync(entry, ['start', bare], { cwd: scratch, encoding: 'utf8', env: env() });
     expect(r.stderr).toContain('⚠ 警告: この project の設定に、共有の物の守り（infra の宣言）が足りません');

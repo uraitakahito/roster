@@ -33,7 +33,7 @@ export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dn
 
 /** 版上げを打つ環境（TPM に相談）。 */
 export const UPGRADE_ENV = 'castlist-upgrade';
-/** 移行を通す環境（castlist の宣言は TPM に相談。CEO の承認で宣言した時は、承認の note に版と増えた移行の番号がみな要る）。 */
+/** 移行を通す環境（castlist の宣言は TPM に相談。CEO の承認で宣言した時は、承認の note に版と増えた移行の番号が全て要る）。 */
 export const MIGRATE_ENV = 'castlist-migrate';
 
 /** 写しで試す container の名。 */
@@ -152,7 +152,7 @@ function readDbAt(ctx: Pick<Context, 'exec'>, file: string): DbStats | string {
   return { rows, versions };
 }
 
-/** 承認の note が、版と増えた移行の番号（4 桁）をみな同じ字の語で持つか。 */
+/** 承認の note が、版と増えた移行の番号（4 桁）を全て同じ字の語で持つか。 */
 export function noteCovers(note: string | undefined, to: string, added: number[]): boolean {
   const words = new Set((note ?? '').split(/\s+/).filter(w => w !== ''));
   return words.has(to) && added.every(n => words.has(pad(n)));
@@ -313,7 +313,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.who, approval, ctx.now());
     if (!may.allow) return { lines: [...lines, `断った（何も変えていない）: ${may.reason}`], status: UPGRADE_EXIT.needsApproval };
     if (migrateEnv?.guard === 'ceo' && !noteCovers(approval?.note, to, added)) {
-      return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、版と移行の番号（${note}）がみな語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
+      return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、版と移行の番号（${note}）が全て語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
     }
   }
   if (options.dryRun === true) return { lines: [...lines, '下見: 移行は無いので、roster castlist upgrade で上げられます'], status: UPGRADE_EXIT.done };

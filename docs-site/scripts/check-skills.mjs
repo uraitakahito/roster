@@ -46,7 +46,7 @@
 //
 // 16. agent type の定義の frontmatter が無い・YAML の mapping として読めない・欄の名が AGENT_FIELDS に無い
 // 17. name が file の名と違う・description が空・model が無い（書かないと親の model を受け継ぎ、定義を置いた訳が消える）
-// 18. READ_ONLY_AGENTS の定義の disallowedTools が、READ_ONLY_DENIED をみな持たない（定義し直すと組み込みの
+// 18. READ_ONLY_AGENTS の定義の disallowedTools が、READ_ONLY_DENIED を全て持たない（定義し直すと組み込みの
 //     止めは引き継がれない。roster の guard は Artifact を見ないので、ここで止める。MCP の道具は、組み込みと同じく止めていない）
 // 19. skill の agent の値が、組み込みの agent type の名でも、skill セットの .claude/agents/ にある名でもない
 // 20. 同じ名の agent type の定義が、2 つ以上の skill セットにある（どの skill セットも全部渡るので、どちらが勝つかが読む順しだいになる）

@@ -54,7 +54,7 @@ describe('readRequests: 写しからAPI リクエストを読む', () => {
     })]);
   });
 
-  test('書きの分けが無い行は、みな 5 分の書きに数える', () => {
+  test('書きの分けが無い行は、全て 5 分の書きに数える', () => {
     const { requests } = readRequests([line('m1', '2026-11-27T01:00:00.000Z', { cache_creation_input_tokens: 50 })]);
     expect(requests[0]).toMatchObject({ cacheWrite5mTokens: 50, cacheWrite1hTokens: 0 });
   });
@@ -250,7 +250,7 @@ describe('額の内訳', () => {
     }
   });
 
-  test('値段の表に無い model は、みな 0', () => {
+  test('値段の表に無い model は、全て 0', () => {
     expect(sum(costParts(request({ model: 'claude-unknown-9', inputTokens: 1_000_000 })))).toBe(0);
   });
 
@@ -427,7 +427,7 @@ describe('toRows: 時計の 10 分の枠と種類ごとに 1 行', () => {
 });
 
 describe('sumRows: 読む側の決まり', () => {
-  test('長い入力の割増は、みな持つ時だけ足し、境はみな同じ時だけ残す（前の行・値段の表に無い model の行が混ざれば無い）', () => {
+  test('長い入力の割増は、全て持つ時だけ足し、境は全て同じ時だけ残す（前の行・値段の表に無い model の行が混ざれば無い）', () => {
     const [haiku] = toRows([request({ model: 'claude-haiku-5-5', inputTokens: 150_000 })]);
     const [opus] = toRows([request({ inputTokens: 1_000 })]);
     const [unknown] = toRows([request({ model: 'claude-unknown-9', inputTokens: 1_000 })]);
@@ -453,7 +453,7 @@ describe('sumRows: 読む側の決まり', () => {
     expect(sumRows(parts)?.peakTotalInputTokens).toBe(300_000);
   });
 
-  test('和は、行の切り方に依らない（10 分の枠ごとの行を足すと、API リクエストをみな足した数になる）', () => {
+  test('和は、行の切り方に依らない（10 分の枠ごとの行を足すと、API リクエストを全て足した数になる）', () => {
     const requests = [
       request({ id: 'a', at: '2026-11-27T01:05:00.000Z', inputTokens: 300_000, outputTokens: 10 }),
       request({ id: 'b', at: '2026-11-27T01:20:00.000Z', inputTokens: 10_000 }),

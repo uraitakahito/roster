@@ -1,4 +1,4 @@
-// roster ship（t-pb7b）: PR の CI を待ち、みな通った時だけ merge し、main の workflow を待つ。
+// roster ship（t-pb7b）: PR の CI を待ち、全て通った時だけ merge し、main の workflow を待つ。
 // gh は偽の exec（命令の形で答えを分け、聞かれるたびに並びを 1 つ進める）と偽の時計で動かし、終了コード・merge を打ったか・記録を見る。
 import { describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
@@ -92,7 +92,7 @@ function member(answers: Answers = {}, review: Partial<Review> = {}, env: Record
 const go = (s: ReturnType<typeof member>, timeout?: number) => ship(s.ctx, PR, { method: 'squash', ...(timeout === undefined ? {} : { timeout }) });
 
 describe('roster ship', () => {
-  test('CI がみな通れば merge し、main の workflow も通って 0。merge は --match-head-commit で 1 度だけ打つ', async () => {
+  test('CI が全て通れば merge し、main の workflow も通って 0。merge は --match-head-commit で 1 度だけ打つ', async () => {
     const s = member({ checks: [checks(8, 'pass', 'pending'), checks(0, 'pass', 'pass')] });
     const r = await go(s);
     expect(r.code).toBe(SHIP_EXIT.passed);

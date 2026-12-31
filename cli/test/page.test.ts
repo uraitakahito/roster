@@ -668,7 +668,7 @@ describe('roster page delete', () => {
     expect((await pagePut(s.role, s.html, { kind: 'proposal' }))[1]).toBe(`URL: ${s.url('t-x7k2', 'proposal-3.html')}`);
   });
 
-  test('--key は今の project のその Key のページをみな消し、控えの folder も消す。ほかの Key は残る', async () => {
+  test('--key は今の project のその Key のページを全て消し、控えの folder も消す。ほかの Key は残る', async () => {
     const s = await placed();
     const lines = await pageDelete(s.tpm, [], { key: 't-x7k2', yes: true });
     expect(lines[0]).toBe('消した: 3 枚（控えも消した）');
@@ -678,7 +678,7 @@ describe('roster page delete', () => {
     expect([...s.store.pages.keys()].sort()).toEqual([`/-other/t-z/brief-1.html`, `/${s.project}/t-y/brief-1.html`].sort());
   });
 
-  test('--project だけなら、その project のページをみな消し、控えの project の folder も消す', async () => {
+  test('--project だけなら、その project のページを全て消し、控えの project の folder も消す', async () => {
     const s = await placed();
     expect((await pageDelete(s.tpm, [], { project: '-other' }))[0]).toBe('消すページ（1 枚。戻せない）:');
     expect((await pageDelete(s.tpm, [], { project: '-other', yes: true }))[0]).toBe('消した: 1 枚（控えも消した）');

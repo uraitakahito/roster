@@ -7,7 +7,7 @@
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
 // (5) Auditor を起こす命令（roster audit start。起こすのは CEO）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは CEO。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
-// (7) メンバーの素の git push（push は roster push で打つ。確かめをみな流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
+// (7) メンバーの素の git push（push は roster push で打つ。確かめを全て流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
 // (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どのメンバーからも。台帳 #402・#403。guard-chrome.ts）。
 // (9) merge の直打ち: gh pr merge・gh api の merge の endpoint（pulls/<n>/merge・merges・merge-upstream）と既定の branch（main・master）の ref への書き込み・
 //     既定の branch への Contents API の書き込み・GraphQL の merge の mutation・merge を含む gh alias set と gh alias import
@@ -91,7 +91,7 @@ const HC_CHANGES = /^(?:hc|herdr-core)(?: -\S+)* (?!-)(?!(?:ls|get|read|wait|eve
 
 /** 直に打たせない道具の命令（単純な命令の語を空白でつないだ字の頭に当てる）と、代わりに使う roster の命令。 */
 const DIRECT: [pattern: RegExp, instead: string][] = [
-  // herdr（herdr-core の hc と、Herdr.app の herdr-app do）: 読むだけの命令のほかは、みな止める（居場所を起こす・閉じる・字を送る・label を替える・core を止める）。
+  // herdr（herdr-core の hc と、Herdr.app の herdr-app do）: 読むだけの命令のほかは、全て止める（居場所を起こす・閉じる・字を送る・label を替える・core を止める）。
   [HC_CHANGES, 'roster assign・roster close（TPM メンバー。メンバーは roster ask tpm で頼む）、roster ask …・roster report …、roster wait（読むだけの hc ls・get・read・wait・events・templates・schema・server status は通る。命令ごとの help は hc help <命令>）'],
   [/^herdr-app(?: -\S+)* do\b/, 'roster wait <work|ceo|tpm> "<何を>"（居場所の題と待ちの字は、roster の命令が Herdr.app に写す）'],
   [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask ceo・roster answer（記録は命令が書く）'],
@@ -216,9 +216,9 @@ const CONTENTS = /^repos\/[^/]+\/[^/]+\/contents\/./;
 /** 欄の語が branch の欄なら、その値（旗に繋げた `-fbranch=x`・`--field=branch=x` も）。 */
 const branchField = (arg: string): string | undefined => /^branch=(.*)$/.exec(arg.replace(/^(?:-[fF]|--(?:raw-)?field=)/, ''))?.[1];
 /**
- * Contents API への書き込みが、既定の branch（main・master）でない branch だけを名指すか: branch の欄が 1 つ以上あり、みな既定の branch でなく、
+ * Contents API への書き込みが、既定の branch（main・master）でない branch だけを名指すか: branch の欄が 1 つ以上あり、全て既定の branch でなく、
  * 本文を file から読む `--input` が無い（`--input` の時、欄は本文でなく URL に載り、本文の branch は字で読めない）。値を file から読む `-F branch=@<file>` も、字で読めないので通さない（review-1 の指摘 4）。
- * 欄を重ねた形（`-f branch=t-x -f branch=main`）は gh が断る（unexpected override existing field）が、gh の版で変わりうるので、みなを見る（review-10 の提案 2）。
+ * 欄を重ねた形（`-f branch=t-x -f branch=main`）は gh が断る（unexpected override existing field）が、gh の版で変わりうるので、全てを見る（review-10 の提案 2）。
  */
 const writesOtherBranch = (args: string[]): boolean => {
   const branches = args.flatMap(a => branchField(a) ?? []);
@@ -268,7 +268,7 @@ const allowsReview = (words: string[]): boolean =>
 const WORKSPACE_ENV = /^ROSTER_(?:ROLE|KEY)$/;
 /** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。 */
 const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly', 'local']);
-/** env の、環境をみな空にする旗。 */
+/** env の、環境を全て空にする旗。 */
 const ENV_CLEARS = new Set(['-i', '--ignore-environment', '-']);
 
 /** 後ろの命令を動かす前置きの命令（walkPrefix が、その後ろの命令の名を読む）。 */
@@ -463,7 +463,7 @@ const aliasesPush = (words: string[]): boolean =>
   words.some((w, i) => (words[i - 1] === '-c' && /^alias\./.test(w) && /push/.test(w)) || (/^-calias\./.test(w) && /push/.test(w)));
 
 /**
- * 素の git push か（t-fcp8。監査 audit-2 の R15）。メンバーの push は roster push で打つ（確かめをみな流し、通った時だけ push する）。
+ * 素の git push か（t-fcp8。監査 audit-2 の R15）。メンバーの push は roster push で打つ（確かめを全て流し、通った時だけ push する）。
  * 頭だけを見ない: 前置きの語の旗の値（`env -u X`・`nice -n 5`）や、前置きと知らない命令（`timeout 60`・`find … -exec`）の後ろの git も見るため、
  * 単純な命令の語の並びの中の `git`（path を外した名）から読む（review-2 の指摘 2）。sh -c・eval の中は splitCommandsMarked が、
  * 名が置き換えだけの命令（`"$(which git)" push`）は scanCommand の頭を整えない形が拾う（review-2 の指摘 1）。
@@ -504,7 +504,7 @@ const CURRENT_BRANCH = /^(?:HEAD|@)$/;
 /**
  * 素の git push が、既定の branch（main・master）を的にするか（役割の無い session の守り。review-9 の提案 4）。
  * refspec の先（`:` の後ろ、無ければ refspec そのもの）が main・master の物（`main`・`+main`・`HEAD:main`・`x:refs/heads/main`）と、
- * branch をみな送る `--all`・`--mirror`。branch を消すだけの形（deletesOnly）は、ほかの守りと同じく通す（消す名が main なら deletesOnly が外す）。
+ * branch を全て送る `--all`・`--mirror`。branch を消すだけの形（deletesOnly）は、ほかの守りと同じく通す（消す名が main なら deletesOnly が外す）。
  * 今の branch を送る形（refspec を書かない `git push`・`git push origin` と、先が `HEAD`・`@` の refspec）と、先が置き換えか変数の refspec は、どの branch か字で読めないので止める
  * （TPM メンバーは repo を変えないので、送る先を字で書けば足りる。tag だけを送る `git push --tags` は通す。t-vqhy）。
  */
@@ -606,8 +606,8 @@ const KILL_TARGET = /^(?:[1-9]\d*|%\S+|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$[!$\d])$
 
 /**
  * 単純な命令（語の並び）が、pattern で選んだ process に合図を送る命令か。pkill・killall はいつも。
- * kill は、的（旗でない引数）がみな pid・job・変数の時だけ通す（通す形を数える。疑わしければ止める）。的が無い（`pgrep … | xargs kill`）・
- * 空の語（`$(pgrep …)` の跡）・`{}`・0・負の数（process group）は止める。`--` の後ろはみな的。
+ * kill は、的（旗でない引数）が全て pid・job・変数の時だけ通す（通す形を数える。疑わしければ止める）。的が無い（`pgrep … | xargs kill`）・
+ * 空の語（`$(pgrep …)` の跡）・`{}`・0・負の数（process group）は止める。`--` の後ろは全て的。
  * `kill -l`・`kill -L`（合図の一覧）は通す。
  */
 function killsByPattern(words: string[]): boolean {
@@ -958,7 +958,7 @@ function execTargets(args: string[]): { targets: string[], help: boolean } {
  * container の命令（containerWords の後の語）の、環境を変えうる動詞の的（t-d37r）。動詞が無い・読むだけの動詞・名の container を的にしない動詞・help なら undefined。
  * 宣言にある動詞（stop・rm など）も除かない（`ssh host 'container stop -t 5 x'` の区切りの中は、宣言の項目が語で当たらない。review-1 の指摘 1）。
  * 的: exec は execTargets、cp・copy は `:` を含む語の `:` より前（`:` の無い語は手元の path。値の分からない語は container:path かもしれないので、語ごと）、
- * ほかは旗とその値を除いたどの語も（`--` の後ろはみな的）。volume の群は、その次の語を動詞として読み、的は volume の名。
+ * ほかは旗とその値を除いたどの語も（`--` の後ろは全て的）。volume の群は、その次の語を動詞として読み、的は volume の名。
  */
 function verbTargets(words: string[]): VerbTargets | undefined {
   const at = words.findIndex(word => toolName(word) === 'container');
@@ -1104,7 +1104,7 @@ function sshScripts(words: string[], from: number): string[] {
   return scripts;
 }
 
-/** gh codespace ssh（gh cs ssh）の、gh の旗の後ろ。宛先は gh が付けるので、ssh の旗の後ろはみな命令。 */
+/** gh codespace ssh（gh cs ssh）の、gh の旗の後ろ。宛先は gh が付けるので、ssh の旗の後ろは全て命令。 */
 function ghSshScripts(words: string[], at: number): string[] {
   let k = at + 3;
   for (; k < words.length; k += 1) {
@@ -1260,7 +1260,7 @@ export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approv
 }
 
 /** 名を書かずに的を選ぶ命令を止めた時に、訳に添える字。 */
-const UNNAMED_HINT = '（名を書かずに的を選ぶ命令（--all・-a・$(…)・xargs・変数・glob）は、その動詞を持つ環境にみな当たるとみなします。自分の container は、container ls で名を見て、名を書いて打ってください）';
+const UNNAMED_HINT = '（名を書かずに的を選ぶ命令（--all・-a・$(…)・xargs・変数・glob）は、その動詞を持つ環境に全て当たるとみなします。自分の container は、container ls で名を見て、名を書いて打ってください）';
 
 /** 名や volume を変数で渡す命令を止めた時に、訳に添える字。 */
 const VARIABLE_HINT = '（container の命令の --name・-v・--volume・--mount の値を、変数・$(…)・glob で渡す命令は、値の分からない所を何でも当たるとみなします（同じ行の代入と環境変数は読まない）。名を字で書いて打ってください）';
@@ -1286,7 +1286,7 @@ export function foreignTouches(asked: Pick<Asked, 'command' | 'role' | 'project'
 }
 
 /**
- * `roster heavy run [--] <命令>` の後ろの命令（字。いくつも在れば、みな）。heavy run は guard を通らずに子を動かすので、judge が後ろも同じ規則で見る
+ * `roster heavy run [--] <命令>` の後ろの命令（字。いくつも在れば、全て）。heavy run は guard を通らずに子を動かすので、judge が後ろも同じ規則で見る
  * （heavy run が型に当たらない命令を断っても、型に当たる container build の builder を作り直す旗などは、ここで止める。t-mjns の plan-1 の review-3 の指摘 1）。
  * 開き方は環境の当て方と同じ envCommands（sh -c・eval の中の heavy run も読む）。roster の名は rosterScript で見る（`node …/src/cli.ts heavy run` も）。
  * 後ろは commander の読みに揃える: run の直後が `--` ならその後ろ、そうでなければ run の後ろから初めの `--` を 1 つだけ除いた物（`heavy run container build -- -m 8g .`
@@ -1394,7 +1394,7 @@ export function judge(asked: Asked): Verdict {
   // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（CEO の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);
   if (bare !== undefined) {
-    return { allow: false, reason: `push は roster push で打ってください（${bare.slice(0, 3).join(' ')}）。roster push は repo に宣言した確かめをみな流し、みな通った時だけ、確かめた commit を push します（Bash の run_in_background で起こして手を止め、終了コードで結果を見る: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））。release の tag は roster push --tag <tag>。branch を消す push（git push origin --delete <branch>）はそのまま打てます。` };
+    return { allow: false, reason: `push は roster push で打ってください（${bare.slice(0, 3).join(' ')}）。roster push は repo に宣言した確かめを全て流し、全て通った時だけ、確かめた commit を push します（Bash の run_in_background で起こして手を止め、終了コードで結果を見る: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））。release の tag は roster push --tag <tag>。branch を消す push（git push origin --delete <branch>）はそのまま打てます。` };
   }
   // (11) local-issues の口へ直に書く命令（AI-119 段 5）。役割の無い session（TPM メンバー）も止める。ROSTER_RAW=1 は効かない（守りを外す道にしない）。
   if (commands.some(words => writesLocalIssues(words.join(' ')))) {

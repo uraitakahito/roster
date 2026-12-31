@@ -102,7 +102,7 @@ const PYTHON = new Set(['-P', '--python', '--python-text', '--python-expr']);
 /**
  * Blender の引数（実行の file の後ろの語）の形を、Blender が読む順に見る（後ろに書いた旗は、前の動きに効かない。review-5 の指摘 3）。
  * - --background（-b）を、--python などより前に書く（無い・後ろなら窓が開く）。
- * - -t を 1〜4 で、初めの動かす旗（--python・-f・-a など）より前に書く。後ろで書き直すなら、それも 1〜4（無いと Blender は CPU をみな使う。0 も「みな」）。
+ * - -t を 1〜4 で、初めの動かす旗（--python・-f・-a など）より前に書く。後ろで書き直すなら、それも 1〜4（無いと Blender は CPU を全て使う。0 も「みな」）。
  * - -a は、その前に -s と -e を書き、frame の数を 120 までにする（書かないと数を読めない）。-a が 2 つなら、それぞれで見る。
  * - render は、-f・-a・--render-* の旗か、--python・--python-text の名・--python-expr の字のどれか 1 つにでも render を含む物
  *   （script の中の bpy.ops.render は読まないので、名で知らせる。review-5 の指摘 4）。
@@ -119,17 +119,17 @@ export function blenderShape(args: readonly string[]): BlenderShape {
   for (const a of list) {
     if (THREADS.has(a.flag)) {
       const n = Number(a.value);
-      if (!Number.isInteger(n) || n < 1 || n > BLENDER_THREADS) return shape(`Blender の -t は 1〜${BLENDER_THREADS} です（${a.value ?? '値が無い'}。0 は CPU をみな使う）。${how}`);
+      if (!Number.isInteger(n) || n < 1 || n > BLENDER_THREADS) return shape(`Blender の -t は 1〜${BLENDER_THREADS} です（${a.value ?? '値が無い'}。0 は CPU を全て使う）。${how}`);
       threads = n;
     }
     else if (a.flag === '-s' || a.flag === '--frame-start') start = Number(a.value);
     else if (a.flag === '-e' || a.flag === '--frame-end') end = Number(a.value);
-    if (ACTIONS.has(a.flag) && threads === undefined) return shape(`Blender は -t で本数を 1〜${BLENDER_THREADS} に、--python・-f・-a より前に書いて流します（書かない・後ろでは CPU をみな使う）。${how}`);
+    if (ACTIONS.has(a.flag) && threads === undefined) return shape(`Blender は -t で本数を 1〜${BLENDER_THREADS} に、--python・-f・-a より前に書いて流します（書かない・後ろでは CPU を全て使う）。${how}`);
     if (a.flag === '-a' || a.flag === '--render-anim') {
       if (start === undefined || end === undefined || !Number.isInteger(start) || !Number.isInteger(end)) return shape(`-a（--render-anim）は、その前に -s と -e を書いて、1 回の frame を ${BLENDER_FRAMES} までにします（書かない・後ろでは数を読めない）`);
       if (end - start + 1 > BLENDER_FRAMES) return shape(`-a の 1 回の frame は ${BLENDER_FRAMES} までです（-s ${start} -e ${end} で ${end - start + 1}）。分けて流してください`);
     }
   }
-  if (threads === undefined) return shape(`Blender は -t で本数を 1〜${BLENDER_THREADS} に書いて流します（書かないと CPU をみな使う）。${how}`);
+  if (threads === undefined) return shape(`Blender は -t で本数を 1〜${BLENDER_THREADS} に書いて流します（書かないと CPU を全て使う）。${how}`);
   return { renders };
 }

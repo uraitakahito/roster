@@ -44,7 +44,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | 材料 | 在り処 |
 |---|---|
 | state の記録（メッセージ・届いた時刻・課題管理への書き込み・guard と入口の検査が止めた回・状態の移り・監査線の記録） | 状態の folder の `*.jsonl`。file ごとの中身の表は `docs-site/src/content/docs/protocol.md` にある（名簿と状態の置き場の節）。`guard.jsonl` の `kind` の付いた行（`folder-skipped` など）は止めた回でないので、止めた回を数える時は外す |
-| 台帳 | `roster incident review --all`・`roster incident follow`（Auditor の居場所では、どの project の件もみな出る）。1 件ずつは、状態の folder の親の `ledger/incidents/`（roster を動かす環境に 1 つ。件の `project` の欄が、その件の記録のある状態の folder の名） |
+| 台帳 | `roster incident review --all`・`roster incident follow`（Auditor の居場所では、どの project の件も全て出る）。1 件ずつは、状態の folder の親の `ledger/incidents/`（roster を動かす環境に 1 つ。件の `project` の欄が、その件の記録のある状態の folder の名） |
 | 依頼書・成果のページ | `roster page list`（`--key`・`--kind`・`--role` で絞る）と `roster page path <URL>` |
 | セッションごとの total input tokens と使用量（トークンの数と額。効率性の件の度合い・件の時刻の total input tokens・圧縮の前後） | 使用量の画面 token-usage-view（`http://127.0.0.1:8822/`。期間（24 時間・7 日・30 日・`from`／`to`）と班で絞る。札（額・トークン・cache 読みの割合・セッションとリクエスト）・model ごとの額の移り・役割ごと・課題ごと・セッションごとの表（トークンと額の内訳）・「長い入力の割増」の表（model ごとに、total input tokens が境を越えた API リクエストの数と余分の額）。castlist 6.4.0 より前の行は、記録の段から数えた近い値）と、セッションの画面（`/?session=<id>`。時系列の画面のセッションのパネルの「使用量を開く ↗」から開く。文脈の伸びの図: 1 時間ごとの total input tokens の線と、要約（圧縮）の印。自動の圧縮の窓を赤い実線で（Claude Code のセッションだけ）、割増の境を黄の破線で引き、割増の在った時の線を太く赤くする。lightboard 1.19.0 までは lightboard の使用量の画面とパネルの節に在った。AI-118）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、セッションごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前のセッションの分は無い） |
 | コードと skill の文 | repo（読むだけ）。変わった所は git の記録（`git log`・`git diff`） |
@@ -87,7 +87,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | まとめ | `audit`（`audit-<番号>.html`） | 監査 1 回に 1 枚 |
 | 勧告の詳細 | `finding`（`finding-<番号>.html`） | 勧告 1 つに 1 枚 |
 
-- 詳細を作るのは、新しい勧告のみなと、前の監査から続く勧告のうち新しい事実がある物。作らない勧告は、まとめの「勧告ごとの詳細のページ」の表に、作らない訳を 1 行書く（例「新しい事実が無いので、前の監査の詳細のまま」）。
+- 詳細を作るのは、新しい勧告の全てと、前の監査から続く勧告のうち新しい事実がある物。作らない勧告は、まとめの「勧告ごとの詳細のページ」の表に、作らない訳を 1 行書く（例「新しい事実が無いので、前の監査の詳細のまま」）。
 - **置く順は、詳細が先。**HTML の file を一時の folder に書き、勧告ごとに `roster page put <file> --kind finding` で置き、出た URL をまとめに書いてから、まとめを `roster page put <file> --kind audit` で置く。まとめの番号は置くまで分からないので、詳細からまとめへの link は張らず、頭書きに「監査 N」（`roster audit begin` の「この監査: N 回目」）と日を書く。N は監査の回の数で、まとめの file の番号（`audit-<番号>.html`）とは別の数（監査 3 のまとめは audit-3 と audit-17、詳細は audit-4〜16）。
 - 詳細の `<title>` は「監査 N（12-16）R17 の詳細」の形にする（日を入れて file の番号と見分ける。項目のつなぎの「・」と紛れないよう、題に「・」を入れない）。`roster report audit --item`・`decided --do` に詳細の URL を書くと、命令がこの題を引いて「題 URL」で写しと記録に載せる。
 - 図は、まとめに指摘の数の推移と勧告ごとの並べ、詳細にその勧告の件の日ごとの数を入れる（protocol.md の「ページ」の図の項。ひな形は `_shared/figures.md`）。

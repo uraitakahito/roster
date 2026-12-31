@@ -84,7 +84,7 @@ async function change(ctx: Context, kind: Parameters<typeof wait>[1], what: stri
 }
 
 describe('送る字（waitText）', () => {
-  test('秘密の決まった形を伏せる（字の file の走査と同じ形）。秘密の鍵の頭からは後ろをみな伏せる', () => {
+  test('秘密の決まった形を伏せる（字の file の走査と同じ形）。秘密の鍵の頭からは後ろを全て伏せる', () => {
     expect(maskSecrets(`鍵 ${FAKE_GH} を入れる`)).toBe(`鍵 ${MASK} を入れる`);
     expect(maskSecrets(`${FAKE_AWS} と ${FAKE_GH}`)).toBe(`${MASK} と ${MASK}`);
     expect(maskSecrets(`貼った: ${['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ')} MIIEow 続き`)).toBe(`貼った: ${MASK}`);

@@ -193,13 +193,13 @@ export function registerReview(program: Command, print: (lines: string[]) => voi
       const ctx = createContext();
       print(reviewServe(ctx, placeKey(ctx), opts(o), command));
     });
-  review.command('stop [name]').description('この課題の container を止める（名を書かなければ、みな）')
+  review.command('stop [name]').description('この課題の container を止める（名を書かなければ、全て）')
     .action((name: string | undefined) => {
       const ctx = createContext();
       const stopped = reviewStop(ctx, placeKey(ctx), name);
       print(stopped.length === 0 ? ['止める container は無い'] : stopped.map(n => `止めた: ${n}`));
     });
-  review.command('build [kind]').description('レビューの container の image を作る（無ければ。既定はみな）')
+  review.command('build [kind]').description('レビューの container の image を作る（無ければ。既定は全て）')
     .action((kind: string | undefined) => {
       const ctx = createContext();
       const kinds = kind === undefined ? Object.keys(REVIEW_IMAGES) as ReviewImage[] : [imageOption(kind) as ReviewImage];

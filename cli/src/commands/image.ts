@@ -14,7 +14,7 @@ import { TpmError } from '../skill-sets.ts';
 export const DOCKER_TIMEOUT_MS = 60_000;
 
 /**
- * docker に渡す設定。鍵の書き込み（auths・credsStore・credHelpers）がみな空だと、docker は OS の既定の鍵の置き場
+ * docker に渡す設定。鍵の書き込み（auths・credsStore・credHelpers）が全て空だと、docker は OS の既定の鍵の置き場
  * （macOS なら docker-credential-osxkeychain）を探して使う（2026-12-20 t-3zmn で、偽の helper を置いて確かめた。台帳 #1641）。
  * どこにも無い名（.invalid）の host を 1 つだけ auths に書いて探させず、registry にはどれも鍵が無い＝匿名にする。
  */
@@ -100,7 +100,7 @@ const isAttestation = (p: Platform | undefined): boolean => p?.os === 'unknown' 
  * 参照の digest を registry から読む。digest を付けたら、tag が今その digest を指しているかを照らす。
  * manifest が 1 つなら digest を比べる（docker が registry の字から求めた digest）。index（multi-arch）の digest は
  * docker manifest inspect が出さないので、tag と digest でそれぞれ読んだ index の子の並びが同じかで照らす。
- * 照らせるのは「子がみな同じ」までで、index の上の annotations などは見ない（digest で読んだ側は docker が registry の値と照らす）。
+ * 照らせるのは「子が全て同じ」までで、index の上の annotations などは見ない（digest で読んだ側は docker が registry の値と照らす）。
  */
 export function imageDigest(text: string, exec: Exec, env: NodeJS.ProcessEnv = process.env): ImageResult {
   const ref = parseImageRef(text);
@@ -141,7 +141,7 @@ export function imageDigest(text: string, exec: Exec, env: NodeJS.ProcessEnv = p
         const inIndex = parsed.manifests.some(m => m.digest === ref.digest);
         return { code: IMAGE_EXIT.unreadable, lines: [...lines, `照らせません: ${ref.digest} は index でなく、manifest 1 つ（platform の子）です。${inIndex ? `${ref.tag} の index の子に在ります` : `${ref.tag} の index の子には在りません`}。index と照らす時は、index の digest を付けてください`] };
       }
-      if (childrenKey(theirs.manifests) === childrenKey(parsed.manifests)) return { code: IMAGE_EXIT.ok, lines: [...lines, `照らし: 一致（${ref.tag} の指す index の子が、${ref.digest} の index の子とみな同じ。index の上の annotations は見ていない）`] };
+      if (childrenKey(theirs.manifests) === childrenKey(parsed.manifests)) return { code: IMAGE_EXIT.ok, lines: [...lines, `照らし: 一致（${ref.tag} の指す index の子が、${ref.digest} の index の子と全て同じ。index の上の annotations は見ていない）`] };
       return { code: IMAGE_EXIT.differ, lines: [...lines, `照らし: 違う（${ref.tag} の指す index の子と、${ref.digest} の index の子が違います。tag が打ち直されたか、digest が別の物）`] };
     }
 

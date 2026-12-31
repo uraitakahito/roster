@@ -369,7 +369,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v7.3.0 の版上げ' });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
-    expect(r.lines.at(-1)).toContain('承認の note（v7.3.0 の版上げ）に、版と移行の番号（v7.3.0 0010）がみな語として入っていません');
+    expect(r.lines.at(-1)).toContain('承認の note（v7.3.0 の版上げ）に、版と移行の番号（v7.3.0 0010）が全て語として入っていません');
     expect(touches(acts())).toEqual([]);
   });
 
@@ -602,7 +602,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade --clear', () => {
 });
 
 describe('noteCovers', () => {
-  test('版と増えた移行の番号（4 桁）が、みな空白で割った語として入っていること', () => {
+  test('版と増えた移行の番号（4 桁）が、全て空白で割った語として入っていること', () => {
     expect(noteCovers('v4.2.0 0010 0011', 'v4.2.0', [10, 11])).toBe(true);
     expect(noteCovers('PM 承認 v4.2.0 0010', 'v4.2.0', [10])).toBe(true);
     expect(noteCovers('v4.2.0 0010', 'v4.2.0', [10, 11])).toBe(false);

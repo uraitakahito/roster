@@ -47,7 +47,7 @@ export class GithubTracker implements Tracker {
   }
 
   /**
-   * 書く先の repo: project の folder の origin（`owner/repo`）。gh issue の命令は、みなこの repo を `-R` で名指す（gh が GH_REPO・set-default の印・upstream の
+   * 書く先の repo: project の folder の origin（`owner/repo`）。gh issue の命令は、全てこの repo を `-R` で名指す（gh が GH_REPO・set-default の印・upstream の
    * remote で別の repo を選ばないように。記録を当てる的・読む Issue・書く Issue・閉じる Issue をそろえる。t-24xf の review-7 の指摘 1・review-8）。読めなければ打たない。
    */
   githubRepo(key: string): Promise<string | undefined> {

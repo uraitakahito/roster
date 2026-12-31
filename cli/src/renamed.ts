@@ -32,7 +32,7 @@ function currentSent(line: SentOnDisk): Sent {
   return { ...rest, heading, ...(ceoInputAt === undefined ? {} : { ceoInputAt }) };
 }
 
-/** 状態の folder の送った記録（log.jsonl）を、新しい名に寄せて読む。log.jsonl はみな、これで読む。 */
+/** 状態の folder の送った記録（log.jsonl）を、新しい名に寄せて読む。log.jsonl は全て、これで読む。 */
 export const sentLog = (state: Pick<State, 'lines'>): Sent[] => state.lines<SentOnDisk>(SENT_LOG).map(currentSent);
 
 /** 状態の字の前の頭 → 新しい待ちの種類。 */

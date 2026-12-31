@@ -155,7 +155,7 @@ describe('process group の止め方（settleGroup）', () => {
 describe('止めきれなかった回の数え（stuckAlive）', () => {
   const procs = (rows: number[] | undefined, started: Record<number, string>) => ({ self: 1, startedAt: (pid: number) => started[pid], list: () => rows?.map(pid => ({ pid, ppid: 1, args: 'x' })) });
 
-  test('pid と始まりが合えば居る。pid が使い回された（始まりが違う）・みな消えたなら居ない', () => {
+  test('pid と始まりが合えば居る。pid が使い回された（始まりが違う）・全て消えたなら居ない', () => {
     expect(stuckAlive([{ pid: 7, started: 'A' }], procs([7], { 7: 'A' }))).toBe(true);
     expect(stuckAlive([{ pid: 7, started: 'A' }], procs([7], { 7: 'B' }))).toBe(false);
     expect(stuckAlive([{ pid: 7, started: 'A' }, { pid: 8 }], procs([], {}))).toBe(false);

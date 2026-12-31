@@ -53,7 +53,7 @@ async function replyMark(ctx: Context, url: string, state: 'waiting' | 'answered
   });
 }
 
-/** 置き場が応えない時の行。直す手をみな並べる（fixes）。 */
+/** 置き場が応えない時の行。直す手を全て並べる（fixes）。 */
 function unmarked(fixes: string[]): string[] {
   return [
     `置き場の印: 付けていない（置き場が応えない。メッセージは送った。${BY_HAND}）`,
@@ -73,7 +73,7 @@ export async function markBrief(ctx: Context, url: string, asks: Review[], previ
     const held = new Set(openReviews(ctx, key).map(r => r.brief));
     const replaced = [...new Set(previous)].filter(old => old !== url && !held.has(old));
     const wrote = await postMarks(ctx, url, { targets: asks.map(r => target(ctx, r.url)) });
-    // 応えなければ、ほかの印も書けないので、直す手をみな並べて終える。
+    // 応えなければ、ほかの印も書けないので、直す手を全て並べて終える。
     if (wrote.result === 'down') return unmarked([`roster page reply ${url} --waiting --on review`, ...replaced.map(old => `roster page reply ${old} --answered --on review`)]);
     const lines: string[] = [];
     if (wrote.result === 'refused') lines.push(`置き場の印: 見る物を書いていない（置き場が断った: ${wrote.why}）`);

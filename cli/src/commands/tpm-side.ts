@@ -99,7 +99,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
   const sweeps = sweepsOrg(ctx);
   const mail = sweeps ? [...await tidyMail(ctx, { sweep: true }), ...sweepStatus(ctx)] : [];
-  // 届かない頼みの見回り（部下の TPM メンバーは自分の班の行だけ、Director は組織のみな。名乗る時はいつも見る。t-6294・台帳 #2708）。
+  // 届かない頼みの見回り（部下の TPM メンバーは自分の班の行だけ、Director は組織の全て。名乗る時はいつも見る。t-6294・台帳 #2708）。
   const stale = await staleMail(ctx, { sweep: true });
   // 残った Chrome の見回り（同じ範囲。t-qsn6・台帳 #2723）。
   const chrome = await chromePatrol(ctx, { sweep: true });
@@ -605,7 +605,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (options.brief !== undefined) await assertSummary(ctx, key, options.brief);
   // 依頼書の元の頼み（route.ts）。選べない（使われていない問いが 2 つ以上）なら、写しを置く前・起こす前に止める。
   const caused = options.brief === undefined || subject !== undefined ? { lines: [] } : chooseCause(ctx, causeFlags(options), () => openCauses(ctx, options.role === 'devops-engineer'));
-  // 個人の課題（local-12）は、それ自身が課題管理の課題（道具 local）。--issue が無ければ Key で埋める（写し・名簿・進行中がみなこれを使う。t-ga44）。
+  // 個人の課題（local-12）は、それ自身が課題管理の課題（道具 local）。--issue が無ければ Key で埋める（写し・名簿・進行中が全てこれを使う。t-ga44）。
   // 対の課題は対の Jira・GitHub の Key で埋め（記録・進行中・済みが今の道を通る）、外へ書く名を覚える（対の子は親の対の Key と子の印）。
   const local = sub === undefined && LOCAL_KEY.test(subjectKey) ? await localIssueOf(ctx, subjectKey, options.issue, existing) : undefined;
   const issue = local?.issue ?? options.issue;

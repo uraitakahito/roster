@@ -31,7 +31,7 @@ export function draftError(errors: readonly string[]): TpmError {
 /** 箱の JSON の id（帯の id と箱の id を _ でつなぐ。下書きの id には _ が無いので重ならない）。 */
 export const nodeId = (lane: string, box: string): string => `${lane}_${box}`;
 
-/** 流れ図の下書きの字を読む。書き違いは、みな行の番号つきで並べて止まる。 */
+/** 流れ図の下書きの字を読む。書き違いは、全て行の番号つきで並べて止まる。 */
 export function parseDraft(text: string): Draft {
   const errors: string[] = [];
   const draft: Draft = { title: '', lanes: [], boxes: [], edges: [] };

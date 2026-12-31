@@ -108,7 +108,7 @@ const CEO_BEFORE_ROSTER = 'CEO（Claude Code の外の terminal で、下の行�
 /** 「版を上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
 export const NO_LATEST = 'image に latest の tag は無い（版の tag だけ）。下の版と digest で取る';
 const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
-// 置き場の写し（ページ・メッセージの本文がみな入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
+// 置き場の写し（ページ・メッセージの本文が全て入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
 // （castlist の hand.backup と同じ形。各 repo の run.md の「DB の写しを取る」も同じ。t-9z75）。
 const ownBackup = (name: string, url: string): string[] => [
   `mkdir -p -m 700 ~/${name}-backups`,
@@ -310,7 +310,7 @@ export function compare(a: string, b: string): number {
   return 0;
 }
 
-/** 今の版から roster の版へ上げる時に越える版（今の版が読めなければ、みな越えると読む）。 */
+/** 今の版から roster の版へ上げる時に越える版（今の版が読めなければ、全て越えると読む）。 */
 function crossed(name: PinnedName, current: string | undefined, target: string): Milestone[] {
   return (MILESTONES[name] ?? []).filter(m => compare(m.version, target) <= 0 && (current === undefined || compare(current, m.version) < 0));
 }

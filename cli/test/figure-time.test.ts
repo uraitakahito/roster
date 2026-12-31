@@ -39,7 +39,7 @@ describe('時系列の下書き', () => {
     expect(() => readDrafted(text)).toThrow(why);
   });
 
-  test('書き違いはみな並べる。書き違えた帯を指す点に「知らない帯」を重ねない', () => {
+  test('書き違いは全て並べる。書き違えた帯を指す点に「知らない帯」を重ねない', () => {
     const text = TIMELINE.replace('帯 ops: DevOps', '帯 ops:').replace('直った | 良', '直った | 青');
     expect(() => readDrafted(text)).toThrow(/5 行: 帯「ops」の名が空[\s\S]*9 行: 時系列の色「青」/);
     expect(() => readDrafted(text)).not.toThrow(/知らない帯/);
@@ -92,7 +92,7 @@ describe('時間の図の SVG を整える', () => {
   test.each([
     ['timeline', ['data-timeline-evidence', 'data-timeline-axis-caption', 'data-timeline-break=""', 'data-timeline-at=', 'tl-time', 'tl-break-chip', 'tl-card', 'tl-accent-', 'tl-pin-', 'tl-lane', 'tl-stem']],
     ['waterfall', ['data-waterfall-evidence', 'data-waterfall-total', 'data-waterfall-start=', 'data-waterfall-duration=', 'data-waterfall-status="error"', 'wf-caps', 'wf-dot', 'wf-num', 'wf-row', 'wf-solid']],
-  ] as const)('%s の生の SVG に、整える側が探す印がみな在る', (type, marks) => {
+  ] as const)('%s の生の SVG に、整える側が探す印が全て在る', (type, marks) => {
     const raw = rawSvg(type);
     expect(marks.filter(m => !raw.includes(m))).toEqual([]);
   });

@@ -44,7 +44,7 @@ export interface ClientConfig {
 
 /**
  * 生成した client を作る時の設定。生成した runtimeConfig は、書かない欄を AWS の決まり（環境変数 AWS_MAX_ATTEMPTS・AWS_RETRY_MODE と ~/.aws/config の profile）から読み、
- * 3 回まで送り直す（castlist の Unavailable は `@retryable`）。だから、そこから読む欄をみな書き、送り直さない（1 度だけ送る。送り直すかは呼ぶ側が決める）。
+ * 3 回まで送り直す（castlist の Unavailable は `@retryable`）。だから、そこから読む欄を全て書き、送り直さない（1 度だけ送る。送り直すかは呼ぶ側が決める）。
  * requestHandler の時間切れ（wait ミリ秒）は、つなぐまでと答えの頭までしか数えない（本文を読む間は数えない）。送る 1 回の全部（curl の --max-time と同じ）の上限は、
  * 呼ぶ側が send に渡す abortSignal（AbortSignal.timeout）で付ける。接続は使い回さない（命令の process が、送り終えたらすぐ終わるように）。
  * requestHandler は試験が偽の HTTP を差し込む所（無ければ node の http）。
@@ -92,7 +92,7 @@ export interface CanAddMiddleware {
 /**
  * 作った client が、どの頼みにも `Accept-Language: ja` を付けるようにする（AI-48）。
  * castlist・message-records は、言語を付けない頼みに英語の誤りの文を返す（castlist 2.2.0・pagetray 2.1.0 から）。roster は誤りの文をメンバーにそのまま出し、
- * 1 か所（commands/store.ts の UNREGISTERED）は日本語の字で見分けるので、いつも日本語を頼む。client を作る所は、みなこれを通す（試験の偽の HTTP が、頭の無い頼みを断る）。
+ * 1 か所（commands/store.ts の UNREGISTERED）は日本語の字で見分けるので、いつも日本語を頼む。client を作る所は、全てこれを通す（試験の偽の HTTP が、頭の無い頼みを断る）。
  */
 export function askingJapanese<T extends CanAddMiddleware>(client: T): T {
   const language: BuildMiddleware<object, object> = next => (args) => {

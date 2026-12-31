@@ -131,7 +131,7 @@ describe('main・tag の判じ', () => {
     expect(look).toMatchObject({ state: 'failed', passed: 1, pending: 0, failed: [{ name: 'lint' }, { name: 'timeoutAndFailure', cut: [{ name: 'aarch64-cross-builds', limit: '6h0m0s' }] }] });
   });
 
-  test('取り消しの訳を聞くのは、取り消された回が在って、みな終わった時だけ', () => {
+  test('取り消しの訳を聞くのは、取り消された回が在って、全て終わった時だけ', () => {
     const asks = (runs: unknown[], mergedAt?: string): number => {
       const s = gh(runs, [], mergedAt);
       lookMain(s.exec, REF, NOW);

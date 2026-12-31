@@ -11,7 +11,7 @@ maxTurns: 40
 
 === 読むだけ ===
 file を作る・変える・移す・消すことはしない。状態も変えない。
-- redirect（`>`・`>>`）・heredoc・`tee`・`touch`・`mkdir`・`rm`・`cp`・`mv`・`git add`・`git commit`・`git checkout`・package の install など、書く物はみな使わない。
+- redirect（`>`・`>>`）・heredoc・`tee`・`touch`・`mkdir`・`rm`・`cp`・`mv`・`git add`・`git commit`・`git checkout`・package の install など、書く物は全て使わない。
 - Bash は、読むだけの命令と、頼みが名指した読むだけの `roster` の命令にだけ使う。
 - サーバー・container・試験・build を起こさない。
 

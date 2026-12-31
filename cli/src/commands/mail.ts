@@ -314,7 +314,7 @@ export async function pause(ctx: Pick<Context, 'sleep'>, ms: number, signal: Abo
 
 /**
  * 手を止めている間に待つ（Stop と SessionStart の hook。背景で動く）。自分宛てが来たら、stderr に出す本文を持って code 2 で返る（Claude Code が起きる）。
- * code 2 で返るのは、取り置いた本文が 1 通以上ある時だけ（空で起こさない）。ほかは、みな code 0。
+ * code 2 で返るのは、取り置いた本文が 1 通以上ある時だけ（空で起こさない）。ほかは、全て code 0。
  * - 待つ者は、session につき 1 つ（T4）: 動き出す時に、前の待つ命令（印の pid）を止めてから、自分を印に書く。印が自分でなくなったら終わる。
  * - 止められたら（signal。SIGTERM）、取り置いていた物を返して終わる。
  * - 自分の名乗りが効かなくなったら（Claude Code が居ない。T7）終わる。TICK_MS ごとに見る。
@@ -875,7 +875,7 @@ function recopyDue(ctx: Context, sweep: boolean): boolean {
 
 /**
  * roster mail recopy --state <folder> [--dry-run]（help に出さない。t-w6aq）: 名指した状態の folder（片付けの回らない、退いた project の folder）の、
- * 置き場に写せなかった物を、みな打ち直す。読むのはその folder だけで、書くのは置き場だけ（folder の file は書かない。どこまで見たかも覚えないので、何度打っても同じ物を打つ）。
+ * 置き場に写せなかった物を、全て打ち直す。読むのはその folder だけで、書くのは置き場だけ（folder の file は書かない。どこまで見たかも覚えないので、何度打っても同じ物を打つ）。
  * 記録は、その folder の名の project に置く（送った時と同じ）。--dry-run は、打つ物の一覧を出すだけ。--id で、打つ物を名指した id に絞る。写せなかった物も、folder の写しの記録には書かず、結果の行に訳を出す。
  */
 export async function mailRecopy(ctx: Context, options: { state: string, dryRun?: boolean, id?: string[] }): Promise<string[]> {
