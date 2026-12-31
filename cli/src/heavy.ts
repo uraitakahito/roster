@@ -500,11 +500,14 @@ export const PERMITS_COPY_STAMP = 'resource-scheduler-copy.json';
  * 鍵の中で道の印を読み直し、手の道に戻っていれば書かない（サービスの答えを受けた後、書き直す前に DevOps Engineer メンバーが手の道へ戻した時に、
  * 正になった host の記録を、古いサービスの写しで上書きしないため）。書いたかを返す。
  */
-export function copyPermits(dir: string, change: { all: Permit[] } | { placed: Permit } | { removed: { key: string, from: number } }, now: () => Date): boolean {
+export function copyPermits(dir: string, change: { all: Permit[], seen?: string | undefined } | { placed: Permit } | { removed: { key: string, from: number } }, now: () => Date): boolean {
   return withPermitsLock(dir, () => {
     if (readPath(dir) === undefined) return false;
     const byFrom = (a: Permit, b: Permit): number => Date.parse(a.from) - Date.parse(b.from);
     if ('all' in change) {
+      // 読む前の控え（seen）から、控えが替わっていれば（読んでいる間に、ほかの命令が割り当てを置いた・消した）、置き換えを見送る
+      // （置く前の一覧で、足された 1 行を消さない。次に呼びが通った時に置き換わる）。
+      if ('seen' in change && permitsText(dir) !== change.seen) return false;
       writePermits(dir, [...change.all].sort(byFrom), []);
       const file = join(dir, PERMITS_COPY_STAMP);
       const tmp = `${file}.${process.pid}.tmp`;
@@ -518,6 +521,16 @@ export function copyPermits(dir: string, change: { all: Permit[] } | { placed: P
     writePermits(dir, ('placed' in change ? [...rest, change.placed] : rest).sort(byFrom), bad);
     return true;
   });
+}
+
+/** 割り当ての記録の file の字（無ければ undefined）。サービスから読む前に取り、copyPermits の seen に渡す。 */
+export function permitsText(dir: string): string | undefined {
+  try {
+    return readFileSync(join(dir, PERMITS_FILE), 'utf8');
+  }
+  catch {
+    return undefined;
+  }
 }
 
 /** 控えの割り当てを、サービスから全部読んで置き換えた時刻（ms）。まだ無い・読めない時は undefined。 */

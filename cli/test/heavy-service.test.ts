@@ -384,6 +384,21 @@ describe('控えの割り当ての読み直し（push の待ち・軽い割り�
     expect(rows(w.file)).toEqual([]);
   });
 
+  test('読んでいる間に、ほかの命令が控えに割り当てを足したら、置き換えを見送る（置く前の一覧で、足された行を消さない）', async () => {
+    const placed = '- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | ai | t-cccc | 間に置いた割り当て';
+    // サービスが答える時（置く前の一覧を返す）に、別の命令が控えに 1 行を足したことにする。
+    const w = world(true, () => {
+      writeFileSync(w.file, `<!-- 頭 -->\n${placed}\n`);
+      return undefined;
+    });
+    expect(await rereadPermits(w.base, w.make, w.now)).toBeUndefined();
+    expect(rows(w.file)).toEqual([placed]);
+    // サービスの裏の読み（permits）も同じ。
+    writeFileSync(w.file, '<!-- 頭 -->\n');
+    expect((await recordsOf(w.base, { make: w.make }).permits()).permits).toEqual([]);
+    expect(rows(w.file)).toEqual([placed]);
+  });
+
   test('サービスが断った時（形の違う答えなど）も、控えのまま戻る', async () => {
     const w = world(true, () => ({ status: 500, type: 'InternalServerError', body: '落ちた' }));
     expect(await rereadPermits(w.base, w.make, w.now)).toContain('読み直せなかった: 500');

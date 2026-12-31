@@ -55,11 +55,6 @@ export interface PushOptions {
   cwd: string
   /** release の tag を push する（確かめは流さない。tag の commit が origin の既定の branch に在る時だけ）。 */
   tag?: string
-  /**
-   * 割り当ての控えを読み直せず、控えが古い時の 1 行（heavy-service.ts の rereadPermits。サービスの道の間、待ちの門は控えの割り当てを読むので、
-   * 呼び手が push の前に 1 度だけ読み直す。push は同期なので、中では読み直さない。AI-130 の段 9b）。
-   */
-  stale?: string
   forceWithLease?: boolean
   /** 宣言の無い repo で、確かめを流さずに push する訳（宣言のある repo では断る）。 */
   noChecks?: string
@@ -779,8 +774,6 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   const brief = (r: CheckResult): PushCheckRecord => ({ ...briefOf(r), ...(sideRan.has(r.name) ? { lane: 'side' as const } : {}) });
   // 確かめ 1 つの前ごとに、ほかの重い確かめの重なりと、push を待たせる他人の割り当てを待つ（t-7pju。push-wait.ts）。前の確かめ（自分の子）は、もう終わっている。
   const load = options.load ?? ((): number => loadavg()[0] ?? 0);
-  // 割り当ての控えを読み直せなかった知らせ（呼び手が、始める前に読み直した。下の PushOptions.stale）。
-  if (options.stale !== undefined && checks !== undefined) lines.push(options.stale);
   const gate = new PushWait({ procs: ctx.procs, permitsDir: permitsDir(ctx), held: () => holdOf(permitsDir(ctx), ctx.now, { ...ctx.procs, group: groupMembers }), key, load, now: ctx.now, sleep: options.waitSleep ?? waitSync, print: line => ctx.print([line]) });
   const waited = (): { waited?: PushRecord['waited'] } => gate.lines.length === 0 ? {} : { waited: { seconds: Math.round(gate.waitedMs / 1000), lines: gate.lines } };
   if (checks !== undefined) {

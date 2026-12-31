@@ -16,7 +16,7 @@
 //     届いていない「回の終わり」と素の回を、判じの前にサービスへ届けるため）。
 import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { resourceSchedulerApi, sendOnce, type Sent } from './clients.ts';
-import { copyPermits, type Permit, type PermitResult, permitsCopiedAt, type Removal } from './heavy.ts';
+import { copyPermits, type Permit, type PermitResult, permitsCopiedAt, permitsText, type Removal } from './heavy.ts';
 import { schedulerLines } from './heavy-lines.ts';
 import { readPath } from './heavy-path.ts';
 import { flushMirror, mirrorSend } from './heavy-mirror.ts';
@@ -144,10 +144,11 @@ export async function rereadPermits(dir: string, make: ServiceDeps['make'], now:
   if (mark === undefined) return undefined;
   const { url } = mark;
   let why: string;
+  const seen = permitsText(dir);
   try {
     const sent = await sendOnce(() => make(url), (client, options) => client.send(new (resourceSchedulerApi().ListPermitsCommand)({}), options), { server: 'resource-scheduler', wait: limitMs, outdated: 'resource-scheduler が割り当ての読みを持たない' });
     if (sent.kind === 'ok') {
-      copyPermits(dir, { all: (sent.out.permits ?? []).map(permitOf) }, now);
+      copyPermits(dir, { all: (sent.out.permits ?? []).map(permitOf), seen }, now);
       return undefined;
     }
     why = sent.kind === 'down' ? '応えない' : `${String(sent.code)} ${sent.message}`;
@@ -172,9 +173,10 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
     await flushMirror(dir, mirrorSend(deps.make), SERVICE_FLUSH_MS);
   };
   const permits = async (now: () => Date): Promise<{ permits: Permit[], bad: string[] }> => {
+    const seen = permitsText(dir);
     const { out } = await call(url, deps, '割り当ての読み', (client, options) => client.send(new api.ListPermitsCommand({}), options));
     const all = (out.permits ?? []).map(permitOf);
-    copyPermits(dir, { all }, now);
+    copyPermits(dir, { all, seen }, now);
     return { permits: all, bad: [] };
   };
   return {

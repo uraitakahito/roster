@@ -320,7 +320,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const outbound = options.tag === undefined ? await pushGate(ctx, process.cwd()) : await outboundTagGate(ctx, process.cwd(), options.tag);
       // サービスの道の間は、待ちの門が読む割り当ての控えを、始める前に 1 度だけ読み直す（3 秒で切る。読み直せなくても push は止めない）。
       const stale = options.tag === undefined ? await rereadPermits(permitsDir(ctx), url => ctx.clients.resourceScheduler(url), ctx.now) : undefined;
-      const r = push(ctx, { cwd: process.cwd(), ...(stale === undefined ? {} : { stale }), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }), ...(outbound === undefined ? {} : { outbound }) });
+      // 待ちの行より先に、その場で出す（古い控えで待っている間に、控えのまま判じていると分かるように）。
+      if (stale !== undefined) print([stale]);
+      const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }), ...(outbound === undefined ? {} : { outbound }) });
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);
       if (r.code === PUSH_EXIT.pushed && r.record !== undefined) print(await findPushFlaky(ctx, r.record));
