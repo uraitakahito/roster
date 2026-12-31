@@ -165,6 +165,61 @@ describe('roster heavy path service（手の道 → サービスの道）', () =
   });
 });
 
+describe('roster heavy path（切り替えの途中で止まった形を、命令で戻す）', () => {
+  test('「手の道の間」を外す呼びが通ったのに答えが届かない時は、読み直して、外れていれば印を残して済ませる', async () => {
+    const held: { service?: { manual: boolean } } = {};
+    const w = world('devops-engineer', (s) => {
+      if (s.method !== 'PUT' || held.service === undefined) return undefined;
+      held.service.manual = false;
+      return { throws: new Error('ECONNRESET') };
+    });
+    held.service = w.service;
+    writeMark(w.base, { url: URL, since: NOW, by: 'devops' });
+    expect((await heavyPath(w.ctx, 'service'))[0]).toContain('サービスの道に切り替えた');
+    expect(w.calls().slice(-2)).toEqual(['PUT /manual', 'GET /manual']);
+    expect(readPath(w.base)).toBeDefined();
+    expect(await heavyPath(w.ctx, undefined)).toHaveLength(2);
+  });
+
+  test('外せたかを読めない時は印を残し（命令は断られる向き）、打ち直すと外す所だけを済ませる', async () => {
+    // 状態の読みと、控えの送り・割り当ての入れ（POST 2 度）は通し、外す所から落とす。
+    let fail = false;
+    let posts = 0;
+    const w = world('devops-engineer', (s) => {
+      if (s.method === 'POST' && s.path === '/records' && ++posts === 2) fail = true;
+      return fail && s.path === '/manual' ? { throws: new Error('ECONNREFUSED') } : undefined;
+    });
+    writeMark(w.base, { url: URL, since: NOW, by: 'devops' });
+    givePermit(w.base, ask, w.now);
+    const { ctx } = w;
+    await expect(heavyPath(ctx, 'service')).rejects.toThrow(/切り替えの途中で止まりました: 印は置いたが/);
+    expect(readPath(w.base)).toBeDefined();
+    expect(w.service.manual).toBe(true);
+    fail = false;
+    expect((await heavyPath(ctx, undefined)).at(-1)).toMatch(/^⚠ 食い違い: host の印はサービスの道なのに.*roster heavy path service、手の道へ戻すなら roster heavy path manual/);
+    const before = w.service.imported.length;
+    expect((await heavyPath(ctx, 'service'))[0]).toContain('切り替えの続きを済ませた');
+    expect(w.service.manual).toBe(false);
+    // 続きは外すだけで、記録を入れ直さない。
+    expect(w.service.imported).toHaveLength(before);
+  });
+
+  test('印が無いのにサービスが判じている時は、path manual が「手の道の間」に戻すだけをする（host の記録は替えない）', async () => {
+    const w = world();
+    writeMark(w.base, { url: URL, since: NOW, by: 'devops' });
+    givePermit(w.base, ask, w.now);
+    w.service.manual = false;
+    w.service.permits = [permitWire];
+    expect((await heavyPath(w.ctx, undefined)).at(-1)).toMatch(/^⚠ 食い違い: host の印は手の道なのに、サービスは判じている.*roster heavy path manual でサービスを「手の道の間」に戻す/);
+    const rows = w.rows();
+    expect((await heavyPath(w.ctx, 'manual'))[0]).toContain('を「手の道の間」に戻した');
+    expect(w.service.manual).toBe(true);
+    expect(w.rows()).toEqual(rows);
+    expect(w.calls().filter(c => c === 'GET /records')).toEqual([]);
+    expect((await heavyPath(w.ctx, 'manual'))[0]).toContain('もう手の道です（印が無く、サービスも「手の道の間」');
+  });
+});
+
 describe('roster heavy path manual（サービスの道 → 手の道）', () => {
   test('サービスを「手の道の間」にしてから記録を出し、host の割り当てを置き換えて、印を外す', async () => {
     const w = world();
