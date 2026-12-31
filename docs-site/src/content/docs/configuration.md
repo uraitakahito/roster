@@ -271,7 +271,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 
 ### メンバーに渡す MCP の server（`mcp`）
 
-TPM メンバーと、roster が起こすメンバー全てに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、メンバーから読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster がメンバーを起こすたびに、合わせた設定から渡す。
+TPM メンバーと、roster が起こす全てのメンバーに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、メンバーから読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster がメンバーを起こすたびに、合わせた設定から渡す。
 
 ```jsonc
 {

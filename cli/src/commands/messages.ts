@@ -965,7 +965,7 @@ export function assertSettled(ctx: Context, role: RoleRecord, command: 'dismiss'
   const names = [...briefs.map(b => `${briefName(b.url)}（${b.url}）`), ...late.map(l => `${what(l)}【${l.heading}】（${l.at} に送った。id ${l.id}）`)];
   if (choice !== undefined) {
     if (names.length === 0) throw new TpmError(`${role.key} のメンバーに、済んでいない物はありません。--${choice} を付けずに打ってください`);
-    const shown = names.length <= SETTLE_NAMES_MAX ? names.join('・') : `${names.slice(0, SETTLE_NAMES_MAX).join('・')}・ほか ${names.length - SETTLE_NAMES_MAX} 件（全てで ${names.length} 件）`;
+    const shown = names.length <= SETTLE_NAMES_MAX ? names.join('・') : `${names.slice(0, SETTLE_NAMES_MAX).join('・')}・ほか ${names.length - SETTLE_NAMES_MAX} 件（合わせて ${names.length} 件）`;
     return choice === 'supersede' ? `取り消す: ${shown}` : `${shown}を済ませてから、これをする`;
   }
   if (unseen.length === 0 && briefs.length === 0) return undefined;

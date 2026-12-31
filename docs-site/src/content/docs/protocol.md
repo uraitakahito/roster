@@ -7,6 +7,8 @@ description: 決まりは protocol.md と roster の CLI に分けてある。�
 
 CEO の前の名は Product Manager（PM）。2026-12-25 の名の替え（t-pdu8 の C2）より前のメッセージ・記録・ページには、前の名と前の値（見出しの名 `ask-pm`・待ちの種類 `pm`・状態の字 `回答待ち(PM)`・台帳の源と tag `pm-hand`・手続きの値 `pm`・`pm-only`）が残る。`roster` は前の値を今の値に寄せて読み、前の名の命令と旗（`ask pm`・`wait pm`・`--pm` など）も、help に出さずに今の名と同じに動かす（打つと 1 行で今の名を出す）。
 
+全てを指す語は「全て」と書く。前の字は「みな」（2026-12-31 の AI-133 まで。CEO の答え。それまでのメッセージ・記録・ページには前の字が残る。倣わない）。「みなす」など別の語はそのまま。
+
 - **`protocol.md`**（`skill-sets/core/.claude/skills/_shared/protocol.md`）: いつ・なぜ知らせるか、どの命令を打つか。どのメンバーもこれを読む。
 - **`roster` の CLI**（`cli/src/`）: 見出しの表・メッセージの書式・課題への記録・状態の字・名簿。メンバーは `roster` の命令を打ち、命令が道具（hc・herdr-app・acli・gh）を動かす。
 

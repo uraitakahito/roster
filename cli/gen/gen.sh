@@ -179,7 +179,7 @@ for base in $repos; do
 done
 # fetch_first <出す file> <置き場の中の path> <上限の秒> [curl の旗…]: 取り先の並びを順に試す（hexascope の ci/gen.sh と同じ）。
 # 取れたら、取れた host を fetched_host に置いて 0 を返す。404・送り直しの後も 429・5xx・時間切れなら、host と code の行を出して
-# 次の取り先へ進む。みな落ちたら、最後に答えた host と code を fetch_where に置いて 1 を返す。
+# 次の取り先へ進む。全て落ちたら、最後に答えた host と code を fetch_where に置いて 1 を返す。
 # 1 回の要求は上限の秒で切り、送り直しも上限の秒の内で止める（--retry-max-time）。答えない置き場で長く止まらないため。
 # 404（ミラーにまだ写っていない）のほかで落ちた取り先は、この run の間はもう聞かない。
 skipped_repos=" "

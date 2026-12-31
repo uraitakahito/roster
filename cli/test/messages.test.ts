@@ -956,9 +956,9 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     for (const n of [2, 3, 4, 5, 6]) await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(n), wait: 0, after: true });
     expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(6)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}を済ませてから、これをする`);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(7), wait: 0, after: true });
-    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(7)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 1 件（全てで 6 件）を済ませてから、これをする`);
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(7)} brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 1 件（合わせて 6 件）を済ませてから、これをする`);
     await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: b(8), wait: 0, supersede: true });
-    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(8)} 取り消す: brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 2 件（全てで 7 件）`);
+    expect(texts(w, 'file:1').at(-1)).toBe(`【brief】${b(8)} 取り消す: brief-1（${BRIEF}）・${[2, 3, 4, 5].map(n => `brief-${n}（${b(n)}）`).join('・')}・ほか 2 件（合わせて 7 件）`);
   });
 
   test('最初の依頼書（roster hello で受けた物）も、【done】が無ければ dismiss は止まり、あれば通る', async () => {
