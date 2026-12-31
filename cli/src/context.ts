@@ -6,6 +6,7 @@ import type { CastlistClient } from '../gen/castlist-client/dist-types/index.js'
 import type { FourKeysClient } from '../gen/four-keys-client/dist-types/index.js';
 import type { LocalIssuesClient } from '../gen/local-issues-client/dist-types/index.js';
 import type { MessageRecordsClient } from '../gen/message-records-client/dist-types/index.js';
+import type { ResourceSchedulerClient } from '../gen/resource-scheduler-client/dist-types/index.js';
 import { castlistClient } from './castlist.ts';
 import { artifactShelfClient, messageRecordsClient } from './commands/store.ts';
 import { composeSkillSets, type RolesConfig } from './config.ts';
@@ -13,6 +14,7 @@ import { composeWithOrg } from './org-infra.ts';
 import { settleConfigFolders } from './config-folders.ts';
 import { fourKeysClient } from './four-keys.ts';
 import { localIssuesClient } from './local-issues.ts';
+import { resourceSchedulerClient } from './resource-scheduler.ts';
 import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
 import { realProcs, type Procs } from './mail.ts';
@@ -45,6 +47,8 @@ export interface Clients {
   fourKeys: (url: string) => FourKeysClient
   /** local-issues の URL から、生成した local-issues の client を作る（local-issues.ts の localIssuesClient）。 */
   localIssues: (url: string) => LocalIssuesClient
+  /** resource-scheduler の URL から、生成した resource-scheduler の client を作る（resource-scheduler.ts の resourceSchedulerClient）。 */
+  resourceScheduler: (url: string) => ResourceSchedulerClient
 }
 
 /** 命令が動くときの周り。命令は全てこれを受け取り、試験では偽物の道具を入れて組む。 */
@@ -144,7 +148,7 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
     herdr: both(new HerdrTransport(exec, env)),
     ...(config.transport === 'file' ? { file: both(new FileTransport(state, envOf(env, 'ADDRESS') || 'file:tpm')) } : {}),
   }, LAUNCH_HEAD[config.transport]);
-  const clients: Clients = { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url), localIssues: url => localIssuesClient(url) };
+  const clients: Clients = { castlist: url => castlistClient(url), artifactShelf: url => artifactShelfClient(url), messageRecords: url => messageRecordsClient(url), fourKeys: url => fourKeysClient(url), localIssues: url => localIssuesClient(url), resourceScheduler: url => resourceSchedulerClient(url) };
   // 課題管理への書き込みは tracker.jsonl に残す。
   const tracker = trackerOf({ config, exec, env, state, clients });
   let room: Promise<Mailroom> | undefined;

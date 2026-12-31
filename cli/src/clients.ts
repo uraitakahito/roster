@@ -8,6 +8,7 @@ import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import type * as FourKeys from '../gen/four-keys-client/dist-types/index.js';
 import type * as LocalIssues from '../gen/local-issues-client/dist-types/index.js';
 import type * as MessageRecords from '../gen/message-records-client/dist-types/index.js';
+import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { ASK_LANGUAGE } from './env.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -27,6 +28,9 @@ export const fourKeysApi = (): typeof FourKeys => load('../gen/four-keys-client/
 
 /** 生成した local-issues の client の module。初めて呼んだ時に読む。 */
 export const localIssuesApi = (): typeof LocalIssues => load('../gen/local-issues-client/dist-cjs/index.js') as typeof LocalIssues;
+
+/** 生成した resource-scheduler の client の module。初めて呼んだ時に読む。 */
+export const resourceSchedulerApi = (): typeof ResourceScheduler => load('../gen/resource-scheduler-client/dist-cjs/index.js') as typeof ResourceScheduler;
 
 /** 生成した client を作る時に、必ず書く欄（clientConfig）。 */
 export interface ClientConfig {
