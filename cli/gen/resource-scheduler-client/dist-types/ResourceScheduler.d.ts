@@ -9,8 +9,10 @@ import { type GetLinesCommandInput, type GetLinesCommandOutput } from "./command
 import { type GetManualCommandInput, type GetManualCommandOutput } from "./commands/GetManualCommand";
 import { type GetScopeCommandInput, type GetScopeCommandOutput } from "./commands/GetScopeCommand";
 import { type GetStateCommandInput, type GetStateCommandOutput } from "./commands/GetStateCommand";
+import { type ImportHandAsksCommandInput, type ImportHandAsksCommandOutput } from "./commands/ImportHandAsksCommand";
 import { type ImportRecordsCommandInput, type ImportRecordsCommandOutput } from "./commands/ImportRecordsCommand";
 import { type ListAsksCommandInput, type ListAsksCommandOutput } from "./commands/ListAsksCommand";
+import { type ListHistoryCommandInput, type ListHistoryCommandOutput } from "./commands/ListHistoryCommand";
 import { type ListNoticesCommandInput, type ListNoticesCommandOutput } from "./commands/ListNoticesCommand";
 import { type ListPermitsCommandInput, type ListPermitsCommandOutput } from "./commands/ListPermitsCommand";
 import { type ListRunsCommandInput, type ListRunsCommandOutput } from "./commands/ListRunsCommand";
@@ -18,6 +20,7 @@ import { type PlacePermitCommandInput, type PlacePermitCommandOutput } from "./c
 import { type PutLinesCommandInput, type PutLinesCommandOutput } from "./commands/PutLinesCommand";
 import { type PutScopeCommandInput, type PutScopeCommandOutput } from "./commands/PutScopeCommand";
 import { type RemovePermitCommandInput, type RemovePermitCommandOutput } from "./commands/RemovePermitCommand";
+import { type ReplayHandAsksCommandInput, type ReplayHandAsksCommandOutput } from "./commands/ReplayHandAsksCommand";
 import { type SetAutoCommandInput, type SetAutoCommandOutput } from "./commands/SetAutoCommand";
 import { type SetManualCommandInput, type SetManualCommandOutput } from "./commands/SetManualCommand";
 import { type TakeNoticeCommandInput, type TakeNoticeCommandOutput } from "./commands/TakeNoticeCommand";
@@ -97,6 +100,12 @@ export interface ResourceScheduler {
     getState(args: GetStateCommandInput, cb: (err: any, data?: GetStateCommandOutput) => void): void;
     getState(args: GetStateCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: GetStateCommandOutput) => void): void;
     /**
+     * @see {@link ImportHandAsksCommand}
+     */
+    importHandAsks(args: ImportHandAsksCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ImportHandAsksCommandOutput>;
+    importHandAsks(args: ImportHandAsksCommandInput, cb: (err: any, data?: ImportHandAsksCommandOutput) => void): void;
+    importHandAsks(args: ImportHandAsksCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: ImportHandAsksCommandOutput) => void): void;
+    /**
      * @see {@link ImportRecordsCommand}
      */
     importRecords(args: ImportRecordsCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ImportRecordsCommandOutput>;
@@ -109,6 +118,12 @@ export interface ResourceScheduler {
     listAsks(args: ListAsksCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ListAsksCommandOutput>;
     listAsks(args: ListAsksCommandInput, cb: (err: any, data?: ListAsksCommandOutput) => void): void;
     listAsks(args: ListAsksCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: ListAsksCommandOutput) => void): void;
+    /**
+     * @see {@link ListHistoryCommand}
+     */
+    listHistory(args: ListHistoryCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ListHistoryCommandOutput>;
+    listHistory(args: ListHistoryCommandInput, cb: (err: any, data?: ListHistoryCommandOutput) => void): void;
+    listHistory(args: ListHistoryCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: ListHistoryCommandOutput) => void): void;
     /**
      * @see {@link ListNoticesCommand}
      */
@@ -154,6 +169,12 @@ export interface ResourceScheduler {
     removePermit(args: RemovePermitCommandInput, options?: ResourceSchedulerRequestOptions): Promise<RemovePermitCommandOutput>;
     removePermit(args: RemovePermitCommandInput, cb: (err: any, data?: RemovePermitCommandOutput) => void): void;
     removePermit(args: RemovePermitCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: RemovePermitCommandOutput) => void): void;
+    /**
+     * @see {@link ReplayHandAsksCommand}
+     */
+    replayHandAsks(args: ReplayHandAsksCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ReplayHandAsksCommandOutput>;
+    replayHandAsks(args: ReplayHandAsksCommandInput, cb: (err: any, data?: ReplayHandAsksCommandOutput) => void): void;
+    replayHandAsks(args: ReplayHandAsksCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: ReplayHandAsksCommandOutput) => void): void;
     /**
      * @see {@link SetAutoCommand}
      */

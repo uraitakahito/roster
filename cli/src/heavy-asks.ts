@@ -98,11 +98,22 @@ export function readAsks(dir: string): Asks {
   return out;
 }
 
+/** この process が行を足した記録の folder（命令の終わりに、写しを送る。heavy-asks-mirror.ts）。 */
+const asked = new Set<string>();
+
+/** この process が行を足した記録の folder を取り出す（取り出した分は空にする）。 */
+export function takeAsked(): string[] {
+  const dirs = [...asked];
+  asked.clear();
+  return dirs;
+}
+
 /** 1 行を足す。書けなくても投げない（測りの記録で、命令を落とさない）。 */
 function append(dir: string, row: AskLine | AnswerLine): void {
   try {
     mkdirSync(dir, { recursive: true });
     appendFileSync(join(dir, ASKS_FILE), `${JSON.stringify(row)}\n`);
+    asked.add(dir);
   }
   catch {
     // 書けない時は残さない。

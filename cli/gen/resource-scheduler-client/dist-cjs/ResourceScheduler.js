@@ -13,8 +13,10 @@ const GetLinesCommand_1 = require("./commands/GetLinesCommand");
 const GetManualCommand_1 = require("./commands/GetManualCommand");
 const GetScopeCommand_1 = require("./commands/GetScopeCommand");
 const GetStateCommand_1 = require("./commands/GetStateCommand");
+const ImportHandAsksCommand_1 = require("./commands/ImportHandAsksCommand");
 const ImportRecordsCommand_1 = require("./commands/ImportRecordsCommand");
 const ListAsksCommand_1 = require("./commands/ListAsksCommand");
+const ListHistoryCommand_1 = require("./commands/ListHistoryCommand");
 const ListNoticesCommand_1 = require("./commands/ListNoticesCommand");
 const ListPermitsCommand_1 = require("./commands/ListPermitsCommand");
 const ListRunsCommand_1 = require("./commands/ListRunsCommand");
@@ -22,6 +24,7 @@ const PlacePermitCommand_1 = require("./commands/PlacePermitCommand");
 const PutLinesCommand_1 = require("./commands/PutLinesCommand");
 const PutScopeCommand_1 = require("./commands/PutScopeCommand");
 const RemovePermitCommand_1 = require("./commands/RemovePermitCommand");
+const ReplayHandAsksCommand_1 = require("./commands/ReplayHandAsksCommand");
 const SetAutoCommand_1 = require("./commands/SetAutoCommand");
 const SetManualCommand_1 = require("./commands/SetManualCommand");
 const TakeNoticeCommand_1 = require("./commands/TakeNoticeCommand");
@@ -38,8 +41,10 @@ const commands = {
     GetManualCommand: GetManualCommand_1.GetManualCommand,
     GetScopeCommand: GetScopeCommand_1.GetScopeCommand,
     GetStateCommand: GetStateCommand_1.GetStateCommand,
+    ImportHandAsksCommand: ImportHandAsksCommand_1.ImportHandAsksCommand,
     ImportRecordsCommand: ImportRecordsCommand_1.ImportRecordsCommand,
     ListAsksCommand: ListAsksCommand_1.ListAsksCommand,
+    ListHistoryCommand: ListHistoryCommand_1.ListHistoryCommand,
     ListNoticesCommand: ListNoticesCommand_1.ListNoticesCommand,
     ListPermitsCommand: ListPermitsCommand_1.ListPermitsCommand,
     ListRunsCommand: ListRunsCommand_1.ListRunsCommand,
@@ -47,6 +52,7 @@ const commands = {
     PutLinesCommand: PutLinesCommand_1.PutLinesCommand,
     PutScopeCommand: PutScopeCommand_1.PutScopeCommand,
     RemovePermitCommand: RemovePermitCommand_1.RemovePermitCommand,
+    ReplayHandAsksCommand: ReplayHandAsksCommand_1.ReplayHandAsksCommand,
     SetAutoCommand: SetAutoCommand_1.SetAutoCommand,
     SetManualCommand: SetManualCommand_1.SetManualCommand,
     TakeNoticeCommand: TakeNoticeCommand_1.TakeNoticeCommand,

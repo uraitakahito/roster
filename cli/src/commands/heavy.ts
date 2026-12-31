@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, permitStarted, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
 import { permitShape, recordAnswer } from '../heavy-asks.ts';
+import { ASKS_FLUSH_MS, type AsksSend, asksSend, flushAsks } from '../heavy-asks-mirror.ts';
 import { type HoldProcs, holdOf, overCap, overCapRow, runningIn } from '../heavy-hold.ts';
 import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, outboxNames, refusedCount } from '../heavy-mirror.ts';
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
@@ -228,13 +229,22 @@ const FLUSH_WORDS = {
   error: '送れない（控えは残した）',
 } as const;
 
+/** 頼みと答えの写しの送りの結果の字。 */
+const ASKS_WORDS = {
+  off: '止まっている',
+  done: '終わりまで送った',
+  down: 'サービスが応えない（次に送る）',
+  time: '長さの上限で残した（次に送る）',
+  error: '送れない（次に送る）',
+} as const;
+
 /**
  * 写しの送り（割り当てと流した回の記録の写しを、resource-scheduler へ送る。AI-130 の段 6）の印を置く・外す・今を見る
  * （`roster heavy mirror [on|off] [--url <URL>]`）。on・off は DevOps Engineer メンバーだけが打てる（判じる道を持つのがそのメンバーなので）。
  * 後ろに何も書かなければ、誰でも打てる: 控えを送ってから、送りの今（送った数・断られた数・残り）を出す。
  * 正は今の file のままで、写しを送っても割り当ての判じは変わらない。
  */
-export async function heavyMirror(ctx: Context, action: string | undefined, options: { url?: string }, send?: MirrorSend): Promise<string[]> {
+export async function heavyMirror(ctx: Context, action: string | undefined, options: { url?: string }, send?: MirrorSend, sendAsks?: AsksSend): Promise<string[]> {
   const dir = permitsDir(ctx);
   if (action === 'on') {
     requireDevops(ctx, 'roster heavy mirror on');
@@ -265,12 +275,15 @@ export async function heavyMirror(ctx: Context, action: string | undefined, opti
     return ['写しの送り: 止まっている（印が無い。始めるのは DevOps Engineer メンバーの roster heavy mirror on）', ...(left === 0 ? [] : [`控えに ${left} 件残っている`])];
   }
   const f = await flushMirror(dir, send ?? mirrorSend(url => ctx.clients.resourceScheduler(url)), FLUSH_MS, ctx.now);
+  // 頼みと答えの記録（heavy-asks.jsonl）の、まだ送っていない行も送る（控えは使わず、どこまで送ったかを覚える。heavy-asks-mirror.ts）。
+  const a = await flushAsks(dir, sendAsks ?? asksSend(url => ctx.clients.resourceScheduler(url)), ASKS_FLUSH_MS, ctx.now);
   const oldest = outboxNames(dir)[0];
   const refused = refusedCount(dir);
   return [
     `写しの送り: 動いている（${mark.url} へ。${mark.since} から。印を置いた者: ${mark.by === '' ? '?' : mark.by}）`,
     `今の送り: ${FLUSH_WORDS[f.state]}${f.reason === undefined ? '' : `（${f.reason}）`}。送った ${f.sent} 件・断られた ${f.refused} 件・残り ${f.left} 件`,
     ...(oldest === undefined ? [] : [`いちばん古い控え: ${new Date(Number(oldest.slice(0, 13))).toISOString()}`]),
+    `頼みと答えの写し: ${ASKS_WORDS[a.state]}${a.reason === undefined ? '' : `（${a.reason}）`}。送った ${a.sent} 行・断られた ${a.refused} 行・残り ${a.left} byte`,
     `断られた物（サービスが形で断り、控えから外した物）: ${refused} 件${refused === 0 ? '' : `（${join(dir, MIRROR_REFUSED)}）`}`,
   ];
 }
