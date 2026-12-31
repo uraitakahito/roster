@@ -324,7 +324,7 @@ describe('役割ごとの手（handOf）', () => {
     const s = await stage(BEFORE);
     const base = requireRole(s.tpm, 'AI-8');
     const as = (more: Partial<RoleRecord>): RoleRecord => ({ ...base, ...more });
-    expect(handOf(s.tpm, as({ key: 'director', role: 'director' }))).toContain('CEO に伝える（組織の上の行は、CEO が roster start で起こし直し');
+    expect(handOf(s.tpm, as({ key: 'director', role: 'director', boss: 'ceo' }))).toContain('CEO に伝える（組織の上の行は、CEO が roster start で起こし直し');
     expect(handOf(s.tpm, as({ key: 'tpm/ai', role: 'tpm', boss: 'director', team: '/teams/ai' }))).toBe('CEO に伝え、Director が居場所を確かめる（居場所が消えていれば、Director が roster assign tpm/ai --role tpm --cwd /teams/ai で起こし直し。課題の命令では替えない）');
     expect(handOf(s.tpm, as({ key: 'audit', role: 'auditor' }))).toContain('CEO の roster audit start');
     expect(handOf(s.tpm, as({ key: 'AI-8.web', role: 'software-engineer', subject: 'AI-8' }))).toContain('課題の Tech Lead メンバーに伝える（roster notify AI-8');
