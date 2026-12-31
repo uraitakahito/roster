@@ -45,7 +45,7 @@ import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, 
 import { groupMembers } from './heavy-group.ts';
 import { assertNotSharedKey, assign, close, newKey, roles, type AssignOptions, type KeyOptions } from './commands/tpm-side.ts';
 import { push, PUSH_EXIT } from './commands/push.ts';
-import { outboundTagGate, pushOutbound } from './outbound.ts';
+import { outboundTagGate } from './outbound.ts';
 import { allowSet, ownerNames, ownerStatus } from './commands/task-owner.ts';
 import { type AddOptions, type ListOptions, type PairOptions, taskAdd, taskLink, taskList, taskLower, taskPair, taskRaise, taskRefresh, taskShow, taskStatus, taskUnlink } from './commands/task.ts';
 import { findPushFlaky } from './commands/flaky.ts';
@@ -57,6 +57,7 @@ import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
 import { exec } from './exec.ts';
+import { pushGate } from './signature.ts';
 import { readStdinSync } from './stdin.ts';
 import { commandOf, writeLabel, writeOf, type Verdict } from './guard.ts';
 import { recordUnreadableGuardStop } from './evidence.ts';
@@ -311,8 +312,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .action(async (options: { tag?: string, forceWithLease?: boolean, checks?: string | boolean }) => {
       const noChecks = typeof options.checks === 'string' ? options.checks : undefined;
       const ctx = createContext();
-      // push する commit の文と差分を、ローカルの課題に照らす（outbound.ts。AI-119 段 5。tag は main に在る commit なので当てない）。
-      const outbound = options.tag === undefined ? await pushOutbound(ctx, process.cwd()) : await outboundTagGate(ctx, process.cwd(), options.tag);
+      // push する commit の文と差分を、ローカルの課題に照らし、公開の repo なら commit の文の署名も当てる（outbound.ts。AI-119 段 5・signature.ts。local-36。tag は main に在る commit なので当てない）。
+      const outbound = options.tag === undefined ? await pushGate(ctx, process.cwd()) : await outboundTagGate(ctx, process.cwd(), options.tag);
       const r = push(ctx, { cwd: process.cwd(), ...(options.tag === undefined ? {} : { tag: options.tag }), ...(options.forceWithLease === true ? { forceWithLease: true } : {}), ...(noChecks === undefined ? {} : { noChecks }), ...(outbound === undefined ? {} : { outbound }) });
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);

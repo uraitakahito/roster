@@ -17,7 +17,6 @@ import { externalHead, outNameOf } from './out-name.ts';
 import { readRole } from './roster.ts';
 import { keyOf } from './self.ts';
 import { splitCommands } from './shell.ts';
-import { pushSignature } from './signature.ts';
 
 /** 外へ出す命令 1 つ。 */
 export interface OutboundCall {
@@ -78,6 +77,12 @@ function ghRepo(words: readonly string[]): string | undefined {
   return undefined;
 }
 
+/** gh の引数の、GitHub の PR・Issue・release の URL の `owner/repo`（URL でなければ undefined）。 */
+function urlRepo(word: string): string | undefined {
+  const m = /^https?:\/\/github\.com\/([A-Za-z0-9_-]{1,39}\/[A-Za-z0-9._-]{1,100})\/(?:pull|issues|releases)(?:\/|$)/.exec(word);
+  return m?.[1];
+}
+
 /** `owner/repo`（GitHub の URL・`HOST/owner/repo` の形も）を小文字の `owner/repo` にする。読めなければ undefined。 */
 export function repoOf(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
@@ -105,7 +110,19 @@ function stdinFiles(command: string, cwd: string): string[] {
  * withPush は、素の git push も読むか（役割の無い session だけ。メンバーの素の push は guard.ts が先に止める）。
  */
 export function outboundCalls(command: string, cwd: string, withPush: boolean): OutboundCall[] {
-  const calls: OutboundCall[] = [];
+  return readCalls(command, cwd, withPush).map(r => r.call);
+}
+
+/** 外へ出す命令 1 つと、その命令の語（引用を外した形）と、本文を標準入力から読むか（signature.ts が、命令ごとの字を当てるのに使う）。 */
+export interface ReadCall {
+  call: OutboundCall
+  words: string[]
+  stdin: boolean
+}
+
+/** outboundCalls の、命令ごとの語と標準入力の読みも返す形。 */
+export function readCalls(command: string, cwd: string, withPush: boolean): ReadCall[] {
+  const calls: ReadCall[] = [];
   let here = cwd;
   for (const words of splitCommands(command)) {
     const head = (words[0] ?? '').split('/').at(-1) ?? '';
@@ -118,13 +135,13 @@ export function outboundCalls(command: string, cwd: string, withPush: boolean): 
     const j = words.findIndex(w => ['gh', 'git'].includes(w.split('/').at(-1) ?? ''));
     if (j === -1) continue;
     const rest = words.slice(j);
-    const call = (rest[0] ?? '').split('/').at(-1) === 'gh' ? ghCall(['gh', ...rest.slice(1)], here, command) : gitCall(['git', ...rest.slice(1)], here, withPush);
-    if (call !== undefined) calls.push(call);
+    const read = (rest[0] ?? '').split('/').at(-1) === 'gh' ? ghCall(['gh', ...rest.slice(1)], here, command) : gitCall(['git', ...rest.slice(1)], here, withPush);
+    if (read !== undefined) calls.push({ ...read, words: rest });
   }
   return calls;
 }
 
-function ghCall(words: string[], cwd: string, command: string): OutboundCall | undefined {
+function ghCall(words: string[], cwd: string, command: string): { call: OutboundCall, stdin: boolean } | undefined {
   const gh = ghWords(words);
   const repo = ghRepo(words);
   const at = (f: string): string => (isAbsolute(f) ? f : join(cwd, f));
@@ -140,7 +157,8 @@ function ghCall(words: string[], cwd: string, command: string): OutboundCall | u
       else if (a === '-') stdin = true;
       else if (!a.startsWith('-') && a !== '' && verb === 'gh gist create') files.push(at(a));
     }
-    return { kind: 'gist', cwd, files: [...files, ...(stdin || verb === 'gh gist edit' ? stdinFiles(command, cwd) : [])] };
+    const fromStdin = stdin || verb === 'gh gist edit';
+    return { call: { kind: 'gist', cwd, files: [...files, ...(fromStdin ? stdinFiles(command, cwd) : [])] }, stdin: fromStdin };
   }
   if (OUT_SENDS.test(verb)) {
     const files: string[] = [];
@@ -159,7 +177,9 @@ function ghCall(words: string[], cwd: string, command: string): OutboundCall | u
         else files.push(at(joined[1]));
       }
     }
-    return { kind: 'send', cwd, files: [...files, ...(stdin ? stdinFiles(command, cwd) : [])], ...(repo === undefined ? {} : { repo }) };
+    // 的は -R、無ければ引数の PR・Issue・release の URL の repo（`gh pr edit https://github.com/o/r/pull/12`。local-36 の review-1 の指摘 1）。
+    const target = repo ?? gh.slice(3).map(urlRepo).find(r => r !== undefined);
+    return { call: { kind: 'send', cwd, files: [...files, ...(stdin ? stdinFiles(command, cwd) : [])], ...(target === undefined ? {} : { repo: target }) }, stdin };
   }
   if (gh[1] === 'api' && apiWrites(gh.slice(2))) {
     const args = gh.slice(2);
@@ -182,11 +202,11 @@ function ghCall(words: string[], cwd: string, command: string): OutboundCall | u
     }
     const all = [...files, ...(stdin ? stdinFiles(command, cwd) : [])];
     const path = apiPath(args)?.replace(API_HOST, '').replace(/^\//, '');
-    if (path === 'graphql') return { kind: 'anywhere', cwd, files: all };
-    if (path !== undefined && /^gists(?:\/|$)/.test(path)) return { kind: 'gist', cwd, files: all };
+    if (path === 'graphql') return { call: { kind: 'anywhere', cwd, files: all }, stdin };
+    if (path !== undefined && /^gists(?:\/|$)/.test(path)) return { call: { kind: 'gist', cwd, files: all }, stdin };
     const named = path === undefined ? undefined : /^repos\/([^/]+\/[^/?]+)/.exec(path)?.[1];
     const target = named ?? repo;
-    return { kind: 'send', cwd, files: all, ...(target === undefined ? {} : { repo: target }) };
+    return { call: { kind: 'send', cwd, files: all, ...(target === undefined ? {} : { repo: target }) }, stdin };
   }
   return undefined;
 }
@@ -212,7 +232,7 @@ function apiWrites(args: readonly string[]): boolean {
   return !named && args.some(a => /^(?:--field=|--raw-field=|--input=|-F.|-f.)/.test(a));
 }
 
-function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall | undefined {
+function gitCall(words: string[], cwd: string, withPush: boolean): { call: OutboundCall, stdin: boolean } | undefined {
   // git の前の旗（値を取る物は値も）を飛ばしながら、-C <dir> をみな当てる（git -c k=v -C dir commit も）。
   let dir = cwd;
   for (let i = 1; i < words.length && (words[i] ?? '').startsWith('-'); i++) {
@@ -238,7 +258,7 @@ function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall 
         named(after === '' ? (sub.args[++i] ?? '') : after);
       }
     }
-    return { kind: 'commit', cwd: dir, files: [...files, ...(stdin ? stdinFiles(words.join(' '), dir) : [])] };
+    return { call: { kind: 'commit', cwd: dir, files: [...files, ...(stdin ? stdinFiles(words.join(' '), dir) : [])] }, stdin };
   }
   if (withPush && sub?.name === 'push') {
     // 始めの旗でない語が remote（名か URL）。URL なら、その repo を的にする。名なら、その remote の URL を引く（outboundGuard）。
@@ -255,9 +275,9 @@ function gitCall(words: string[], cwd: string, withPush: boolean): OutboundCall 
     }
     if (remote !== undefined && REMOTE_URL.test(remote)) {
       const repo = repoOf(remote);
-      return { kind: 'push', cwd: dir, files: [], ...(repo === undefined ? {} : { repo }) };
+      return { call: { kind: 'push', cwd: dir, files: [], ...(repo === undefined ? {} : { repo }) }, stdin: false };
     }
-    return { kind: 'push', cwd: dir, files: [], ...(remote === undefined ? {} : { remote }) };
+    return { call: { kind: 'push', cwd: dir, files: [], ...(remote === undefined ? {} : { remote }) }, stdin: false };
   }
   return undefined;
 }
@@ -551,10 +571,9 @@ export async function pushOutbound(ctx: Pick<Context, 'env' | 'clients' | 'exec'
   const root = line(['rev-parse', '--show-toplevel'], cwd);
   const sha = root === undefined ? undefined : line(['rev-parse', '--verify', '--quiet', 'HEAD'], root);
   if (root === undefined || sha === undefined) return undefined;
-  const outbound = await outboundPush(ctx, root, sha);
+  const refusal = await outboundPush(ctx, root, sha);
+  if (refusal === undefined) return { sha };
   // 個人の課題の番号の branch なら、守りの訳の前に、外へ書く名で作り直す手を出す（t-ga44）。
-  const hint = outbound === undefined ? undefined : localBranchHint(ctx, root);
-  // 公開の repo へ出す commit の文の署名（signature.ts。local-36）。
-  const refusals = [hint === undefined ? outbound : `${hint}。${outbound}`, pushSignature(ctx, root, sha)].filter(r => r !== undefined);
-  return refusals.length === 0 ? { sha } : { sha, refusal: refusals.join('。') };
+  const hint = localBranchHint(ctx, root);
+  return { sha, refusal: hint === undefined ? refusal : `${hint}。${refusal}` };
 }
