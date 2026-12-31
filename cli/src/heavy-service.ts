@@ -92,7 +92,7 @@ export function permitOf(p: ResourceScheduler.Permit): Permit {
 }
 
 /** 1 つの操作を呼ぶ。応えなければ聞き直し、長さを過ぎたら断る。retried は、答えの届かなかった呼びが前に在ったか。 */
-async function call<O>(url: string, deps: ServiceDeps, what: string, send: (client: ResourceScheduler.ResourceSchedulerClient, options: { abortSignal: AbortSignal }) => Promise<O>): Promise<{ out: O, retried: boolean }> {
+export async function call<O>(url: string, deps: ServiceDeps, what: string, send: (client: ResourceScheduler.ResourceSchedulerClient, options: { abortSignal: AbortSignal }) => Promise<O>): Promise<{ out: O, retried: boolean }> {
   const began = deps.clock();
   let retried = false;
   for (;;) {
@@ -184,7 +184,7 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
     permits: () => permits(() => new Date(deps.clock())),
     // 流した回は、host の控えから読む（サービスが始めてよいと答えた回の行も、host に書いてある）。
     runs: () => Promise.resolve(host.readRuns()),
-    place: async (ask, now, load) => {
+    place: async (ask, now, load, _held, askId) => {
       await flush();
       const firstAsked = now().getTime();
       const load1 = load?.();
@@ -201,6 +201,7 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
         ...(ask.runs === undefined ? {} : { runs: ask.runs }),
         ...(ask.per30 === undefined ? {} : { per30: ask.per30 }),
         ...(load1 === undefined ? {} : { load1 }),
+        ...(askId === undefined ? {} : { askId }),
         lines: schedulerLines(),
         by: BY,
       }), options));

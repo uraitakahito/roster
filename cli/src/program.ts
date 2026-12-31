@@ -40,6 +40,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
+import { heavyAsks, heavyAuto, heavyScope, type ScopeOptions } from './commands/heavy-queue.ts';
 import { heavyPath } from './commands/heavy-path.ts';
 import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyReturn, heavyRuns } from './commands/heavy.ts';
 import { LOAD_LIMIT } from './heavy.ts';
@@ -416,7 +417,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
-    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }) => {
+    .option('--ask <id>', 'サービスの道の間: 判じを待つ頼み（roster heavy asks の id）を名指して割り当てる（置けたら、頼みは列から外れる。書かなくても、その Key の判じを待つ頼みが 1 つだけなら命令が名指す）')
+    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string }) => {
       const r = await heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;
@@ -445,6 +447,17 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('return').description('流すメンバーが、自分の CPU の割り当てを返す（早く終えた時・使わない時。自分の Key の割り当てだけ。内の回が流れている間は返せない）')
     .option('--from <始まり>', '返す割り当ての始まり（UTC。無ければ、始まった割り当てが 1 つの時にそれを返す。始まる前の割り当てを返す時は必ず書く）')
     .action(async (options: { from?: string }) => print(await heavyReturn(createContext(), options)));
+  heavy.command('asks').description('サービスの道の間: resource-scheduler の頼みの列で待つ頼み（頼んだ順。DevOps の判じを待つ頼みも）を、id・Key・何を・訳つきで出す（読むだけ。誰でも打てる）').action(async () => print(await heavyAsks(createContext())));
+  heavy.command('scope [action]').description('サービスの道の間: 自動で割り当ててよい頼みの形（範囲）と、自動を効かせているかを見る（何も書かない。誰でも打てる）。set は、書いた欄だけを替えて範囲を置く（DevOps Engineer メンバーだけ）')
+    .option('--kinds <種>', 'set の時: 自動で割り当ててよい種（cargo・vitest・playwright を , で並べる）')
+    .option('--max-minutes <分>', 'set の時: 1 つの割り当ての長さの上限（分）')
+    .option('--max-runs <回>', 'set の時: 割り当ての内の回数の上限')
+    .option('--max-per30 <回>', 'set の時: 30 分の内の回数の上限')
+    .option('--load-below <load>', 'set の時: 割り当てる時の 1 分の load の線（これ以上なら割り当てない）')
+    .option('--poll-seconds <秒>', 'set の時: 列で待つ頼みが聞き直す間隔の上限（秒。来なければ列から外す）')
+    .option('--keeper-wait-minutes <分>', 'set の時: 判じを待つ頼みを列に残す長さ（分）')
+    .action(async (action: string | undefined, options: ScopeOptions) => print(await heavyScope(createContext(), action, options)));
+  heavy.command('auto [action]').description('サービスの道の間: 自動の割り当てを効かせているかを見る（何も書かない。誰でも打てる）。on で戻し、off で止める（DevOps Engineer メンバーだけ。共有の環境の切り替え）').action(async (action: string | undefined) => print(await heavyAuto(createContext(), action)));
   heavy.command('mirror [action]').description('割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（on・off は DevOps Engineer メンバーだけ。何も書かなければ、控えを送ってから、送った数・断られた数・残りを出す。誰でも打てる。正は今の file のままで、割り当ての判じは変わらない）')
     .option('--url <URL>', 'on の時の resource-scheduler の URL（無ければ http://127.0.0.1:8812。同じ host の中だけ）')
     .action(async (action: string | undefined, options: { url?: string }) => print(await heavyMirror(createContext(), action, options)));

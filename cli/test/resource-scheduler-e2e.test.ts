@@ -11,12 +11,14 @@ import { describe, expect, test, vi } from 'vitest';
 import { resourceSchedulerApi } from '../src/clients.ts';
 import { heavyList, heavyPermit, heavyReturn } from '../src/commands/heavy.ts';
 import { heavyPath } from '../src/commands/heavy-path.ts';
+import { heavyAsks, heavyAuto, heavyScope } from '../src/commands/heavy-queue.ts';
 import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT, RUN_SPENT } from '../src/commands/heavy-run.ts';
 import type { Context } from '../src/context.ts';
 import { givePermit, PERMITS_FILE } from '../src/heavy.ts';
 import { beatSend, mirrorSend, mirrorSettled } from '../src/heavy-mirror.ts';
 import { writeMark } from '../src/heavy-outbox.ts';
 import { readPath } from '../src/heavy-path.ts';
+import { queueOf } from '../src/heavy-queue.ts';
 import { recordsOf } from '../src/heavy-records.ts';
 import { beginShot, endShot } from '../src/heavy-shot.ts';
 import { DEFAULT_RESOURCE_SCHEDULER_URL, resourceSchedulerClient } from '../src/resource-scheduler.ts';
@@ -30,6 +32,7 @@ const A = `e2e-a-${RUN}`;
 const B = `e2e-b-${RUN}`;
 const C = `e2e-c-${RUN}`;
 const D = `e2e-d-${RUN}`;
+const E = `e2e-e-${RUN}`;
 
 vi.setConfig({ testTimeout: PROCESS_TIMEOUT * 4 });
 
@@ -84,6 +87,9 @@ async function reset(): Promise<void> {
   const client = resourceSchedulerClient(URL_);
   await client.send(new api.SetManualCommand({ on: false, by: 'e2e' }));
   for (const run of (await client.send(new api.ListRunsCommand({}))).runs ?? []) await client.send(new api.EndRunCommand({ id: run.id, seconds: 0, status: 1, by: 'e2e' }));
+  // 頼みの列も空にし、自動を止める（前の流しが、効かせたまま落ちた時）。
+  for (const ask of (await client.send(new api.ListAsksCommand({}))).asks ?? []) await client.send(new api.WithdrawAskCommand({ id: ask.id, by: 'e2e' }));
+  await client.send(new api.SetAutoCommand({ on: false, by: 'e2e' }));
   await client.send(new api.SetManualCommand({ on: true, by: 'e2e' }));
   await client.send(new api.ImportRecordsCommand({ by: 'e2e', permits: [], runs: [], replacePermits: true }));
 }
@@ -165,6 +171,56 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       expect(await heavyRun(s.as('software-engineer', D), vitest, s.run())).toBe(RUN_SPENT);
       expect(s.lines.slice(at).join('\n')).toContain('回数を使い切った（1/1');
       expect((await heavyReturn(s.as('software-engineer', D), {})).join('\n')).toContain('返した');
+      expect(await keys()).toEqual([B]);
+
+      // 6c. 頼みの列（段 11）: 自動を止めている間の頼みは、受け持ちの判じに回る。roster heavy asks に見え、
+      // roster heavy permit は、その Key の判じを待つ頼みが 1 つなら自分で名指して置き、頼みは列から外れる。
+      const queue = queueOf(s.base, { make: s.make });
+      if (queue === undefined) throw new Error('サービスの道のはず');
+      expect((await heavyScope(s.devops, undefined))[0]).toContain('自動: 止めている');
+      const askE = { id: `ask-e-${RUN}`, key: E, project: 'ai', what: 'vitest（頼みの列）', minutes: 5, light: true, kinds: ['vitest'], runs: 2 };
+      const asked = await queue.ask(askE);
+      expect(asked.outcome).toBe('keeper');
+      expect(asked.ask?.hold).toBe('autoOff');
+      expect((await heavyAsks(s.devops)).join('\n')).toMatch(new RegExp(`- ${askE.id} \\| ai \\| ${E} .*DevOps の判じ待ち（自動を止めている）`));
+      const named = await heavyPermit(s.devops, E, { what: askE.what, minutes: 5, light: true, kind: ['vitest'], runs: '2' }, () => 3);
+      expect(named.code, named.lines.join('\n')).toBe(0);
+      expect(named.lines.join('\n')).toContain(`頼みを名指した: ${askE.id}（${E} の判じを待つ頼みが 1 つだけなので`);
+      expect(await heavyAsks(s.devops)).toEqual(['待っている頼み: 無し']);
+      // 置いた後の聞き直しは「置いた」（受け取りの印）。取り下げは、もう待っていないので効かない。
+      expect((await queue.ask(askE)).outcome).toBe('placed');
+      expect(await queue.withdraw(askE.id)).toBe(false);
+      expect((await heavyReturn(s.as('software-engineer', E), {})).join('\n')).toContain('返した');
+      // 待っていない頼みを名指すと、命令は名指さずに置く（外れていた事を 1 行出す）。
+      const gone = await heavyPermit(s.devops, E, { what: askE.what, minutes: 5, light: true, kind: ['vitest'], runs: '2', ask: askE.id }, () => 3);
+      expect(gone.code, gone.lines.join('\n')).toBe(0);
+      expect(gone.lines.join('\n')).toContain(`名指した頼み ${askE.id} は、${E} の判じを待つ頼みに無い`);
+      expect((await heavyReturn(s.as('software-engineer', E), {})).join('\n')).toContain('返した');
+
+      // 6d. 範囲を置く・自動を戻す／止める。自動を効かせると、範囲の内の頼み（軽い形・種 vitest・5 分）には、サービスが自分で割り当てを置く。
+      expect((await heavyScope(s.devops, 'set', { maxMinutes: '15' })).join('\n')).toContain('長さ 15 分まで');
+      expect((await queue.scope()).scope.maxMinutes).toBe(15);
+      await heavyScope(s.devops, 'set', { maxMinutes: '20' });
+      expect((await heavyAuto(s.devops, 'on'))[0]).toContain('自動を効かせた');
+      const askW = { ...askE, id: `ask-w-${RUN}` };
+      const auto = await queue.ask(askW);
+      expect(auto.outcome, JSON.stringify(auto.ask)).toBe('placed');
+      expect(auto.ask?.auto).toBe(true);
+      expect(auto.permit?.key).toBe(E);
+      expect(auto.permit?.light).toBe(true);
+      // 同じ id の聞き直し（受け取りの印）も「置いた」。
+      expect((await queue.ask(askW)).outcome).toBe('placed');
+      expect((await keys()).sort()).toEqual([B, E].sort());
+      expect((await heavyReturn(s.as('software-engineer', E), {})).join('\n')).toContain('返した');
+      // 範囲の外（軽い形でない）の頼みは、自動を効かせていても受け持ちの判じに回る。取り下げた後に聞くと「閉じている」。
+      const askK = { id: `ask-k-${RUN}`, key: E, project: 'ai', what: 'cargo build --release', minutes: 30 };
+      const kept = await queue.ask(askK);
+      expect(kept.outcome).toBe('keeper');
+      expect(kept.ask?.outside).toEqual(expect.arrayContaining(['notLight', 'minutes']));
+      expect((await heavyAsks(s.devops)).join('\n')).toContain('DevOps の判じ待ち（範囲の外。訳: ');
+      expect(await queue.withdraw(askK.id)).toBe(true);
+      expect((await queue.ask(askK)).outcome).toBe('closed');
+      expect((await heavyAuto(s.devops, 'off'))[0]).toContain('自動を止めた');
       expect(await keys()).toEqual([B]);
 
       // 7. 手の道へ戻す: サービスが「手の道の間」になり、サービスの割り当て（B）が host の file に置かれる。

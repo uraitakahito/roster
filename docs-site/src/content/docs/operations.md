@@ -976,6 +976,9 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 | `roster heavy drop-bad --line "<行>"` | DevOps Engineer メンバーだけが打てる。割り当ての記録の読めない行のうち、字の合う 1 つを鍵の中で消す（字は `roster heavy list` の「読めない行」から写す。行の終わりの空白は見ない。読めた割り当ては過ぎた物も残し、行は命令の形で書き直す（`permit`・`end`・`cancel` と同じ。別の名の種 `container` は `image` になる）。合う行が無ければ何も書かない。local-35） |
 | `roster heavy mirror [on\|off] [--url <URL>]` | 割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（下の「写しを resource-scheduler へ送る」）。`on`・`off` は DevOps Engineer メンバーだけが打てる。後ろに何も書かなければ誰でも打てて、控えを送ってから、送った数・断られた数・残りを出す |
 | `roster heavy path [service\|manual] [--stopped] [--records <file>]` | 割り当てと流した回を誰が判じるか（道）を見る・切り替える。何も書かなければ今を見る（誰でも）。`service`・`manual` は DevOps Engineer メンバーだけ（下の「道を切り替える」） |
+| `roster heavy asks` | サービスの道の間だけ。resource-scheduler の頼みの列で待つ頼み（頼んだ順。DevOps Engineer メンバーの判じを待つ頼みも）を、id・Key・何を・訳つきで出す（読むだけ。誰でも打てる。下の「頼みの列と自動の範囲」） |
+| `roster heavy scope [set <旗…>]` | サービスの道の間だけ。自動で割り当ててよい頼みの形（範囲）と、自動を効かせているかを見る（誰でも）。`set` は DevOps Engineer メンバーだけが打てて、書いた欄（`--kinds`・`--max-minutes`・`--max-runs`・`--max-per30`・`--load-below`・`--poll-seconds`・`--keeper-wait-minutes`）だけを替えて範囲を置く |
+| `roster heavy auto [on\|off]` | サービスの道の間だけ。自動の割り当てを効かせているかを見る（誰でも）。`on` で戻し、`off` で止める（DevOps Engineer メンバーだけ。共有の環境の切り替え） |
 | `roster heavy run -- <命令…>` | メンバーが手で流す重い命令を、メンバーの側の線に当ててから流し、記録に残す（下の「手で流す重い命令」） |
 | `roster heavy runs [--key <Key>] [--since <分>] [--slot <始まり>] [--json]` | `roster heavy run` が流した記録（と `roster push` の重い種の確かめの回。行は `push`。[push の前の確かめ](#push-の前の確かめroster-push)）を Key ごとに読む（読むだけ。誰でも打てる。既定は 60 分の内。`--slot` はその始まりの割り当ての内の回だけ） |
 | `roster heavy end <メンバーの Key> --from <始まり>` | DevOps Engineer メンバーだけが打てる。Key と始まりの両方が合う、始まった割り当ての行だけを消す（流すメンバーが早く止めた時・始めずに割り当てを返した時）。合う行が無ければ記録を書き替えず、その Key の今の行を出す |
@@ -1044,6 +1047,15 @@ CPU負荷が高い試し（負荷の試し・CPU負荷が高い build など）�
 - 鍵を持つのは、鍵の中の呼び（1 度 1.5 秒まで・3 度まで）の間で、長くても 4.5 秒（ほかの命令が鍵を待つ 5 秒より短い）。その間、ほかの命令の記録の書き込みは待つ。
 - **手の道へ（サービスが応えない時）**（`roster heavy path manual --stopped`）: container（`resource-scheduler.box`）が止まっている事を確かめてから進む（動いていれば断る。遅いだけ・網が切れただけで生きているサービスが、後から割り当てを書かないように、先に止める。止まったと読むのは、状態が `stopped` の時と、container が無い時だけで、止まりかけは断る）。旗だけで打つと、何も替えずに、打つ 3 行を出す: (1) 同じ image の使い捨ての container で volume の DB を「手の道の間」にする（`roster infra run resource-scheduler -- container run --rm -v <volume>:/data … manual on --by <名>`）、(2) 記録を出す（`(umask 077; roster infra run resource-scheduler -- … export > <file>)`。記録はメンバーの名・命令の字・worktree の path を持つので、自分だけが読める file に出す）、(3) `roster heavy path manual --stopped --records <file>`。1・2 は共有の環境の手で、持ち主の DevOps Engineer メンバーが打つ（この命令は container を起こさない。共有の volume を的にする手は、素で打つと守りが止めるので、守りと記録を通す `roster infra run` の形で出す）。2 の file は、3 の後も消さずに残す（戻す時に、切り替えた時の DB の記録と照らす控えになる）。3 は、file が「手の道の間」にした後の記録（`manual` が真）で、出した時刻（`now`）が今のサービスの道に切り替えた時刻より後・出してから 15 分の内の時だけ、その割り当てで host の記録を置き換え、印を外す（前の切り替えの時の file で、今の割り当てを置き換えない）。3 が済むまで container を起こさない（起こすと 3 は断る）。container が無い時は、打つ行を出せないので、同じ形の 2 行を自分で組んで打ち、出した file を `--records` で渡す。元にするのは DB から出した記録で、host の控えではない。container を起こし直しても、DB は「手の道の間」のまま起きるので、戻す時は `roster heavy path service`。
 - **`roster setup --check` の頭の 1 行**: サービスの道の間に `resource-scheduler.box` が止まっている・無い時は、一覧より前に「⚠ resource-scheduler … が止まっている」の 1 行を出す（その間、割り当てと、手で流す cargo・vitest などの命令が始まらない）。手の道の間は出さない。
+
+### 頼みの列と自動の範囲（roster heavy asks・scope・auto）
+
+サービスの道の間、resource-scheduler は、割り当ての頼みの列と、自動で割り当ててよい頼みの形（範囲）を持つ（AI-130 の段 11。手の道には無いので、手の道ではどの命令も「サービスの道の間だけ」と断る）。自動は、初めは止めてある。止めている間は、どの頼みも DevOps Engineer メンバーの判じに回る（今までの道）。
+
+- **列を見る**（`roster heavy asks`。誰でも）: 待っている頼みを頼んだ順に出す。行は id・project・Key・何を・長さ・形（軽い・種・回数）・待っている訳（「DevOps の判じ待ち」か「列で待つ」と、その訳）・頼んだ時刻。
+- **頼みを名指して割り当てる**（`roster heavy permit <Key> … --ask <id>`）: 判じを待つ頼みに割り当てる時は、頼みの id を名指す。置けたら、その頼みは「置いた」になり、列から外れる（名指さないと、置いた後も頼みが列に残り、30 分の後に長さで外れる）。**`--ask` を書かなくても、その Key の判じを待つ頼みが 1 つだけなら、命令が自分で名指して 1 行出す**。2 つ以上なら、名指さずに置いて、頼みを並べる。名指した id が列に無ければ（長さで外れた・取り下げられた）、名指さずに置いて 1 行出す。先の割り当て（`--start`）にも使える。今は置けない範囲の外の頼みには、空く時刻からの先の割り当てを名指して置く（先の割り当てと重なる頼みには、自動で割り当てない。範囲の外の頼みが、後から来る軽い頼みに待たされ続けないため）。
+- **範囲を見る・置く**（`roster heavy scope`・`roster heavy scope set <旗…>`）: 何も書かなければ、範囲と、自動を効かせているかを出す。`set` は、書いた欄だけを替える（ほかの欄は今の値のまま）。種は軽い割り当ての種（cargo・vitest・playwright）だけ。値の確かめは resource-scheduler もする。
+- **自動を止める・戻す**（`roster heavy auto off`・`on`）: 止めると、どの頼みも判じに回る（置いてある割り当ては、そのまま）。戻すと、範囲の内の頼みには、空いていれば resource-scheduler が軽い割り当てを置く。止めていた事だけを訳に判じ待ちだった頼みは、戻した時に列から外れる（頼んだメンバーが頼み直す）。共有の環境の切り替えなので、打つ前に Director に諮る。
 
 ### 写しを resource-scheduler へ送る（roster heavy mirror）
 

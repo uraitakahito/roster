@@ -9,6 +9,7 @@ import { readPath, refuseOnServicePath } from './heavy-path.ts';
 import { appendRun, peekRuns, readRuns, type RunEnd, type Runs, type RunStart, withRuns } from './heavy-runs.ts';
 import { realServiceDeps, type ServiceDeps, serviceRecords, type ServiceWay } from './heavy-service.ts';
 import type { Context } from './context.ts';
+import { TpmError } from './skill-sets.ts';
 
 /** 記録の folder を先に渡した形（低い関数の、初めの引数 dir を除いた形）。 */
 type OfDir<F> = F extends (dir: string, ...rest: infer R) => infer T ? (...rest: R) => T : never;
@@ -41,8 +42,11 @@ export interface HeavyRecords {
   permits(): Promise<{ permits: Permit[], bad: string[] }>
   /** 流した回を読む。 */
   runs(): Promise<Runs>
-  /** 割り当てを置く。重なりは裏が判じる（file の裏では、鍵の中で読んで判じる。load と held は file の裏の判じに使う）。 */
-  place(ask: PlaceAsk, now: () => Date, load?: () => number, held?: Held): Promise<PermitResult>
+  /**
+   * 割り当てを置く。重なりは裏が判じる（file の裏では、鍵の中で読んで判じる。load と held は file の裏の判じに使う）。
+   * askId は、サービスの頼みの列で判じを待つ頼みの id（置けたら、その頼みは「置いた」になり列から外れる。サービスの裏だけ。file の裏は断る）。
+   */
+  place(ask: PlaceAsk, now: () => Date, load?: () => number, held?: Held, askId?: string): Promise<PermitResult>
   /** Key と始まりの合う割り当てを消す。 */
   /** unsure は、サービスの裏で、答えの届かなかった呼びの後に聞き直して「消していない」と返った時（前の呼びが消したかは分からない）。 */
   remove(removal: Removal, slot: { key: string, from: number }, now: () => Date, held?: Held): Promise<{ removed: Permit[], bad: string[], unsure?: true }>
@@ -90,7 +94,10 @@ export function recordsOf(dir: string, service: Partial<ServiceDeps> = {}): Heav
     host,
     permits: async () => Promise.resolve(host.readPermits()),
     runs: async () => Promise.resolve(host.readRuns()),
-    place: async (ask, now, load, held) => Promise.resolve(givePermit(dir, ask, now, undefined, load, held)),
+    place: async (ask, now, load, held, askId) => {
+      if (askId !== undefined) throw new TpmError('頼みを名指して割り当てるのは、サービスの道の間だけです（手の道には、頼みの列が無い）');
+      return Promise.resolve(givePermit(dir, ask, now, undefined, load, held));
+    },
     remove: async (removal, slot, now, held) => Promise.resolve(removePermit(dir, removal, slot, now, undefined, held)),
     dropBad: async line => Promise.resolve(dropBadLine(dir, line)),
     begin: async (now, decide, via) => Promise.resolve(beginOnFile(dir, host, now, decide, via === 'host')),
@@ -105,7 +112,7 @@ export function recordsOf(dir: string, service: Partial<ServiceDeps> = {}): Heav
     host,
     permits: async () => back().permits(),
     runs: async () => back().runs(),
-    place: async (ask, now, load, held) => back().place(ask, now, load, held),
+    place: async (ask, now, load, held, askId) => back().place(ask, now, load, held, askId),
     remove: async (removal, slot, now, held) => back().remove(removal, slot, now, held),
     dropBad: async line => back().dropBad(line),
     begin: async (now, decide, viaService) => back().begin(now, decide, viaService),
