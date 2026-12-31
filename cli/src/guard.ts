@@ -1,5 +1,5 @@
 // guard: メンバーが使う道具を、実行の前に見て、通すか止めるかを決める（Claude Code の PreToolUse hook から呼ばれる）。
-// 止めるのは次の (1)〜(12)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
+// 止めるのは次の (1)〜(13)（ほかに、guard() が秘密の file・agent type ごとの守り・castlist・メッセージの分を見る。commands/infra.ts）。(1) project の設定（infra。直下の folder の設定の宣言も合わせる）に書いた環境に触る命令で、手続きが許さない物（「TPM に相談」は DevOps Engineer メンバーなら通す。相談は人の手順。持ち主の欄（t-sgnw）が在れば、持ち主でない project の DevOps Engineer メンバーは断る）。
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
 // (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf と message-records）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
@@ -20,16 +20,18 @@
 // (11) local-issues の口へ直に書く命令（GET のほか。役割の無い session も。AI-119 段 5）。
 // (12) AI の CLI（claude・codex。npx・pnpm dlx などで package の名で打つ形も）を shell から起こす命令（読むだけの下の命令は通す）。起こした CLI は roster の hook の外で動き、
 //     外へ出す字の守りが効かない（役割に依らず。t-24xf。guard-cli.ts）。
+// (13) Blender の起こし（roster heavy run の外では --background でも。後ろでは --background を --python などより前に書かない起こし）と、open で Blender・.blend を開く命令（どのメンバーからも。local-33。guard-blender.ts）。
 // (1) は、命令を単純な命令に分けて match の語で当てる。sh -c（前置きの後ろも）・eval・ssh・gh codespace ssh・命令の置き換え（引用しない here-document の本文の中の物も）に渡す字は、
 //     命令として開いて同じく語で当てる。--name X のような旗の項目は container の命令にだけ当てる。here-document の本文・引用した引数・commit の文・探す字の中は見ない（t-wdgr。監査 4 の R22 (a)）。
 //     名を書かずに的を選ぶ命令・値を変数で渡す旗・宣言に無い動詞の止めは残る（touchOf）。
 //     環境 builder を宣言した設定では、builder を作り直す旗（-c・-m・--ssh・--dns…・--debug）か環境変数（NO_COLOR・BUILDKIT_COLORS）を付けた container build も、builder の手続きで判じる（guard-builder.ts。t-tcje）。
-// (2)〜(6)・(8) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(5) の roster setup と (7) は語の並びの中の roster・git も、(9)・(10) は gh・roster も見る。setupCall・pushesBare・mergesDirect）。
+// (2)〜(6)・(8)・(13) の shell の命令は、単純な命令に分け、その頭（実際に打つ道具の命令）だけを見る（(5) の roster setup と (7) は語の並びの中の roster・git も、(9)・(10) は gh・roster も見る。setupCall・pushesBare・mergesDirect）。
 // ROSTER_RAW=1（命令の字のどこでも）で外れるのは (2)・(3) だけ。ほかは外れない。commit の文・grep の型・here-document に道具の名が入っても止めない。
 // どれも字で見るので、防げるのは「うっかり」まで。script に包んだ命令や、shell の redirect での書き込みはすり抜ける。確実な守りは、メンバーに渡す権限の方で行う。
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { envLabel, OWNER_GUARDS, type InfraEnv, type RolesConfig } from './config.ts';
+import { blenderLaunch, blenderReason } from './guard-blender.ts';
 import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import { agentCliReason, launchesAgentCli } from './guard-cli.ts';
@@ -650,6 +652,8 @@ export interface Asked {
   /** 環境の名前 → 承認。 */
   approvals: Record<string, Approval | undefined>
   now: Date
+  /** roster heavy run の後ろの命令を見直す時（heavy run が子として流す物。--background の Blender だけを通す。local-33 の review-5 の指摘 1）。 */
+  heavyChild?: boolean
 }
 
 /** match の語 1 つと命令の語 1 つ。末尾が * の語は前方一致、ほかは丸ごと一致。 */
@@ -1314,7 +1318,7 @@ function requote(word: string): string {
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */
 export function judge(asked: Asked): Verdict {
   for (const inner of heavyRunInner(asked.command)) {
-    const verdict = judge({ ...asked, command: inner });
+    const verdict = judge({ ...asked, command: inner, heavyChild: true });
     if (!verdict.allow) return verdict;
   }
   for (const name of touched(asked.command, asked.config.infra)) {
@@ -1357,6 +1361,9 @@ export function judge(asked: Asked): Verdict {
   // (8) Chrome の直起こし（guard-chrome.ts。ROSTER_RAW=1 でも外れない）。
   const chrome = chromeLaunch(asked.command);
   if (chrome !== undefined) return { allow: false, reason: chromeReason(chrome) };
+  // (13) Blender の窓を開く起こし（guard-blender.ts。--background の起こしは heavy-guard.ts が roster heavy run へ回す。ROSTER_RAW=1 でも外れない。local-33）。
+  const blender = blenderLaunch(asked.command, asked.heavyChild === true);
+  if (blender !== undefined) return { allow: false, reason: blenderReason(blender) };
   // (12) AI の CLI（claude・codex）を shell から起こす命令（guard-cli.ts。役割に依らず、ROSTER_RAW=1 でも外れない。t-24xf）。
   const cli = launchesAgentCli(asked.command);
   if (cli !== undefined) return { allow: false, reason: agentCliReason(cli) };

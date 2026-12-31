@@ -13,6 +13,7 @@ import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUn
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
+import { BLENDER_RUN_SECONDS, blenderShape } from '../heavy-blender.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
 import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
@@ -204,7 +205,10 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   if (!shape.simple) return refuse(RUN_REFUSED, ['sh -c の中に命令を 2 つ以上つないでいます。1 回の長さと数えが 1 つにまとまるので、命令ごとに roster heavy run で打ってください']);
   const kind = shape.kind;
   if (kind === undefined && isTrunkServe(shape.words)) return refuse(RUN_REFUSED, [TRUNK_SERVE_REASON]);
-  if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
+  if (kind === undefined) return refuse(RUN_REFUSED, [`roster heavy run で流すのは、重い命令の型（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script・--background の Blender）だけです（${argv.slice(0, 3).join(' ')}）。型に当たらない命令は、heavy run で包まずに打ってください`]);
+  // Blender は本数（-t）と --background の位置を見て、render かを決める（render は CPU の割り当ての内だけ。DevOps の線 (1)(2)。local-33）。
+  const blender = kind === 'blender' ? blenderShape(shape.words.slice(walkPrefix(shape.words).at + 1)) : undefined;
+  if (blender?.problem !== undefined) return refuse(RUN_REFUSED, [blender.problem]);
   const dir = relative(worktree, deps.cwd) || '.';
   const print = fingerprint(deps.cwd, worktree);
   const env: NodeJS.ProcessEnv = { ...process.env, ...assigns };
@@ -322,10 +326,11 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         ...(length === 'long' ? [`この命令（この folder・lock）は、前に ${SHORT_SECONDS} 秒以上かかった回があり、短い物でありません`] : []),
         ...(length === 'none' ? [fresh === undefined ? 'この命令（この folder・lock）の、0 で終わった前の回の長さを知りません（初回・lock や toolchain を替えた後・前の回が落ちた。同じ repo のほかの worktree から引き継ぐのは vitest と worktree の内の target の cargo の短い回だけ）' : `${fresh}、長さを知らない初回とみなします`] : []),
         ...(load >= SHORT_LOAD ? [`load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`] : []),
+        ...(blender?.renders === true ? ['Blender の render（-f・-a・--render-* の旗か、--python・--python-text の名か --python-expr の字に render を含む回）は、CPU の割り当ての内だけで流します（短い物は .glb を書き出すだけの回）'] : []),
       ];
       if (why.length > 0) {
         // load だけの越えは、枠と種が合わない時も 75（待てば流れる。review-17 の提案 1）。
-        const busyLoad = count < SHORT_COUNT && length !== 'long' && length !== 'none';
+        const busyLoad = count < SHORT_COUNT && length !== 'long' && length !== 'none' && blender?.renders !== true;
         return { rows: [], answer: { go: false, code: busyLoad ? RUN_BUSY : offKind === undefined ? RUN_NO_PERMIT : RUN_SPENT, lines: [
           offKind === undefined
             ? `CPU の割り当てが無く、短い物として流せません:`
@@ -400,8 +405,13 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     stopLoad = stop;
     return `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
   };
-  const r: { status: number | null, signal: string | null, stopped?: string, stuck?: GroupResult['stuck'] } = start.light === true
-    ? await (deps.runGroup ?? ((a, e, c) => runInGroup(a, e, c, realGroupOps(pid => deps.procs.startedAt(pid)))))(argv, env, { limitMs: LIGHT_RUN_SECONDS * 1000, everyMs: deps.watchMs ?? LIGHT_WATCH_MS, check })
+  // Blender の回も group で起こし、1 回 BLENDER_RUN_SECONDS 秒で止める（DevOps の線 (4)。local-33）。
+  const grouped = start.light === true || kind === 'blender';
+  const control: RunControl = start.light === true
+    ? { limitMs: LIGHT_RUN_SECONDS * 1000, everyMs: deps.watchMs ?? LIGHT_WATCH_MS, check }
+    : { limitMs: BLENDER_RUN_SECONDS * 1000, everyMs: deps.watchMs ?? LIGHT_WATCH_MS, check: () => undefined };
+  const r: { status: number | null, signal: string | null, stopped?: string, stuck?: GroupResult['stuck'] } = grouped
+    ? await (deps.runGroup ?? ((a, e, c) => runInGroup(a, e, c, realGroupOps(pid => deps.procs.startedAt(pid)))))(argv, env, control)
     : await deps.run(argv, env).finally(() => clearInterval(poll));
   clearInterval(poll);
   const seconds = Math.round((Date.now() - began) / 100) / 10;
@@ -416,7 +426,10 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   }
   const code = r.status ?? 128 + signalNumber(r.signal);
   deps.print(`roster heavy run: ${kind} ${seconds} 秒・終了 ${r.status ?? r.signal}・load ${start.load}${seconds >= SHORT_SECONDS ? `（${SHORT_SECONDS} 秒以上: 次からこの命令は短い物でない）` : ''}`);
-  if (r.stopped !== undefined) deps.print(`roster heavy run: ${r.stopped}ので止めた（軽い割り当ての内の回。group ごと止めた）`);
+  if (r.stopped !== undefined && kind === 'blender') {
+    deps.print(`roster heavy run: Blender の 1 回が ${r.stopped}ので止めた（group ごと止めた）。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（Blender の 1 回が ${BLENDER_RUN_SECONDS / 60} 分を越えた）${start.slot === undefined ? '' : `。受けた割り当ての始まり: ${start.slot}`}`)} --why "Blender の 1 回の上限（protocol.md の「roster を動かす環境の負荷」）"`);
+  }
+  else if (r.stopped !== undefined) deps.print(`roster heavy run: ${r.stopped}ので止めた（軽い割り当ての内の回。group ごと止めた）`);
   if (stopLoad !== undefined && mySlot !== undefined) {
     // 後から始まった枠が止めて知らせる（共通の DevOps の線 (3)）。枠の始まりは答えの字のまま添える（DevOps Engineer メンバーが heavy end で消す）。
     deps.print(`roster heavy run: 重なる間に load が ${LIGHT_STOP_LOAD} を越えたので、後から始まったこの割り当てを止めた。知らせてください: roster ask devops --what ${shellQuote(`止めた: ${what}（軽い割り当てが重なる間に load ${stopLoad.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越え、後から始まった割り当てなので止めた。重なる割り当て: ${stopLoad.partner.key} の ${stopLoad.partner.from} から）。受けた割り当ての始まり: ${mySlot.from}`)} --why "軽い割り当ての止め（protocol.md の「roster を動かす環境の負荷」）"`);
