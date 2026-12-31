@@ -4,7 +4,7 @@
 // 枠に種と回数の欄が在れば（段 2）、回数を使い切った時と、種が外で短い物でもない時は RUN_SPENT で断る（種の外は、その枠が無いものとして短い物の線で判じる）。
 // どちらも、ほかの同じ種が HAND_LIMIT 本以上なら流さない。道具は「流さない」向きにだけ判じ、許す・待たせるは DevOps Engineer メンバーの heavy permit・hold に残る（R20）。
 // 待たずに断る（Claude Code の Bash は前の命令を 2 分で切るので、命令の中で長く待たない）。断る時の訳に、そのまま打てる頼み方と待ち方を出す。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
@@ -57,8 +57,8 @@ export interface HeavyRunDeps {
     /** 今の process の一覧（ps。読めなければ undefined）。 */
     list(): ProcRow[] | undefined
   }
-  /** 子を動かし、終わるまで待つ（signal を受けたら子へ送る）。 */
-  run: (argv: string[], env: NodeJS.ProcessEnv) => Promise<{ status: number | null, signal: string | null }>
+  /** 子を動かし、終わるまで待つ（signal を受けたら子の group へ送る）。stuck は、子が終わった後に片付けても group に残った process。 */
+  run: (argv: string[], env: NodeJS.ProcessEnv) => Promise<{ status: number | null, signal: string | null, stuck?: GroupResult['stuck'] }>
   /** 打った folder。 */
   cwd: string
   /** 打った folder の git の根（git の外なら undefined）。 */
@@ -92,28 +92,14 @@ const stamp = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)
 /** 自分の Key の、始まって過ぎていない枠（いちばん早く始まった物）。 */
 const ownSlot = (permits: Permit[], key: string, now: Date): Permit | undefined => permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
 
-/** 本物の子の動かし方: stdio をそのまま渡し、SIGINT・SIGTERM・SIGHUP を子へ送る。 */
-export const realRun: HeavyRunDeps['run'] = (argv, env) => new Promise((done) => {
-  const [cmd = '', ...args] = argv;
-  const child = spawn(cmd, args, { stdio: 'inherit', env });
-  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-  const pass = (sig: NodeJS.Signals): void => {
-    child.kill(sig);
-  };
-  for (const sig of signals) process.on(sig, pass);
-  const off = (): void => {
-    for (const sig of signals) process.off(sig, pass);
-  };
-  child.on('error', (e) => {
-    off();
-    process.stderr.write(`${e.message}\n`);
-    done({ status: 127, signal: null });
-  });
-  child.on('exit', (status, signal) => {
-    off();
-    done({ status, signal });
-  });
-});
+/**
+ * 本物の子の動かし方（軽い割り当ての内の回・Blender の回のほか。AI-130 の段 7）: 子を新しい process group で起こし、SIGINT・SIGTERM・SIGHUP を group へ送り、
+ * 子が終わった後に group に残った物（pnpm・shell の下の試験の worker・起こしたままの server）を片付ける。長さでは止めない
+ * （server を起こす cargo run が在る。軽い割り当ての内の回と Blender の回だけ、heavyRun が長さと load で止める）。
+ * 片付けても残った process は stuck で返す（heavyRun が記録に残し、居る間は流れている回に数える）。
+ */
+export const realRun = (startedAt: (pid: number) => string | undefined): HeavyRunDeps['run'] => (argv, env) =>
+  runInGroup(argv, env, { limitMs: Number.POSITIVE_INFINITY, everyMs: LIGHT_WATCH_MS, check: () => undefined }, realGroupOps(startedAt));
 
 /** 本物の git の根（git の外・git が落ちた時は undefined）。 */
 export const realGitRoot = (cwd: string): string | undefined => {
