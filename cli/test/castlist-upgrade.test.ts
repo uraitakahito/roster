@@ -264,7 +264,9 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
   test('infra.jsonl に書いた行を、four-keys の backfill が新しい版の起こし直し 1 件として読む', async () => {
     const { ctx, deps } = rig();
     expect((await castlistUpgrade(ctx, {}, deps)).status).toBe(UPGRADE_EXIT.done);
-    const r = await backfill({ ...ctx, env: { ...ctx.env, ROSTER_FOUR_KEYS_URL: 'http://127.0.0.1:1' } }, { dryRun: true });
+    // 送るのは設定の four-keys の envs に名指した環境だけ（local-27 の段 B）。版上げの環境の名は castlist-upgrade。
+    const named = { ...ctx, env: { ...ctx.env, ROSTER_FOUR_KEYS_URL: 'http://127.0.0.1:1' }, config: { ...ctx.config, fourKeysEnvs: ['castlist-upgrade'] } };
+    const r = await backfill(named, { dryRun: true });
     expect(r.lines).toEqual([expect.stringContaining(pinnedImage(ctx.root, 'castlist')), '送る物 1 件（送っていない）']);
   });
 
