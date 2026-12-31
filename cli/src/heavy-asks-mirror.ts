@@ -111,6 +111,13 @@ function remember(dir: string, bytes: number): void {
   renameSync(tmp, join(dir, ASKS_SENT));
 }
 
+/** 記録の 1 行と、その byte の範囲。 */
+interface Row {
+  text: string
+  from: number
+  to: number
+}
+
 /** 行を、送る形に読む（読めない行・形の違う行は飛ばす。heavy-asks.ts の readAsks と同じ見方）。 */
 function parse(lines: string[]): AsksEntry {
   const out: AsksEntry = { asks: [], answers: [] };
@@ -131,6 +138,7 @@ function parse(lines: string[]): AsksEntry {
 /**
  * 記録の、まだ送っていない行を送る。誤りは投げない（写しの送りで、命令を落とさない）。
  * 書き終えた行（改行で終わる行）だけを、ASKS_CHUNK 行ずつ送り、送れた分だけ覚えを進める。
+ * 形で断られた塊は、半分に割って送り直し、断られた行だけを断られた物の file に残す。
  */
 export async function flushAsks(dir: string, send: AsksSend = asksSend(), limitMs: number = ASKS_FLUSH_MS, now: () => Date = () => new Date()): Promise<AsksFlushed> {
   let sent = 0;
@@ -148,35 +156,54 @@ export async function flushAsks(dir: string, send: AsksSend = asksSend(), limitM
       return end('done');
     }
     let at = asksSentBytes(dir);
-    // 記録が覚えより短い（file を置き直した）時は、頭から送り直す（サービスは同じ記録を増やさない）。
-    if (at > data.length) at = 0;
+    // 記録が覚えより短い・覚えの所が行の頭でない（file を置き直した）時は、頭から送り直す（サービスは同じ記録を増やさない）。
+    if (at > data.length || (at > 0 && data[at - 1] !== 0x0a)) at = 0;
     const deadline = Date.now() + limitMs;
+    /**
+     * 行の並びを送る。形で断られたら半分に割って送り直し、1 行まで割っても断られた行だけを残す
+     * （サービスは、1 行でも形が違えば呼びの全てを断るので、良い行まで巻き込まない）。応えない・直れば通る誤りなら、その結果を返してやめる。
+     */
+    const deliver = async (rows: Row[]): Promise<'ok' | 'down' | { kept: string }> => {
+      const entry = parse(rows.map(row => row.text));
+      const count = entry.asks.length + entry.answers.length;
+      if (count === 0) return 'ok';
+      const r = await send(mark.url, entry);
+      if (r === 'down') return 'down';
+      if (r === 'sent') {
+        sent += count;
+        return 'ok';
+      }
+      if ('kept' in r) return r;
+      const [first, last] = [rows[0], rows.at(-1)];
+      if (rows.length === 1 || first === undefined || last === undefined) {
+        // 同じ行を 2 つの命令が同じ時に送って断られると、同じ name の行が 2 つ残る（読む側は、name で 1 つと見る）。
+        appendFileSync(join(dir, MIRROR_REFUSED), `${JSON.stringify({ at: now().toISOString(), name: `${ASKS_FILE}:${first?.from ?? at}-${last?.to ?? at}`, reason: r.refused, entry })}\n`);
+        refused += count;
+        return 'ok';
+      }
+      const half = Math.ceil(rows.length / 2);
+      const head = await deliver(rows.slice(0, half));
+      return head === 'ok' ? deliver(rows.slice(half)) : head;
+    };
     for (;;) {
       // 書き終えた行だけを取る（終わりの、改行の無い書きかけは次に回す）。
       let stop = at;
-      const lines: string[] = [];
-      while (lines.length < ASKS_CHUNK) {
+      const rows: Row[] = [];
+      while (rows.length < ASKS_CHUNK) {
         const newline = data.indexOf(0x0a, stop);
         if (newline === -1) break;
-        lines.push(data.subarray(stop, newline).toString('utf8'));
+        rows.push({ text: data.subarray(stop, newline).toString('utf8'), from: stop, to: newline + 1 });
         stop = newline + 1;
       }
       left = data.length - at;
-      if (lines.length === 0) return end('done');
+      if (rows.length === 0) return end('done');
       if (Date.now() >= deadline) return end('time');
-      const entry = parse(lines);
-      if (entry.asks.length + entry.answers.length > 0) {
-        const r = await send(mark.url, entry);
-        if (r === 'down') return end('down');
-        if (typeof r === 'object' && 'kept' in r) return end('error', r.kept);
-        if (r === 'sent') sent += entry.asks.length + entry.answers.length;
-        else {
-          // 形で断られた物は、送り直しても通らないので、残して先へ進む（1 つの行で、後ろの全てを止めない）。
-          appendFileSync(join(dir, MIRROR_REFUSED), `${JSON.stringify({ at: now().toISOString(), name: `${ASKS_FILE}:${at}-${stop}`, reason: r.refused, entry })}\n`);
-          refused += entry.asks.length + entry.answers.length;
-        }
-      }
+      // 塊の全てを送り終えてから、覚えを進める（途中でやめた塊は、次に頭から送り直す。送れていた行は、サービスが増やさない）。
+      const r = await deliver(rows);
+      if (r === 'down') return end('down');
+      if (r !== 'ok') return end('error', r.kept);
       at = stop;
+      left = data.length - at;
       remember(dir, at);
     }
   }

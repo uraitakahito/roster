@@ -111,6 +111,42 @@ describe('頼みと答えの写しを送る', () => {
     expect(asksSentBytes(base)).toBe(readFileSync(join(base, ASKS_FILE)).length);
   });
 
+  test('形で断られた塊は、半分に割って送り直し、断られた 1 行だけを残す（良い行は巻き込まない）', async () => {
+    const base = setup();
+    for (let i = 1; i <= 5; i++) ask(base, `ask-0000000${i}`);
+    const sent: string[][] = [];
+    // 3 つ目の頼みを含む呼びは、全て断る（サービスと同じ: 1 行でも形が違えば、呼びの全てを断る）。
+    const send: AsksSend = (_url, entry) => {
+      const ids = entry.asks.map(a => a.id);
+      sent.push(ids);
+      return Promise.resolve(ids.includes('ask-00000003') ? { refused: '400 形が違う' } : 'sent');
+    };
+    expect(await flushAsks(base, send, undefined, () => new Date(NOW))).toMatchObject({ state: 'done', sent: 4, refused: 1, left: 0 });
+    expect(sent.at(-1)).toEqual(['ask-00000004', 'ask-00000005']);
+    const refused = readFileSync(join(base, MIRROR_REFUSED), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { entry: AsksEntry });
+    expect(refused.map(r => r.entry.asks.map(a => a.id))).toEqual([['ask-00000003']]);
+    expect(asksSentBytes(base)).toBe(readFileSync(join(base, ASKS_FILE)).length);
+  });
+
+  test('割って送る途中で応えなくなれば、覚えを進めない（次に塊の頭から送り直す）', async () => {
+    const base = setup();
+    for (let i = 1; i <= 4; i++) ask(base, `ask-0000000${i}`);
+    const s = scripted([{ refused: '400 形が違う' }, 'sent', 'down']);
+    expect(await flushAsks(base, s.send)).toMatchObject({ state: 'down', sent: 2, refused: 0 });
+    expect(asksSentBytes(base)).toBe(0);
+    expect(await flushAsks(base, s.send)).toMatchObject({ state: 'done', sent: 4 });
+  });
+
+  test('覚えの所が行の頭でない（記録を置き直して、前より長くなった）時も、頭から送り直す', async () => {
+    const base = setup();
+    ask(base, 'ask-00000001');
+    ask(base, 'ask-00000002');
+    writeFileSync(join(base, ASKS_SENT), '10\n');
+    const s = scripted();
+    expect(await flushAsks(base, s.send)).toMatchObject({ state: 'done', sent: 2 });
+    expect(s.sent[0]?.asks.map(a => a.id)).toEqual(['ask-00000001', 'ask-00000002']);
+  });
+
   test(`行が多い時は ${ASKS_CHUNK} 行ずつ送り、途中で応えなくなれば、送れた所までを覚える`, async () => {
     const base = setup();
     for (let i = 0; i < ASKS_CHUNK + 5; i++) ask(base, `ask-${String(i).padStart(8, '0')}`);
