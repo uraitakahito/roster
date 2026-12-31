@@ -813,6 +813,50 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
   });
 });
 
+describe('前の割り当てが、いつまでを過ぎても空いていない間（AI-130 の段 7）', () => {
+  /** t-aaaa の 11:30〜12:00 の割り当てと、t-x7k2 の 12:00〜12:30 の先の割り当てを置き、t-aaaa の割り当ての内の回（pid 7001 の heavy run）を 11:50 に始めておく。 */
+  function handover(end?: RunEnd) {
+    const s = setup();
+    clock.now = new Date(Date.parse(NOW) - 30 * 60_000);
+    expect(permit(s.ctx, 't-aaaa').code).toBe(0);
+    expect(permit(s.ctx, 't-x7k2', { start: '2026-12-27T12:00:00Z' }).code).toBe(0);
+    seed(s.base, [startRow(s.worktree, { id: 'before', key: 't-aaaa', at: at(10), pid: 7001, started: 'S1', mode: 'permit', slot: '2026-12-27T11:30:00Z' }), ...(end === undefined ? [] : [end])]);
+    clock.now = new Date(NOW);
+    return s;
+  }
+
+  test('前の割り当ての内の回が流れている間は、自分の割り当ての回を始めずに 30 秒おきに見直して待ち、空かなければ 75 で断る', async () => {
+    const { ctx, worktree } = handover();
+    const f = fake(worktree, { alive: { 7001: 'S1' } });
+    expect(await heavyRun(ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_BUSY);
+    expect(f.ran).toEqual([]);
+    const out = f.lines.join('\n');
+    expect(out).toContain('前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）ので、30 秒おきに見直して待つ');
+    expect(out).toContain('t-aaaa の「cargo test 2 回」（2026-12-27T11:30:00Z 〜 2026-12-27T12:00:00Z。内の回が流れている。遅くても 2026-12-27T12:50:00Z に空く）');
+    expect(clock.now.getTime() - Date.parse(NOW)).toBeGreaterThanOrEqual(BUSY_WAIT_MS);
+  });
+
+  test('前の割り当ての内の回が終わっていれば（か、流した heavy run が居なければ）、待たずに流す', async () => {
+    const done = handover({ type: 'end', id: 'before', end: at(1), seconds: 540, status: 0 });
+    const f = fake(done.worktree, { alive: { 7001: 'S1' } });
+    expect(await heavyRun(done.ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(0);
+    expect(f.ran).toHaveLength(1);
+    const gone = handover();
+    const g = fake(gone.worktree);
+    expect(await heavyRun(gone.ctx, ['npx', 'vitest', 'run'], g.deps)).toBe(0);
+    expect(g.ran).toHaveLength(1);
+  });
+
+  test('割り当ての外の命令は、前の割り当てが空いていなくても、今までどおり短い物の線で判じる（待たせるのは、次の割り当ての内の回だけ）', async () => {
+    const { ctx, worktree } = handover();
+    const other = { ...ctx, env: { ROSTER_KEY: 't-cccc', ROSTER_ROLE: 'software-engineer' } } as unknown as Context;
+    const f = fake(worktree, { alive: { 7001: 'S1' }, self: 4243 });
+    expect(await heavyRun(other, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_NO_PERMIT);
+    expect(f.lines.join('\n')).not.toContain('前の割り当てが');
+    expect(clock.now.getTime()).toBe(Date.parse(NOW));
+  });
+});
+
 describe('軽い割り当ての内の回（local-5）', () => {
   const PARTNER = `${NOW.slice(0, 19)}Z`;
   const MINE = `${new Date(Date.parse(NOW) + 1000).toISOString().slice(0, 19)}Z`;

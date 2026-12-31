@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
+import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, PER30_MINUTES, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../heavy.ts';
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
@@ -19,7 +19,8 @@ import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
 import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
-import { binaryUnder, cargoRuns, compilingUnder, countHeavy } from '../push-wait.ts';
+import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
+import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
 
@@ -39,8 +40,7 @@ const RETRY_MINUTES = 10;
 export const BUSY_RECHECK_MS = 30_000;
 /** ほかの同じ種が流れている時に、断るまで待つ長さ（ms。DevOps の答えの (b)）。 */
 export const BUSY_WAIT_MS = 10 * 60_000;
-/** 記録の cargo run を、組んでいなくても数える始まりからの間（ms。組み始める前の隙を閉じる）。 */
-export const IDLE_GRACE_MS = 30_000;
+export { IDLE_GRACE_MS } from '../heavy-hold.ts';
 /** cargo run の組み終えを見る間（ms）。 */
 export const BUILT_POLL_MS = 2_000;
 /** 本物の眠り。 */
@@ -89,7 +89,7 @@ export const LIGHT_WATCH_MS = 10_000;
 /** 時刻の字（秒まで・UTC）。 */
 const stamp = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19)}Z`;
 
-/** 自分の Key の、始まって過ぎていない枠（いちばん早く始まった物）。 */
+/** 自分の Key の、始まって過ぎていない枠（いちばん早く始まった物）。いつまでは新しく回を始めるのを止める時刻なので、過ぎた枠では始めない（内の回が流れていても）。 */
 const ownSlot = (permits: Permit[], key: string, now: Date): Permit | undefined => permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
 
 /**
@@ -134,8 +134,7 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps, partne
   // 記録の cargo run は、ps の数えと同じく、組んでいる間（heavy run の子孫に rustc・build script が居る間）だけ数える
   // （heavy run で起こしたままの server で、ほかの手の cargo を待たせない。review-11 の指摘 1）。
   // 始まりから IDLE_GRACE_MS の内は、組み始める前（依存の読み・build の folder の鍵の待ち）なので数える（review-12 の提案 2）。
-  const idle = (s: RunStart): boolean => s.kind === 'cargo' && cargoRuns(s.shape) && s.pid !== undefined && rows !== undefined
-    && now.getTime() - Date.parse(s.at) >= IDLE_GRACE_MS && !compilingUnder(rows, s.pid);
+  const idle = (s: RunStart): boolean => idleServer(s, rows, now);
   const all = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs) && !idle(s));
   // 重なる相手の軽い割り当て（Key と始まり）に合う流れている回を 1 つ選び、その回と、ps のうちその回の pid の子孫の根だけを数えない
   // （2 つの枠でそれぞれ 1 本。止めきれなかった回は選ばない。無関係の ps の根は今どおり数える。review-3 の 6・review-4 の 3）。
@@ -242,7 +241,9 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     const offKind = held !== undefined && slot === undefined ? held : undefined;
     const use = slot === undefined ? undefined : slotUse(runs, slot, now);
     // 軽い割り当ての内の回（local-5）: 形が外れれば流さない。重なる相手の割り当ての回（終わった回も）と worktree か出力先が同じなら流さない（review-3 の 1）。
-    const partner = slot === undefined ? undefined : lightPartner(permits, slot, now);
+    // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として見る（重なる相手・前の割り当て。AI-130 の段 7）。
+    const hold: Held = p => heldUntil(p, runs, now, deps.procs);
+    const partner = slot === undefined ? undefined : lightPartner(permits, slot, now, hold);
     if (slot?.light === true) {
       if (light.problem !== undefined) {
         return { rows: [], answer: { go: false, code: RUN_SPENT, lines: [`この割り当て（${slot.from} から ${slot.until} まで）は軽い割り当てで、この形は流せません: ${light.problem}`, `重い形を流すなら、${ask}`] } };
@@ -271,6 +272,17 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         ...busy.lines,
         `終わってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
       ], busy: busy.lines.join('\n') } };
+    }
+    // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての回を始めずに待つ
+    // （軽い割り当てどうしは重ねてよいので除く。resource-scheduler の芯の HeldOver と同じ）。
+    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && !(slot.light === true && p.light === true));
+    if (before.length > 0) {
+      const lines = before.map(p => `  ${p.key} の「${p.what}」（${p.from} 〜 ${p.until}。内の回が流れている。遅くても ${stamp(Math.ceil(permitEnd(p, hold) / 1000) * 1000)} に空く）`);
+      return { rows: [], answer: { go: false, code: RUN_BUSY, busy: lines.join('\n'), head: `roster heavy run: 前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）ので、${BUSY_RECHECK_MS / 1000} 秒おきに見直して待つ（${Math.round(BUSY_WAIT_MS / 60_000)} 分まで）:`, lines: [
+        '前の割り当てが、いつまでを過ぎても空いていません（内の回が流れている間は、次の割り当ての回を始めません）:',
+        ...lines,
+        `空いてから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(what)} --queue --until ${retry}`,
+      ] } };
     }
     if (slot !== undefined && use !== undefined) {
       // per30 は待つ間に空きうるので、ほかの同じ種の待ちの後に見る。
@@ -302,7 +314,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     }
     else {
       // 軽い割り当てが 2 つ重なっている間は、割り当ての外の短い物を流さない（共通の DevOps の線 (2)）。
-      const pair = lightPairUntil(permits, now);
+      const pair = lightPairUntil(permits, now, hold);
       if (pair !== undefined) {
         return { rows: [], answer: { go: false, code: RUN_BUSY, lines: [
           `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の短い物を流しません${offKind === undefined ? '' : `（この割り当ては種 ${(offKind.kinds ?? []).join('・')} だけで、この命令は ${kind}）`}`,
@@ -393,7 +405,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const mySlot = decision.slot;
   const check = (): string | undefined => {
     if (mySlot === undefined) return undefined;
-    const stop = lightStop(runsDir, mySlot, ctx.now(), deps.load);
+    const stop = lightStop(runsDir, mySlot, ctx.now(), deps.load, holdOf(runsDir, ctx.now, deps.procs));
     if (stop === undefined) return undefined;
     stopLoad = stop;
     return `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;

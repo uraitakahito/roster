@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
-import { LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
+import { type Held, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
+import { heldUntil } from './heavy-hold.ts';
 import { appendRun, type RunEnd, type RunProcs, running, type RunStart, shortCount, withRuns } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
@@ -101,6 +102,8 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
     const permits = readPermits(dir).permits;
+    // いつまでを過ぎても内の回が流れている割り当ては、空いていない物として見る（重なる相手。AI-130 の段 7）。
+    const hold: Held = p => heldUntil(p, runs, now, deps.procs);
     const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
     // 軽い割り当ての内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
     // 2 つの枠を通じて Chrome は同時に 1 つ、重なる間は起こす前に load LIGHT_LOAD 未満（どちらも待つ）。
@@ -113,12 +116,12 @@ export function beginShot(ctx: Context, what: string, args: string[], deps: Shot
       }
       const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && !(s.pid === deps.procs.self && !runs.ends.has(s.id)) && running(s, runs, now, deps.procs));
       if (other !== undefined) return { rows: [], answer: { wait: `  軽い割り当ての撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの割り当てを通じて Chrome は同時に 1 つ）` } };
-      const partner = lightPartner(permits, slot, now);
+      const partner = lightPartner(permits, slot, now, hold);
       if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）` } };
     }
     if (slot === undefined) {
       // 軽い割り当てが 2 つ重なっている間は、割り当ての外の撮りも起こさない（共通の DevOps の線 (2)）。
-      const pair = lightPairUntil(permits, now);
+      const pair = lightPairUntil(permits, now, hold);
       if (pair !== undefined) {
         return { rows: [], answer: { refuse: [
           `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（共有の口 ${hits.join('・')}）を起こしません`,

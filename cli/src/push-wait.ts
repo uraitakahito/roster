@@ -7,7 +7,7 @@
 // 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
 import { join } from 'node:path';
 import { WRAPPERS as PREFIXES } from './guard.ts';
-import { clipBadLine, MAX_MINUTES, permitOpen, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
+import { clipBadLine, type Held, MAX_MINUTES, permitBusy, permitEnd, permitHeldOver, type Permit, permitRow, PERMITS_FILE, permitStarted, readPermits } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
 
 /** 数える種。 */
@@ -179,9 +179,12 @@ export function countHeavy(rows: ProcRow[], self: number): HeavyCount {
   return count;
 }
 
-/** push を待たせる枠: 印が付き、始まっていて、いつまでが過ぎていない、自分でない Key の枠（Key がそのまま合う時だけ自分。Key の無い TPM メンバーには、全て他人の物）。 */
-export function holdingSlots(permits: Permit[], key: string | undefined, now: Date): Permit[] {
-  return permits.filter(p => p.holdsPushes === true && permitStarted(p, now) && permitOpen(p, now) && p.key !== key);
+/**
+ * push を待たせる枠: 印が付き、始まっていて、空いていない（いつまでが過ぎていないか、過ぎても内の回が流れている。AI-130 の段 7）、自分でない Key の枠
+ * （Key がそのまま合う時だけ自分。Key の無い TPM メンバーには、全て他人の物）。
+ */
+export function holdingSlots(permits: Permit[], key: string | undefined, now: Date, held?: Held): Permit[] {
+  return permits.filter(p => p.holdsPushes === true && permitStarted(p, now) && permitBusy(p, now, held) && p.key !== key);
 }
 
 /** 待ちに要る物（push.ts が ctx から作る。試験は時計と眠りを替える）。 */
@@ -189,6 +192,8 @@ export interface PushWaitDeps {
   procs: Pick<Procs, 'self' | 'list'>
   /** 割り当ての記録の folder（heavy.ts の permitsDir）。 */
   permitsDir: string
+  /** 割り当てを空けない時刻を答える口を作る（見るたびに作り直す: 流れている回は待つ間に変わる。無ければ、いつまでだけで見る。heavy-hold.ts の holdOf）。 */
+  held?: () => Held
   /** 自分の Key（無ければ TPM メンバー）。 */
   key: string | undefined
   /** 今の 1 分の load（試験で替える）。 */
@@ -249,9 +254,10 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
   const permits = read.permits.filter(p => !tooLong(p));
   const bad = [...read.bad, ...read.permits.filter(tooLong).map(permitRow)];
   const at = deps.now();
-  const slots = holdingSlots(permits, deps.key, at);
+  const held = deps.held?.();
+  const slots = holdingSlots(permits, deps.key, at, held);
   if (slots.length > 0) {
-    parts.push(`他人の割り当て（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}）`);
+    parts.push(`他人の割り当て（${slots.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}${permitHeldOver(p, at, held) ? '（過ぎたが、内の回が流れている）' : ''}`).join('・')}）`);
     signs.push(...slots.map(permitRow));
   }
   // 読めない行は飛ばす（待つ訳にしない。local-32）。待つ訳にすると、直されるまで、全ての push が待ちの上限まで止まり、上限で 20 を返しても打ち直しでまた止まる。
@@ -259,7 +265,7 @@ function look(deps: PushWaitDeps, kind: HeavyKind | undefined, onUnread: () => v
   // いつまでと始まりの間が MAX_MINUTES を越える行（heavy permit は書かない。いつまでを書き違えた行）も、読めない行と同じに飛ばす（上で除いた。review-1 の指摘 2）。
   if (bad.length > 0) onBad(bad);
   if (parts.length === 0) return undefined;
-  const slotUntil = slots.length === 0 ? undefined : Math.max(...slots.map(p => Date.parse(p.until)));
+  const slotUntil = slots.length === 0 ? undefined : Math.max(...slots.map(p => permitEnd(p, held)));
   return { text: parts.join('・'), sign: signs.join('|'), ...(slotUntil === undefined ? {} : { slotUntil }) };
 }
 

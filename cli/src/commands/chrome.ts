@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeChromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
 import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
+import { holdOf } from '../heavy-hold.ts';
 import { groupMembers, realGroupOps, runInGroup } from '../heavy-group.ts';
 import { beating, mirrorSend } from '../heavy-mirror.ts';
 import { type RunEnd, type StuckProc, stuckGuide, stuckText } from '../heavy-runs.ts';
@@ -258,7 +259,7 @@ async function runChrome(ctx: Context, args: string[], options: ChromeOptions, o
     if (light !== undefined && ops.runWatched !== undefined) {
       let stop: { load: number, partner: Permit } | undefined;
       const r = await ops.runWatched(exe, full, seconds * 1000, { everyMs: LIGHT_SHOT_WATCH_MS, check: () => {
-        stop = lightStop(light.dir, light.slot, ctx.now(), light.load);
+        stop = lightStop(light.dir, light.slot, ctx.now(), light.load, holdOf(light.dir, ctx.now, ctx.procs));
         return stop === undefined ? undefined : `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
       } });
       const kept = { ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(r.stuck.length === 0 ? {} : { stuck: r.stuck }) };
