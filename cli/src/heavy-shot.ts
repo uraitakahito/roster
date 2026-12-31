@@ -7,11 +7,14 @@ import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
 import { type Held, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
 import { heldUntil } from './heavy-hold.ts';
-import { type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs } from './heavy-runs.ts';
+import { goneRuns, type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
 import { TpmError } from './skill-sets.ts';
 import { recordsFor, recordsOf } from './heavy-records.ts';
+import { schedulerLines } from './heavy-lines.ts';
+import { permitOf, SERVICE_LIST, SERVICE_NAME, SERVICE_WAIT_MS, type ServiceDeps, type ServiceWay } from './heavy-service.ts';
+import { resourceSchedulerApi } from './clients.ts';
 
 /** 撮りの数えに要る物（試験で替える）。 */
 export interface ShotDeps {
@@ -23,6 +26,8 @@ export interface ShotDeps {
   ports: (project: string) => number[]
   /** 待つ（軽い割り当ての内で、ほかの撮り・load を待つ間。無ければ本物の眠り。local-5）。 */
   sleep?: (ms: number) => void
+  /** サービスの裏の、聞き直しの待ちと時計（無ければ本物。試験で替える）。 */
+  service?: Pick<ServiceDeps, 'sleep' | 'clock'>
 }
 
 /** 軽い割り当ての内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
@@ -45,6 +50,9 @@ export interface Shot {
 
 /** 待ち直しの時刻の目安（分）。 */
 const RETRY_MINUTES = 10;
+
+/** 軽い割り当ての内で roster chrome start を起こさない訳（サービスにも、この字を渡す）。 */
+const START_IN_LIGHT = `裏の Chrome は roster が戻った後も動き続け、2 つの割り当てを通じた「Chrome は同時に 1 つ」と、load ${LIGHT_LOAD * 2} で後の割り当てを止める線を守れない`;
 
 /** host が手元（loopback: localhost・127.0.0.0/8・0.0.0.0・::1・IPv4 を写した ::ffff:127.x）か。URL の hostname の形（IPv6 は [] 付き）で受ける。 */
 function loopback(host: string): boolean {
@@ -100,7 +108,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
   const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsFor(ctx).begin<Answer>(ctx.now, (runs) => {
+  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsOf(dir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service }).begin<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
@@ -113,7 +121,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
     if (slot?.light === true) {
       if (what === 'roster chrome start') {
         return { rows: [], answer: { refuse: [
-          `軽い割り当て（${slot.from} から）の内では roster chrome start を起こしません（裏の Chrome は roster が戻った後も動き続け、2 つの割り当てを通じた「Chrome は同時に 1 つ」と、load ${LIGHT_LOAD * 2} で後の割り当てを止める線を守れない）`,
+          `軽い割り当て（${slot.from} から）の内では roster chrome start を起こしません（${START_IN_LIGHT}）`,
           'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）割り当てを roster ask devops --heavy で頼んでください',
         ] } };
       }
@@ -183,7 +191,121 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       ...(slot?.light === true ? { light: true as const } : {}),
     };
     return { rows: [start], answer: { slot } };
-  });
+  }, way => viaService(way, procs));
+  // サービスの道の頼み方（AI-130 の段 9b）: host で読んだ load と居なくなった回を BeginShot に渡し、答えを手の道と同じ形（断り・待ち・通す）に直す。
+  // 始めてよいと答えた撮りの始めの行は、host の控えに書く。
+  const viaService = async (way: ServiceWay, procs: ShotDeps['procs']): Promise<Answer> => {
+    const now = ctx.now();
+    const load = deps.load();
+    const host = recordsOf(dir).host;
+    const runs = host.peekRuns();
+    const started = procs.startedAt(procs.self);
+    const role = roleOf(ctx.env);
+    const stamp = (d: Date | undefined): string => d === undefined ? '?' : `${d.toISOString().slice(0, 19)}Z`;
+    const retry = stamp(new Date(now.getTime() + RETRY_MINUTES * 60_000));
+    const shape = `chrome ${hits.join(',')}`;
+    const out = await way.ask('撮りを始める判じ', (client, options) => client.send(new (resourceSchedulerApi().BeginShotCommand)({
+      id,
+      key,
+      project: basename(ctx.project),
+      ...(role === undefined ? {} : { role }),
+      command,
+      worktree: ctx.project,
+      shape,
+      load1: Number(load.toFixed(2)),
+      ...(what === 'roster chrome start' ? { lightProblem: START_IN_LIGHT } : {}),
+      gone: runs === undefined ? [] : goneRuns(runs, now, procs).slice(0, SERVICE_LIST),
+      pid: procs.self,
+      ...(started === undefined ? {} : { pidStarted: started }),
+      lines: schedulerLines(),
+      by: SERVICE_NAME,
+    }), options));
+    if (out === undefined) {
+      // 答えが届かなかった: 起こさずに断る。呼びが届いていた時のために、この id の「始めなかった」を控える。
+      way.giveUp(id, ctx.now());
+      return { refuse: [`resource-scheduler（${way.url}）が ${SERVICE_WAIT_MS / 1000} 秒応えないので、撮りを始めていません`, '少し待って打ち直してください'] };
+    }
+    const slot = out.permit === undefined ? undefined : permitOf(out.permit);
+    if (out.outcome === 'go' && out.run !== undefined) {
+      const inPermit = out.run.mode === 'permit' && slot !== undefined;
+      const start: RunStart = {
+        type: 'start',
+        id,
+        at: (out.run.at ?? now).toISOString(),
+        pid: procs.self,
+        ...(started === undefined ? {} : { started }),
+        project: basename(ctx.project),
+        key,
+        ...(role === undefined ? {} : { role }),
+        kind: 'shot',
+        command,
+        worktree: ctx.project,
+        dir: '.',
+        shape,
+        print: '',
+        load: Number(load.toFixed(2)),
+        mode: inPermit ? 'permit' : 'short',
+        ...(inPermit ? { slot: slot.from } : {}),
+        ...(out.run.light === true ? { light: true as const } : {}),
+      };
+      if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
+        try {
+          host.appendRun(ctx.now, start);
+        }
+        catch (e) {
+          // host の控えに書けなければ起こさない。サービスに、流れている回として残さない。
+          way.giveUp(id, now);
+          throw e;
+        }
+      }
+      return { slot: inPermit ? slot : undefined };
+    }
+    const r = out.refusal;
+    const partner = r?.partner === undefined ? undefined : permitOf(r.partner);
+    switch (r?.reason) {
+      case 'lightShape':
+        return { refuse: [
+          `軽い割り当て（${slot?.from ?? '?'} から）の内では roster chrome start を起こしません（${r.problem ?? START_IN_LIGHT}）`,
+          'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）割り当てを roster ask devops --heavy で頼んでください',
+        ] };
+      case 'busyKind': {
+        const other = r.busyRuns?.[0];
+        return { wait: `  軽い割り当ての撮りが流れている（${other?.key ?? '?'} の ${other?.command ?? '?'}、${stamp(other?.at)} から。2 つの割り当てを通じて Chrome は同時に 1 つ）` };
+      }
+      case 'lightLoad':
+        return { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner?.key ?? '?'} の ${partner?.from ?? '?'} から）` };
+      case 'heldOver':
+        return { wait: `  前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）: ${partner === undefined ? '?' : `${partner.key} の「${partner.what}」${partner.from} 〜 ${partner.until}`}` };
+      case 'loadLimit':
+        return { refuse: [
+          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot?.from ?? '?'} から）の内でも始めません`,
+          `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
+        ] };
+      case 'lightPair': {
+        const pair = stamp(r.until);
+        return { refuse: [
+          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（共有の口 ${hits.join('・')}）を起こしません`,
+          `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --queue --until ${pair}`,
+        ] };
+      }
+      case 'notShort':
+        if ((r.short ?? []).includes('count')) {
+          return { refuse: [
+            `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${r.shortCount ?? SHORT_COUNT} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            `CPU の割り当てを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
+          ] };
+        }
+        if ((r.short ?? []).includes('load')) {
+          return { refuse: [
+            `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
+            `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
+          ] };
+        }
+        break;
+      default:
+    }
+    throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(r?.reason)}）を読めません。撮りを始めていません`);
+  };
   // 軽い割り当ての内で、ほかの撮りか load を待つ間は、SHOT_RECHECK_MS おきに見直して SHOT_WAIT_MS まで待つ（heavy run と同じ形）。
   const waitFrom = ctx.now().getTime();
   let answer = await decide();
