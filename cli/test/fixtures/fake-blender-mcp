@@ -1,0 +1,3 @@
+#!/bin/sh
+# 作り物の Blender の MCP の server を起こす包み（設定の mcp 欄の command は引数を取らないため。fake-blender-mcp.ts）。
+exec node "$(dirname "$0")/fake-blender-mcp.ts"

@@ -8,7 +8,8 @@ import { composeWithOrg, orgWarnings } from '../org-infra.ts';
 import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesOrgFiles, writesOrgFiles } from '../org-adopt.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
-import { recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
+import { recordBlenderMcpCall, recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
+import { blenderListening, blenderMcpCall, judgeBlenderMcp, LSOF_ARGS, LSOF_TIMEOUT_MS } from '../guard-blender-mcp.ts';
 import { commandOf, foreignOwner, foreignTouches, judge, judgeEnv, judgeMcp, judgeWrite, OWNER_REFUSES, readApprovals, removeApproval, writeApproval, writeLabel, writeOf, type Verdict, type WriteCall, type Who } from '../guard.ts';
 import { isTpmRole, type Cli } from '../protocol.ts';
 import { markCodexHook } from '../codex.ts';
@@ -26,7 +27,7 @@ import { DEPENDABOT_SCANNER, judgeDependabotScanner } from '../dependabot/scanne
 import { agentTypeOf, FIGURE_FIXER, judgeFigureFixer } from '../figure/fixer-guard.ts';
 import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
-import { roleOf, rowKeyOf, tpmRoleOf } from '../self.ts';
+import { keyOf, roleOf, rowKeyOf, tpmRoleOf } from '../self.ts';
 
 const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'ceo': 'CEO の承認（DevOps Engineer メンバーだけ）', 'ceo-only': 'CEO だけ（どのメンバーも打てない）' } as const;
 
@@ -198,6 +199,16 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
   if (mcp?.allow === false) {
     recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, mcp.reason);
     return mcp;
+  }
+  // blender の MCP の呼び（CEO の画面の Blender に code を流す。AI-136）: 待ち受けの確かめと code の照らし（guard-blender-mcp.ts）。入力の当てより先に見る。
+  const blender = blenderMcpCall(stdin);
+  if (blender !== undefined) {
+    const verdict = judgeBlenderMcp(blender, blenderListening(ctx.exec('lsof', LSOF_ARGS, { timeout: LSOF_TIMEOUT_MS })), ctx.project, keyOf(ctx.env));
+    recordBlenderMcpCall(ctx, blender, verdict.allow);
+    if (!verdict.allow) {
+      recordGuardStop(ctx, `mcp__blender__${blender.tool}`, verdict.reason);
+      return verdict;
+    }
   }
   // MCP の道具と、入力の字を外へ出す道具（SendMessage・remote の Agent など）の入力を、ローカルの課題に照らす（outbound-tools.ts。t-24xf）。
   // judgeMcp の allow の返りより前に置く（後ろでは、MCP の道具が当てに届かない）。

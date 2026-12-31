@@ -29,6 +29,24 @@ export function recordGuardStop(ctx: Context, command: string, reason: string): 
   ctx.state.append('guard.jsonl', { at: ctx.now().toISOString(), ...actor(ctx.env), command: command.slice(0, COMMAND_LIMIT), reason } satisfies GuardStop);
 }
 
+/** blender の MCP の呼び 1 件（blender-mcp.jsonl。AI-136）。道具の名と欄の名だけ（code や作品の中身は残さない）。 */
+export interface BlenderMcpRecord {
+  at: string
+  by: string
+  role: string
+  /** 道具の名（mcp__blender__ を外した物）。 */
+  tool: string
+  /** tool_input の欄の名。 */
+  fields: string[]
+  /** guard が通したか。 */
+  allow: boolean
+}
+
+/** guard が見た blender の MCP の呼びを blender-mcp.jsonl に残す（通した呼びも。止めた呼びは guard.jsonl にも残る）。 */
+export function recordBlenderMcpCall(ctx: Context, call: { tool: string, fields: string[] }, allow: boolean): void {
+  ctx.state.append('blender-mcp.jsonl', { at: ctx.now().toISOString(), ...actor(ctx.env), tool: call.tool, fields: call.fields, allow } satisfies BlenderMcpRecord);
+}
+
 /**
  * 設定が読めず ctx を組めないまま guard が命令を止めた回を、guard.jsonl に残す（t-3sew・監査 3 の R17 の原因 (2)。今までは記録が無く、回数を数えられなかった）。
  * 状態の folder は project（$ROSTER_PROJECT か今の folder）から引き、既に在る時だけ書く（roster の project でない folder の名の状態の folder を作らない）。
