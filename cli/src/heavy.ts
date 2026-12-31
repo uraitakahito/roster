@@ -310,6 +310,33 @@ export function withPermitsLock<T>(dir: string, run: () => T, waitMs = LOCK_WAIT
   return withDirLock(dir, PERMITS_LOCK, '割り当ての記録', run, waitMs);
 }
 
+/**
+ * withDirLock の、待つ仕事を挟める形: 鍵を取り、run（非同期）が終わるまで持つ。道を切り替える命令だけが使う
+ * （鍵を持ったまま、サービスを呼ぶ。持っている間、ほかの命令の書き込みは鍵を取れずに断られる）。
+ */
+export async function holdDirLock<T>(dir: string, name: string, what: string, run: () => Promise<T>, waitMs = LOCK_WAIT_MS): Promise<T> {
+  // 鍵を取る所は withDirLock と同じ（取れたら、空の仕事で 1 度手放さずに、自分の印で取り直す隙を作らないように、ここで持ち主の印を作る）。
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, name);
+  const owner = newLockOwner();
+  const deadline = Date.now() + waitMs;
+  for (let tries = 0; ; tries++) {
+    if (tries > 0 && Date.now() >= deadline) throw new TpmError(`${what}の鍵（${lock}）を、${waitMs} ms の内に取れませんでした。何も替えていません。少し待って、同じ命令を打ち直してください`);
+    if (tryTakeLock(lock, owner, String(process.pid))) break;
+    const held = lockHolder(lock);
+    if (held === undefined) continue;
+    const pid = Number(held.text);
+    if (!Number.isInteger(pid) || !alive(pid)) dropLock(lock, held.owner);
+    else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, Math.min(LOCK_STEP_MS, deadline - Date.now())));
+  }
+  try {
+    return await run();
+  }
+  finally {
+    dropLock(lock, owner);
+  }
+}
+
 /** withPermitsLock の中身: dir の中の name の鍵を取って run を動かし、手放す（heavy-runs.ts の流した記録の鍵も同じ形。what は誤りの字に出す記録の名）。 */
 export function withDirLock<T>(dir: string, name: string, what: string, run: () => T, waitMs = LOCK_WAIT_MS): T {
   mkdirSync(dir, { recursive: true });
@@ -508,11 +535,7 @@ export function copyPermits(dir: string, change: { all: Permit[], seen?: string 
       // 読む前の控え（seen）から、控えが替わっていれば（読んでいる間に、ほかの命令が割り当てを置いた・消した）、置き換えを見送る
       // （置く前の一覧で、足された 1 行を消さない。次に呼びが通った時に置き換わる）。
       if ('seen' in change && permitsText(dir) !== change.seen) return false;
-      writePermits(dir, [...change.all].sort(byFrom), []);
-      const file = join(dir, PERMITS_COPY_STAMP);
-      const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, `${JSON.stringify({ permits: now().toISOString() })}\n`);
-      renameSync(tmp, file);
+      replacePermitsHeld(dir, change.all, now);
       return true;
     }
     const { permits, bad } = readPermits(dir);
@@ -521,6 +544,18 @@ export function copyPermits(dir: string, change: { all: Permit[], seen?: string 
     writePermits(dir, ('placed' in change ? [...rest, change.placed] : rest).sort(byFrom), bad);
     return true;
   });
+}
+
+/**
+ * 割り当ての記録を、渡した割り当ての全部で置き換え、書き直した時刻を隣に残す。割り当ての鍵を持っている者だけが呼ぶ
+ * （copyPermits と、道を切り替える命令。鍵は取らない）。
+ */
+export function replacePermitsHeld(dir: string, all: Permit[], now: () => Date): void {
+  writePermits(dir, [...all].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)), []);
+  const file = join(dir, PERMITS_COPY_STAMP);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify({ permits: now().toISOString() })}\n`);
+  renameSync(tmp, file);
 }
 
 /** 割り当ての記録の file の字（無ければ undefined）。サービスから読む前に取り、copyPermits の seen に渡す。 */
