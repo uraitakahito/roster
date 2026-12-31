@@ -133,7 +133,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
   }
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
   recordAnswer(dir, { ...answered, how: ahead ? 'ahead' : 'permit', load1: load(), permit: permitShape(r.permit) }, ctx.now());
-  // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
+  // 印の付いた割り当ては、答えにもそう書く（流すメンバーが、早く終えたら返す割り当てだと分かるように）。
   const bounds = limitsWords(r.permit);
   const lightText = light ? `。軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった割り当ての回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
   const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら roster heavy return で返す）' : ''}`;
