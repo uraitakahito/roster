@@ -302,9 +302,10 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
     writePath(w.base, { url: URL, since: NOW, by: 'devops' });
     w.box.state = 'stopped';
     const lines = await heavyPath(w.ctx, 'manual', {}, { stopped: true });
-    const run = 'container run --rm -v resource-scheduler-data-v1:/data -e RESOURCE_SCHEDULER_DB=/data/resource-scheduler.sqlite ghcr.io/uraitakahito/resource-scheduler@sha256:abc';
+    const run = 'roster infra run resource-scheduler -- container run --rm -v resource-scheduler-data-v1:/data -e RESOURCE_SCHEDULER_DB=/data/resource-scheduler.sqlite ghcr.io/uraitakahito/resource-scheduler@sha256:abc';
     expect(lines[1]).toBe(`  1. DB を「手の道の間」にする:  ${run} manual on --by devops`);
-    expect(lines[2]).toBe(`  2. 記録を出す:  ${run} export > ${join(w.base, 'resource-scheduler-export.json')}`);
+    expect(lines[2]).toBe(`  2. 記録を出す:  (umask 077; ${run} export > ${join(w.base, 'resource-scheduler-export.json')})`);
+    expect(lines[4]).toContain('消さずに残す');
     expect(lines[3]).toContain('roster heavy path manual --stopped --records');
     expect(readPath(w.base)).toBeDefined();
     expect(w.seen).toEqual([]);
@@ -329,6 +330,8 @@ describe('roster heavy path manual --stopped（サービスが応えない時）
     writeFileSync(file, JSON.stringify({ ...out, manual: true }));
     const lines = await heavyPath(w.ctx, 'manual', {}, { stopped: true, records: file });
     expect(lines[0]).toContain('手の道に切り替えた');
+    expect(lines[0]).toContain('この file は消さずに残す');
+    expect(existsSync(file)).toBe(true);
     expect(lines[2]).toContain('host では流れていない（t-bbbb の lost-0001');
     expect(w.rows()).toEqual(['- 2026-12-27T11:50:00Z 〜 2026-12-27T12:20:00Z | ai | t-bbbb | vitest']);
     expect(readPath(w.base)).toBeUndefined();

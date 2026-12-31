@@ -11,6 +11,9 @@ export const RESOURCE_SCHEDULER_TIMEOUT_MS = 3000;
 /** サービスの container の名（共有の環境 resource-scheduler）。 */
 export const RESOURCE_SCHEDULER_CONTAINER = 'resource-scheduler.box';
 
+/** 共有の環境の名（roster infra list・roster infra run の名）。 */
+export const RESOURCE_SCHEDULER_ENV = 'resource-scheduler';
+
 /** 既定の URL（resource-scheduler.box の host の口）。 */
 export const DEFAULT_RESOURCE_SCHEDULER_URL = 'http://127.0.0.1:8812';
 

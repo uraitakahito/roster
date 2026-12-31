@@ -14,7 +14,7 @@ import { readPath, removePath, writePath } from '../heavy-path.ts';
 import { recordsOf } from '../heavy-records.ts';
 import { running, RUNS_LOCK } from '../heavy-runs.ts';
 import { permitOf, SERVICE_NAME } from '../heavy-service.ts';
-import { RESOURCE_SCHEDULER_CONTAINER, RESOURCE_SCHEDULER_TIMEOUT_MS } from '../resource-scheduler.ts';
+import { RESOURCE_SCHEDULER_CONTAINER, RESOURCE_SCHEDULER_ENV, RESOURCE_SCHEDULER_TIMEOUT_MS } from '../resource-scheduler.ts';
 import { keyOf, roleOf } from '../self.ts';
 import { shellQuote } from '../shell.ts';
 import { inspectContainer } from './setup.ts';
@@ -259,19 +259,22 @@ function toManualStopped(ctx: Context, dir: string, records: string | undefined)
     const data = (seen.value.mounts ?? []).find(m => m.destination === DATA_DIR)?.value;
     const db = seen.value.env.find(e => e.startsWith('RESOURCE_SCHEDULER_DB='));
     if (data === undefined || seen.value.reference === '') throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} の inspect から、image か ${DATA_DIR} の volume を読めない`);
-    const run = ['container', 'run', '--rm', '-v', data, ...(db === undefined ? [] : ['-e', db]), seen.value.reference].map(shellQuote).join(' ');
+    // 共有の volume を的にする手は守りが素では止めるので、守りと記録を通す roster infra run の形で出す。
+    const run = ['roster', 'infra', 'run', RESOURCE_SCHEDULER_ENV, '--', 'container', 'run', '--rm', '-v', data, ...(db === undefined ? [] : ['-e', db]), seen.value.reference].map(shellQuote).join(' ');
     const out = join(dir, EXPORT_FILE);
     return [
       `${RESOURCE_SCHEDULER_CONTAINER} は止まっている。何も替えていない。次の順で打つ（1・2 は共有の環境の手。持ち主の DevOps Engineer メンバーが打つ）:`,
       `  1. DB を「手の道の間」にする:  ${run} manual on --by ${shellQuote(keyOf(ctx.env) ?? 'devops')}`,
-      `  2. 記録を出す:  ${run} export > ${shellQuote(out)}`,
+      // 記録は、メンバーの名・命令の字・worktree の path を持つので、自分だけが読める file に出す。
+      `  2. 記録を出す:  (umask 077; ${run} export > ${shellQuote(out)})`,
       `  3. 手の道にする:  roster heavy path manual --stopped --records ${shellQuote(out)}`,
+      `3 の後も、2 の file（${out}）は消さずに残す（サービスの道へ戻す時に、切り替えた時の DB の記録と照らす控えになる）`,
       '3 が済むまで、割り当てと回の命令は断られる（roster push の確かめは流れる）。container を起こし直しても、DB は「手の道の間」のまま起きる',
     ];
   }
   const { permits, runs } = readExport(records);
   return holdBoth(dir, () => Promise.resolve([
-    `手の道に切り替えた: これから、割り当てと回は host の file の仕組みが判じる（止めた ${RESOURCE_SCHEDULER_CONTAINER} の DB から出した記録 ${records} を置き、印を外した）`,
+    `手の道に切り替えた: これから、割り当てと回は host の file の仕組みが判じる（止めた ${RESOURCE_SCHEDULER_CONTAINER} の DB から出した記録 ${records} を置き、印を外した。この file は消さずに残す: 戻す時の控え）`,
     ...land(ctx, dir, permits, runs),
   ]));
 }
