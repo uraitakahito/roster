@@ -901,6 +901,15 @@ castlist と pagetray は、1.0.0 で API も DB も替えた（AI-36 の切り�
 
 文書の図を Archify で描くメンバーの命令（`roster figure embed`・`roster figure shot`）は、roster を動かす環境に置いた Archify を使う。置くのは `roster figure setup`（どのメンバーが打ってもよい。置いてあれば何もしない）。初めてと、`.archify-version` を上げる PR を merge した後に 1 度打つ。GitHub から版を固定して取り、commit を確かめて `$XDG_DATA_HOME`（無ければ `~/.local/share`）の `roster/tools/archify/<commit>/` に置く。前の setup が途中で殺されて残した一時の folder（`.tmp-*`）は、次の setup が消す（[開発](/development/#archify図を描く道具とのつなぎ)）。`roster figure shot` は Chrome（`/Applications/Google Chrome.app`。在り処が違えば `$ROSTER_CHROME`）を、下の `roster chrome` と同じ旗で起こす。
 
+## Blender の MCP（CEO の画面の Blender）
+
+Visual Designer が、CEO の画面の Blender で開いた作品の写しを、公式の Blender MCP（`blender-mcp`。[公式の repo](https://projects.blender.org/lab/blender_mcp)）で問い、一手ずつ直す（AI-136）。roster の設定の `mcp.blender` が宣言し、Director が `roster assign <Key> --role visual-designer --mcp blender` で許したメンバーにだけ渡る（`optIn`・`roles`。[設定](/configuration/#メンバーに渡す-mcp-の-servermcp)）。Visual Designer の手順は skill の「3a」、guard の見張りは [協働の決まり](/protocol/#guard)。
+
+- **入れる物（DevOps Engineer メンバー。1 度）**: MCP の server は、公式の repo の commit `dbbf836` の `mcp/`（版 1.0.2）を `uv tool install` で入れる（head を追わない。版を上げるのは別の課題）。`scripts/blender-mcp` は `${UV_TOOL_DIR:-~/.local/share/uv/tools}/blender-mcp/` の版が 1.0.2 の時だけ、繋ぐ先を `BLENDER_MCP_HOST=127.0.0.1`・`BLENDER_MCP_PORT=9876` に決めて `blender-mcp --transport stdio` を起こす（入っていない・版が違えば訳を出して 1 で終わる）。Blender の add-on は、同じ commit の `addon/blender_mcp_addon/` から作った extension の zip を、作品の folder の外の決まった置き場に置き、sha256 を記録する。組織の設定の `mcp` に、守りだけの項 `blender`（roster の設定と同じ `deny`）を足す（`roster infra diff`・`roster infra adopt --mcp blender --from <roster の folder>`）。
+- **確かめ**: `roster mcp check --with-opt-in` で `blender` が「つながる」（MCP の server が起き、initialize に答える。Blender の待ち受けは要らない）。
+- **消す道具**（`deny`）: `*_for_cli` の 6 つ（MCP の server が heavy run の外で `blender --background` を起こす）と `render_viewport_to_path`・`render_thumbnail_to_path`（CEO の画面の Blender で描く）。描きは CLI の `roster heavy run` に残す。
+- **CEO の手**: add-on を入れるのは 1 度（待ち受けが勝手に始まらない順で入れ、Auto Start を切り、Host を `127.0.0.1` にする）。使うたびに、Director が頼んだ `work/` の写しを開いて待ち受けを始め、済んだら止める。待ち受けには認証が無いので、使う間だけにする。手順は Director が CEO に確認のページで出す。
+
 ## 手元で起こす Chrome（roster chrome）
 
 メンバーが手元で Chrome・Chromium を起こす道は `roster chrome` 1 つ。Chrome をそのまま起こすと、Chrome が macOS の keychain（「Chrome Safe Storage」など）を読もうとし、CEO の画面に keychain のパスワードを求めるダイアログが出る（2026-11-28。台帳 #402・#403・#404）。`roster chrome` は、いつも次の旗をメンバーの引数の前に付ける: `--use-mock-keychain`・`--password-store=basic`（keychain を読ませない）、`--no-first-run`・`--no-default-browser-check`（初めの画面と「既定のブラウザ」の問いを出さない）。メンバーが `--headless` を書かず、`--headed` でもなければ `--headless=new` も付ける。

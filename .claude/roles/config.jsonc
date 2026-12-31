@@ -47,6 +47,29 @@
       },
     ],
   },
+  // メンバーに渡す MCP の server（書き方は docs-site の設定のページの「メンバーに渡す MCP の server」）。
+  "mcp": {
+    // 公式の Blender MCP（AI-136）。CEO が画面の Blender で待ち受けを始めた間だけ、Visual Designer がその Blender の場面を問い、一手ずつ直す。
+    // 渡すのは、Director が roster assign … --role visual-designer --mcp blender で許したメンバーだけ（optIn・roles）。
+    // 起こす file は scripts/blender-mcp（決まった版 1.0.2 を 127.0.0.1:9876 へ向けて起こす。入れるのは DevOps）。
+    // deny: *_for_cli の 6 つは MCP の server が heavy run の外で blender --background を起こし、render_*_to_path の 2 つは CEO の画面の Blender で描くので消す
+    // （描きは CLI の roster heavy run に残す）。呼びの見張り（待ち受けの確かめ・code の照らし）は guard（cli/src/guard-blender-mcp.ts）。
+    "blender": {
+      "command": "scripts/blender-mcp",
+      "optIn": true,
+      "roles": ["visual-designer"],
+      "deny": [
+        "execute_blender_code_for_cli",
+        "get_blendfile_summary_datablocks_for_cli",
+        "get_blendfile_summary_missing_files_for_cli",
+        "get_blendfile_summary_of_linked_libraries_for_cli",
+        "get_blendfile_summary_path_info_for_cli",
+        "get_blendfile_summary_usage_guess_for_cli",
+        "render_viewport_to_path",
+        "render_thumbnail_to_path",
+      ],
+    },
+  },
   "infra": {
     // メッセージの記録（別の repo の message-records の image で動かす container と、DB を置く volume）。前の名 pagetray の 3.0.0 から送った記録だけを持つ（AI-59）。
     // pagetray は 5.0.0 で名を message-records に替えた（AI-110）。前の container pagetray.box は片付けで消し、その項目も外した。
