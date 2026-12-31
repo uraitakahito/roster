@@ -15,8 +15,10 @@ import type { GetLinesCommandInput, GetLinesCommandOutput } from "./commands/Get
 import type { GetManualCommandInput, GetManualCommandOutput } from "./commands/GetManualCommand";
 import type { GetScopeCommandInput, GetScopeCommandOutput } from "./commands/GetScopeCommand";
 import type { GetStateCommandInput, GetStateCommandOutput } from "./commands/GetStateCommand";
+import type { ImportHandAsksCommandInput, ImportHandAsksCommandOutput } from "./commands/ImportHandAsksCommand";
 import type { ImportRecordsCommandInput, ImportRecordsCommandOutput } from "./commands/ImportRecordsCommand";
 import type { ListAsksCommandInput, ListAsksCommandOutput } from "./commands/ListAsksCommand";
+import type { ListHistoryCommandInput, ListHistoryCommandOutput } from "./commands/ListHistoryCommand";
 import type { ListNoticesCommandInput, ListNoticesCommandOutput } from "./commands/ListNoticesCommand";
 import type { ListPermitsCommandInput, ListPermitsCommandOutput } from "./commands/ListPermitsCommand";
 import type { ListRunsCommandInput, ListRunsCommandOutput } from "./commands/ListRunsCommand";
@@ -24,6 +26,7 @@ import type { PlacePermitCommandInput, PlacePermitCommandOutput } from "./comman
 import type { PutLinesCommandInput, PutLinesCommandOutput } from "./commands/PutLinesCommand";
 import type { PutScopeCommandInput, PutScopeCommandOutput } from "./commands/PutScopeCommand";
 import type { RemovePermitCommandInput, RemovePermitCommandOutput } from "./commands/RemovePermitCommand";
+import type { ReplayHandAsksCommandInput, ReplayHandAsksCommandOutput } from "./commands/ReplayHandAsksCommand";
 import type { SetAutoCommandInput, SetAutoCommandOutput } from "./commands/SetAutoCommand";
 import type { SetManualCommandInput, SetManualCommandOutput } from "./commands/SetManualCommand";
 import type { TakeNoticeCommandInput, TakeNoticeCommandOutput } from "./commands/TakeNoticeCommand";
@@ -34,11 +37,11 @@ export { __Client };
 /**
  * @public
  */
-export type ServiceInputTypes = AskPermitCommandInput | BeatRunCommandInput | BeginRunCommandInput | EndRunCommandInput | ExportRecordsCommandInput | GetHealthCommandInput | GetLinesCommandInput | GetManualCommandInput | GetScopeCommandInput | GetStateCommandInput | ImportRecordsCommandInput | ListAsksCommandInput | ListNoticesCommandInput | ListPermitsCommandInput | ListRunsCommandInput | PlacePermitCommandInput | PutLinesCommandInput | PutScopeCommandInput | RemovePermitCommandInput | SetAutoCommandInput | SetManualCommandInput | TakeNoticeCommandInput | WithdrawAskCommandInput;
+export type ServiceInputTypes = AskPermitCommandInput | BeatRunCommandInput | BeginRunCommandInput | EndRunCommandInput | ExportRecordsCommandInput | GetHealthCommandInput | GetLinesCommandInput | GetManualCommandInput | GetScopeCommandInput | GetStateCommandInput | ImportHandAsksCommandInput | ImportRecordsCommandInput | ListAsksCommandInput | ListHistoryCommandInput | ListNoticesCommandInput | ListPermitsCommandInput | ListRunsCommandInput | PlacePermitCommandInput | PutLinesCommandInput | PutScopeCommandInput | RemovePermitCommandInput | ReplayHandAsksCommandInput | SetAutoCommandInput | SetManualCommandInput | TakeNoticeCommandInput | WithdrawAskCommandInput;
 /**
  * @public
  */
-export type ServiceOutputTypes = AskPermitCommandOutput | BeatRunCommandOutput | BeginRunCommandOutput | EndRunCommandOutput | ExportRecordsCommandOutput | GetHealthCommandOutput | GetLinesCommandOutput | GetManualCommandOutput | GetScopeCommandOutput | GetStateCommandOutput | ImportRecordsCommandOutput | ListAsksCommandOutput | ListNoticesCommandOutput | ListPermitsCommandOutput | ListRunsCommandOutput | PlacePermitCommandOutput | PutLinesCommandOutput | PutScopeCommandOutput | RemovePermitCommandOutput | SetAutoCommandOutput | SetManualCommandOutput | TakeNoticeCommandOutput | WithdrawAskCommandOutput;
+export type ServiceOutputTypes = AskPermitCommandOutput | BeatRunCommandOutput | BeginRunCommandOutput | EndRunCommandOutput | ExportRecordsCommandOutput | GetHealthCommandOutput | GetLinesCommandOutput | GetManualCommandOutput | GetScopeCommandOutput | GetStateCommandOutput | ImportHandAsksCommandOutput | ImportRecordsCommandOutput | ListAsksCommandOutput | ListHistoryCommandOutput | ListNoticesCommandOutput | ListPermitsCommandOutput | ListRunsCommandOutput | PlacePermitCommandOutput | PutLinesCommandOutput | PutScopeCommandOutput | RemovePermitCommandOutput | ReplayHandAsksCommandOutput | SetAutoCommandOutput | SetManualCommandOutput | TakeNoticeCommandOutput | WithdrawAskCommandOutput;
 /**
  * @public
  */

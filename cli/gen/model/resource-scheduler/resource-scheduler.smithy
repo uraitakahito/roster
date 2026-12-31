@@ -2,7 +2,6 @@ $version: "2"
 
 // resource-scheduler の API の定義。server の骨（crates/resource-scheduler-sdk/）を、ここから ci/gen.sh で作る。
 // 呼ぶ側（roster）の client は、roster の cli/gen/gen.sh が、release の tag のこの定義から作る。
-// 回・頼みの操作は、後の PR で足す。
 namespace dev.resourcescheduler
 
 use aws.protocols#restJson1
@@ -45,6 +44,9 @@ service ResourceScheduler {
         SetManual
         ExportRecords
         ImportRecords
+        ImportHandAsks
+        ListHistory
+        ReplayHandAsks
     ]
     errors: [
         Forbidden
@@ -1905,5 +1907,272 @@ operation ImportRecords {
     errors: [
         ValidationException
         NotManualMode
+    ]
+}
+
+// ---- 手の道の頼みと答えの記録・過ぎた記録を読む・自動の判じを流し直す ----
+
+/// 手の道の頼みの記録（host の頼む命令が残した 1 行）。同じ `id` の頼みを、同じ頼みと見る。
+structure HandAsk {
+    /// 頼みの id（英数字と `-` の 8 字から 64 字）。
+    @required
+    id: String
+
+    /// 頼んだ時刻。
+    @required
+    at: DateTime
+
+    @required
+    key: String
+
+    @required
+    project: String
+
+    /// 何を流すか（頼んだ者の字。1 行）。
+    @required
+    what: String
+
+    /// 頼んだ長さ（分）。
+    @required
+    minutes: Integer
+
+    /// 頼んだ時の 1 分の load。
+    load1: Double
+}
+
+list HandAsks {
+    member: HandAsk
+}
+
+/// 手の道の答えの形（環境の受け持ちが、host の命令で出した答え）。
+enum HandAnswerHow {
+    /// 今からの割り当てを置いた。
+    PERMIT = "permit"
+
+    /// 先の割り当てを置いた。
+    AHEAD = "ahead"
+
+    /// 待たせた（割り当てを置かない。頼み直す時刻を答えた）。
+    HOLD = "hold"
+
+    /// 時刻の重なる割り当てが在って、置かなかった。
+    BUSY = "busy"
+
+    /// load が高くて、置かなかった。
+    LOAD = "load"
+}
+
+/// 手の道の答えの記録（host の命令が残した 1 行）。同じ Key・同じ時刻（ミリ秒まで）・同じ形の答えを、同じ答えと見る。
+structure HandAnswer {
+    /// 答えた時刻。
+    @required
+    at: DateTime
+
+    @required
+    key: String
+
+    @required
+    project: String
+
+    @required
+    how: HandAnswerHow
+
+    /// 結んだ頼みの id（頼まれずに置いた割り当ての答えには無い）。
+    ask: String
+
+    /// 何を流すか（答えた者の字。1 行）。
+    @required
+    what: String
+
+    /// 答えた時の 1 分の load。
+    load1: Double
+
+    /// 置いた・置こうとした長さ（分）。
+    minutes: Integer
+
+    /// 置いた割り当ての始まり（`permit`・`ahead`）。`permitUntil` と一緒に書く。
+    permitFrom: DateTime
+
+    /// 置いた割り当てのいつまで。
+    permitUntil: DateTime
+
+    /// 置いた割り当てが、軽い割り当てか。
+    light: Boolean
+
+    raw: Boolean
+
+    holdsPushes: Boolean
+
+    /// 置いた割り当ての種。
+    kinds: Kinds
+
+    runs: Integer
+
+    per30: Integer
+
+    /// 頼み直す時刻（`hold`・`busy`・`load`）。
+    retry: DateTime
+
+    /// 重なった割り当ての数（`busy`）。
+    holding: Integer
+}
+
+list HandAnswers {
+    member: HandAnswer
+}
+
+/// 手の道の頼みと答えの記録を、判じないで入れる（host の file の仕組みが残した物）。
+///
+/// - 割り当ての判じには使わない（割り当てと回の表には触れない）ので、「手の道の間」でなくても受ける。
+/// - 同じ記録を 2 度入れても、行は増えない（頼みは `id`、答えは Key・時刻・形）。同じ `id` で Key の違う頼みは 400。
+/// - `asks` を先に、`answers` を後に入れる。どれか 1 つでも入れられなければ、何も入れない（400）。
+/// - 答えの `ask` は、入っていない頼みの id でもよい（頼みの行が刈られた後の答え）。
+@http(method: "POST", uri: "/records/asks")
+@tags(["記録"])
+operation ImportHandAsks {
+    input := {
+        asks: HandAsks
+
+        answers: HandAnswers
+
+        /// 入れる者の名（記録に残す）。
+        @required
+        by: String
+    }
+
+    output := {
+        /// 新しく足した頼みの数。
+        @required
+        asksAdded: Integer
+
+        /// 前から在った頼みの数。
+        @required
+        asksKnown: Integer
+
+        /// 新しく足した答えの数。
+        @required
+        answersAdded: Integer
+
+        /// 前から在った答えの数。
+        @required
+        answersKnown: Integer
+
+        @required
+        now: DateTime
+    }
+
+    errors: [
+        ValidationException
+    ]
+}
+
+/// 過ぎた記録も含めて、割り当てと回を読む（消した割り当て・終わった回も出す）。
+///
+/// - 割り当ては、始まりからいつまでの間が、`from` から `until` の間と重なる物（消した物は、`removed`・`removedHow` が付く）。
+/// - 回は、始まりが `from` 以上・`until` より前の物。
+/// - `from` から `until` は 24 時間まで（越えれば 400）。長い間を読む時は、分けて呼ぶ。
+/// - 形は `ImportRecords` に入れる記録と同じ（host の file の記録と、行ごとに突き合わせるため）。
+@readonly
+@http(method: "GET", uri: "/records/history")
+@tags(["記録"])
+operation ListHistory {
+    input := {
+        @required
+        @httpQuery("from")
+        from: DateTime
+
+        @required
+        @httpQuery("until")
+        until: DateTime
+    }
+
+    output := {
+        @required
+        permits: PermitRecords
+
+        @required
+        runs: RunRecords
+
+        @required
+        now: DateTime
+    }
+
+    errors: [
+        ValidationException
+    ]
+}
+
+/// 手の道の頼み 1 つに、自動の判じを流し直した結果。
+structure HandReplay {
+    @required
+    ask: HandAsk
+
+    /// 結んだ手の道の答え（割り当てを置いた答えが在ればそれ、無ければいちばん新しい答え）。無ければ、まだ答えが入っていない。
+    answer: HandAnswer
+
+    /// 自動の判じ。`placed` は置けた・`waiting` は列で待たせた・`keeper` は環境の受け持ちの判じへ回した。
+    @required
+    outcome: AskOutcome
+
+    /// 置かなかった訳。
+    hold: HoldReason
+
+    /// 範囲の外になる訳。
+    outside: OutsideReasons
+
+    /// 自動が置いた割り当ての始まり（`placed`）。
+    from: DateTime
+
+    /// 自動が置いた割り当てのいつまで。
+    until: DateTime
+
+    /// 判じに使った、頼んだ時に空けていなかった割り当ての数。
+    @required
+    holding: Integer
+}
+
+list HandReplays {
+    member: HandReplay
+}
+
+/// 入れてある手の道の頼みに、自動の判じ（範囲の門と、割り当ての重なり）を流し直して、自動なら何と答えたかを出す。何も書かない。
+///
+/// - 頼んだ時刻が `from` 以上・`until` より前の頼みを、頼んだ順に出す（24 時間まで。越えれば 400）。
+/// - 頼みの形（軽い割り当てか・種・回数）は、結んだ答えが置いた割り当ての形を使う。割り当てを置いた答えが無い頼みは、
+///   軽い割り当てで流せる形と確かめられないので、範囲の外（`notLight`）にする。
+/// - 判じに使う物: 頼んだ時の load（記録の `load1`。無ければ `metrics` で待たせる）・今の範囲・渡された線の値・
+///   頼んだ時に空けていなかった割り当て（置いた時刻が頼んだ時刻より前で、その時に消していない・いつまでが過ぎていない物。
+///   置いた時刻は、Key と始まりの合う手の道の答えの時刻。答えが入っていない割り当ては、DB に書いた時刻）。
+/// - 記録から決まらない物は、次のように置く（結果を読む時に差し引く）: 自動は効いている・見回りは新しい・列の前には誰も居ない・
+///   いつまでの後に空けない時刻は見ない。
+@http(method: "POST", uri: "/records/asks/replay")
+@tags(["記録"])
+operation ReplayHandAsks {
+    input := {
+        @required
+        from: DateTime
+
+        @required
+        until: DateTime
+
+        /// 判じに使う線の値の組（呼ぶ側が持つ物。覚えている組とは照らさず、覚えもしない）。
+        @required
+        lines: Lines
+    }
+
+    output := {
+        @required
+        items: HandReplays
+
+        /// 判じに使った範囲。
+        @required
+        scope: Scope
+
+        @required
+        now: DateTime
+    }
+
+    errors: [
+        ValidationException
     ]
 }

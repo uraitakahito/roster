@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PlaceOutcome = exports.NoticeKind = exports.RemoveHow = exports.SourceStatus = exports.ShortWhy = exports.RefusalReason = exports.RefusalCode = exports.RunMode = exports.RunEndedHow = exports.BeginOutcome = exports.AskOutcome = exports.AskState = exports.OutsideReason = exports.Kind = exports.HoldReason = void 0;
+exports.PlaceOutcome = exports.NoticeKind = exports.RemoveHow = exports.HandAnswerHow = exports.SourceStatus = exports.ShortWhy = exports.RefusalReason = exports.RefusalCode = exports.RunMode = exports.RunEndedHow = exports.BeginOutcome = exports.AskOutcome = exports.AskState = exports.OutsideReason = exports.Kind = exports.HoldReason = void 0;
 // smithy-typescript generated code
 /**
  * @public
@@ -284,6 +284,32 @@ exports.SourceStatus = {
      * 古い（取れてから 90 秒を越えた）。
      */
     STALE: "stale",
+};
+/**
+ * @public
+ * @enum
+ */
+exports.HandAnswerHow = {
+    /**
+     * 先の割り当てを置いた。
+     */
+    AHEAD: "ahead",
+    /**
+     * 時刻の重なる割り当てが在って、置かなかった。
+     */
+    BUSY: "busy",
+    /**
+     * 待たせた（割り当てを置かない。頼み直す時刻を答えた）。
+     */
+    HOLD: "hold",
+    /**
+     * load が高くて、置かなかった。
+     */
+    LOAD: "load",
+    /**
+     * 今からの割り当てを置いた。
+     */
+    PERMIT: "permit",
 };
 /**
  * @public

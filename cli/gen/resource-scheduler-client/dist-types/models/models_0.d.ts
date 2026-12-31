@@ -1,4 +1,4 @@
-import type { AskOutcome, AskState, BeginOutcome, HoldReason, Kind, NoticeKind, OutsideReason, PlaceOutcome, RefusalCode, RefusalReason, RemoveHow, RunEndedHow, RunMode, ShortWhy, SourceStatus } from "./enums";
+import type { AskOutcome, AskState, BeginOutcome, HandAnswerHow, HoldReason, Kind, NoticeKind, OutsideReason, PlaceOutcome, RefusalCode, RefusalReason, RemoveHow, RunEndedHow, RunMode, ShortWhy, SourceStatus } from "./enums";
 /**
  * Describes one specific validation failure for an input member.
  * @public
@@ -1021,6 +1021,199 @@ export interface GetStateOutput {
     metricsError?: string | undefined;
 }
 /**
+ * 手の道の答えの記録（host の命令が残した 1 行）。同じ Key・同じ時刻（ミリ秒まで）・同じ形の答えを、同じ答えと見る。
+ * @public
+ */
+export interface HandAnswer {
+    /**
+     * 答えた時刻。
+     * @public
+     */
+    at: Date | undefined;
+    key: string | undefined;
+    project: string | undefined;
+    /**
+     * 手の道の答えの形（環境の受け持ちが、host の命令で出した答え）。
+     * @public
+     */
+    how: HandAnswerHow | undefined;
+    /**
+     * 結んだ頼みの id（頼まれずに置いた割り当ての答えには無い）。
+     * @public
+     */
+    ask?: string | undefined;
+    /**
+     * 何を流すか（答えた者の字。1 行）。
+     * @public
+     */
+    what: string | undefined;
+    /**
+     * 答えた時の 1 分の load。
+     * @public
+     */
+    load1?: number | undefined;
+    /**
+     * 置いた・置こうとした長さ（分）。
+     * @public
+     */
+    minutes?: number | undefined;
+    /**
+     * 置いた割り当ての始まり（`permit`・`ahead`）。`permitUntil` と一緒に書く。
+     * @public
+     */
+    permitFrom?: Date | undefined;
+    /**
+     * 置いた割り当てのいつまで。
+     * @public
+     */
+    permitUntil?: Date | undefined;
+    /**
+     * 置いた割り当てが、軽い割り当てか。
+     * @public
+     */
+    light?: boolean | undefined;
+    raw?: boolean | undefined;
+    holdsPushes?: boolean | undefined;
+    /**
+     * 置いた割り当ての種。
+     * @public
+     */
+    kinds?: Kind[] | undefined;
+    runs?: number | undefined;
+    per30?: number | undefined;
+    /**
+     * 頼み直す時刻（`hold`・`busy`・`load`）。
+     * @public
+     */
+    retry?: Date | undefined;
+    /**
+     * 重なった割り当ての数（`busy`）。
+     * @public
+     */
+    holding?: number | undefined;
+}
+/**
+ * 手の道の頼みの記録（host の頼む命令が残した 1 行）。同じ `id` の頼みを、同じ頼みと見る。
+ * @public
+ */
+export interface HandAsk {
+    /**
+     * 頼みの id（英数字と `-` の 8 字から 64 字）。
+     * @public
+     */
+    id: string | undefined;
+    /**
+     * 頼んだ時刻。
+     * @public
+     */
+    at: Date | undefined;
+    key: string | undefined;
+    project: string | undefined;
+    /**
+     * 何を流すか（頼んだ者の字。1 行）。
+     * @public
+     */
+    what: string | undefined;
+    /**
+     * 頼んだ長さ（分）。
+     * @public
+     */
+    minutes: number | undefined;
+    /**
+     * 頼んだ時の 1 分の load。
+     * @public
+     */
+    load1?: number | undefined;
+}
+/**
+ * 手の道の頼み 1 つに、自動の判じを流し直した結果。
+ * @public
+ */
+export interface HandReplay {
+    /**
+     * 手の道の頼みの記録（host の頼む命令が残した 1 行）。同じ `id` の頼みを、同じ頼みと見る。
+     * @public
+     */
+    ask: HandAsk | undefined;
+    /**
+     * 結んだ手の道の答え（割り当てを置いた答えが在ればそれ、無ければいちばん新しい答え）。無ければ、まだ答えが入っていない。
+     * @public
+     */
+    answer?: HandAnswer | undefined;
+    /**
+     * 自動の判じ。`placed` は置けた・`waiting` は列で待たせた・`keeper` は環境の受け持ちの判じへ回した。
+     * @public
+     */
+    outcome: AskOutcome | undefined;
+    /**
+     * 置かなかった訳。
+     * @public
+     */
+    hold?: HoldReason | undefined;
+    /**
+     * 範囲の外になる訳。
+     * @public
+     */
+    outside?: OutsideReason[] | undefined;
+    /**
+     * 自動が置いた割り当ての始まり（`placed`）。
+     * @public
+     */
+    from?: Date | undefined;
+    /**
+     * 自動が置いた割り当てのいつまで。
+     * @public
+     */
+    until?: Date | undefined;
+    /**
+     * 判じに使った、頼んだ時に空けていなかった割り当ての数。
+     * @public
+     */
+    holding: number | undefined;
+}
+/**
+ * @public
+ */
+export interface ImportHandAsksInput {
+    asks?: HandAsk[] | undefined;
+    answers?: HandAnswer[] | undefined;
+    /**
+     * 入れる者の名（記録に残す）。
+     * @public
+     */
+    by: string | undefined;
+}
+/**
+ * @public
+ */
+export interface ImportHandAsksOutput {
+    /**
+     * 新しく足した頼みの数。
+     * @public
+     */
+    asksAdded: number | undefined;
+    /**
+     * 前から在った頼みの数。
+     * @public
+     */
+    asksKnown: number | undefined;
+    /**
+     * 新しく足した答えの数。
+     * @public
+     */
+    answersAdded: number | undefined;
+    /**
+     * 前から在った答えの数。
+     * @public
+     */
+    answersKnown: number | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    now: Date | undefined;
+}
+/**
  * 判じないで入れる割り当ての記録（host の file の仕組みが書いた割り当て）。
  * 同じ Key・同じ始まり（秒まで）の割り当てを、同じ割り当てと見る。
  * @public
@@ -1199,6 +1392,33 @@ export interface ListAsksInput {
  */
 export interface ListAsksOutput {
     asks: Ask[] | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    now: Date | undefined;
+}
+/**
+ * @public
+ */
+export interface ListHistoryInput {
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    from: Date | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    until: Date | undefined;
+}
+/**
+ * @public
+ */
+export interface ListHistoryOutput {
+    permits: PermitRecord[] | undefined;
+    runs: RunRecord[] | undefined;
     /**
      * 時刻（RFC 3339）。
      * @public
@@ -1479,6 +1699,42 @@ export interface RemovePermitOutput {
      * @public
      */
     others: Permit[] | undefined;
+}
+/**
+ * @public
+ */
+export interface ReplayHandAsksInput {
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    from: Date | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    until: Date | undefined;
+    /**
+     * 判じに使う線の値の組（呼ぶ側が持つ物。覚えている組とは照らさず、覚えもしない）。
+     * @public
+     */
+    lines: Lines | undefined;
+}
+/**
+ * @public
+ */
+export interface ReplayHandAsksOutput {
+    items: HandReplay[] | undefined;
+    /**
+     * 判じに使った範囲。
+     * @public
+     */
+    scope: Scope | undefined;
+    /**
+     * 時刻（RFC 3339）。
+     * @public
+     */
+    now: Date | undefined;
 }
 /**
  * @public

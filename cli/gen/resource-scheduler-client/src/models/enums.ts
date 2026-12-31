@@ -346,6 +346,37 @@ export type SourceStatus = (typeof SourceStatus)[keyof typeof SourceStatus];
  * @public
  * @enum
  */
+export const HandAnswerHow = {
+  /**
+   * 先の割り当てを置いた。
+   */
+  AHEAD: "ahead",
+  /**
+   * 時刻の重なる割り当てが在って、置かなかった。
+   */
+  BUSY: "busy",
+  /**
+   * 待たせた（割り当てを置かない。頼み直す時刻を答えた）。
+   */
+  HOLD: "hold",
+  /**
+   * load が高くて、置かなかった。
+   */
+  LOAD: "load",
+  /**
+   * 今からの割り当てを置いた。
+   */
+  PERMIT: "permit",
+} as const;
+/**
+ * @public
+ */
+export type HandAnswerHow = (typeof HandAnswerHow)[keyof typeof HandAnswerHow];
+
+/**
+ * @public
+ * @enum
+ */
 export const RemoveHow = {
   /**
    * まだ始まっていない割り当てを取り消す。

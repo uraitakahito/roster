@@ -440,6 +440,7 @@ describe('roster heavy mirror（印を置く・外す・今を見る）', () => 
       `写しの送り: 動いている（${URL} へ。${NOW} から。印を置いた者: devops）`,
       '今の送り: サービスの DB が「手の道の間」でないので受けない（控えは残した）。送った 1 件・断られた 0 件・残り 1 件',
       expect.stringMatching(/^いちばん古い控え: \d{4}-\d{2}-\d{2}T/),
+      '頼みと答えの写し: 終わりまで送った。送った 0 行・断られた 0 行・残り 0 byte',
       '断られた物（サービスが形で断り、控えから外した物）: 0 件',
     ]);
     await expect(heavyMirror(ctx, 'いま', {})).rejects.toThrow(/on か off/);

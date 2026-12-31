@@ -17,11 +17,21 @@ import { type GetManualCommandInput, type GetManualCommandOutput, GetManualComma
 import { type GetScopeCommandInput, type GetScopeCommandOutput, GetScopeCommand } from "./commands/GetScopeCommand";
 import { type GetStateCommandInput, type GetStateCommandOutput, GetStateCommand } from "./commands/GetStateCommand";
 import {
+  type ImportHandAsksCommandInput,
+  type ImportHandAsksCommandOutput,
+  ImportHandAsksCommand,
+} from "./commands/ImportHandAsksCommand";
+import {
   type ImportRecordsCommandInput,
   type ImportRecordsCommandOutput,
   ImportRecordsCommand,
 } from "./commands/ImportRecordsCommand";
 import { type ListAsksCommandInput, type ListAsksCommandOutput, ListAsksCommand } from "./commands/ListAsksCommand";
+import {
+  type ListHistoryCommandInput,
+  type ListHistoryCommandOutput,
+  ListHistoryCommand,
+} from "./commands/ListHistoryCommand";
 import {
   type ListNoticesCommandInput,
   type ListNoticesCommandOutput,
@@ -45,6 +55,11 @@ import {
   type RemovePermitCommandOutput,
   RemovePermitCommand,
 } from "./commands/RemovePermitCommand";
+import {
+  type ReplayHandAsksCommandInput,
+  type ReplayHandAsksCommandOutput,
+  ReplayHandAsksCommand,
+} from "./commands/ReplayHandAsksCommand";
 import { type SetAutoCommandInput, type SetAutoCommandOutput, SetAutoCommand } from "./commands/SetAutoCommand";
 import { type SetManualCommandInput, type SetManualCommandOutput, SetManualCommand } from "./commands/SetManualCommand";
 import {
@@ -70,8 +85,10 @@ const commands = {
   GetManualCommand,
   GetScopeCommand,
   GetStateCommand,
+  ImportHandAsksCommand,
   ImportRecordsCommand,
   ListAsksCommand,
+  ListHistoryCommand,
   ListNoticesCommand,
   ListPermitsCommand,
   ListRunsCommand,
@@ -79,6 +96,7 @@ const commands = {
   PutLinesCommand,
   PutScopeCommand,
   RemovePermitCommand,
+  ReplayHandAsksCommand,
   SetAutoCommand,
   SetManualCommand,
   TakeNoticeCommand,
@@ -270,6 +288,23 @@ export interface ResourceScheduler {
   ): void;
 
   /**
+   * @see {@link ImportHandAsksCommand}
+   */
+  importHandAsks(
+    args: ImportHandAsksCommandInput,
+    options?: ResourceSchedulerRequestOptions
+  ): Promise<ImportHandAsksCommandOutput>;
+  importHandAsks(
+    args: ImportHandAsksCommandInput,
+    cb: (err: any, data?: ImportHandAsksCommandOutput) => void
+  ): void;
+  importHandAsks(
+    args: ImportHandAsksCommandInput,
+    options: ResourceSchedulerRequestOptions,
+    cb: (err: any, data?: ImportHandAsksCommandOutput) => void
+  ): void;
+
+  /**
    * @see {@link ImportRecordsCommand}
    */
   importRecords(
@@ -302,6 +337,23 @@ export interface ResourceScheduler {
     args: ListAsksCommandInput,
     options: ResourceSchedulerRequestOptions,
     cb: (err: any, data?: ListAsksCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link ListHistoryCommand}
+   */
+  listHistory(
+    args: ListHistoryCommandInput,
+    options?: ResourceSchedulerRequestOptions
+  ): Promise<ListHistoryCommandOutput>;
+  listHistory(
+    args: ListHistoryCommandInput,
+    cb: (err: any, data?: ListHistoryCommandOutput) => void
+  ): void;
+  listHistory(
+    args: ListHistoryCommandInput,
+    options: ResourceSchedulerRequestOptions,
+    cb: (err: any, data?: ListHistoryCommandOutput) => void
   ): void;
 
   /**
@@ -424,6 +476,23 @@ export interface ResourceScheduler {
     args: RemovePermitCommandInput,
     options: ResourceSchedulerRequestOptions,
     cb: (err: any, data?: RemovePermitCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link ReplayHandAsksCommand}
+   */
+  replayHandAsks(
+    args: ReplayHandAsksCommandInput,
+    options?: ResourceSchedulerRequestOptions
+  ): Promise<ReplayHandAsksCommandOutput>;
+  replayHandAsks(
+    args: ReplayHandAsksCommandInput,
+    cb: (err: any, data?: ReplayHandAsksCommandOutput) => void
+  ): void;
+  replayHandAsks(
+    args: ReplayHandAsksCommandInput,
+    options: ResourceSchedulerRequestOptions,
+    cb: (err: any, data?: ReplayHandAsksCommandOutput) => void
   ): void;
 
   /**

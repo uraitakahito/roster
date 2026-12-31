@@ -333,6 +333,36 @@ export type SourceStatus = (typeof SourceStatus)[keyof typeof SourceStatus];
  * @public
  * @enum
  */
+export declare const HandAnswerHow: {
+    /**
+     * 先の割り当てを置いた。
+     */
+    readonly AHEAD: "ahead";
+    /**
+     * 時刻の重なる割り当てが在って、置かなかった。
+     */
+    readonly BUSY: "busy";
+    /**
+     * 待たせた（割り当てを置かない。頼み直す時刻を答えた）。
+     */
+    readonly HOLD: "hold";
+    /**
+     * load が高くて、置かなかった。
+     */
+    readonly LOAD: "load";
+    /**
+     * 今からの割り当てを置いた。
+     */
+    readonly PERMIT: "permit";
+};
+/**
+ * @public
+ */
+export type HandAnswerHow = (typeof HandAnswerHow)[keyof typeof HandAnswerHow];
+/**
+ * @public
+ * @enum
+ */
 export declare const RemoveHow: {
     /**
      * まだ始まっていない割り当てを取り消す。

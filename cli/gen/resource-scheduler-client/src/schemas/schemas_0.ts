@@ -33,9 +33,18 @@ const _GSIe = "GetStateInput";
 const _GSO = "GetScopeOutput";
 const _GSOe = "GetStateOutput";
 const _GSe = "GetState";
+const _HA = "HandAnswer";
+const _HAa = "HandAsk";
+const _HAan = "HandAnswers";
+const _HAand = "HandAsks";
 const _HP = "HostProcess";
 const _HPo = "HostProcesses";
+const _HR = "HandReplay";
+const _HRa = "HandReplays";
 const _IE = "InternalError";
+const _IHA = "ImportHandAsks";
+const _IHAI = "ImportHandAsksInput";
+const _IHAO = "ImportHandAsksOutput";
 const _IR = "ImportRecords";
 const _IRI = "ImportRecordsInput";
 const _IRO = "ImportRecordsOutput";
@@ -43,6 +52,9 @@ const _L = "Lines";
 const _LA = "ListAsks";
 const _LAI = "ListAsksInput";
 const _LAO = "ListAsksOutput";
+const _LH = "ListHistory";
+const _LHI = "ListHistoryInput";
+const _LHO = "ListHistoryOutput";
 const _LM = "LinesMismatch";
 const _LN = "ListNotices";
 const _LNI = "ListNoticesInput";
@@ -74,6 +86,9 @@ const _PSO = "PutScopeOutput";
 const _PTL = "PayloadTooLarge";
 const _Pe = "Permits";
 const _R = "Refusal";
+const _RHA = "ReplayHandAsks";
+const _RHAI = "ReplayHandAsksInput";
+const _RHAO = "ReplayHandAsksOutput";
 const _RP = "RemovePermit";
 const _RPI = "RemovePermitInput";
 const _RPO = "RemovePermitOutput";
@@ -102,8 +117,14 @@ const _WAI = "WithdrawAskInput";
 const _WAO = "WithdrawAskOutput";
 const _a = "auto";
 const _aA = "askedAt";
+const _aAn = "answersAdded";
+const _aAs = "asksAdded";
 const _aI = "askId";
+const _aK = "asksKnown";
+const _aKn = "answersKnown";
 const _ah = "ahead";
+const _an = "answer";
+const _ans = "answers";
 const _as = "ask";
 const _ask = "asks";
 const _at = "at";
@@ -133,6 +154,7 @@ const _h = "hold";
 const _hE = "httpError";
 const _hL = "handLimit";
 const _hP = "holdsPushes";
+const _hQ = "httpQuery";
 const _hU = "heldUntil";
 const _ho = "holding";
 const _how = "how";
@@ -140,6 +162,7 @@ const _ht = "http";
 const _i = "id";
 const _iP = "inPermit";
 const _id = "idle";
+const _it = "items";
 const _jA = "judgedAt";
 const _k = "key";
 const _kWM = "keeperWaitMinutes";
@@ -186,6 +209,7 @@ const _pM = "per30Minutes";
 const _pR = "permitsRemoved";
 const _pS = "pidStarted";
 const _pSo = "pollSeconds";
+const _pU = "permitUntil";
 const _pa = "partner";
 const _pat = "patrolled";
 const _path = "path";
@@ -210,6 +234,7 @@ const _ref = "refusal";
 const _rem = "removed";
 const _ren = "render";
 const _rep = "replayed";
+const _ret = "retry";
 const _ro = "role";
 const _ru = "run";
 const _s = "smithy.ts.sdk.synthetic.dev.resourcescheduler";
@@ -439,10 +464,35 @@ export var GoneRun$: StaticStructureSchema = [3, n0, _GR,
   [_i, _pi, _pS],
   [0, 1, 0], 1
 ];
+export var HandAnswer$: StaticStructureSchema = [3, n0, _HA,
+  0,
+  [_at, _k, _p, _how, _w, _as, _lo, _mi, _pF, _pU, _l, _ra, _hP, _ki, _r, _pe, _ret, _ho],
+  [5, 0, 0, 0, 0, 0, 1, 1, 5, 5, 2, 2, 2, 64 | 0, 1, 1, 5, 1], 5
+];
+export var HandAsk$: StaticStructureSchema = [3, n0, _HAa,
+  0,
+  [_i, _at, _k, _p, _w, _mi, _lo],
+  [0, 5, 0, 0, 0, 1, 1], 6
+];
+export var HandReplay$: StaticStructureSchema = [3, n0, _HR,
+  0,
+  [_as, _ou, _ho, _an, _h, _o, _fro, _un],
+  [() => HandAsk$, 0, 1, () => HandAnswer$, 0, 64 | 0, 5, 5], 3
+];
 export var HostProcess$: StaticStructureSchema = [3, n0, _HP,
   0,
   [_pi, _ru],
   [1, 0], 1
+];
+export var ImportHandAsksInput$: StaticStructureSchema = [3, n0, _IHAI,
+  0,
+  [_b, _ask, _ans],
+  [0, () => HandAsks, () => HandAnswers], 1
+];
+export var ImportHandAsksOutput$: StaticStructureSchema = [3, n0, _IHAO,
+  0,
+  [_aAs, _aK, _aAn, _aKn, _n],
+  [1, 1, 1, 1, 5], 5
 ];
 export var ImportRecordsInput$: StaticStructureSchema = [3, n0, _IRI,
   0,
@@ -468,6 +518,16 @@ export var ListAsksOutput$: StaticStructureSchema = [3, n0, _LAO,
   0,
   [_ask, _n],
   [() => Asks, 5], 2
+];
+export var ListHistoryInput$: StaticStructureSchema = [3, n0, _LHI,
+  0,
+  [_fro, _un],
+  [[5, { [_hQ]: _fro }], [5, { [_hQ]: _un }]], 2
+];
+export var ListHistoryOutput$: StaticStructureSchema = [3, n0, _LHO,
+  0,
+  [_perm, _r, _n],
+  [() => PermitRecords, () => RunRecords, 5], 3
 ];
 export var ListNoticesInput$: StaticStructureSchema = [3, n0, _LNI,
   0,
@@ -564,6 +624,16 @@ export var RemovePermitOutput$: StaticStructureSchema = [3, n0, _RPO,
   [_rem, _ot, _per],
   [2, () => Permits, () => Permit$], 2
 ];
+export var ReplayHandAsksInput$: StaticStructureSchema = [3, n0, _RHAI,
+  0,
+  [_fro, _un, _li],
+  [5, 5, () => Lines$], 3
+];
+export var ReplayHandAsksOutput$: StaticStructureSchema = [3, n0, _RHAO,
+  0,
+  [_it, _sc, _n],
+  [() => HandReplays, () => Scope$, 5], 3
+];
 export var Run$: StaticStructureSchema = [3, n0, _Ru,
   0,
   [_i, _k, _p, _kin, _mo, _at, _l, _wo, _rW, _d, _sh, _pr, _co, _lo, _id, _stu, _ro, _per, _pF, _re, _t, _pi, _pS, _be, _unk, _en, _eH, _sec, _sta, _si, _stop, _bu],
@@ -635,6 +705,15 @@ var Asks: StaticListSchema = [1, n0, _As,
 var GoneRuns: StaticListSchema = [1, n0, _GRo,
   0, () => GoneRun$
 ];
+var HandAnswers: StaticListSchema = [1, n0, _HAan,
+  0, () => HandAnswer$
+];
+var HandAsks: StaticListSchema = [1, n0, _HAand,
+  0, () => HandAsk$
+];
+var HandReplays: StaticListSchema = [1, n0, _HRa,
+  0, () => HandReplay$
+];
 var HostProcesses: StaticListSchema = [1, n0, _HPo,
   0, () => HostProcess$
 ];
@@ -696,11 +775,17 @@ export var GetScope$: StaticOperationSchema = [9, n0, _GS,
 export var GetState$: StaticOperationSchema = [9, n0, _GSe,
   { [_ht]: ["GET", "/state", 200] }, () => GetStateInput$, () => GetStateOutput$
 ];
+export var ImportHandAsks$: StaticOperationSchema = [9, n0, _IHA,
+  { [_ht]: ["POST", "/records/asks", 200] }, () => ImportHandAsksInput$, () => ImportHandAsksOutput$
+];
 export var ImportRecords$: StaticOperationSchema = [9, n0, _IR,
   { [_ht]: ["POST", "/records", 200] }, () => ImportRecordsInput$, () => ImportRecordsOutput$
 ];
 export var ListAsks$: StaticOperationSchema = [9, n0, _LA,
   { [_ht]: ["GET", "/asks", 200] }, () => ListAsksInput$, () => ListAsksOutput$
+];
+export var ListHistory$: StaticOperationSchema = [9, n0, _LH,
+  { [_ht]: ["GET", "/records/history", 200] }, () => ListHistoryInput$, () => ListHistoryOutput$
 ];
 export var ListNotices$: StaticOperationSchema = [9, n0, _LN,
   { [_ht]: ["GET", "/notices", 200] }, () => ListNoticesInput$, () => ListNoticesOutput$
@@ -722,6 +807,9 @@ export var PutScope$: StaticOperationSchema = [9, n0, _PS,
 ];
 export var RemovePermit$: StaticOperationSchema = [9, n0, _RP,
   { [_ht]: ["POST", "/permits/remove", 200] }, () => RemovePermitInput$, () => RemovePermitOutput$
+];
+export var ReplayHandAsks$: StaticOperationSchema = [9, n0, _RHA,
+  { [_ht]: ["POST", "/records/asks/replay", 200] }, () => ReplayHandAsksInput$, () => ReplayHandAsksOutput$
 ];
 export var SetAuto$: StaticOperationSchema = [9, n0, _SA,
   { [_ht]: ["PUT", "/auto", 200] }, () => SetAutoInput$, () => SetAutoOutput$

@@ -22,6 +22,7 @@ import { guard, infraApprove, infraList, infraRevoke, infraRun } from './command
 import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
+import { asksSettled } from './heavy-asks-mirror.ts';
 import { mirrorDropped, mirrorSettled } from './heavy-mirror.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
@@ -980,6 +981,8 @@ export async function runProgram(argv: string[], program: Command = buildProgram
     await waitSendsSettled();
     // 割り当てと流した回の写しを、resource-scheduler へ送る（この命令が記録を書き、写しの印が在る時だけ。誤りは投げない。AI-130 の段 6）。
     await mirrorSettled();
+    // 頼みと答えの記録の写しも送る（この命令が行を足し、写しの印が在る時だけ。誤りは投げない。AI-130 の段 8）。
+    await asksSettled();
     // 配りの口（NATS との繋ぎ）を閉じる。取り置いたままの物は返る。
     await mailroomsClosed();
   }
