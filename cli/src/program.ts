@@ -22,6 +22,7 @@ import { guard, infraApprove, infraList, infraRevoke, infraRun } from './command
 import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
+import { mirrorSettled } from './heavy-mirror.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
@@ -38,7 +39,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
-import { heavyCancel, heavyDropBad, heavyEnd, heavyHold, heavyList, heavyPermit, heavyRuns } from './commands/heavy.ts';
+import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyRuns } from './commands/heavy.ts';
 import { LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from './commands/heavy-run.ts';
@@ -318,6 +319,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       // push した時は、同じ commit の前の落ちと比べ、たまに落ちる試験を台帳に書く（終了コードは変えない。t-q49q）。
       print(r.lines);
       if (r.code === PUSH_EXIT.pushed && r.record !== undefined) print(await findPushFlaky(ctx, r.record));
+      // 確かめの回の写しを resource-scheduler へ送る（写しの印が在る時だけ。process.exit の前に済ませる。終了コードは変えない。AI-130 の段 6）。
+      await mirrorSettled();
       process.exit(r.code);
     });
   const task = program.command('task').description('ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場）');
@@ -429,6 +432,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('cancel <key>').description('DevOps Engineer メンバーが、約束した先の割り当てを取り消す（Key と始まりの両方が合う、始まる前の割り当てだけ）')
     .requiredOption('--from <始まり>', '取り消す割り当ての始まり（UTC。約束した時に命令が出した時刻）')
     .action((key: string, options: { from: string }) => print(heavyCancel(createContext(), key, options)));
+  heavy.command('mirror [action]').description('割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス）へ送る印を置く・外す・今を見る（on・off は DevOps Engineer メンバーだけ。何も書かなければ、控えを送ってから、送った数・断られた数・残りを出す。誰でも打てる。正は今の file のままで、割り当ての判じは変わらない）')
+    .option('--url <URL>', 'on の時の resource-scheduler の URL（無ければ http://127.0.0.1:8812。同じ host の中だけ）')
+    .action(async (action: string | undefined, options: { url?: string }) => print(await heavyMirror(createContext(), action, options)));
   heavy.command('drop-bad').description('DevOps Engineer メンバーが、割り当ての記録の読めない行を 1 つ、鍵の中で消す（file を手で書かない。字は roster heavy list の「読めない行」から写す）')
     .requiredOption('--line <行>', '消す読めない行の字（roster heavy list の「読めない行」の 1 行をそのまま）')
     .action((options: { line: string }) => print(heavyDropBad(createContext(), options)));
@@ -962,6 +968,8 @@ export async function runProgram(argv: string[], program: Command = buildProgram
     // 止まる前に送った物の、置き場への写しと、castlist への待ちの送り（替えた時から 1 秒まで）を待つ（process.exit も、ほかの誤りで落ちる時も、途中の写しを切る）。
     await messageRecordsSettled();
     await waitSendsSettled();
+    // 割り当てと流した回の写しを、resource-scheduler へ送る（この命令が記録を書き、写しの印が在る時だけ。誤りは投げない。AI-130 の段 6）。
+    await mirrorSettled();
     // 配りの口（NATS との繋ぎ）を閉じる。取り置いたままの物は返る。
     await mailroomsClosed();
   }

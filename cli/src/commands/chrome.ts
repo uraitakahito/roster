@@ -9,6 +9,7 @@ import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeCh
 import type { Context } from '../context.ts';
 import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
 import { groupMembers, realGroupOps, runInGroup } from '../heavy-group.ts';
+import { beating, mirrorSend } from '../heavy-mirror.ts';
 import { type RunEnd, type StuckProc, stuckGuide, stuckText } from '../heavy-runs.ts';
 import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
 import { shellQuote } from '../shell.ts';
@@ -229,6 +230,8 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   const shot = ops.shot === undefined ? undefined : beginShot(ctx, 'roster chrome run', args, ops.shot);
   let status = 1;
   let kept: Pick<RunEnd, 'stopped' | 'stuck'> = {};
+  // 撮りの始めの行の写しを送り、撮っている間は心拍を送る（写しの印が在る時だけ。AI-130 の段 6）。
+  const stopBeat = shot === undefined ? (): void => undefined : beating(shot.dir, shot.id, mirrorSend(url => ctx.clients.resourceScheduler(url)), undefined, ctx.now);
   try {
     const r = await runChrome(ctx, args, options, ops, shot?.light === undefined || ops.shot === undefined ? undefined : { slot: shot.light, dir: shot.dir, load: ops.shot.load });
     status = r.status;
@@ -236,6 +239,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   }
   finally {
+    stopBeat();
     // 止めた訳と止めきれなかった process を終わりの行に残す（残りが居る間、次の撮りはこの撮りを流れている回に数えて待つ。review-6 の 2）。
     const note = shot === undefined ? undefined : endShot(ctx, shot, status, kept);
     if (note !== undefined) process.stderr.write(`${note}\n`);

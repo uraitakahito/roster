@@ -5,7 +5,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, PERMIT_KINDS, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
+import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, PERMIT_KINDS, readPermits, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
+import { type MirrorEntry, permitCopy, queueMirror, runCopy } from './heavy-outbox.ts';
 import type { RunKind } from './heavy-kind.ts';
 import type { ProcRow } from './mail.ts';
 
@@ -215,9 +216,37 @@ export function withRuns<T>(dir: string, now: () => Date, decide: (runs: Runs) =
         else runs.ends.set(row.id, row);
       }
       writeRuns(dir, keptRuns(runs, now()));
+      // 書き足した回の写しを、サービスへ送る物に控える（鍵の中なので、控えの順は書いた順。AI-130 の段 6）。写しの誤りで、記録の書き込みを落とさない。
+      try {
+        queueMirror(dir, mirrorOf(dir, runs, rows));
+      }
+      catch {
+        // 写しを作れない時は控えない（記録は書けている）。
+      }
     }
     return answer;
   }, waitMs);
+}
+
+/**
+ * 書き足した行を、サービスへ送る写しにする。回は id ごとに 1 つ（始めの行と、在れば終わりの行を合わせた物）。
+ * 割り当ての内の回・素で打った回の始めの行には、その割り当ての写しも添える（サービスは回を Key と始まりで割り当てに結ぶので、
+ * 写しの印を置く前に置かれた割り当ての回も入れられるように。同じ割り当てを 2 度入れても、サービスの行は増えない）。
+ */
+function mirrorOf(dir: string, runs: Runs, rows: (RunStart | RunEnd)[]): MirrorEntry {
+  const ids = [...new Set(rows.map(r => r.id))];
+  const copies = ids.flatMap((id) => {
+    const start = runs.starts.find(s => s.id === id);
+    return start === undefined ? [] : [runCopy(start, runs.ends.get(id))];
+  });
+  const inSlot = rows.filter((r): r is RunStart => r.type === 'start' && r.slot !== undefined && (r.mode === 'permit' || r.mode === 'raw'));
+  const permits = inSlot.length === 0 ? [] : readPermits(dir).permits;
+  const held = new Map<string, Permit>();
+  for (const s of inSlot) {
+    const permit = permits.find(p => p.key === s.key && p.from === s.slot);
+    if (permit !== undefined) held.set(`${permit.key} ${permit.from}`, permit);
+  }
+  return { permits: [...held.values()].map(p => permitCopy(p)), runs: copies };
 }
 
 /** 1 行を書き足す（終わりの行・guard の raw の行）。 */

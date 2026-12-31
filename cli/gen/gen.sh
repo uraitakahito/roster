@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# server（castlist・artifact-shelf・message-records・four-keys・local-issues）の定義から、roster が呼ぶ TypeScript の client（cli/gen/<repo>-client/）を作り直す（AI-36）。
+# server（castlist・artifact-shelf・message-records・four-keys・local-issues・resource-scheduler）の定義から、roster が呼ぶ TypeScript の client（cli/gen/<repo>-client/）を作り直す（AI-36）。
 # 生成した TS（src/）と、tsc で build した JS（dist-cjs/）と型（dist-types/）を repo に入れ、手で直さない。
 # roster は build 無しで動くので、ESM の roster からは dist-cjs/ を createRequire で読む（生成した TS は拡張子の無い import なので、
 # Node が型を消して直に動かす形は通らない）。
@@ -43,6 +43,7 @@ artifact-shelf v2.3.0 model/model/artifact-shelf.smithy 239ad934c91f9d0f4242d578
 message-records v5.1.0 model/model/message-records.smithy b87c44b5061f7487a1f053cacd9cb285aea021f0ff610423bcfea9d7b20d5e2b ai.messagerecords#MessageRecords
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
 local-issues v0.3.0 model/model/local-issues.smithy 9c94160bfca6c29cec2298e236fd462be820af6d1b3699c17cfd48ea58798cc2 dev.localissues#LocalIssues
+resource-scheduler v0.1.0 model/model/resource-scheduler.smithy d410ce1ed2aa6c8c81a75be91058d1c25f22fbf4eeeef273760b1137048f7ec2 dev.resourcescheduler#ResourceScheduler
 "
 MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
 # つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（message-records の ci/gen.sh と同じ）。

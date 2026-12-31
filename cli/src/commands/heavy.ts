@@ -5,14 +5,17 @@ import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { clipBadLine, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, outboxNames, refusedCount } from '../heavy-mirror.ts';
+import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { groupMembers } from '../heavy-group.ts';
 import { realProcs } from '../mail.ts';
 import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
+import { DEFAULT_RESOURCE_SCHEDULER_URL, LOCAL_SCHEDULER_URL } from '../resource-scheduler.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
-import { roleOf } from '../self.ts';
+import { keyOf, roleOf } from '../self.ts';
 
 /** 待たせた時（時刻の重なる許しが在って、書かなかった）の終了コード。 */
 export const HEAVY_BUSY = 10;
@@ -171,6 +174,64 @@ export function heavyDropBad(ctx: Context, options: { line: string }): string[] 
   return dropped
     ? [`消した（読めない行）: ${options.line.trimEnd()}`, left]
     : [`何も消していない: 読めない行に、この字の行は無い（もう消してあるか、字が違う。roster heavy list の「読めない行」から行の字をそのまま写す）`, left];
+}
+
+/** 今の送りの結果の字。 */
+const FLUSH_WORDS = {
+  off: '印が無い',
+  done: '控えを送り切った',
+  down: 'サービスが応えない（控えは残した。次に送る時に、先に送る）',
+  held: 'サービスの DB が「手の道の間」でないので受けない（控えは残した）',
+  busy: 'ほかの命令が送っている',
+  time: '長さの上限で残した（もう 1 度打つと続きを送る）',
+  error: '送りの道の誤り',
+} as const;
+
+/**
+ * 写しの送り（割り当てと流した回の記録の写しを、resource-scheduler へ送る。AI-130 の段 6）の印を置く・外す・今を見る
+ * （`roster heavy mirror [on|off] [--url <URL>]`）。on・off は DevOps Engineer メンバーだけが打てる（判じる道を持つのがそのメンバーなので）。
+ * 後ろに何も書かなければ、誰でも打てる: 控えを送ってから、送りの今（送った数・断られた数・残り）を出す。
+ * 正は今の file のままで、写しを送っても割り当ての判じは変わらない。
+ */
+export async function heavyMirror(ctx: Context, action: string | undefined, options: { url?: string }, send?: MirrorSend): Promise<string[]> {
+  const dir = permitsDir(ctx);
+  if (action === 'on') {
+    requireDevops(ctx, 'roster heavy mirror on');
+    const url = options.url ?? DEFAULT_RESOURCE_SCHEDULER_URL;
+    if (!LOCAL_SCHEDULER_URL.test(url)) throw new TpmError(`--url は http://127.0.0.1:<port> か http://localhost:<port> の形にしてください: ${url}`);
+    const mark = { url: url.replace(/\/+$/, ''), since: ctx.now().toISOString(), by: keyOf(ctx.env) ?? 'devops' };
+    writeMark(dir, mark);
+    return [
+      `写しの送りを始めた: これから書く割り当てと流した回の写しを ${mark.url} へ送る（正は今の file のまま。印: ${join(dir, MIRROR_MARK)}）`,
+      'サービスが応えない間と、サービスの DB が「手の道の間」でない間は、写しは控えに残る（roster heavy mirror で数を見る）',
+    ];
+  }
+  if (action === 'off') {
+    requireDevops(ctx, 'roster heavy mirror off');
+    const had = readMark(dir) !== undefined;
+    removeMark(dir);
+    const left = outboxNames(dir).length;
+    return [
+      had ? '写しの送りを止めた（印を外した。これから書く記録は控えない）' : '写しの送りは、もう止まっている（印が無い）',
+      ...(left === 0 ? [] : [`控えに ${left} 件残っている（印を置き直すと、次に送る時に先に送る）`]),
+    ];
+  }
+  if (action !== undefined) throw new TpmError(`roster heavy mirror の後ろに書けるのは on か off です（何も書かなければ、今を見る）: ${JSON.stringify(action)}`);
+  if (options.url !== undefined) throw new TpmError('--url は on と一緒に書いてください');
+  const mark = readMark(dir);
+  if (mark === undefined) {
+    const left = outboxNames(dir).length;
+    return ['写しの送り: 止まっている（印が無い。始めるのは DevOps Engineer メンバーの roster heavy mirror on）', ...(left === 0 ? [] : [`控えに ${left} 件残っている`])];
+  }
+  const f = await flushMirror(dir, send ?? mirrorSend(url => ctx.clients.resourceScheduler(url)), FLUSH_MS, ctx.now);
+  const oldest = outboxNames(dir)[0];
+  const refused = refusedCount(dir);
+  return [
+    `写しの送り: 動いている（${mark.url} へ。${mark.since} から。印を置いた者: ${mark.by === '' ? '?' : mark.by}）`,
+    `今の送り: ${FLUSH_WORDS[f.state]}${f.reason === undefined ? '' : `（${f.reason}）`}。送った ${f.sent} 件・断られた ${f.refused} 件・残り ${f.left} 件`,
+    ...(oldest === undefined ? [] : [`いちばん古い控え: ${new Date(Number(oldest.slice(0, 13))).toISOString()}`]),
+    `断られた物（サービスが形で断り、控えから外した物）: ${refused} 件${refused === 0 ? '' : `（${join(dir, MIRROR_REFUSED)}）`}`,
+  ];
 }
 
 /** 過ぎていない許しと、今の load を出す（`roster heavy list`）。読むだけで、誰でも打てる。 */

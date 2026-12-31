@@ -14,6 +14,7 @@ import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
 import { BLENDER_RUN_SECONDS, blenderShape } from '../heavy-blender.ts';
+import { beating, type MirrorSend, mirrorSend } from '../heavy-mirror.ts';
 import { repoScripts } from '../heavy-config.ts';
 import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heavy-kind.ts';
 import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, nodeModules, lastLength, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText, withRuns, appendRun } from '../heavy-runs.ts';
@@ -76,6 +77,10 @@ export interface HeavyRunDeps {
   lightFs?: LightFs
   /** 軽い割り当ての内の回の見張りの間（ms。無ければ LIGHT_WATCH_MS。試験が縮める）。 */
   watchMs?: number
+  /** 写しを resource-scheduler へ送る口（無ければ ctx.clients の client。試験で替える）。 */
+  mirror?: MirrorSend
+  /** 心拍の間（ms。無ければ 60 秒。試験で替える）。 */
+  beatMs?: number
 }
 
 /** 軽い割り当ての内の回の、load と割り当ての見張りの間（ms。plan-3 の 2 章 5）。 */
@@ -375,6 +380,8 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   }
   if (!decision.go) return refuse(decision.code, decision.lines);
   const { start } = decision;
+  // 始めの行の写しを送り、流れている間は心拍を送る（写しの印が在る時だけ。待たずに始め、子の流れは止めない。AI-130 の段 6）。
+  const stopBeat = beating(runsDir, id, deps.mirror ?? mirrorSend(url => ctx.clients.resourceScheduler(url)), deps.beatMs, ctx.now);
   for (const note of notes) deps.print(`roster heavy run: ${note}`);
   deps.print(`roster heavy run: ${start.mode === 'permit' ? `割り当て（${start.slot} から）の内で` : '短い物として'}流す（${kind}・load ${start.load}）`);
   const began = Date.now();
@@ -414,6 +421,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     ? await (deps.runGroup ?? ((a, e, c) => runInGroup(a, e, c, realGroupOps(pid => deps.procs.startedAt(pid)))))(argv, env, control)
     : await deps.run(argv, env).finally(() => clearInterval(poll));
   clearInterval(poll);
+  stopBeat();
   const seconds = Math.round((Date.now() - began) / 100) / 10;
   const stuck = r.stuck ?? [];
   const end: RunEnd = { type: 'end', id, end: ctx.now().toISOString(), seconds, status: r.status, ...(r.signal === null ? {} : { signal: r.signal }), ...(built === undefined ? {} : { built }), ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(stuck.length === 0 ? {} : { stuck }) };

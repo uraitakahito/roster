@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from './context.ts';
+import { permitCopy, queueMirror } from './heavy-outbox.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -411,6 +412,8 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     const limits = { ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }), ...(ask.runs === undefined ? {} : { runs: ask.runs }), ...(ask.per30 === undefined ? {} : { per30: ask.per30 }) };
     const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.light === true ? { light: true as const } : {}), ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
     writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)), bad);
+    // 書いた割り当ての写しを、サービスへ送る物に控える（鍵の中なので、控えの順は書いた順。AI-130 の段 6）。
+    queueMirror(dir, { permits: [permitCopy(permit)] });
     return { kind: 'given', permit, bad };
   }, waitMs);
 }
@@ -436,7 +439,11 @@ export function removePermit(dir: string, removal: Removal, slot: { key: string,
     const live = permits.filter(p => permitOpen(p, at));
     const hit = (p: Permit): boolean => p.key === slot.key && utcTime(p.from) === slot.from && permitStarted(p, at) === (removal === 'end');
     const removed = live.filter(hit);
-    if (removed.length > 0) writePermits(dir, live.filter(p => !hit(p)), bad);
+    if (removed.length > 0) {
+      writePermits(dir, live.filter(p => !hit(p)), bad);
+      // 消した割り当ての写し（消した時刻と消し方を添える。サービスは、これで置き直した割り当てと見分ける）。
+      queueMirror(dir, { permits: removed.map(p => permitCopy(p, { at, how: removal })) });
+    }
     return { removed, bad };
   }, waitMs);
 }
