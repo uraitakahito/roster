@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { heavyPermit } from '../src/commands/heavy.ts';
 import { permitsDir } from '../src/heavy.ts';
+import { PATH_MARK } from '../src/heavy-path.ts';
 import { RUNS_FILE } from '../src/heavy-runs.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
@@ -2973,6 +2974,29 @@ describe('環境の持ち主（t-sgnw の段 3: 持ち主でない DevOps を断
     expect(rows.map(r => [r.mode, r.shape])).toEqual([['raw', 'cargo test']]);
     const spent = await guard(swe, hook('cargo test'));
     expect(spent.allow ? '' : spent.reason).toContain('この割り当ての回数を使い切った');
+  });
+
+  test('道の印が在るのに読めない時も、守りは普通の命令を止めない: 断るのは、回数の欄の在る素で打つ印の割り当ての内の、素の重い命令 1 つだけ（AI-130 の段 9b）', async () => {
+    const stateHome = realpathSync(mkdtempSync(join(tmpdir(), 'roster-heavy-guard-path-')));
+    const w = world({}, {}, {}, { name: 'web-capture', stateHome });
+    const member = (key: string) => ({ ...w.role(key, 'file:2'), env: { ...w.role(key, 'file:2').env, ROSTER_KEY: key, ROSTER_ROLE: 'software-engineer' } });
+    const counted = member('t-x7k2');
+    const plain = member('t-none');
+    // 回数の欄の在る印の割り当てを、印が無いうちに置く。その後に、道の印を読めない字で置く。
+    expect((await heavyPermit(devops(w), 't-x7k2', { what: 'cargo test', minutes: 10, raw: true, runs: '2' }, () => 3)).code).toBe(0);
+    writeFileSync(join(permitsDir(counted), PATH_MARK), '{ 読めない');
+    // 普通の命令・重い命令でない命令は、印を読まずに通る（どのメンバーも）。
+    for (const who of [counted, plain]) {
+      expect((await guard(who, hook('git status'))).allow).toBe(true);
+      expect((await guard(who, hook('ls -la && cat README.md'))).allow).toBe(true);
+    }
+    // 割り当ての無いメンバーの素の重い命令は、今までどおり heavy run へ寄せて断る（印を読まない）。
+    const stop = await guard(plain, hook('cargo test'));
+    expect(stop.allow ? '' : stop.reason).toContain('roster heavy run -- cargo test');
+    // 回数の欄の在る印の割り当ての内: 数えられないので、その命令だけ断る（締まる側）。
+    const refused = await guard(counted, hook('cargo test'));
+    expect(refused.allow ? '' : refused.reason).toContain('回数を数える記録が読めないので、通しません');
+    expect(existsSync(join(permitsDir(counted), RUNS_FILE))).toBe(false);
   });
 
   test('持ち主でない project の DevOps の手は断る（hook と infra run）。読むだけの手・持ち主の DevOps・欄の無い環境は通す。記録は書かない', async () => {
