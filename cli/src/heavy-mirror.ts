@@ -42,6 +42,7 @@ export type MirrorSend = (url: string, entry: MirrorEntry) => Promise<Sent>;
 
 const date = (text: string): Date => new Date(text);
 
+/** 割り当ての写しを、判じないで入れる口（ImportRecords）の入力の形にする。 */
 export const permitInput = (p: PermitCopy): ResourceScheduler.PermitRecord => ({
   ...p,
   from: date(p.from),
@@ -50,7 +51,7 @@ export const permitInput = (p: PermitCopy): ResourceScheduler.PermitRecord => ({
   removed: p.removed === undefined ? undefined : date(p.removed),
 });
 
-export const runInput = (r: RunCopy): ResourceScheduler.RunRecord => ({
+const runInput = (r: RunCopy): ResourceScheduler.RunRecord => ({
   ...r,
   at: date(r.at),
   permitFrom: r.permitFrom === undefined ? undefined : date(r.permitFrom),
