@@ -24,7 +24,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 | `push` | `roster push` が push の前に流す確かめの一覧（`checks`）。repo の設定に書き、push する commit の物を読む（下の「[push の前の確かめ](#push-の前の確かめpush)」） | `roster push` は断る（`--no-checks "<訳>"` を付けた時だけ確かめ無しで push） |
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
-| `four-keys` | 開発の Four Keys（four-keys）の URL（同じ形）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
+| `four-keys` | 開発の Four Keys（four-keys）の URL と、起こし直しを送る環境の名（`{ "url": …, "envs": [ … ] }`）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
 | `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`actions-stopwatch-url`・`github-mark-dir`（`four-keys-url` は古い欄で、受けるが渡さない）。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Visual Designer メンバーは Opus 5.5・medium、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
@@ -478,12 +478,15 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 [four-keys](https://uraitakahito.github.io/four-keys/) は、デプロイの頻度・変更のリードタイム・変更障害率・復元時間を数える、roster と同じ host の中だけのサーバー（別の repo。AI-55）。`roster` は、手元で container を起こした時（`roster infra run <env> -- container run …` と `roster setup`）に、「どの image が・いつ動き始めたか」を four-keys に送る。障害は `roster` でなく、four-keys の CLI（`four-keys incident open|close`）で記す（[メンバーのあいだの決まり](/protocol/)の「思わぬ出来事」）。
 
-- project の folder の `.claude/roles/config.jsonc` に `"four-keys": "http://127.0.0.1:8807"` を書くと送る。書かなければ何も送らない（警告も出さない）。直下の folder の設定に書いた値は読まない（castlist と同じ）。
+- project の folder の `.claude/roles/config.jsonc` に `"four-keys": { "url": "http://127.0.0.1:8807", "envs": ["heptascope", "lightboard"] }` を書くと、`envs` に名指した環境の起こし直しだけを送る（local-27）。書かなければ何も送らない（警告も出さない）。直下の folder の設定に書いた値は読まない（castlist と同じ）。組織の設定からも重ねて読まないので、命令を打つ project の folder ごとに書く（組織の folder と班の folder の両方で命令を打つなら、両方に書く）。
+  - URL の字だけの前の形（`"four-keys": "http://127.0.0.1:8807"`）も読むが、どの環境も送らない（roster を道具として使う別の機械で、その機械の four-keys に roster の基盤の起こし直しを送らないため）。`roster setup --check` は、この形の時に注を 1 行出す。
+  - 名指していない環境の起こし直しは、送らず、溜めず、`four-keys-refused.jsonl` にも書かない。命令の出力に「four-keys に送らない: <環境> は four-keys の envs に無い」の 1 行を出す（終了コードは替えない）。`envs` を替える前に溜めた物のうち、名指していない環境の物は、次に送る時に送らずに外す。
+  - 環境の名は、`roster infra run <env>` の `<env>`・`roster setup` の段の環境（`artifact-shelf`・`pagetray`（message-records）・`lightboard`・`local-issues`）・`roster castlist upgrade` の `castlist-upgrade`。`roster four-keys backfill --dry-run` は、送らない物の数と環境の名も出す。
 - 送るのは、`container run` で `-d` が在り `--rm` が無く、ghcr の image（`ghcr.io/<owner>/<名>` に tag か digest の付いた物）を起こして、終了コードが 0 だった物だけ（一度きりの run と、ghcr でない image は送らない）。
 - デプロイの id は `roster:<infra.jsonl に書いた時刻>:<環境>`。2 度送っても four-keys が 1 件にする。
-- 過去の起こし直し（four-keys を設定する前の物）は、`roster four-keys backfill` が infra.jsonl の行を同じ絞りと同じ id で送る（生きた送りの後に打っても、2 度打っても 1 件。`--dry-run` で送る物を並べる）。溜めには入れず、four-keys が応えなくなった所で止まる（起こしてから打ち直す）。
+- 過去の起こし直し（four-keys を設定する前の物）は、`roster four-keys backfill` が infra.jsonl の行を同じ絞り（`envs` の名指しも）と同じ id で送る（生きた送りの後に打っても、2 度打っても 1 件。`--dry-run` で送る物を並べる）。溜めには入れず、four-keys が応えなくなった所で止まる（起こしてから打ち直す）。
 - 送りは命令を止めない: 1 度だけ送り、2 秒まで待つ。届かなければ（応えない・503）、状態の folder の `four-keys-outbox/` に 1 件 1 file で溜め、次に送る時に先に（動き始めた順で）送る。four-keys が断った物（repo を足していない 404 など）は溜めず、`four-keys-refused.jsonl` に残す（repo を足した後に `roster four-keys backfill` で送り直せる。同じ id なので 2 件にならない。だから初めは、four-keys に `four-keys repo add` で repo を足してから、設定に URL を書く）。どちらの時も stderr に 1 行出し、命令の終了コードは替えない。送りの道の誤り（client を作れない・溜めの file を読めない）でも、命令は止めない。
-- 環境変数 `ROSTER_FOUR_KEYS_URL` があれば、設定の値より先に使う。
+- 環境変数 `ROSTER_FOUR_KEYS_URL` があれば、設定の URL より先に使う（送る環境は、その時も設定の `envs` で決める）。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|

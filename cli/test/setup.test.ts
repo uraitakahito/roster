@@ -20,6 +20,7 @@ import { orgStateDir } from '../src/org.ts';
 import { State } from '../src/state.ts';
 import { carryEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
+import { deadUrl } from './next-fake.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
 const repo = join(import.meta.dirname, '..', '..');
@@ -2293,5 +2294,37 @@ describe('roster setup: clone の宣言の、組織の守りに足りない守�
     expect(r.status).toBe(0);
     expect(w.printed.join('\n')).not.toContain('⚠ 守りが効いていない宣言');
     expect(r.lines.join('\n')).not.toContain('運びの欄を取り込んでいない環境');
+  });
+});
+
+describe('roster setup: four-keys には名指した環境の起こし直しだけを送る（local-27 の段 B）', () => {
+  /** local-issues の container だけが無い機械（段 8 が ghcr の image を container run -d で作る）。 */
+  const noIssues: Machine = { ...PRESENT, containers: Object.fromEntries(Object.entries(PRESENT.containers ?? {}).filter(([name]) => name !== 'local-issues.box')) };
+
+  test('名指していない基盤（段 8 の local-issues）の作る 1 行は送らず、1 行を出す', async () => {
+    const url = await deadUrl();
+    const { w, ctx } = setupWorld(noIssues, { config: { 'castlist': CASTLIST, 'four-keys': { url, envs: ['heptascope'] } } });
+    const r = await setup(ctx, { check: false }, fakes());
+    expect(r.status).toBe(0);
+    expect(changes(w).some(c => c.startsWith('container run -d --name local-issues.box'))).toBe(true);
+    expect(w.printed).toContain(`  four-keys に送らない: local-issues は four-keys の envs に無い（${rolesConfigFile(ctx.project)}。送るなら名を足し、roster four-keys backfill で後から送れる）`);
+    expect(ctx.state.list('four-keys-outbox')).toEqual([]);
+  });
+
+  test('名指した基盤は今どおり送る（four-keys が応えなければ溜める）', async () => {
+    const url = await deadUrl();
+    const { w, ctx } = setupWorld(noIssues, { config: { 'castlist': CASTLIST, 'four-keys': { url, envs: ['local-issues'] } } });
+    expect((await setup(ctx, { check: false }, fakes())).status).toBe(0);
+    expect(w.printed.some(l => l.includes('four-keys に起こし直しを送れなかった'))).toBe(true);
+    expect(ctx.state.list('four-keys-outbox')).toHaveLength(1);
+  });
+
+  test('--check は、URL だけで送る環境を名指していなければ注を出す（名指せば出さない・止めない）', async () => {
+    const only = setupWorld(PRESENT, { config: { 'castlist': CASTLIST, 'four-keys': 'http://127.0.0.1:8807' } });
+    const r = await setup(only.ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(r.lines).toContain(`注: four-keys の URL はあるが、送る環境を名指していないので、起こし直しを送らない（${rolesConfigFile(only.ctx.project)} の four-keys を { "url": …, "envs": [ … ] } の形にする）`);
+    const named = setupWorld(PRESENT, { config: { 'castlist': CASTLIST, 'four-keys': { url: 'http://127.0.0.1:8807', envs: ['heptascope'] } } });
+    expect((await setup(named.ctx, { check: true }, fakes())).lines.join('\n')).not.toContain('送る環境を名指していない');
   });
 });

@@ -25,7 +25,7 @@ import { envLabel, type DeclaredVersion, type ReadyProbe } from '../config.ts';
 import { DEFAULT_NATS_URL, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import type { ExecOptions } from '../exec.ts';
-import { sendStarted, startedOf } from '../four-keys.ts';
+import { fourKeysUrl, sendStarted, startedOf } from '../four-keys.ts';
 import { touched } from '../guard.ts';
 import { isPinnedName, pinnedImage, readPinned, sameImage, type PinnedName } from '../images.ts';
 import { tagDigest } from './image.ts';
@@ -606,6 +606,14 @@ function declarationRow(ctx: Context): Row[] {
   }
   if (missing.names.length > 0) rows.push({ title: '宣言. 基盤の container の守り（組織の設定）', state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: ['書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names });
   return rows;
+}
+
+/**
+ * four-keys の URL があるのに、送る環境を名指していない時の注（--check の終わりの文。止めない。local-27 の段 B）。
+ */
+function fourKeysNote(ctx: Pick<Context, 'env' | 'config'>): string[] {
+  if (fourKeysUrl(ctx) === undefined || (ctx.config.fourKeysEnvs ?? []).length > 0) return [];
+  return [`注: four-keys の URL はあるが、送る環境を名指していないので、起こし直しを送らない（${ctx.config.sources[0]?.file ?? '.claude/roles/config.jsonc'} の four-keys を { "url": …, "envs": [ … ] } の形にする）`];
 }
 
 /**
@@ -1233,18 +1241,18 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     if (options.check && blocked === undefined && (todo.length > 0 || writing)) {
       ctx.print([...setupHint(ctx, { creates: writing || !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
       // container system が止まっている間は、どれも見られない。
-      if (deferred) return { lines: [...absentNote(rows), ...cloneNote(ctx, rows, false)], status: 10 };
+      if (deferred) return { lines: [...absentNote(rows), ...cloneNote(ctx, rows, false), ...fourKeysNote(ctx)], status: 10 };
       // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
       const v = await verify(ctx, deps, url, legacy, declared, raised, waiting);
       return {
-        lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false)],
+        lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false), ...fourKeysNote(ctx)],
         status: 10,
       };
     }
     ctx.print(render(rows, deferred, steps, options.check));
     if (todo.length === 0 && !writing && blocked === undefined) {
       const v = await verify(ctx, deps, url, legacy, declared);
-      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? 'みな在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false), ...(options.check ? fourKeysNote(ctx) : [])], status: v.ok ? 0 : 1 };
     }
     if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
     if (blocked !== undefined && todo.length === 0 && !writing) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };

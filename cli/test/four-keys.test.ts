@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
-import { backfill, deploymentId, FOUR_KEYS_TIMEOUT_MS, fourKeysClient, OUTBOX, sendStarted, startedImage, startedOf, type Started } from '../src/four-keys.ts';
+import { backfill, deploymentId, FOUR_KEYS_TIMEOUT_MS, fourKeysClient, OUTBOX, sendStarted, startedEnv, startedImage, startedOf, type Started } from '../src/four-keys.ts';
 import { State } from '../src/state.ts';
 import { deadUrl } from './next-fake.ts';
 
@@ -27,7 +27,7 @@ describe('送る起こしの絞り', () => {
   test('id は記録の時刻と環境から作り、落ちた起こしは送らない', () => {
     expect(deploymentId('2026-12-03T13:22:53.216Z', 'callboard')).toBe('roster:2026-12-03T13:22:53.216Z:callboard');
     const entry = { at: '2026-12-03T13:22:53.216Z', env: 'callboard', command: ['container', 'run', '-d', IMAGE], status: 0 };
-    expect(startedOf(entry)).toEqual({ id: 'roster:2026-12-03T13:22:53.216Z:callboard', imageRef: IMAGE, startedAt: entry.at });
+    expect(startedOf(entry)).toEqual({ id: 'roster:2026-12-03T13:22:53.216Z:callboard', imageRef: IMAGE, startedAt: entry.at, env: 'callboard' });
     expect(startedOf({ ...entry, status: 1 })).toBeUndefined();
   });
 });
@@ -82,13 +82,13 @@ afterEach(async () => {
   for (const f of fakes.splice(0)) await f.close();
 });
 
-/** 送るのに要る所だけの Context。 */
-function ctx(url: string | undefined): Pick<Context, 'env' | 'config' | 'state' | 'clients' | 'now'> {
+/** 送るのに要る所だけの Context。envs は設定の four-keys の envs（既定は試験の環境 callboard を名指す）。 */
+function ctx(url: string | undefined, envs: string[] | undefined = ['callboard']): Pick<Context, 'env' | 'config' | 'state' | 'clients' | 'now'> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-four-keys-')));
   dirs.push(dir);
   return {
     env: {},
-    config: { fourKeys: url } as Context['config'],
+    config: { fourKeys: url, fourKeysEnvs: envs, sources: [{ file: '/project/.claude/roles/config.jsonc' }] } as unknown as Context['config'],
     state: new State(dir),
     clients: { fourKeys: (u: string) => fourKeysClient(u) } as Context['clients'],
     now: () => new Date('2026-12-04T00:00:00.000Z'),
@@ -148,6 +148,69 @@ describe('送る・溜める・送り直す', () => {
     const t0 = Date.now();
     expect((await sendStarted(c, started(1))).outcome).toBe('queued');
     expect(Date.now() - t0).toBeLessThan(FOUR_KEYS_TIMEOUT_MS + 1500);
+  });
+});
+
+describe('名指した環境だけを送る（local-27 の段 B）', () => {
+  test('環境の名は env の欄、無ければ id の終わりから読む（前の版の溜め）', () => {
+    expect(startedEnv({ id: 'roster:2026-12-01T00:00:00.000Z:lightboard', env: 'heptascope' })).toBe('heptascope');
+    expect(startedEnv({ id: 'roster:2026-12-01T00:00:00.000Z:lightboard' })).toBe('lightboard');
+  });
+
+  test('名指していない環境は送らず、溜めず、断りにも書かず、1 行を返す', async () => {
+    const f = await fake();
+    fakes.push(f);
+    for (const envs of [undefined, [], ['heptascope']]) {
+      const c = ctx(f.url);
+      // 既定の引数に戻らないよう、設定の envs をじかに替える（無い = URL だけの形）。
+      (c.config as { fourKeysEnvs?: string[] }).fourKeysEnvs = envs;
+      const r = await sendStarted(c, started(1));
+      expect(r.outcome).toBe('skipped');
+      expect(r.note).toBe('four-keys に送らない: callboard は four-keys の envs に無い（/project/.claude/roles/config.jsonc。送るなら名を足し、roster four-keys backfill で後から送れる）');
+      expect(c.state.list(OUTBOX)).toEqual([]);
+      expect(c.state.lines('four-keys-refused.jsonl')).toEqual([]);
+    }
+    expect(f.seen).toEqual([]);
+  });
+
+  test('$ROSTER_FOUR_KEYS_URL で URL を渡しても、送る環境は設定の envs で決める', async () => {
+    const f = await fake();
+    fakes.push(f);
+    const c = { ...ctx(undefined, []), env: { ROSTER_FOUR_KEYS_URL: f.url } };
+    expect((await sendStarted(c, started(1))).outcome).toBe('skipped');
+    expect(f.seen).toEqual([]);
+  });
+
+  test('名指していない環境の溜め（前の版の形も）は送らずに外し、名指した物は送る', async () => {
+    const c = ctx(await deadUrl(), ['callboard', 'heptascope']);
+    await sendStarted(c, started(1));
+    await sendStarted(c, { ...started(2), id: 'roster:2026-12-02T00:00:00.000Z:heptascope', env: 'heptascope' });
+    // 前の版の溜め（env の欄が無い）の lightboard。
+    c.state.create(`${OUTBOX}/old.jsonc`, { id: 'roster:2026-12-03T00:00:00.000Z:lightboard', imageRef: IMAGE, startedAt: '2026-12-03T00:00:00.000Z' });
+    expect(c.state.list(OUTBOX)).toHaveLength(3);
+    const f = await fake();
+    fakes.push(f);
+    (c.config as { fourKeys?: string, fourKeysEnvs?: string[] }).fourKeys = f.url;
+    (c.config as { fourKeysEnvs?: string[] }).fourKeysEnvs = ['callboard'];
+    expect(await sendStarted(c, started(4))).toEqual({ outcome: 'sent' });
+    expect(f.seen.map(s => s.id)).toEqual([started(1).id, started(4).id]);
+    expect(c.state.list(OUTBOX)).toEqual([]);
+    expect(c.state.lines('four-keys-refused.jsonl')).toEqual([]);
+  });
+
+  test('backfill も名指した環境だけを送り、送らない数と環境を出す', async () => {
+    const f = await fake();
+    fakes.push(f);
+    const c = ctx(f.url, ['heptascope']);
+    const run = ['container', 'run', '-d'];
+    c.state.append('infra.jsonl', { at: '2026-11-22T00:00:00.000Z', env: 'heptascope', command: [...run, IMAGE], status: 0 });
+    c.state.append('infra.jsonl', { at: '2026-11-23T00:00:00.000Z', env: 'lightboard', command: [...run, IMAGE], status: 0 });
+    c.state.append('infra.jsonl', { at: '2026-11-24T00:00:00.000Z', env: 'castlist-upgrade', command: [...run, IMAGE], status: 0 });
+    const dry = await backfill(c, { dryRun: true });
+    expect(dry.lines.slice(-2)).toEqual(['送る物 1 件（送っていない）', '名指していないので送らない 2 件（castlist-upgrade・lightboard。設定の four-keys の envs に無い）']);
+    const r = await backfill(c);
+    expect(r.lines[0]).toBe('送った 1 件・断られた 0 件（four-keys-refused.jsonl）・infra.jsonl の起こし 1 件');
+    expect(f.seen.map(s => s.id)).toEqual(['roster:2026-11-22T00:00:00.000Z:heptascope']);
   });
 });
 
