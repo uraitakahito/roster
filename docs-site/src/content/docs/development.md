@@ -122,6 +122,23 @@ castlist・artifact-shelf・message-records などの画面をまとめるサー
 - **合わせる版**: `.local-issues-version` に、起こす local-issues の版を `v<版>@<image の digest>` の形で書く（digest は local-issues の release にある。`roster image digest` でも照らす）。この file は `roster setup` が読む（段 8 が作る 1 行と、動いている版と比べた「版が違う」。local-27）。
 - **local-issues を上げる時**: local-issues で release を出す → この repo で `.local-issues-version` を新しい版と digest にする PR を merge する → DevOps Engineer メンバーが `roster setup --check` の「版を上げる手順」で上げる（[運用の「ローカルの課題（local-issues）」](/operations/#ローカルの課題local-issues)）。組織の設定の宣言の `version`（GitHub の tag と比べる注）は、段 9 が local-issues を見なくなったので効かない。
 
+## resource-scheduler（CPU の割り当てのサービス）とのつなぎ
+
+CPU の割り当てと流した回を誰が判じるか（道）は 2 つ（[運用](/operations/#道を切り替えるroster-heavy-path)）。命令は、記録の口（`cli/src/heavy-records.ts` の `HeavyRecords`）の操作を呼び、口が道の印で裏を選ぶ: 手の道は host の file の仕組み（`cli/src/heavy.ts`・`cli/src/heavy-runs.ts`）、サービスの道は [resource-scheduler](https://github.com/uraitakahito/resource-scheduler) を生成した client で呼ぶ裏（`cli/src/heavy-service.ts`）。道を替える命令は `cli/src/commands/heavy-path.ts`、写しを送る所は `cli/src/heavy-mirror.ts`。
+
+- **偽物**: ふだんの試験（`cli/test/heavy-service.test.ts`・`heavy-run-service.test.ts`・`heavy-path-command.test.ts` など）は、偽の HTTP の handler（`cli/test/next-fake.ts`）で流す。サービスの答えは試験が決めるので、判じそのものは見ない。
+- **つなぎの試験**: `cli/test/resource-scheduler-e2e.test.ts` が、本物の resource-scheduler に向けて、手の道 → サービスの道 → 割り当てを置く・回を流す・撮り・返し → 手の道、を順に流す（API の形と、サービスの判じとのずれを見つける）。`$ROSTER_E2E_RESOURCE_SCHEDULER_URL` に動いている resource-scheduler の URL が在る時だけ流れる（無ければ飛ばされる。ふだんの `pnpm test`）。CI は `.github/workflows/resource-scheduler-e2e.yml` が、workflow の `env` に書いた版と digest の image を起こして流す。
+- **版を上げる時**: 共有の環境の resource-scheduler を上げたら、workflow の `env` の版と digest（resource-scheduler の release に在る）も同じ PR で上げる。定義（Smithy）が替わった版では、`cli/gen/gen.sh` の `DEFS` の行も上げる（下の「生成した client」）。
+- **手元で流す**: 使い捨ての container を、共有の環境と重ならない port で起こして向ける。**共有の環境（`http://127.0.0.1:8812`）には向けない**（試験は、頭と終わりでサービスを「手の道の間」にして割り当てを空にする。8812 の URL は試験が断る）。
+
+  ```sh
+  container run -d --rm --name <使い捨ての名> -p 127.0.0.1:<port>:8080 -m 200M --cpus 1 ghcr.io/uraitakahito/resource-scheduler:v<版>
+  cd cli && ROSTER_E2E_RESOURCE_SCHEDULER_URL=http://127.0.0.1:<port> pnpm exec vitest run test/resource-scheduler-e2e.test.ts
+  container stop <使い捨ての名>
+  ```
+
+  メンバーは、vitest を `roster heavy run -- npx vitest run --maxWorkers=4 test/resource-scheduler-e2e.test.ts` の形で流す（[メンバーのあいだの決まり](/protocol/)の「手で流す重い命令」）。
+
 ## Archify（図を描く道具）とのつなぎ
 
 文書の流れ図（「流れ」「前と後」）・時間の図（時系列・時間割）・関わりの図（やりとり・状態）・置き場所の図は、[Archify](https://github.com/tt-a1i/archify)（Apache-2.0。Node の CLI）で描く。メンバーが図の意味を下書き（`*.draft`）に書き、`roster figure draft` が JSON にし、`roster figure embed` が Archify で SVG にし、文書の図の決まり（`skill-sets/core/.claude/skills/_shared/figures.md`）の形に整えて埋める（AI-43・t-p9s6）。見た目の確かめと位置の直しは、skill `figure-fix` が agent type figure-fixer（`skill-sets/core/.claude/agents/figure-fixer.md`。Haiku・ツールは Read と Bash・`omitClaudeMd`）で、文書の図の写し（`roster figure shot`）を見てする（置き場所で直すのは線だけ。時系列・時間割・やりとり・状態は位置の欄が無いので、傷を返すだけ）。

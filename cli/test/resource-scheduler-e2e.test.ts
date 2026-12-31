@@ -1,0 +1,180 @@
+// cli と本物の resource-scheduler（CPU の割り当てのサービス）のつなぎの試験（AI-130）。$ROSTER_E2E_RESOURCE_SCHEDULER_URL に動いている
+// resource-scheduler の URL が在る時だけ流す（CI の resource-scheduler-e2e.yml。手元では docs-site の開発のページの「resource-scheduler とのつなぎ」）。
+// ほかの試験は偽の HTTP の handler で流すので、API の形（URL・欄の名・誤りの形）と、サービスの判じとのずれは、ここで見つける。
+// サービスの状態（「手の道の間」・割り当て）は 1 つなので、test 1 つの中で順に流す: 手の道で置いた割り当てを持ってサービスの道へ →
+// サービスの道で割り当てを置く・回を流す・撮る・返す → 手の道へ戻す → もう 1 度サービスの道へ → サービスが応えない時の戻り道（記録の file から）。
+// 頭と終わりで、サービスを「手の道の間」にして割り当てを空にする。共有の環境（8812）には向けない（向けると断る）。
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, test, vi } from 'vitest';
+import { resourceSchedulerApi } from '../src/clients.ts';
+import { heavyList, heavyPermit, heavyReturn } from '../src/commands/heavy.ts';
+import { heavyPath } from '../src/commands/heavy-path.ts';
+import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT } from '../src/commands/heavy-run.ts';
+import type { Context } from '../src/context.ts';
+import { givePermit, PERMITS_FILE } from '../src/heavy.ts';
+import { mirrorSend, mirrorSettled } from '../src/heavy-mirror.ts';
+import { writeMark } from '../src/heavy-outbox.ts';
+import { readPath } from '../src/heavy-path.ts';
+import { recordsOf } from '../src/heavy-records.ts';
+import { beginShot, endShot } from '../src/heavy-shot.ts';
+import { DEFAULT_RESOURCE_SCHEDULER_URL, resourceSchedulerClient } from '../src/resource-scheduler.ts';
+import { PROCESS_TIMEOUT } from './limits.ts';
+
+const URL_ = (process.env.ROSTER_E2E_RESOURCE_SCHEDULER_URL ?? '').replace(/\/$/, '');
+const SELF = 4242;
+/** この流しの印（Key の尾。サービスに前の流しの記録が残っていても、Key で見分ける）。 */
+const RUN = Date.now().toString(36);
+const A = `e2e-a-${RUN}`;
+const B = `e2e-b-${RUN}`;
+const C = `e2e-c-${RUN}`;
+
+vi.setConfig({ testTimeout: PROCESS_TIMEOUT * 4 });
+
+/** 一時の folder（状態・project・作り物の在る worktree）と、本物の client・本物の時計の周り。 */
+function setup() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-e2e-scheduler-')));
+  const base = join(root, 'state');
+  const state = join(base, 'project');
+  mkdirSync(state, { recursive: true });
+  const project = join(root, 'ai');
+  mkdirSync(project);
+  const worktree = join(root, 'wt');
+  mkdirSync(join(worktree, 'target', 'debug', '.fingerprint'), { recursive: true });
+  writeFileSync(join(worktree, 'target', 'debug', '.fingerprint', 'x'), '');
+  writeFileSync(join(worktree, 'Cargo.lock'), 'lock-1');
+  const make = (url: string) => resourceSchedulerClient(url);
+  const procs = { startedAt: (pid: number) => (pid === SELF ? 'Thu Dec 31 12:00:00 2026' : undefined), list: () => [] };
+  const as = (role: string, key: string): Context => ({ exec: (_cmd: string, args: string[]) => ({ status: 1, stdout: '', stderr: args[0] === 'inspect' ? 'Error: not found' : 'この試験は process を起こさない' }), procs, state: { dir: state }, env: { ROSTER_ROLE: role, ROSTER_KEY: key }, project, now: () => new Date(), clients: { resourceScheduler: make } }) as unknown as Context;
+  const lines: string[] = [];
+  let waits = 0;
+  /** heavy run の周り。子は動かさず、流れている間に during を呼ぶ。 */
+  const run = (during: () => Promise<void> = () => Promise.resolve()): HeavyRunDeps => ({
+    load: () => 3,
+    procs: { self: SELF, list: () => [], startedAt: procs.startedAt },
+    run: async () => {
+      await during();
+      return { status: 0, signal: null };
+    },
+    cwd: worktree,
+    gitRoot: () => worktree,
+    print: line => lines.push(line),
+    // 待てる断りが続いたら、訳を出して落とす（本物の時計で 10 分待たない）。
+    sleep: () => {
+      waits += 1;
+      if (waits > 5) throw new Error(`待ちが続いた:\n${lines.slice(-6).join('\n')}`);
+      return new Promise(resolve => setTimeout(resolve, 50));
+    },
+    beat: () => Promise.resolve(),
+  });
+  const rows = (): string[] => (existsSync(join(base, PERMITS_FILE)) ? readFileSync(join(base, PERMITS_FILE), 'utf8').split('\n').filter(l => l.startsWith('- ')) : []);
+  /** 命令の終わり（program.ts）と同じに、この process が控えた物（回の終わり）をサービスへ送る。 */
+  const settle = (): Promise<void> => mirrorSettled(mirrorSend(make));
+  return { base, worktree, make, as, run, lines, rows, settle, devops: as('devops-engineer', 'devops') };
+}
+
+/**
+ * 前の流しの残りを消す: 流れたままの回を終わらせ（落ちた流しは、回の終わりを送らずに終わる。回の終わりは「手の道の間」では受けないので、先に外す）、
+ * サービスを「手の道の間」にして、割り当てを空にする。
+ */
+async function reset(): Promise<void> {
+  const api = resourceSchedulerApi();
+  const client = resourceSchedulerClient(URL_);
+  await client.send(new api.SetManualCommand({ on: false, by: 'e2e' }));
+  for (const run of (await client.send(new api.ListRunsCommand({}))).runs ?? []) await client.send(new api.EndRunCommand({ id: run.id, seconds: 0, status: 1, by: 'e2e' }));
+  await client.send(new api.SetManualCommand({ on: true, by: 'e2e' }));
+  await client.send(new api.ImportRecordsCommand({ by: 'e2e', permits: [], runs: [], replacePermits: true }));
+}
+
+describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
+  test('手の道 → サービスの道 → 割り当て・回・撮り・返し → 手の道 → サービスの道 → 記録の file から手の道', async () => {
+    if (URL_ === DEFAULT_RESOURCE_SCHEDULER_URL) throw new Error(`共有の環境（${DEFAULT_RESOURCE_SCHEDULER_URL}）には向けない: この試験は、サービスの割り当てを空にする`);
+    const api = resourceSchedulerApi();
+    const client = resourceSchedulerClient(URL_);
+    const s = setup();
+    const keys = async (): Promise<string[]> => ((await client.send(new api.ListPermitsCommand({}))).permits ?? []).map(p => p.key ?? '');
+    await reset();
+    try {
+      // 1. 手の道: 写しの印を置き、file の仕組みで A の割り当て（今から 30 分）を置く。
+      writeMark(s.base, { url: URL_, since: new Date().toISOString(), by: 'devops' });
+      const first = givePermit(s.base, { project: 'ai', key: A, what: 'cargo test（つなぎの試験）', minutes: 30 }, () => new Date());
+      expect(first.kind).toBe('given');
+      expect((await heavyPath(s.devops, undefined)).join('\n')).toContain('道: 手の道');
+
+      // 2. サービスの道へ: host の割り当てが、サービスに入る。「手の道の間」が外れる。
+      const toService = await heavyPath(s.devops, 'service');
+      expect(toService[0]).toContain('サービスの道に切り替えた');
+      expect(readPath(s.base)).toMatchObject({ url: URL_ });
+      expect((await client.send(new api.GetManualCommand({}))).manual).toBe(false);
+      expect(await keys()).toEqual([A]);
+      expect((await heavyPath(s.devops, undefined)).join('\n')).toContain('道: サービスの道');
+
+      // 3. サービスの道の回: A は割り当ての内で流れる。流れている間に、A のいつまでの直後に B の割り当てを置ける
+      //    （resource-scheduler 0.3.1 から。回が流れているだけで、続けて置く割り当てを断らない）。
+      const [held] = (await client.send(new api.ListPermitsCommand({}))).permits ?? [];
+      const until = `${held?.until?.toISOString().slice(0, 19)}Z`;
+      let placed: Awaited<ReturnType<typeof heavyPermit>> | undefined;
+      let flowing: string[] = [];
+      const during = async (): Promise<void> => {
+        flowing = ((await client.send(new api.ListRunsCommand({}))).runs ?? []).map(r => r.key ?? '');
+        placed = await heavyPermit(s.devops, B, { what: 'vitest（つなぎの試験）', minutes: 20, start: until, light: true, kind: ['vitest'], runs: '3' }, () => 3);
+      };
+      expect(await heavyRun(s.as('software-engineer', A), ['cargo', 'test', '-p', 'x'], s.run(during)), s.lines.join('\n')).toBe(0);
+      await s.settle();
+      expect(flowing).toEqual([A]);
+      expect(placed?.code, placed?.lines.join('\n')).toBe(0);
+      expect(placed?.lines[0]).toContain('答え: 割り当てる（先の割り当て）');
+      expect(await keys()).toEqual([A, B]);
+      // 回の始めと終わりは host の控えに在り、割り当ての始まり（slot）を持つ。サービスの側では、もう流れていない。
+      const runs = recordsOf(s.base).host.readRuns();
+      expect(runs.starts.filter(r => r.key === A).map(r => [r.mode, r.kind, r.slot !== undefined])).toEqual([['permit', 'cargo', true]]);
+      expect(runs.ends).toHaveLength(1);
+      expect((await client.send(new api.ListRunsCommand({}))).runs ?? []).toEqual([]);
+
+      // 4. 割り当ての無い C の回は、長さを知らないので始まらない（77。頼む 1 行）。
+      const before = s.lines.length;
+      expect(await heavyRun(s.as('software-engineer', C), ['cargo', 'test', '-p', 'y'], s.run())).toBe(RUN_NO_PERMIT);
+      expect(s.lines.slice(before).join('\n')).toContain('roster ask devops --heavy');
+
+      // 5. 撮り: A の割り当ての内の、共有の口の撮りを数え、終わりを記す。
+      const shotDeps = { load: () => 3, procs: { self: SELF, startedAt: () => 'Thu Dec 31 12:00:00 2026', list: () => [] }, ports: () => [8801], sleep: () => undefined };
+      const shot = await beginShot(s.as('software-engineer', A), 'run', ['--screenshot=/tmp/a.png', 'http://127.0.0.1:8801/x.html'], shotDeps);
+      expect(shot).toBeDefined();
+      if (shot !== undefined) expect(await endShot(s.as('software-engineer', A), shot, 0)).toBeUndefined();
+      await s.settle();
+      expect((await client.send(new api.ListRunsCommand({}))).runs ?? []).toEqual([]);
+
+      // 6. 一覧と返し: A が自分の割り当てを返すと、サービスから消える。
+      expect((await heavyList(s.devops, () => 3)).join('\n')).toContain(B);
+      expect((await heavyReturn(s.as('software-engineer', A), {})).join('\n')).toContain('返した');
+      expect(await keys()).toEqual([B]);
+
+      // 7. 手の道へ戻す: サービスが「手の道の間」になり、サービスの割り当て（B）が host の file に置かれる。
+      const toManual = await heavyPath(s.devops, 'manual');
+      expect(toManual[0]).toContain('手の道に切り替えた');
+      expect(readPath(s.base)).toBeUndefined();
+      expect((await client.send(new api.GetManualCommand({}))).manual).toBe(true);
+      expect(s.rows()).toHaveLength(1);
+      expect(s.rows()[0]).toContain(B);
+
+      // 8. もう 1 度サービスの道へ: 同じ割り当てが 2 つにならない。
+      expect((await heavyPath(s.devops, 'service'))[0]).toContain('サービスの道に切り替えた');
+      expect(await keys()).toEqual([B]);
+
+      // 9. サービスが応えない時の戻り道（--stopped --records）: 「手の道の間」にした DB から出した記録（resource-scheduler-server export の出力。
+      //    GET /records と同じ形）を、命令が読める。container は無い物として答える（この試験の exec は、inspect に「無い」と返す）。
+      await client.send(new api.SetManualCommand({ on: true, by: 'e2e' }));
+      const exported = join(s.base, 'resource-scheduler-export.json');
+      writeFileSync(exported, await (await fetch(`${URL_}/records`)).text());
+      const stopped = await heavyPath(s.devops, 'manual', {}, { stopped: true, records: exported });
+      expect(stopped[0]).toContain('手の道に切り替えた');
+      expect(readPath(s.base)).toBeUndefined();
+      expect(s.rows()).toHaveLength(1);
+      expect(s.rows()[0]).toContain(B);
+    }
+    finally {
+      await reset();
+    }
+  });
+});
