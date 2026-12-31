@@ -455,13 +455,13 @@ export var GetHealthOutput$: StaticStructureSchema = [3, n2, _GHO,
 ];
 export var GetRequestIntervalFrameInput$: StaticStructureSchema = [3, n2, _GRIFI,
   0,
-  [_fr, _to],
-  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+  [_fr, _to, _ne],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _ne }]], 2
 ];
 export var GetRequestIntervalFrameOutput$: StaticStructureSchema = [3, n2, _GRIFO,
   0,
-  [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB],
-  [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0], 9
+  [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _tB, _ne],
+  [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, 0, 0], 9
 ];
 export var GetSessionInput$: StaticStructureSchema = [3, n2, _GSI,
   0,
@@ -505,13 +505,13 @@ export var GetTimelineOutput$: StaticStructureSchema = [3, n2, _GTO,
 ];
 export var GetToolUseFrameInput$: StaticStructureSchema = [3, n2, _GTUFI,
   0,
-  [_fr, _to],
-  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }]], 2
+  [_fr, _to, _ne],
+  [[5, { [_hQ]: _fr }], [5, { [_hQ]: _to }], [0, { [_hQ]: _ne }]], 2
 ];
 export var GetToolUseFrameOutput$: StaticStructureSchema = [3, n2, _GTUFO,
   0,
-  [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB],
-  [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => ToolUseNotes$, 0], 10
+  [_pr, _so, _fr, _to, _aO, _fi, _va, _tr, _hi, _not, _tB, _ne],
+  [0, () => FrameSource$, 5, 5, 5, () => FrameFields, [() => FrameColumns, 0], 2, 15, () => ToolUseNotes$, 0, 0], 10
 ];
 export var GetUsageFrameInput$: StaticStructureSchema = [3, n2, _GUFI,
   0,
