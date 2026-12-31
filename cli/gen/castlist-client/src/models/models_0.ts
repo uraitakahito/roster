@@ -345,6 +345,12 @@ export interface GetRequestIntervalFrameInput {
    * @public
    */
   to: Date | undefined;
+
+  /**
+   * 続きの印（前のページの答えの `next` を、そのまま渡す。7.4.0 から）。
+   * @public
+   */
+  next?: string | undefined;
 }
 
 /**
@@ -603,13 +609,13 @@ export interface GetRequestIntervalFrameOutput {
   values: (__DocumentType | null)[][] | undefined;
 
   /**
-   * 答えの大きさの上限で行を切ったか。
+   * 行を切ったか（7.4.0 からページに分けるので、いつも false。7.3.0 までは、答えの大きさの上限で古い方の行を切ると true）。
    * @public
    */
   truncated: boolean | undefined;
 
   /**
-   * 切った訳（`size`）。切っていなければ無い。
+   * 切った訳。7.4.0 からは書かない（7.3.0 までは、切った時に `size`）。
    * @public
    */
   truncatedBy?: string | undefined;
@@ -619,6 +625,12 @@ export interface GetRequestIntervalFrameOutput {
    * @public
    */
   hints: __DocumentType | undefined;
+
+  /**
+   * 続きの印（7.4.0 から。欄の並びを変えないよう終わりに置く）。窓の行がこのページで終わりなら無い。
+   * @public
+   */
+  next?: string | undefined;
 }
 
 /**
@@ -1228,6 +1240,12 @@ export interface GetToolUseFrameInput {
    * @public
    */
   to: Date | undefined;
+
+  /**
+   * 続きの印（前のページの答えの `next` を、そのまま渡す。7.4.0 から）。
+   * @public
+   */
+  next?: string | undefined;
 }
 
 /**
@@ -1289,13 +1307,13 @@ export interface GetToolUseFrameOutput {
   values: (__DocumentType | null)[][] | undefined;
 
   /**
-   * 答えの大きさの上限で行を切ったか。
+   * 行を切ったか（7.4.0 からページに分けるので、いつも false。7.3.0 までは、答えの大きさの上限で古い方の行を切ると true）。
    * @public
    */
   truncated: boolean | undefined;
 
   /**
-   * 切った訳（`size`）。切っていなければ無い。
+   * 切った訳。7.4.0 からは書かない（7.3.0 までは、切った時に `size`）。
    * @public
    */
   truncatedBy?: string | undefined;
@@ -1311,6 +1329,12 @@ export interface GetToolUseFrameOutput {
    * @public
    */
   notes: ToolUseNotes | undefined;
+
+  /**
+   * 続きの印（7.4.0 から。欄の並びを変えないよう終わりに置く）。窓の行がこのページで終わりなら無い。
+   * @public
+   */
+  next?: string | undefined;
 }
 
 /**

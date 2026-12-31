@@ -12,7 +12,9 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * - 列は、時刻（1 時間の始め。窓の始めが時の途中なら、初めの時の行は窓の始め）・セッションの id（隠した列）・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・
  *   本会話と subagent のリクエスト・ほかのリクエスト・道具の呼び・JavaScript の中の呼び・model がじかに出した呼び・REPL の
  *   回・出来なかった呼び・結果の大きさ（byte）・リクエストごとの呼び（`aggregate` の比。値は null）・JavaScript の中の呼びの割合（同じ）。
- * - ページに分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
+ * - ページに分ける（7.4.0 から。前は 3.5 MiB を越える所で古い方の行を切った）。行は時刻とセッションの id の順で、答えが 3.5 MiB を越える所で
+ *   ページを切り、続きの印を `next` に返す。続きは、同じ `from`・`to` に `next` をそのまま足して読む。行は切らない（`truncated` はいつも false）。
+ *   ラベルの列と `notes.unboundRows` は窓の全部から出し、どのページも同じ。読む間にそれが替わると、続きの問いは 400（初めから読み直す）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript
@@ -24,6 +26,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * const input = { // GetToolUseFrameInput
  *   from: new Date("TIMESTAMP"), // required
  *   to: new Date("TIMESTAMP"), // required
+ *   next: "STRING_VALUE",
  * };
  * const command = new GetToolUseFrameCommand(input);
  * const response = await client.send(command);
@@ -100,6 +103,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //   notes: { // ToolUseNotes
  * //     unboundRows: Number("long"), // required
  * //   },
+ * //   next: "STRING_VALUE",
  * // };
  *
  * ```
