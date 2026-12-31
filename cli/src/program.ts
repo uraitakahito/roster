@@ -22,7 +22,7 @@ import { guard, infraApprove, infraList, infraRevoke, infraRun } from './command
 import { backfill, sendStarted, startedOf } from './four-keys.ts';
 import { issueClose, issueStart, issueView, type IssueStartOptions } from './commands/issue.ts';
 import { messageRecordsSettled } from './commands/message-record.ts';
-import { mirrorSettled } from './heavy-mirror.ts';
+import { mirrorDropped, mirrorSettled } from './heavy-mirror.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
 import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, RUN_TIMEOUT_SECONDS, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
@@ -638,7 +638,12 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
         const call = stdin === undefined ? undefined : guardedCall(stdin);
         recordUnreadableGuardStop(process.env, process.cwd(), call ?? '', verdict.reason);
       }
-      if (verdict.allow) return;
+      if (verdict.allow) {
+        // guard は、素で打つ印の割り当ての回を記録に書いて写しを控えても、ここでは送らない（Bash の前の hook を、網の待ちで遅くしない。
+        // 控えは残り、次に送る命令が先に送る。止める時は、下の process.exit で終わるので送らない）。
+        mirrorDropped();
+        return;
+      }
       process.stderr.write(`roster guard: ${verdict.reason}\n`);
       process.exit(2);
     });

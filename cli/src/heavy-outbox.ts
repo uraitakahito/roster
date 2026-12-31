@@ -1,7 +1,8 @@
 // CPU の割り当てと流した回の記録の写しを、resource-scheduler（CPU の割り当てのサービス。AI-130 の段 6）へ送るための控え。
 // 正は今の file（load-permits.md・heavy-runs.jsonl）のまま。記録を書く 3 つの所（heavy.ts の givePermit・removePermit、heavy-runs.ts の withRuns）が、
-// 記録の鍵の中で、書いた中身と同じ物を「送る物」としてここに 1 件 1 file で控える（鍵の中なので、控えの順は記録を書いた順と同じ）。
-// 送るのは heavy-mirror.ts（鍵の外・命令の終わり）。ここは file を書くだけで、網は使わない（guard の中でも呼ばれる）。
+// 記録の鍵の中で、書いた中身と同じ物を「送る物」としてここに 1 件 1 file で控える（鍵の中なので、控えの順は鍵ごとに書いた順と同じ。
+// 割り当ての鍵と回の鍵の間は時計の順で、回の始めに添えた割り当ての写しが、その割り当ての終わり（end）の写しより後に届きうる。サービスは、終わった割り当てへ届いた生きている写しを受け流す）。
+// 送るのは heavy-mirror.ts（鍵の外・命令の終わり）。ここは file を書くだけで、網は使わない（guard の中でも呼ばれる。guard は送らずに終わる）。
 // 写しを送るかは、記録の隣の印（resource-scheduler.jsonc）で決まる。印が無ければ何も控えない（試験と、サービスの無い環境）。
 // 印を置く・外すのは DevOps Engineer メンバー（roster heavy mirror on・off）。
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';

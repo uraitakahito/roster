@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { heavyCancel, heavyEnd, heavyMirror, heavyPermit } from '../src/commands/heavy.ts';
 import { heavyRun, type HeavyRunDeps } from '../src/commands/heavy-run.ts';
 import type { Context } from '../src/context.ts';
-import { beating, beatMirror, flushMirror, MIRROR_LOCK, MIRROR_REFUSED, mirrorSend, mirrorSettled, outboxNames, type MirrorSend, type Sent } from '../src/heavy-mirror.ts';
+import { beating, beatMirror, flushMirror, MIRROR_LOCK, MIRROR_REFUSED, mirrorDropped, mirrorSend, mirrorSettled, outboxNames, type MirrorSend, type Sent } from '../src/heavy-mirror.ts';
 import { MIRROR_MARK, MIRROR_OUTBOX, type MirrorEntry, queueMirror, readMark, runCopy, takeQueued, writeMark } from '../src/heavy-outbox.ts';
 import { appendRun, readRuns, type RunEnd, type RunStart, withRuns } from '../src/heavy-runs.ts';
 import { newLockOwner, tryTakeLock } from '../src/owned-lock.ts';
@@ -209,6 +209,41 @@ describe('送る（書いた順に 1 件ずつ。送れなければ残す）', (
     const refused = readFileSync(join(base, MIRROR_REFUSED), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { at: string, reason: string, entry: MirrorEntry });
     expect(refused).toEqual([expect.objectContaining({ at: NOW, reason: '400 runs[0]: 同じ id の回が、別の Key で在る' })]);
     expect(refused[0]?.entry.runs?.[0]?.id).toBe('run-00000002');
+  });
+
+  test.each([[404, 'UnknownOperationException'], [500, 'InternalFailure'], [502, 'BadGateway'], [429, 'Throttled'], [401, 'Unauthorized'], [403, 'Forbidden']])('形の誤りでない誤りの答え（%i）は、外さずに控えを残し、訳を返す（直れば通る）', async (status, type) => {
+    const { base } = setup();
+    markOn(base);
+    queue(base, 2);
+    const f = service(() => ({ status, type, body: '今は受けない' }));
+    const r = await flushMirror(base, f.send);
+    expect(r).toMatchObject({ state: 'error', sent: 0, refused: 0, left: 2 });
+    expect(r.reason).toMatch(new RegExp(`^${String(status)} `));
+    // 1 件目でやめる（後ろの物を先に送らない）。
+    expect(f.seen).toHaveLength(1);
+    expect(existsSync(join(base, MIRROR_REFUSED))).toBe(false);
+  });
+
+  test('形の誤りの 422 も、400 と同じく外す', async () => {
+    const { base } = setup();
+    markOn(base);
+    queue(base, 1);
+    const f = service(() => ({ status: 422, type: 'Unprocessable', body: '形が違う' }));
+    expect(await flushMirror(base, f.send)).toEqual({ state: 'done', sent: 0, refused: 1, left: 0 });
+  });
+
+  test('guard が控えた物（mirrorDropped）は、その process の命令の終わりでは送らず、控えに残って、次に送る命令が書いた順で先に送る', async () => {
+    const { base } = setup();
+    markOn(base);
+    queue(base, 1);
+    mirrorDropped();
+    const s = scripted([]);
+    await mirrorSettled(s.send);
+    expect(s.sent).toEqual([]);
+    expect(outboxNames(base)).toHaveLength(1);
+    queueMirror(base, { runs: [runCopy(start({ id: 'run-00000009' }))] });
+    await mirrorSettled(s.send);
+    expect(s.sent.map(e => e.runs?.[0]?.id)).toEqual(['run-00000001', 'run-00000009']);
   });
 
   test('読めない控えは、その 1 件だけを外して続ける', async () => {

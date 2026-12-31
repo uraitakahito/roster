@@ -3,7 +3,9 @@
 // 決まり:
 //   - 控えた順に 1 件ずつ送る（サービスは、取り消した割り当てと置き直した割り当てを、届いた順で見分ける）。
 //   - サービスが応えない・混んでいる・「手の道の間」でない時は、そこでやめて控えを残す（次に送る時に、先に送る）。命令は止めない。
-//   - サービスが形で断った物（400）は、控えから外して resource-scheduler-refused.jsonl に残す（送り直しても通らない）。
+//   - サービスが形で断った物（400・422）は、控えから外して resource-scheduler-refused.jsonl に残す（送り直しても通らない）。
+//   - そのほかの誤りの答え（404・401・403・429・5xx）は、直れば通るので、そこでやめて控えを残す（訳を roster heavy mirror が出す）。
+//   - guard（Bash の前の hook）は控えるだけで送らない（mirrorDropped。次に送る命令が、書いた順で先に送る）。
 //   - 流れている回は、60 秒ごとに心拍を送る（控えを送り切った時だけ。心拍は控えない）。
 // 送りは鍵（resource-scheduler-outbox.lock）を持った 1 つの process だけがする（2 つが同じ控えを並べて送ると、順が入れ替わりうる）。
 import { appendFileSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -26,8 +28,11 @@ export const BEAT_MS = 60_000;
 /** 入れる者の名（サービスの記録に残る）。 */
 const BY = 'roster';
 
-/** 1 件を送った結果。down は応えない・混んでいる、held は「手の道の間」でない（どちらも控えを残す）、refused は形で断られた（控えから外す）。 */
-export type Sent = 'sent' | 'down' | 'held' | { refused: string };
+/**
+ * 1 件を送った結果。down は応えない・混んでいる、held は「手の道の間」でない、kept はそのほかの誤りの答え（版が古い 404・設定の誤り 401・403・一時の誤り 429・5xx）。
+ * この 3 つは控えを残す。refused は形で断られた（400・422。送り直しても通らないので、控えから外す）。
+ */
+export type Sent = 'sent' | 'down' | 'held' | { kept: string } | { refused: string };
 
 /** 1 件を送る口（試験で替える）。 */
 export type MirrorSend = (url: string, entry: MirrorEntry) => Promise<Sent>;
@@ -61,14 +66,16 @@ export const mirrorSend = (make: (url: string) => ResourceScheduler.ResourceSche
   if (sent.kind === 'down' || sent.code === 503) return 'down';
   // 409 は「手の道の間」でない（NotManualMode）。記録の誤りでなく、サービスの今の状態なので、控えを残す。
   if (sent.code === 409) return 'held';
-  return { refused: `${sent.code} ${sent.message}` };
+  // 形の誤りだけを外す。ほかの番号は、サービスや設定が直れば通るので残す（外すと、写しが欠けたまま送り直す道が無い）。
+  if (sent.code === 400 || sent.code === 422) return { refused: `${sent.code} ${sent.message}` };
+  return { kept: `${sent.code} ${sent.message}` };
 };
 
 /** 送った結果。 */
 export interface Flushed {
   /**
    * off は印が無い、busy はほかの process が送っている、done は控えを送り切った、down はサービスが応えない、held は「手の道の間」でない、
-   * time は長さの上限で残した、error は送りの道の誤り（client を読めない など）。
+   * time は長さの上限で残した、error は送りの道の誤り（client を読めない・サービスが 404・401・403・429・5xx で答えた など。控えは残る）。
    */
   state: 'off' | 'busy' | 'done' | 'down' | 'held' | 'time' | 'error'
   /** 送れた数。 */
@@ -158,6 +165,7 @@ export async function flushMirror(dir: string, send: MirrorSend = mirrorSend(), 
         }
         const r = await send(mark.url, entry);
         if (r === 'down' || r === 'held') return end(r);
+        if (typeof r === 'object' && 'kept' in r) return end('error', r.kept);
         if (r === 'sent') {
           rmSync(join(dir, MIRROR_OUTBOX, name), { force: true });
           sent += 1;
@@ -218,6 +226,14 @@ export function beating(dir: string, id: string, send: MirrorSend = mirrorSend()
   // 心拍の輪だけで、命令の process を生かし続けない。
   timer.unref();
   return () => clearInterval(timer);
+}
+
+/**
+ * この process が控えた物を、この process では送らない事にする（guard が呼ぶ。Bash の前の hook を、網の待ちで遅くしない）。
+ * 控えの file は残り、次に送る命令（記録を書いた命令の終わり・心拍・roster heavy mirror）が、書いた順で先に送る。
+ */
+export function mirrorDropped(): void {
+  takeQueued();
 }
 
 /** この process が控えた物を送る（命令の終わりに呼ぶ。program.ts）。誤りは投げない。 */
