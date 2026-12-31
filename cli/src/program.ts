@@ -71,7 +71,7 @@ import { resolveSettings } from './settings.ts';
 import { askLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
 import { absentOptionalNames, copyPlan, extraSharedNames, findCopySource } from './shared-config.ts';
 import { type TpmStart, waitAndCopy } from './start-copy.ts';
-import { mcpCheckLines, probeAll } from './mcp.ts';
+import { mcpCheckLines, probeAll, roleAllows } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { withEnv } from './env.ts';
@@ -388,9 +388,11 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const ctx = createContext();
       const role = roleOf(ctx.env);
       if (o.withOptIn === true && role !== undefined && role !== 'devops-engineer') throw new TpmError('--with-opt-in は、メンバーからは打てません（書く側の headersHelper が書く利用者で login するため）。確かめるのは CEO か DevOps Engineer メンバー');
+      // ふだんは、打った人に渡す server だけを確かめる（optIn の項と、役の限り（roles）の外の項は起こさずに訳を出す）。--with-opt-in は全て。
       const held = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => ctx.config.mcp[name]?.optIn === true);
-      const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name)));
-      const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held);
+      const outside = o.withOptIn === true ? [] : Object.keys(ctx.config.mcp).filter(name => !held.includes(name) && !roleAllows(ctx.config.mcp[name] ?? {}, isTpmRole(role) ? undefined : role));
+      const probed = Object.fromEntries(Object.entries(ctx.config.mcp).filter(([name]) => !held.includes(name) && !outside.includes(name)));
+      const r = mcpCheckLines(ctx.config.mcp, await probeAll(probed, ctx.env), held, outside);
       print(r.lines);
       process.exitCode = r.code;
     });

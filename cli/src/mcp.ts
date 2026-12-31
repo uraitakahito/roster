@@ -1,7 +1,7 @@
 // メンバーに渡す MCP の server（config.jsonc の mcp 欄）。roster がメンバーを起こすたびに、合わせた設定から Claude Code の MCP の設定の JSON を組み（--mcp-config）、
 // 書く道具を止める deny を guard の settings（--settings）に足す。宣言した server がつながらない時の警告の枠と、確かめ（roster mcp check）もここ。
-import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync } from 'node:fs';
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { accessSync, constants, existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import type { ConfigSource } from './config.ts';
 import type { RoleName } from './protocol.ts';
@@ -79,13 +79,17 @@ const PROTECT = /^(?:~\/|\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\s*]+$/;
 /** 宣言した設定の repo の root（<root>/.claude/roles/config.jsonc）。 */
 const configRoot = (configFile: string): string => dirname(dirname(dirname(configFile)));
 
-/** repo の中の path（.. で外へ出ない・絶対でない）を、絶対の path にする。 */
-function inRepo(value: unknown, field: string, configFile: string): string {
+/** repo の中の path（.. で外へ出ない・絶対でない）を、絶対の path にする。links なら、在る file の symlink を解いた先も repo の中かを見る（まだ無い file は字だけ）。 */
+function inRepo(value: unknown, field: string, configFile: string, links = false): string {
   if (typeof value !== 'string' || value.trim() === '' || isAbsolute(value)) throw new TpmError(`${configFile} の ${field} は、この repo の root からの path にしてください（絶対の path は書けません）`);
   const root = configRoot(configFile);
   const path = normalize(join(root, value));
   const rel = relative(root, path);
   if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`)) throw new TpmError(`${configFile} の ${field} は、この repo の中の path にしてください（.. で外へ出られません）: ${value}`);
+  if (links && existsSync(path)) {
+    const real = relative(realpathSync(root), realpathSync(path));
+    if (real === '' || real === '..' || real.startsWith(`..${sep}`) || isAbsolute(real)) throw new TpmError(`${configFile} の ${field} は、symlink を解いた先も、この repo の中の file にしてください: ${value}`);
+  }
   return path;
 }
 
@@ -101,8 +105,8 @@ function mcpEntries(value: unknown, configFile: string): [string, Record<string,
   });
 }
 
-/** 守りだけの項か（url・headersHelper・command のどれも無い）。 */
-const guardOnly = (e: Record<string, unknown>): boolean => e.url === undefined && e.headersHelper === undefined && e.command === undefined;
+/** 守りだけの項か（url・headersHelper・command のどれも無い）。在れば渡す server の項（org-adopt.ts も、守りを外す時に server の宣言を残すのに使う）。 */
+export const guardOnly = (e: Record<string, unknown>): boolean => e.url === undefined && e.headersHelper === undefined && e.command === undefined;
 
 /** 項の roles を読む（無ければ undefined）。 */
 function rolesPart(e: Record<string, unknown>, name: string, configFile: string): RoleName[] | undefined {
@@ -115,9 +119,9 @@ function rolesPart(e: Record<string, unknown>, name: string, configFile: string)
 
 /** stdio の項の env を読む。 */
 function envPart(e: Record<string, unknown>, name: string, configFile: string): Record<string, string> {
-  const env = e.env ?? {};
-  if (typeof env !== 'object' || env === null || Array.isArray(env) || !Object.entries(env).every(([k, v]) => ENV_NAME.test(k) && typeof v === 'string' && !/[\r\n]/.test(v))) {
-    throw new TpmError(`${configFile} の mcp.${name}.env は、{ "<英大文字・数字・_ の名>": "<1 行の字>" } の形にしてください`);
+  const env = e.env === undefined ? {} : e.env;
+  if (typeof env !== 'object' || env === null || Array.isArray(env) || !Object.entries(env).every(([k, v]) => ENV_NAME.test(k) && typeof v === 'string' && !/[\r\n\0]/.test(v))) {
+    throw new TpmError(`${configFile} の mcp.${name}.env は、{ "<英大文字・数字・_ の名>": "<1 行の字（NUL を含まない）>" } の形にしてください`);
   }
   return { ...env as Record<string, string> };
 }
@@ -161,7 +165,7 @@ export function mcpField(value: unknown, configFile: string): Record<string, Mcp
     };
     if (e.command !== undefined) {
       if (e.url !== undefined || e.headersHelper !== undefined) throw new TpmError(`${configFile} の mcp.${name} は、url と headersHelper（http の server）か command（stdio の server）のどちらかだけを書いてください`);
-      servers[name] = { command: inRepo(e.command, `mcp.${name}.command`, configFile), env: envPart(e, name, configFile), ...common };
+      servers[name] = { command: inRepo(e.command, `mcp.${name}.command`, configFile, true), env: envPart(e, name, configFile), ...common };
       continue;
     }
     if (e.env !== undefined) throw new TpmError(`${configFile} の mcp.${name}.env は、command の在る stdio の server にだけ書けます`);
@@ -194,6 +198,9 @@ export function mergeMcpGuards(servers: Record<string, McpServer>, sources: Conf
   return { servers: merged, guards };
 }
 
+/** 字の値の object を、名の順にそろえた JSON にする（env の比べで名の並びの違いを同じと見る）。 */
+const sortedJson = (env: Record<string, string> | undefined): string => JSON.stringify(env === undefined ? null : Object.entries(env).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+
 /**
  * 集めた設定の mcp を合わせる。同じ名は deny を足し合わせる（止める方へ寄せる）。url・headersHelper が違えば誤り（どちらにつなぐか決められない）。
  * label は設定の呼び名（config.ts の sourceLabel）。
@@ -207,7 +214,7 @@ export function composeMcp(sources: ConfigSource[], label: (s: ConfigSource) => 
         mcp[name] = { ...server, from: [label(s)], files: [s.file] };
         continue;
       }
-      if (had.url !== server.url || had.headersHelper !== server.headersHelper || had.command !== server.command || JSON.stringify(had.env ?? null) !== JSON.stringify(server.env ?? null)
+      if (had.url !== server.url || had.headersHelper !== server.headersHelper || had.command !== server.command || sortedJson(had.env) !== sortedJson(server.env)
         || (had.optIn === true) !== (server.optIn === true) || JSON.stringify([...had.roles ?? []].sort()) !== JSON.stringify([...server.roles ?? []].sort())) {
         throw new TpmError(`mcp.${name} を ${[...had.from ?? [], label(s)].join('・')} が違う url・headersHelper・command・env・optIn・roles で宣言しています。1 つにそろえてください（${s.file}）`);
       }
@@ -231,16 +238,22 @@ export function mcpConfigJson(mcp: Record<string, McpServer>): { mcpServers: Rec
   };
 }
 
-/** server の役の限り（roles）が、その役に渡してよいか（roles の無い項は役を限らない。role が無い（TPM メンバー）なら、roles の在る項は渡さない）。 */
+/** server の役の限り（roles）が、その役に渡してよいか（roles の無い項は役を限らない。role が無い（TPM メンバー）なら、roles の在る項は渡さない）。optIn の項は optInAllows で見る。 */
 export const roleAllows = (server: Pick<McpServer, 'roles'>, role: RoleName | undefined): boolean => server.roles === undefined || (role !== undefined && server.roles.includes(role));
+
+/**
+ * optIn の項を、その役に許せるか（roles の在る項は roles の役、無い項は課題のメンバー（MCP_ROLES）だけ。役が無い（TPM メンバー）なら許さない）。
+ * 許す時（roster assign --mcp）と起こす時（memberServers）で同じ物を使う（roles を消した後も、名簿に残った Visual Designer の許しを渡さない。review-6 の指摘 1）。
+ */
+export const optInAllows = (server: Pick<McpServer, 'roles'>, role: RoleName | undefined): boolean => role !== undefined && (server.roles === undefined ? MCP_ROLES.includes(role) : server.roles.includes(role));
 
 /**
  * メンバーに渡す server（ふだんの server と、許した optIn の server。役の限り（roles）の在る項は、その役の時だけ）と、許したが宣言に無い（消えた・optIn でなくなった・役が合わない）名。
  * 名簿の名が消えていても、誤りで止めない（メンバーが起きなくなるのを避ける。#1041）。役は起こすたびに照らす（名簿に引き継いだ古い許しも、設定の roles を狭めれば次から渡らない。AI-136）。
  */
 export function memberServers(mcp: Record<string, McpServer>, allowed: string[] = [], role?: RoleName): { servers: Record<string, McpServer>, missing: string[] } {
-  const servers = Object.fromEntries(Object.entries(mcp).filter(([name, s]) => (s.optIn !== true || allowed.includes(name)) && roleAllows(s, role)));
-  return { servers, missing: allowed.filter(name => mcp[name]?.optIn !== true || !roleAllows(mcp[name], role)) };
+  const servers = Object.fromEntries(Object.entries(mcp).filter(([name, s]) => s.optIn === true ? allowed.includes(name) && optInAllows(s, role) : roleAllows(s, role)));
+  return { servers, missing: allowed.filter(name => mcp[name]?.optIn !== true || !optInAllows(mcp[name], role)) };
 }
 
 /** 守る path を、Claude Code の権限の規則の path にする（~/ はそのまま、絶対の path は // を頭に）。 */
@@ -365,8 +378,16 @@ function rpcReply(text: string): Record<string, unknown> | undefined {
   return undefined;
 }
 
-/** stdio の server を起こし、MCP の initialize を 1 行で送って、答えの行を待つ（読むだけ。道具は呼ばない。答えを見たら止める）。 */
-export async function probeStdio(server: McpStdioServer, env: NodeJS.ProcessEnv): Promise<McpProbe> {
+/** stdio の server の後始末で待つ長さ（標準入力を閉じた後・SIGTERM の後のそれぞれ）。 */
+const STDIO_EXIT_WAIT_MS = 1_000;
+/** 答える前に終わった時、残りの出力が届くのを待つ長さ（exit は出力の読み切りより先に来うる。子孫が出力の口を持てば close が来ない）。 */
+const STDIO_DRAIN_MS = 200;
+
+/**
+ * stdio の server を起こし、MCP の initialize を 1 行で送って、答えの行を待つ（読むだけ。道具は呼ばない）。
+ * 答えの確定と後始末は分ける（settleStdio。答えた後・時間切れ・終わりのどれでも、子と子孫を止めてから返す）。起こしの同期の誤りも ok でない答えにする（env の値は出さない）。
+ */
+export async function probeStdio(server: McpStdioServer, env: NodeJS.ProcessEnv, timeoutMs = SERVER_TIMEOUT_MS): Promise<McpProbe> {
   const file = server.command;
   if (!existsSync(file)) return { ok: false, reason: `command の file がありません: ${file}` };
   try {
@@ -375,21 +396,33 @@ export async function probeStdio(server: McpStdioServer, env: NodeJS.ProcessEnv)
   catch {
     return { ok: false, reason: `command の file を動かせません（実行の権限が無い）: ${file}` };
   }
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    // 子を group の頭にする（後始末で、子が起こした子孫にも合図を送る）。
+    child = spawn(file, [], { env: { ...env, ...server.env }, stdio: 'pipe', detached: true });
+  }
+  catch (e) {
+    return { ok: false, reason: `${file} を起こせません（${(e as NodeJS.ErrnoException).code ?? '起こしの誤り'}）` };
+  }
   const body = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'roster-mcp-check', version: '1' } } };
-  return await new Promise<McpProbe>((resolve) => {
-    const child = spawn(file, [], { env: { ...env, ...server.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const result = await new Promise<McpProbe>((resolve) => {
     let out = '';
     let err = '';
     let done = false;
+    let drain: NodeJS.Timeout | undefined;
     const finish = (r: McpProbe): void => {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      child.kill('SIGTERM');
+      clearTimeout(drain);
       resolve(r);
     };
-    const timer = setTimeout(() => finish({ ok: false, reason: `${file} が ${SERVER_TIMEOUT_MS / 1000} 秒の内に initialize に答えません` }), SERVER_TIMEOUT_MS);
-    child.on('error', e => finish({ ok: false, reason: `${file} を起こせません（${e.message}）` }));
+    const timer = setTimeout(() => finish({ ok: false, reason: `${file} が ${timeoutMs / 1000} 秒の内に initialize に答えません` }), timeoutMs);
+    const ended = (code: number | null): void => {
+      const first = redact(err.split('\n').find(l => l.trim() !== '') ?? '').trim();
+      finish({ ok: false, reason: `${file} が initialize に答える前に ${code ?? '?'} で終わりました${first === '' ? '' : `: ${first.slice(0, 200)}`}` });
+    };
+    child.on('error', e => finish({ ok: false, reason: `${file} を起こせません（${(e as NodeJS.ErrnoException).code ?? e.message}）` }));
     child.stderr.on('data', (c: Buffer) => err += c.toString());
     child.stdout.on('data', (c: Buffer) => {
       out += c.toString();
@@ -403,13 +436,49 @@ export async function probeStdio(server: McpStdioServer, env: NodeJS.ProcessEnv)
         if ('result' in reply) return finish({ ok: true });
       }
     });
+    // close は出力を読み切った後に来る。exit の後は、残りの出力を少し待ってから終わりと見る。
+    child.on('close', code => ended(code));
     child.on('exit', (code) => {
-      const first = redact(err.split('\n').find(l => l.trim() !== '') ?? '').trim();
-      finish({ ok: false, reason: `${file} が initialize に答える前に ${code ?? '?'} で終わりました${first === '' ? '' : `: ${first.slice(0, 200)}`}` });
+      drain = setTimeout(() => ended(code), STDIO_DRAIN_MS);
     });
     child.stdin.on('error', () => undefined);
     child.stdin.write(`${JSON.stringify(body)}\n`);
   });
+  await settleStdio(child);
+  return result;
+}
+
+/**
+ * stdio の server を止める: 標準入力を閉じて終わるのを待ち、group（子と子孫）に SIGTERM、待っても子が残れば SIGKILL を送る。
+ * 子が先に終わっても、子孫が group に残りうるので、group には必ず送る（居なければ何もしない）。最後に出力の口を閉じる（残った子孫が持っていても、こちらの命令は終われる）。
+ */
+async function settleStdio(child: ChildProcessWithoutNullStreams): Promise<void> {
+  const exited = (): boolean => child.exitCode !== null || child.signalCode !== null;
+  const waitExit = async (ms: number): Promise<boolean> => exited() || await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(exited()), ms);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+  const signal = (name: NodeJS.Signals): void => {
+    if (child.pid === undefined) return;
+    try {
+      process.kill(-child.pid, name);
+    }
+    catch {
+      // group に誰も居ない
+    }
+  };
+  child.stdin.end();
+  await waitExit(STDIO_EXIT_WAIT_MS);
+  signal('SIGTERM');
+  await waitExit(STDIO_EXIT_WAIT_MS);
+  signal('SIGKILL');
+  await waitExit(STDIO_EXIT_WAIT_MS);
+  child.stdout.destroy();
+  child.stderr.destroy();
+  child.unref();
 }
 
 /** server に MCP の initialize を送り、答えるかを見る（読むだけ。道具は呼ばない）。 */
@@ -475,10 +544,11 @@ export function mcpWarning(mcp: Record<string, McpServer>, probes: [string, McpP
 }
 
 /** roster mcp check の出力（行と終了コード。0 全てつながる・宣言が無い、1 つながらない物がある）。 */
-export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][], skipped: string[] = []): { lines: string[], code: number } {
-  if (probes.length === 0 && skipped.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。メンバーに MCP の server を渡していません'], code: 0 };
+export function mcpCheckLines(mcp: Record<string, McpServer>, probes: [string, McpProbe][], skipped: string[] = [], outside: string[] = []): { lines: string[], code: number } {
+  if (probes.length === 0 && skipped.length === 0 && outside.length === 0) return { lines: ['MCP の宣言（config.jsonc の mcp）がありません。メンバーに MCP の server を渡していません'], code: 0 };
   const held = skipped.map(name => `${name}: 許したメンバー（roster assign --mcp ${name}）だけに渡す。確かめていない（headersHelper を動かすと、書く利用者で login するため。確かめるのは CEO か DevOps Engineer メンバーの roster mcp check --with-opt-in）`);
+  const limited = outside.map(name => `${name}: 役の限り（roles: ${mcp[name]?.roles?.join('・') ?? '?'}）の外なので、確かめていない（その役のメンバーの roster hello が確かめる。全てを確かめるのは CEO か DevOps Engineer メンバーの roster mcp check --with-opt-in）`);
   const lines = probes.map(([name, p]) => `${name}: ${p.ok ? 'つながる' : `つながらない — ${p.reason}`}（${mcp[name]?.url ?? mcp[name]?.command ?? '?'}・止める道具 ${mcp[name]?.deny.length ?? 0}）`);
   const warning = mcpWarning(mcp, probes);
-  return { lines: [...lines, ...held, ...warning], code: warning.length === 0 ? 0 : 1 };
+  return { lines: [...lines, ...held, ...limited, ...warning], code: warning.length === 0 ? 0 : 1 };
 }

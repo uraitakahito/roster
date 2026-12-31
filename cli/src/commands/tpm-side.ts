@@ -27,7 +27,7 @@ import { insideJiraFence } from '../tracker/outside.ts';
 import { route } from '../tracker/routed.ts';
 import { NoPort } from '../transport/ports.ts';
 import { castlistHello, closeLaunch, sweep } from './castlist.ts';
-import { MCP_ROLES, MCP_ROLES_FIELD, mcpWarning, probeAll, memberServers, roleAllows } from '../mcp.ts';
+import { MCP_ROLES, MCP_ROLES_FIELD, mcpWarning, probeAll, memberServers, optInAllows } from '../mcp.ts';
 import { startIssue } from './issue.ts';
 import { issueCopy, launch, roleDefaults } from './launch.ts';
 import { clearMember, nameOfRole, seenOfRole, tidyMail } from './mail.ts';
@@ -470,8 +470,8 @@ export async function assign(ctx: Context, subjectKey: string, options: AssignOp
 
 /**
  * roster assign --mcp の名を確かめる: 設定に optIn で宣言した名か・役割が許せる物か。
- * 役は MCP_ROLES（課題のメンバー）か、項の roles に名指した役（visual-designer は roles の在る項だけ）。roles の在る項は、その役にだけ許す（AI-136）。
- * 起こす時も memberServers が役を照らし直す（名簿に引き継いだ古い許しを、設定の roles で狭めるため）。
+ * 役は mcp.ts の optInAllows（roles の在る項は roles の役、無い項は MCP_ROLES の課題のメンバー。visual-designer は roles の在る項だけ。AI-136）。
+ * 起こす時も memberServers が同じ optInAllows で照らし直す（名簿に引き継いだ古い許しを、設定の roles を狭めた・消した時に渡さないため）。
  */
 function assertMcpOptIn(ctx: Context, role: RoleName, names: string[]): void {
   const bad = names.filter(name => ctx.config.mcp[name]?.optIn !== true);
@@ -480,10 +480,7 @@ function assertMcpOptIn(ctx: Context, role: RoleName, names: string[]): void {
     throw new TpmError(`--mcp に書けるのは、設定の mcp 欄で optIn の server だけです: ${bad.join('・')}（今の optIn: ${optIn.length === 0 ? '無し' : optIn.join('・')}）`);
   }
   if (!MCP_ROLES_FIELD.includes(role)) throw new TpmError(`--mcp は、課題のメンバー（${MCP_ROLES.join('・')}）と、server の roles に名指した Visual Designer メンバーにだけ付けられます（${role} には付けない）`);
-  const refused = names.filter((name) => {
-    const server = ctx.config.mcp[name];
-    return server === undefined || !roleAllows(server, role) || (!MCP_ROLES.includes(role) && server.roles === undefined);
-  });
+  const refused = names.filter(name => !optInAllows(ctx.config.mcp[name] ?? {}, role));
   if (refused.length > 0) {
     throw new TpmError(`--mcp ${refused.join('・')} は ${role} には付けられません（${refused.map(name => `${name} の roles: ${ctx.config.mcp[name]?.roles?.join('・') ?? `無し（${MCP_ROLES.join('・')} だけ）`}`).join('／')}）`);
   }

@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'no
 import { composeRolesConfig, GITHUB_REPO, GUARDS, rawConfig, readRolesConfig, rolesConfigFile, sourceLabel, type FileConfig, type Guard, type InfraEnv, type RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
+import { guardOnly } from './mcp.ts';
 import { replaceNamed } from './jsonc-edit.ts';
 import { guardGaps, mcpGuardRaw, ORG_CHANGES, ORG_GOOD, type InfraChange } from './org-infra.ts';
 import { orgStateDir } from './org.ts';
@@ -248,9 +249,9 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
     const src = srcMcp[name];
     if (src === undefined) {
       if (orgMcp[name] === undefined) continue;
-      // 渡す server の項（url を持つ）は、守りの欄だけを空にし、項は残す（server の宣言ごと消さない。review-9 の指摘 4）。
+      // 渡す server の項（url・headersHelper・command のどれかを持つ。stdio の server も）は、守りの欄だけを空にし、項は残す（server の宣言ごと消さない。review-9 の指摘 4・AI-136 の review-6 の指摘 3）。
       const entry = rawMcp[name] as Record<string, unknown> | undefined;
-      if (entry?.url !== undefined) {
+      if (entry !== undefined && !guardOnly(entry)) {
         mcpEdits[name] = { ...Object.fromEntries(Object.entries(entry).filter(([k]) => k !== 'protect')), deny: [] };
         detail.push(`mcp.${name}: 渡す server の守り（deny・protect）を消した`);
       }

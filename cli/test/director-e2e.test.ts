@@ -170,7 +170,12 @@ describe('組織の通しの流れ', () => {
     const vdRole = w.role('t-vd12', 'file:2');
     expect(await hello(vdRole)).toContain('書く MCP: blender（TPM メンバーが許した。道具は mcp__<名>__*）');
     // 設定の roles を狭めると、名簿の許しが残っていても、次に起こす時から渡らない。
+    const narrowed = '書く MCP: blender は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）';
     writeFileSync(join(w.project, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ org: true, transport: 'file', mcp: mcp(['software-engineer']) }));
-    expect(await hello(w.role('t-vd12', 'file:2'))).toContain('書く MCP: blender は許されているが、設定の mcp 欄に optIn の宣言が無いか、その roles にこの役が無いので渡していない（TPM メンバーに伝える）');
+    expect(await hello(w.role('t-vd12', 'file:2'))).toContain(narrowed);
+    // roles を消した optIn の項も、課題のメンバー（4 つの役）だけの物になり、Visual Designer メンバーには渡らない（review-6 の指摘 1）。
+    const unlimited = { ...mcp([]).blender as Record<string, unknown>, roles: undefined };
+    writeFileSync(join(w.project, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ org: true, transport: 'file', mcp: { blender: unlimited } }));
+    expect(await hello(w.role('t-vd12', 'file:2'))).toContain(narrowed);
   });
 });
