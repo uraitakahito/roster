@@ -87,6 +87,33 @@ const INIT_DEFAULTS: Record<string, unknown> = { rlimits: [], supplementalGroups
 const INIT_COMPARED = new Set(['arguments', 'environment', 'executable', 'user', 'workingDirectory']);
 const MIB = 1024 * 1024;
 
+/** inspect の mount 1 つを写した `-v` の値か、写せない訳（行き先が読めれば、それも返す）。 */
+export type MountFlag = { kind: 'ok', destination: string, value: string } | { kind: 'refused', why: string, destination?: string };
+
+/**
+ * inspect の configuration.mounts の 1 つを、`-v` の値にする（段 9 の declaredRun と、段 3〜8 の版上げの 1 行（upgrade-steps.ts の carryRun）が使う。local-62）。
+ * volume は名、bind（virtiofs）は source。options は ro だけ。volume の format・cache・sync は既定の値の時だけ。
+ */
+export function mountFlag(m: unknown): MountFlag {
+  const r = record(m);
+  const type = record(r?.type);
+  const options = r?.options;
+  const ro = Array.isArray(options) && options.length === 1 && options[0] === 'ro';
+  const optionsOk = Array.isArray(options) && (options.length === 0 || ro);
+  const keysOk = r !== undefined && Object.keys(r).every(k => ['destination', 'options', 'source', 'type'].includes(k));
+  const volume = record(type?.volume);
+  const dest = r?.destination;
+  const at = typeof dest === 'string' ? { destination: dest } : {};
+  if (!keysOk || !optionsOk || typeof dest !== 'string' || type === undefined || Object.keys(type).length !== 1) return { kind: 'refused', why: '写せない mount', ...at };
+  if (volume !== undefined) {
+    const plain = typeof volume.name === 'string' && same({ ...volume, name: undefined }, { name: undefined, format: 'ext4', cache: { on: {} }, sync: { fsync: {} } });
+    if (!plain) return { kind: 'refused', why: '写せない mount（volume の format・cache・sync が既定でない）', ...at };
+    return { kind: 'ok', destination: dest, value: `${String(volume.name)}:${dest}${ro ? ':ro' : ''}` };
+  }
+  if (same(type, { virtiofs: {} }) && typeof r?.source === 'string') return { kind: 'ok', destination: dest, value: `${r.source}:${dest}${ro ? ':ro' : ''}` };
+  return { kind: 'refused', why: '写せない mount（volume でも bind でもない）', ...at };
+}
+
 /**
  * inspect の configuration（container inspect の [0].configuration）から、image を新しい参照に替えた 1 行を組む。
  * allow は写してよい env の名。arch は roster を動かす host の platform の architecture（arm64 など）。
@@ -128,33 +155,11 @@ export function declaredRun(configuration: unknown, image: ImageDefaults, allow:
     ports.push('-p', `${String(r.hostAddress)}:${String(r.hostPort)}:${String(r.containerPort)}${r.proto === 'udp' ? '/udp' : ''}`);
   }
 
-  // mount: volume は名、bind（virtiofs）は source。options は ro だけ。volume の format・cache・sync は既定の値の時だけ。
   const mounts: string[] = [];
   for (const m of Array.isArray(c.mounts) ? c.mounts : [undefined]) {
-    const r = record(m);
-    const type = record(r?.type);
-    const options = r?.options;
-    const ro = Array.isArray(options) && options.length === 1 && options[0] === 'ro';
-    const optionsOk = Array.isArray(options) && (options.length === 0 || ro);
-    const keysOk = r !== undefined && Object.keys(r).every(k => ['destination', 'options', 'source', 'type'].includes(k));
-    const volume = record(type?.volume);
-    const dest = r?.destination;
-    if (!keysOk || !optionsOk || typeof dest !== 'string' || type === undefined || Object.keys(type).length !== 1) {
-      why.push('写せない mount');
-      continue;
-    }
-    if (volume !== undefined) {
-      const plain = typeof volume.name === 'string' && same({ ...volume, name: undefined }, { name: undefined, format: 'ext4', cache: { on: {} }, sync: { fsync: {} } });
-      if (!plain) {
-        why.push('写せない mount（volume の format・cache・sync が既定でない）');
-        continue;
-      }
-      mounts.push('-v', `${String(volume.name)}:${dest}${ro ? ':ro' : ''}`);
-    }
-    else if (same(type, { virtiofs: {} }) && typeof r.source === 'string') {
-      mounts.push('-v', `${r.source}:${dest}${ro ? ':ro' : ''}`);
-    }
-    else why.push('写せない mount（volume でも bind でもない）');
+    const flag = mountFlag(m);
+    if (flag.kind === 'ok') mounts.push('-v', flag.value);
+    else why.push(flag.why);
   }
 
   // resources: memoryInBytes（1 MiB で割り切れる）と cpus を写す。cpuOverhead は既定（1）の時だけ。

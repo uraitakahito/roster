@@ -13,7 +13,7 @@ import { backfill } from '../src/four-keys.ts';
 import { exec as realExec, type ExecResult } from '../src/exec.ts';
 import { writeApproval } from '../src/guard.ts';
 import { pinnedImage } from '../src/images.ts';
-import { carryEnv, extraEnv } from '../src/upgrade-steps.ts';
+import { carryRun, extraEnv } from '../src/upgrade-steps.ts';
 import { world, type World } from './helpers.ts';
 
 const CASTLIST = 'http://127.0.0.1:8802';
@@ -33,9 +33,11 @@ const INFRA = {
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: '' });
 const fail = (stderr = 'Error: 落ちた'): ExecResult => ({ status: 1, stdout: '', stderr });
-/** container inspect の形（roster を動かす環境の Apple Container 1.7.1 で取った本物の形を縮めた物）。 */
-const running = (name: string, reference: string, env: string[], state = 'running'): ExecResult => ok(JSON.stringify([{
-  configuration: { id: name, image: { reference }, initProcess: { environment: env } },
+/** castlist の volume の mount（作る 1 行の -v と同じ行き先。Apple Container の inspect の形）。 */
+const DATA = { destination: '/data', options: [], source: '/x/volume.img', type: { volume: { cache: { on: {} }, format: 'ext4', name: 'castlist-data-v1', sync: { fsync: {} } } } };
+/** container inspect の形（roster を動かす環境の Apple Container 1.7.1 で取った本物の形を縮めた物）。mounts に null を渡すと欄を書かない。 */
+const running = (name: string, reference: string, env: string[], state = 'running', mounts: unknown = [DATA]): ExecResult => ok(JSON.stringify([{
+  configuration: { id: name, image: { reference }, initProcess: { environment: env }, ...(mounts === null ? {} : { mounts }) },
   id: name,
   status: { state, networks: [{ ipv4Address: `${IP}/24`, hostname: `${name}.`, ipv4Gateway: GATEWAY }] },
 }]));
@@ -549,6 +551,25 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 断る（castlist.box に触
     expect(acts()).toEqual([]);
   });
 
+  test('今の container に作り直す 1 行に無い mount があれば断る（作り直すと消えるため。local-62・台帳 #3086）', async () => {
+    const { w, ctx, deps, acts } = rig();
+    const extra = { destination: '/etc/castlist-extra', options: ['ro'], source: '/Users/me/extra', type: { virtiofs: {} } };
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH], 'running', [DATA, extra]));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('作り直す 1 行に無い mount があります（/etc/castlist-extra）');
+    expect(acts()).toEqual([]);
+  });
+
+  test('今の container の mount が読めなければ断る（足した mount が消えるか分からない。local-62）', async () => {
+    const { w, ctx, deps, acts } = rig();
+    w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH], 'running', null));
+    const r = await castlistUpgrade(ctx, {}, deps);
+    expect(r.status).toBe(UPGRADE_EXIT.refused);
+    expect(r.lines.at(-1)).toContain('今の container の mount が読めません');
+    expect(acts()).toEqual([]);
+  });
+
   test('止まっている castlist.box は断る（起こすのは CEO）', async () => {
     const { w, ctx, deps, acts } = rig();
     w.answers.set('container inspect castlist.box', running('castlist.box', OLD_REF, [PATH], 'stopped'));
@@ -674,11 +695,11 @@ describe('upgrade-steps: 設定が渡す -e（HEXASCOPE-9）', () => {
     expect(extraEnv([PATH, 'A=1', 'B=2'], [PATH], ['A'])).toEqual(['B=2']);
   });
 
-  test('carryEnv は、設定が渡す名の -e を今の container の値に替えない（ほかの -e は今までどおり替える）', () => {
+  test('carryRun は、設定が渡す名の -e を今の container の値に替えない（ほかの -e は今までどおり替える）', () => {
     const run = ['container', 'run', '-e', 'A=new', '-e', 'B=new', 'img'];
     const r = { name: 'x', reference: 'old', env: [PATH, 'A=old', 'B=old', 'C=old'], imageEnv: [PATH] };
-    expect(carryEnv(run, 'img', r).argv).toEqual(['container', 'run', '-e', 'A=old', '-e', 'B=old', '-e', 'C=old', 'img']);
-    expect(carryEnv(run, 'img', r, ['A']).argv).toEqual(['container', 'run', '-e', 'A=new', '-e', 'B=old', '-e', 'C=old', 'img']);
+    expect(carryRun(run, 'img', r).argv).toEqual(['container', 'run', '-e', 'A=old', '-e', 'B=old', '-e', 'C=old', 'img']);
+    expect(carryRun(run, 'img', r, ['A']).argv).toEqual(['container', 'run', '-e', 'A=new', '-e', 'B=old', '-e', 'C=old', 'img']);
   });
 });
 

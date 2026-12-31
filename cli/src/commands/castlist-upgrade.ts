@@ -23,7 +23,7 @@ import { sendStarted, startedOf, type Started } from '../four-keys.ts';
 import { judgeEnv, readApprovals } from '../guard.ts';
 import { pinnedImage, readPinned, sameImage } from '../images.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from '../owned-lock.ts';
-import { extraEnv, tagVersion } from '../upgrade-steps.ts';
+import { extraEnv, extraMounts, tagVersion } from '../upgrade-steps.ts';
 import { whoOf } from './infra.ts';
 import { dnsAddress, inspectContainer, inspectImage } from './setup.ts';
 import { keyOf, type roleOf } from '../self.ts';
@@ -271,6 +271,10 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     const hint = extra.some(k => k.startsWith('CASTLIST_FRAME_')) ? '（CASTLIST_FRAME_ の名は、設定の castlist-frame に書けば、roster が渡します）' : '';
     return refuse(`今の container に image の既定でない環境変数があります（${extra.join('・')}）。作り直すと消えるので、手で上げてください${hint}`);
   }
+  // 作り直す 1 行（castlistRunArgs）に無い mount は、作り直すと消える（local-62・台帳 #3086）。roster setup --check の手の手順は -v を写す。
+  if (box.value.mounts === undefined) return refuse('今の container の mount が読めません（作り直すと足した mount が消えるか分からない）。roster setup --check の手順で手で上げてください');
+  const mounts = extraMounts(castlistRunArgs(ctx, url), box.value).left;
+  if (mounts.length > 0) return refuse(`今の container に、作り直す 1 行に無い mount があります（${mounts.join('・')}）。作り直すと消えるので、roster setup --check の手順（-v を写す）で手で上げてください`);
   // 名の確かめ（段 6）に使う DNS の番地。引けないまま本物を作り直さないよう、触る前に引く（t-6kws）。
   const dns = dnsAddress(ctx);
   if (dns.kind !== 'ok') return refuse(`名を確かめる DNS の番地が引けません: ${dns.why}`);

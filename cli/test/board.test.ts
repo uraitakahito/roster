@@ -8,7 +8,7 @@ import { BOARD, BOARDS, homeNotUp, homeUp, type Board } from '../src/board.ts';
 import { boardNotes, boardRun } from '../src/commands/setup.ts';
 import { readRolesConfig, type BoardSettings } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
-import { carryEnv, LIGHTBOARD_RETIRED } from '../src/upgrade-steps.ts';
+import { carryRun, LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS } from '../src/upgrade-steps.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
 
@@ -186,20 +186,24 @@ describe('GitHub の mark の folder（t-c53r）', () => {
     }
   });
 
-  test('版上げの作り直しの 1 行にも mount が残る（carryEnv は -e の値だけを今の container に替える）', () => {
+  test('版上げの作り直しの 1 行にも mount が残る（今の container の同じ行き先の mount は 2 つにしない。local-62）', () => {
     const dir = folder();
     const run = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
     const image = run.at(-1) ?? '';
-    const { argv } = carryEnv(run, image, { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z'], imageEnv: [] }, [], LIGHTBOARD_RETIRED);
+    const mounts = [{ destination: MOUNT, value: `/old/marks:${MOUNT}:ro` }];
+    const { argv } = carryRun(run, image, { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z'], imageEnv: [], mounts }, [], LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
     expect(argv).toContain(`${dir}:${MOUNT}:ro`);
+    expect(argv.filter(w => w === '-v')).toHaveLength(1);
     expect(envs(argv).LIGHTBOARD_GITHUB_MARK_FILE).toBe(`${MOUNT}/github-mark.svg`);
     expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
   });
 
-  test('渡した後に folder を消して版を上げても、今の container の -e は写らない（mount の無い path を渡さない。review-17 の指摘 1）', () => {
+  test('渡した後に folder を消して版を上げても、今の container の -e と mount は写らない（mount の無い path を渡さない。review-17 の指摘 1・local-62）', () => {
     const run = boardRun(ctxWith({ githubMarkDir: join(folder(), 'missing') }), BOARDS.lightboard);
     const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_GITHUB_MARK_FILE=${MOUNT}/github-mark.svg`];
-    const { argv } = carryEnv(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: before, imageEnv: [] }, [], LIGHTBOARD_RETIRED);
+    const mounts = [{ destination: MOUNT, value: `/gone/marks:${MOUNT}:ro` }];
+    const { argv, unmounted } = carryRun(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: before, imageEnv: [], mounts }, [], LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+    expect(unmounted).toBe(false);
     expect(argv).not.toContain('-v');
     expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
   });

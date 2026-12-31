@@ -95,3 +95,6 @@ export const BOARDS = {
 
 /** 今の画面のサーバー。 */
 export const BOARD = BOARDS.lightboard;
+
+/** GitHub の mark の folder を、画面のサーバーの中で見せる所（t-c53r。作る 1 行（setup.ts の boardRun）と、版上げで写さない行き先（upgrade-steps.ts）が使う）。 */
+export const MARK_MOUNT = '/etc/lightboard-assets';
