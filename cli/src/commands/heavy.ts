@@ -5,6 +5,7 @@ import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
 import { clipBadLine, dropBadLine, givePermit, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitOpen, permitRow, PERMITS_FILE, permitsDir, readPermits, type Removal, removePermit, retryTime, utcTime } from '../heavy.ts';
+import { permitShape, recordAnswer } from '../heavy-asks.ts';
 import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, outboxNames, refusedCount } from '../heavy-mirror.ts';
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
 import { endText, readRuns, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
@@ -68,8 +69,11 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重い割り当て）');
   }
   const r = givePermit(dir, { project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, undefined, load);
+  // 答えを、頼みと答えの記録に残す（後の測りに使う。判じには使わない。AI-130 の段 6）。
+  const answered = { key, project: basename(ctx.project), what, minutes: options.minutes };
   if (r.kind === 'load') {
     const retry = `${new Date(ctx.now().getTime() + 10 * 60_000).toISOString().slice(0, 19)}Z`;
+    recordAnswer(dir, { ...answered, how: 'load', load1: r.load, retry, holding: r.holding.length }, ctx.now());
     return {
       lines: [
         `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い割り当てを重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_CEO}`,
@@ -82,6 +86,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     };
   }
   if (r.kind === 'busy') {
+    recordAnswer(dir, { ...answered, how: 'busy', load1: load(), retry: r.free, holding: r.holding.length }, ctx.now());
     return {
       lines: [
         `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(holdingText).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
@@ -95,6 +100,7 @@ export function heavyPermit(ctx: Context, key: string, options: { what: string, 
     };
   }
   const ahead = Date.parse(r.permit.from) > ctx.now().getTime();
+  recordAnswer(dir, { ...answered, how: ahead ? 'ahead' : 'permit', load1: load(), permit: permitShape(r.permit) }, ctx.now());
   // 印の付いた枠は、答えにもそう書く（流すメンバーが、早く終えたら知らせる枠だと分かるように）。
   const bounds = limitsWords(r.permit);
   const lightText = light ? `。軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった割り当ての回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
@@ -155,6 +161,8 @@ export function heavyHold(ctx: Context, key: string, options: { what: string, un
   const what = oneLine(options.what);
   const until = retryTime(options.until, ctx.now());
   const now = load();
+  // 待たせた答えを、頼みと答えの記録に残す（割り当ての記録には、今までどおり書かない。AI-130 の段 6）。
+  recordAnswer(permitsDir(ctx), { key, project: basename(ctx.project), what, how: 'hold', load1: now, retry: `${new Date(until).toISOString().slice(0, 19)}Z` }, ctx.now());
   return [
     `答え: 環境が混んでいる（load ${now.toFixed(2)}）: ${key} の ${HEAVY_TRIAL}（${what}）は ${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_CEO}`,
     ...(now < LOAD_LIMIT ? [`今の load は線（${LOAD_LIMIT}）の下（命令は判じない。待たせるかは DevOps Engineer メンバーが決める）`] : []),
