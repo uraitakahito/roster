@@ -54,7 +54,7 @@ export const runningIn = (p: Pick<Permit, 'key' | 'from'>, runs: Runs, now: Date
  * 割り当てを空けない時刻（ms）: 内で流れている回の、上限に届く時刻のうち、いちばん遅い物。今より後の物だけ（上限を越えた回は空ける）。無ければ undefined。
  * いつまでが過ぎるまでは答えない（undefined）: 回がいつまでを越えるかは、過ぎるまで分からないので、先の割り当ては今までどおり、いつまでの直後から置ける
  * （DevOps Engineer メンバーは割り当てを続けて置く）。過ぎた時にまだ流れていれば、そこから空けない（次の割り当ての回は始めずに待つ）。
- * resource-scheduler の芯は、いつまでの前から「始まり＋上限」まで空けないと読むので、ここが違う（段 8 の突き合わせで数える）。
+ * resource-scheduler の芯も同じ読み（0.3.1 から。その前の版は、いつまでの前から「始まり＋上限」まで空けないと読んだ）。組み終えた cargo run を数えない所も同じ。
  */
 export function heldUntil(p: Pick<Permit, 'key' | 'from' | 'until'>, runs: Runs, now: Date, procs: HoldProcs): number | undefined {
   if (permitOpen(p, now)) return undefined;
