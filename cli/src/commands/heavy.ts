@@ -55,9 +55,11 @@ const heldNote = (p: Permit, now: Date, held: Held): string => permitHeldOver(p,
  * 上限を越えて流れ続けている回の行（無ければ空）。roster heavy permit・list の出力に足す（AI-130 の段 7。割り当てはもう空けてある）。
  * 記録が読めない時は出さない（割り当ての命令を、回の記録の傷みで止めない）。
  */
-async function overCapNote(ctx: Context, now: Date, procs: HoldProcs): Promise<string[]> {
+function overCapNote(ctx: Context, now: Date, procs: HoldProcs): string[] {
   try {
-    const over = overCap((await recordsFor(ctx).permits()).permits, await recordsFor(ctx).runs(), now, procs);
+    // 添えなので、host の記録（サービスの道では、命令が今しがた書き直した控え）で出す。サービスをもう 1 度呼ばない（応えない時に、添えのために待たせない）。
+    const host = recordsFor(ctx).host;
+    const over = overCap(host.readPermits().permits, host.readRuns(), now, procs);
     return over.length === 0 ? [] : ['1 回の上限を越えて流れ続けている回（割り当ては空けた。固まっていないかを確かめ、止めるなら流したメンバーに頼む）:', ...over.map(overCapRow)];
   }
   catch {
@@ -114,7 +116,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
         `待たせる: 重なる軽い割り当て（${r.holding.map(words).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
         ...r.holding.map(row),
         loadLine(load),
-        ...await overCapNote(ctx, ctx.now(), procs),
+        ...overCapNote(ctx, ctx.now(), procs),
         ...badNote(dir, r.bad),
       ],
       code: HEAVY_BUSY,
@@ -129,7 +131,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
         ...r.holding.map(row),
         `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
         loadLine(load),
-        ...await overCapNote(ctx, ctx.now(), procs),
+        ...overCapNote(ctx, ctx.now(), procs),
         ...badNote(dir, r.bad),
       ],
       code: HEAVY_BUSY,
@@ -144,7 +146,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
   const answer = ahead
     ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...await overCapNote(ctx, ctx.now(), procs), ...badNote(dir, r.bad)], code: 0 };
+  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...overCapNote(ctx, ctx.now(), procs), ...badNote(dir, r.bad)], code: 0 };
 }
 
 /** 種と回数の旗を読む（種は型の表の名と別の名・回数は 1〜MAX_RUNS の整数・per30 は runs 以下）。違えば断る。 */
@@ -301,7 +303,7 @@ export async function heavyList(ctx: Context, load: Load = realLoad, procs: Hold
   const live = permits.filter(p => permitBusy(p, at, held));
   return [
     ...(live.length === 0 ? ['過ぎていない割り当て: 無し'] : ['過ぎていない割り当て:', ...live.map(p => `${permitRow(p)}${heldNote(p, at, held)}`)]),
-    ...await overCapNote(ctx, at, procs),
+    ...overCapNote(ctx, at, procs),
     ...(bad.length === 0 ? [] : ['読めない行（roster heavy permit・end・cancel は飛ばして読み、記録に残す。片付けるなら roster heavy drop-bad --line \'<行>\'。file を手で書かない）:', ...bad]),
     loadLine(load),
   ];

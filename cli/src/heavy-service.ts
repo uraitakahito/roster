@@ -4,10 +4,12 @@
 //   - 1 度の呼びは 3 秒で切る。応えない・混んでいる（503）時は、3 秒おきに聞き直し、初めの呼びから 30 秒を過ぎたら、何もせずに断る
 //     （DevOps Engineer メンバーが手の道へ切り替えるのを待つ）。
 //   - 置く呼びは、答えが届かなかった後の聞き直しで「重なる」と返ることがある（前の呼びが、実は置いていた時）。
-//     重なる割り当てが、頼んだ物そのもの（Key・何を・長さ・始まりが合う）なら、置けたと読む。
+//     重なる割り当てが、頼んだ物そのもの（Key・何を・長さが合い、始まりが頼んだ始まりと同じ。始まりの無い頼みなら、
+//     初めの呼びから終わりの呼びまでの間）なら、置けたと読む。
 //   - 呼びが通るたびに、host の控え（load-permits.md。待てない所が同期で読む写し）を書き直す:
 //     読むは全部を置き換え、置く・消すは 1 行を足す・消す（heavy.ts の copyPermits）。
-//   - 流した回は、まだサービスに頼まない（回の裏は、この段の続きで足す）。回を読むのは host の記録、始める・終えるは断る。
+//   - 流した回は、まだサービスに頼まない（回の裏は、この段の続きで足す）。回を読む・終えるのは host の記録、始めるのは断る
+//     （手の道で始めた回が流れている間にサービスの道へ替わっても、終わりの行は host の記録に残る）。
 import type * as ResourceScheduler from '../gen/resource-scheduler-client/dist-types/index.js';
 import { resourceSchedulerApi, sendOnce, type Sent } from './clients.ts';
 import { copyPermits, type Permit, type PermitResult, type Removal } from './heavy.ts';
@@ -81,10 +83,14 @@ async function call<O>(url: string, deps: ServiceDeps, what: string, send: (clie
   }
 }
 
-/** 重なると返った割り当てが、頼んだ物そのものか（答えの届かなかった前の呼びが置いていた）。 */
-function mine(p: Permit, ask: PlaceAsk, firstAsked: number): boolean {
+/**
+ * 重なると返った割り当てが、頼んだ物そのものか（答えの届かなかった前の呼びが置いていた）。
+ * 始まりの無い頼みは、サービスが呼びを受けた時の今から置くので、始まりが初めの呼び（firstAsked）から終わりの呼び（lastAsked）までの間の物だけ
+ * （同じ Key・何を・長さの、前から在る先の割り当てを、今の割り当てと読まない）。
+ */
+function mine(p: Permit, ask: PlaceAsk, firstAsked: number, lastAsked: number): boolean {
   const from = Date.parse(p.from);
-  const sameStart = ask.start === undefined ? from >= Math.floor(firstAsked / 1000) * 1000 : from === Math.floor(ask.start / 1000) * 1000;
+  const sameStart = ask.start === undefined ? from >= Math.floor(firstAsked / 1000) * 1000 && from <= lastAsked : from === Math.floor(ask.start / 1000) * 1000;
   return p.key === ask.key && p.what === ask.what && Date.parse(p.until) - from === ask.minutes * 60_000 && sameStart;
 }
 
@@ -125,7 +131,7 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
         by: BY,
       }), options));
       const holding = (out.holding ?? []).map(permitOf);
-      const placed = out.outcome === 'placed' && out.permit !== undefined ? permitOf(out.permit) : retried ? holding.find(p => mine(p, ask, firstAsked)) : undefined;
+      const placed = out.outcome === 'placed' && out.permit !== undefined ? permitOf(out.permit) : retried ? holding.find(p => mine(p, ask, firstAsked, now().getTime())) : undefined;
       let result: PermitResult;
       if (placed !== undefined) {
         copyPermits(dir, { placed }, now);
@@ -148,6 +154,7 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
     },
     dropBad: () => Promise.reject(new TpmError('サービスの道では、割り当ての記録に読めない行はありません（記録はサービスの DB）。host の控えの読めない行は、roster heavy list を打つと、サービスの今の割り当てで置き換わって消えます')),
     begin: () => Promise.resolve(notYet('回を始める')),
-    end: () => Promise.resolve(notYet('回を終える')),
+    // 回はまだ host が持つので、終わりの行は host の記録に書く（手の道で始めた回の終わりを失わない）。
+    end: (now, row) => Promise.resolve(host.appendRun(now, row)),
   };
 }

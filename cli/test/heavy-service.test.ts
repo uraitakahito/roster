@@ -13,6 +13,7 @@ import { schedulerLines } from '../src/heavy-lines.ts';
 import { MIRROR_OUTBOX } from '../src/heavy-outbox.ts';
 import { PATH_MARK, readPath, removePath, writePath } from '../src/heavy-path.ts';
 import { recordsOf } from '../src/heavy-records.ts';
+import type { RunStart } from '../src/heavy-runs.ts';
 import { SERVICE_RETRY_MS, SERVICE_WAIT_MS } from '../src/heavy-service.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { TpmError } from '../src/skill-sets.ts';
@@ -293,10 +294,51 @@ describe('サービスが応えない・遅い・断る', () => {
     await expect(heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).rejects.toThrow(/resource-scheduler が断りました（400 minutes は 1 から 60 まで）/);
   });
 
-  test('この版は、サービスの道で回を始める・終える操作を持たない（断る。host の記録に書かない）', async () => {
-    const w = world(true);
-    await expect(recordsOf(w.base, { make: w.make }).begin(w.now, () => ({ rows: [], answer: 1 }))).rejects.toThrow(/サービスの道で回を始める操作をまだ持ちません/);
+  test('この版は、サービスの道で回を始める操作を持たない（断る）。終わりの行は host の記録に書く（手の道で始めた回の終わりを失わない）', async () => {
+    // 手の道の間に、回を 1 つ始めておく。その後に、サービスの道へ替わる。
+    const w = world(false);
+    const records = recordsOf(w.base, { make: w.make });
+    const start: RunStart = { type: 'start', id: 'r1', at: NOW, project: 'ai', key: 't-x7k2', kind: 'cargo', command: 'cargo test', worktree: w.base, dir: '.', shape: 'cargo test', print: '', load: 2, mode: 'short' };
+    expect(await records.begin(w.now, () => ({ rows: [start], answer: 'go' }))).toBe('go');
+    writePath(w.base, { url: URL, since: NOW, by: 'devops' });
+    await expect(records.begin(w.now, () => ({ rows: [{ ...start, id: 'r2' }], answer: 'go' }))).rejects.toThrow(/サービスの道で回を始める操作をまだ持ちません/);
+    await records.end(w.now, { type: 'end', id: 'r1', end: NOW, seconds: 12, status: 0 });
+    const runs = records.host.readRuns();
+    expect(runs.starts.map(s => s.id)).toEqual(['r1']);
+    expect(runs.ends.get('r1')).toMatchObject({ status: 0, seconds: 12 });
     expect(w.seen).toEqual([]);
+  });
+
+  test('答えを受けた後、控えを書く前に手の道へ戻っていたら、控えを書かない（正になった host の記録を、サービスの写しで上書きしない）', async () => {
+    // サービスが答える時に、DevOps Engineer メンバーが印を外した（手の道へ戻した）ことにする。
+    const w = world(true, () => {
+      removePath(w.base);
+      return undefined;
+    });
+    const hand = '- 2026-12-23T16:00:00Z 〜 2026-12-23T16:30:00Z | ai | t-hand | 手の道で置いた割り当て';
+    writeFileSync(w.file, `<!-- 頭 -->\n${hand}\n`);
+    const records = recordsOf(w.base, { make: w.make });
+    expect(await records.place(ask, w.now, LOAD)).toMatchObject({ kind: 'given' });
+    expect(rows(w.file)).toEqual([hand]);
+    writePath(w.base, { url: URL, since: NOW, by: 'devops' });
+    expect((await records.permits()).permits).toHaveLength(1);
+    expect(rows(w.file)).toEqual([hand]);
+    expect(copyPermits(w.base, { all: [] }, w.now)).toBe(false);
+  });
+
+  test('聞き直しの「重なる」が、同じ Key・何を・長さの、前から在る先の割り当てなら、置けたと読まない（始まりの無い頼みは、呼びの間の始まりだけ）', async () => {
+    let first = true;
+    const w = world(true, () => {
+      if (!first) return undefined;
+      first = false;
+      return { throws: new Error('timeout') };
+    });
+    // 15:00 からの先の割り当て（同じ Key・何を・長さ）が在り、14:55 に、始まりを添えずに頼む（重なる）。
+    givePermit(w.shadow, { ...ask, start: Date.parse('2026-12-23T15:00:00Z') }, w.now);
+    w.clock.now = new Date('2026-12-23T14:55:00.000Z');
+    const { records } = slow(w);
+    expect(await records.place(ask, w.now, LOAD)).toMatchObject({ kind: 'busy', holding: [{ key: 't-x7k2', from: '2026-12-23T15:00:00Z' }] });
+    expect(rows(w.file)).toEqual([]);
   });
 });
 

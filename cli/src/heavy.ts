@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Context } from './context.ts';
 import { permitCopy, queueMirror } from './heavy-outbox.ts';
-import { refuseOnServicePath } from './heavy-path.ts';
+import { readPath, refuseOnServicePath } from './heavy-path.ts';
 import { alive, dropLock, lockHolder, newLockOwner, tryTakeLock } from './owned-lock.ts';
 import { TpmError } from './skill-sets.ts';
 
@@ -497,9 +497,12 @@ export const PERMITS_COPY_STAMP = 'resource-scheduler-copy.json';
  * 書くのは、サービスの呼びが通った後の命令だけ。写しを送る物には控えない（サービスが、もう持っている）。
  * all は、サービスが返した空けていない割り当ての全部で置き換える（読めない行と、古い版の命令が書いた行も消える。書き直した時刻を隣に残す）。
  * placed は 1 行を足し、removed は Key と始まりの合う 1 行を消す（置く・消すの答えは割り当て 1 つなので、ほかの行は残す）。
+ * 鍵の中で道の印を読み直し、手の道に戻っていれば書かない（サービスの答えを受けた後、書き直す前に DevOps Engineer メンバーが手の道へ戻した時に、
+ * 正になった host の記録を、古いサービスの写しで上書きしないため）。書いたかを返す。
  */
-export function copyPermits(dir: string, change: { all: Permit[] } | { placed: Permit } | { removed: { key: string, from: number } }, now: () => Date): void {
-  withPermitsLock(dir, () => {
+export function copyPermits(dir: string, change: { all: Permit[] } | { placed: Permit } | { removed: { key: string, from: number } }, now: () => Date): boolean {
+  return withPermitsLock(dir, () => {
+    if (readPath(dir) === undefined) return false;
     const byFrom = (a: Permit, b: Permit): number => Date.parse(a.from) - Date.parse(b.from);
     if ('all' in change) {
       writePermits(dir, [...change.all].sort(byFrom), []);
@@ -507,12 +510,13 @@ export function copyPermits(dir: string, change: { all: Permit[] } | { placed: P
       const tmp = `${file}.${process.pid}.tmp`;
       writeFileSync(tmp, `${JSON.stringify({ permits: now().toISOString() })}\n`);
       renameSync(tmp, file);
-      return;
+      return true;
     }
     const { permits, bad } = readPermits(dir);
     const slot = 'placed' in change ? { key: change.placed.key, from: utcTime(change.placed.from) } : change.removed;
     const rest = permits.filter(p => !(p.key === slot.key && utcTime(p.from) === slot.from));
     writePermits(dir, ('placed' in change ? [...rest, change.placed] : rest).sort(byFrom), bad);
+    return true;
   });
 }
 
