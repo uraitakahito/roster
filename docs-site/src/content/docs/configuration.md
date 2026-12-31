@@ -171,6 +171,8 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 | `ceo` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | CEO の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
 | `ceo-only` | CEO が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | CEO が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask ceo` で送る |
 
+`roster infra run <環境> -- <命令>` は、環境の手続きを見てから命令を打ち、打った記録（時刻・環境・役割・Key・命令・終了コード）を状態の folder の `infra.jsonl` に残す。子の標準出力は標準出力へ、標準エラーは標準エラーへ、字をそのまま分けて渡し、終了コードも子の物を返す（`> <file>` で受けた JSON に、標準エラーの進みの行が混ざらない。2027-01-01 の local-67 まで、標準エラーも標準出力に混ぜて出していた）。出力は子が終わってからまとめて出る。
+
 ### 環境の持ち主
 
 `owner` には、その環境の持ち主の project の folder の名（班の名。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。

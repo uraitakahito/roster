@@ -166,8 +166,9 @@ export function infraRevoke(ctx: Context, name: string, options: { team?: string
 /**
  * 環境の名前を名指して命令を打ち、打った記録を infra.jsonl に残す。match に当たらない命令も、同じ手続きで見る。
  * at は記録に書いた時刻（four-keys に送るデプロイの id と動き始めた時に使う。four-keys.ts の startedOf）。
+ * 子の標準出力と標準エラーは、分けたまま・字を削らずに返す（呼ぶ側がそれぞれの口へ出す。`> file` で受ける JSON に、標準エラーの進みの行が混ざらないように。local-67）。
  */
-export function infraRun(ctx: Context, name: string, command: string[]): { lines: string[], status: number, at: string } {
+export function infraRun(ctx: Context, name: string, command: string[]): { stdout: string, stderr: string, status: number, at: string } {
   const env = requireEnv(ctx, name);
   if (command.length === 0) throw new TpmError('-- の後に、打つ命令を書いてください');
   const who = whoOf(ctx);
@@ -179,7 +180,7 @@ export function infraRun(ctx: Context, name: string, command: string[]): { lines
   const r = ctx.exec(cmd, args);
   const at = ctx.now().toISOString();
   ctx.state.append('infra.jsonl', { at, env: name, role: roleOf(ctx.env), key: rowKeyOf(ctx.env), command, status: r.status });
-  return { lines: [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(l => l !== ''), status: r.status, at };
+  return { stdout: r.stdout, stderr: r.stderr, status: r.status, at };
 }
 
 /**

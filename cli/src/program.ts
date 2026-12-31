@@ -485,14 +485,17 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .action(async (name: string, command: string[]) => {
       const ctx = createContext();
       const r = infraRun(ctx, name, command);
-      print(r.lines);
+      // 子の標準出力は標準出力へ、標準エラーは標準エラーへ、字をそのまま出す（混ぜない。local-67）。
+      process.stdout.write(r.stdout);
+      process.stderr.write(r.stderr);
       // 動き始めた container の image を four-keys に送る（送れなければ溜める。命令の終了コードは替えない。four-keys.ts）。
       const started = startedOf({ at: r.at, env: name, command, status: r.status });
       if (started !== undefined) {
         const sent = await sendStarted(ctx, started);
         if (sent.note !== undefined) console.error(`roster: ${sent.note}`);
       }
-      process.exit(r.status);
+      // process.exit でなく exitCode で終える（chrome run・castlist upgrade と同じく、pipe への書き出しを途中で切らないため。runProgram の後始末も走る）。
+      process.exitCode = r.status;
     });
 
   const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue・個人の課題 local-N）を読む・進行中にする・閉じる');
