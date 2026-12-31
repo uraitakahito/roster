@@ -10,11 +10,11 @@ import { heavyRun, type HeavyRunDeps, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from 
 import type { Context } from '../src/context.ts';
 import { permitRow, PERMITS_FILE } from '../src/heavy.ts';
 import { heavyGuard } from '../src/heavy-guard.ts';
-import { beating, beatSend, flushMirror, mirrorSend } from '../src/heavy-mirror.ts';
+import { beating, beatSend, flushMirror, MIRROR_REFUSED, mirrorSend } from '../src/heavy-mirror.ts';
 import { MIRROR_OUTBOX, type MirrorEntry, queueMirror, writeMark } from '../src/heavy-outbox.ts';
 import { removePath, writePath } from '../src/heavy-path.ts';
-import { recordsOf } from '../src/heavy-records.ts';
-import type { RunStart } from '../src/heavy-runs.ts';
+import { beginOnFile, recordsOf } from '../src/heavy-records.ts';
+import { RUNS_FILE, type RunStart } from '../src/heavy-runs.ts';
 import { SERVICE_WAIT_MS } from '../src/heavy-service.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { type NextAnswer, nextHandler, type NextSeen } from './next-fake.ts';
@@ -207,6 +207,15 @@ describe('サービスの道の roster heavy run', () => {
     expect(w.outbox()).toMatchObject([{ end: { id, seconds: 0, stopped: '始めなかった（始める呼びの答えが届かなかった）' } }]);
   });
 
+  test('始めてよい答えの後に host の控えへ書けなければ、流さず、その id の「始めなかった」を控える', async () => {
+    const w = world();
+    // 回の記録の file を folder にして、書き込みを落とす。
+    mkdirSync(join(w.base, RUNS_FILE));
+    await expect(heavyRun(w.ctx, ['cargo', 'test'], w.deps)).rejects.toThrow();
+    expect(w.ran).toEqual([]);
+    expect(w.outbox()).toMatchObject([{ end: { id: w.seen[0]?.body?.id, seconds: 0, stopped: expect.stringContaining('始めなかった') as string } }]);
+  });
+
   test('判じる呼びの前に、控え（届いていない回の終わり）を先に送る', async () => {
     const w = world();
     queueMirror(w.base, { end: { id: 'earlier-01', ended: NOW, seconds: 5, status: 0 } });
@@ -260,6 +269,25 @@ describe('サービスの道の控えの列', () => {
     expect(await w.flush()).toMatchObject({ state: 'done', sent: 1, left: 0 });
     expect(w.calls()).toEqual(['POST /records']);
     expect(w.seen[0]?.body).toMatchObject({ permits: [], runs: [{ id: 'push-00001', mode: 'push' }] });
+    // 送らなかった分は、断られた物の file に訳を添えて残る（後で照らせる）。
+    const kept = readFileSync(join(w.base, MIRROR_REFUSED), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { reason: string, entry: MirrorEntry });
+    expect(kept.map(k => k.reason)).toEqual(['道が替わって送らなかった（今はサービスの道）', '道が替わって送らなかった（今はサービスの道）']);
+    expect(kept.flatMap(k => (k.entry.runs ?? []).map(r => r.id))).toEqual(['in-permit-1', 'in-permit-2', 'push-00001']);
+  });
+
+  test('file の裏の回の始めは、鍵の中で道の印を読み直す: サービスの道に替わっていれば、判じずに断る（守りの素の回は通す）', () => {
+    const w = world();
+    const host = recordsOf(w.base).host;
+    let judged = 0;
+    const decide = () => {
+      judged += 1;
+      return { rows: [], answer: 'go' };
+    };
+    expect(() => beginOnFile(w.base, host, w.ctx.now, decide)).toThrow(/回の始めを書いていません: 今はサービスの道です/);
+    expect(judged).toBe(0);
+    expect(beginOnFile(w.base, host, w.ctx.now, decide, true)).toBe('go');
+    removePath(w.base);
+    expect(beginOnFile(w.base, host, w.ctx.now, decide)).toBe('go');
   });
 
   test('手の道へ戻った後は、届いていない「回の終わり」を送らずに外す（終わりの行は host の記録に在る）', async () => {

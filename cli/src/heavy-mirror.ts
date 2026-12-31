@@ -183,7 +183,11 @@ export async function flushMirror(dir: string, send: MirrorSend = mirrorSend(), 
           continue;
         }
         // 今の道に合う分だけを送る（控えた後に道が替わった物）。合う分が無い控えは、送らずに外す。
+        const whole = entry;
         entry = mark.service ? servicePart(entry) : manualPart(entry);
+        // 道が替わって送らない分は、消す前に、断られた物の file に残す（後で照らせるように。送った・断られたの数には入れない）。
+        const dropped = mark.service ? (whole.permits ?? []).length > 0 || (whole.runs ?? []).length !== (entry.runs ?? []).length : whole.end !== undefined;
+        if (dropped) appendFileSync(join(dir, MIRROR_REFUSED), `${JSON.stringify({ at: now().toISOString(), name, reason: `道が替わって送らなかった（今は${mark.service ? 'サービスの道' : '手の道'}）`, entry: whole })}\n`);
         if (emptyEntry(entry)) {
           rmSync(join(dir, MIRROR_OUTBOX, name), { force: true });
           continue;

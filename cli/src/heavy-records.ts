@@ -5,7 +5,7 @@
 // 在ればサービスの裏（heavy-service.ts。判じと書きは resource-scheduler が持ち、host の記録は、サービスから読めた写し（控え）になる）。
 import { dropBadLine, givePermit, type Held, type Permit, type PermitResult, readPermits, type Removal, removePermit } from './heavy.ts';
 import { permitsDir } from './heavy.ts';
-import { readPath } from './heavy-path.ts';
+import { readPath, refuseOnServicePath } from './heavy-path.ts';
 import { appendRun, peekRuns, readRuns, type RunEnd, type Runs, type RunStart, withRuns } from './heavy-runs.ts';
 import { realServiceDeps, type ServiceDeps, serviceRecords, type ServiceWay } from './heavy-service.ts';
 import type { Context } from './context.ts';
@@ -62,6 +62,18 @@ export interface HeavyRecords {
 }
 
 /**
+ * file の裏の「回を始める」。鍵の中で道の印を読み直し、鍵を待つ間にサービスの道へ替わっていれば、判じずに断る
+ * （host で判じた回の写しは、サービスの道では送られないので、サービスの知らない流れている回を作らない。呼び手が打ち直せば、
+ * サービスが判じる）。onHost（守りの素の回。サービスの道でも host で数える）は通す。
+ */
+export function beginOnFile<T>(dir: string, host: Pick<HostRecords, 'withRuns'>, now: () => Date, decide: (runs: Runs) => { rows: (RunStart | RunEnd)[], answer: T }, onHost = false): T {
+  return host.withRuns(now, (runs) => {
+    if (!onHost) refuseOnServicePath(dir, '回の始め');
+    return decide(runs);
+  });
+}
+
+/**
  * 記録の folder（permitsDir）の記録を読み書きする口を返す。非同期の操作は、呼ぶたびに道の印を読み、手の道なら file の裏、
  * サービスの道ならサービスの裏へ回す。service は、サービスの裏が使う物（無ければ本物）。
  */
@@ -81,7 +93,7 @@ export function recordsOf(dir: string, service: Partial<ServiceDeps> = {}): Heav
     place: async (ask, now, load, held) => Promise.resolve(givePermit(dir, ask, now, undefined, load, held)),
     remove: async (removal, slot, now, held) => Promise.resolve(removePermit(dir, removal, slot, now, undefined, held)),
     dropBad: async line => Promise.resolve(dropBadLine(dir, line)),
-    begin: async (now, decide) => Promise.resolve(host.withRuns(now, decide)),
+    begin: async (now, decide, via) => Promise.resolve(beginOnFile(dir, host, now, decide, via === 'host')),
     end: async (now, row) => Promise.resolve(host.appendRun(now, row)),
   };
   // 印は操作のたびに読む（命令の途中で DevOps Engineer メンバーが道を切り替えても、次の操作から新しい道になる）。

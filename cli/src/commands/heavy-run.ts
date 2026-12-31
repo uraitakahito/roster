@@ -393,7 +393,16 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
         ...(out.run.light === true ? { light: true as const, ...(light.target === undefined ? {} : { target: light.target }) } : {}),
       };
       // 送り直しで前の回が返った時（replayed）は、始めの行がもう在る。
-      if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) host.appendRun(ctx.now, start);
+      if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
+        try {
+          host.appendRun(ctx.now, start);
+        }
+        catch (e) {
+          // host の控えに書けなければ流さない。サービスに、流れている回として残さない（「始めなかった」を控える）。
+          way.giveUp(id, now);
+          throw e;
+        }
+      }
       return { go: true, start, ...(start.mode === 'permit' && slot !== undefined ? { slot } : {}) };
     }
     const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load);
