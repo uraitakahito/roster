@@ -1350,6 +1350,20 @@ export interface AskDevopsOptions {
   urgent: boolean
   /** 返事の要らない字の当たりを見ずに送る（--needs-reply。oneway-words.ts）。 */
   needsReply?: boolean
+  /**
+   * resource-scheduler の列に置いた頼み（サービスの道の間。AI-130 の段 11）: 本文に頼みの id と判じ待ちの訳を添え、host の頼みの行は書かない
+   * （頼みはサービスの列に在る）。付けるのは roster ask devops --heavy の命令（heavy-ask.ts）。
+   */
+  queued?: { id: string, why: string }
+}
+
+/** --heavy の頼みの、何をと長さ（確かめて返す）。 */
+export function heavyFields(options: Pick<AskDevopsOptions, 'heavy' | 'minutes'>): { heavy: string, minutes: number } {
+  const heavy = (options.heavy ?? '').trim();
+  if (heavy === '' || /[\r\n]/.test(heavy)) throw new TpmError('--heavy に、何を流すかを 1 行で書いてください');
+  const minutes = options.minutes;
+  if (minutes === undefined || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) throw new TpmError(`--heavy には --minutes（流す長さの見込み。1〜${MAX_MINUTES} の整数の分）を付けてください（割り当ては長くても ${MAX_MINUTES} 分。越えるなら分けて頼む）`);
+  return { heavy, minutes };
 }
 
 /**
@@ -1365,17 +1379,14 @@ export async function askDevops(ctx: Context, options: AskDevopsOptions): Promis
     const self = await sender(ctx);
     return [await toTpm(ctx, self, 'ask-devops', `何を: ${options.what}／なぜ: ${options.why}${urgent}`), ...checked];
   }
-  const heavy = options.heavy.trim();
-  if (heavy === '' || /[\r\n]/.test(heavy)) throw new TpmError('--heavy に、何を流すかを 1 行で書いてください');
-  const minutes = options.minutes;
-  if (minutes === undefined || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) throw new TpmError(`--heavy には --minutes（流す長さの見込み。1〜${MAX_MINUTES} の整数の分）を付けてください（割り当ては長くても ${MAX_MINUTES} 分。越えるなら分けて頼む）`);
+  const { heavy, minutes } = heavyFields(options);
   const stops = options.stops?.trim() || '無し';
   const self = await sender(ctx);
-  const body = `何を: ${HEAVY_TRIAL}: ${heavy}／長さ: ${minutes} 分ほど／待つ間に止まる物: ${stops}／なぜ: ${options.why}${urgent}`;
+  const body = `何を: ${HEAVY_TRIAL}: ${heavy}／長さ: ${minutes} 分ほど／待つ間に止まる物: ${stops}／なぜ: ${options.why}${urgent}${options.queued === undefined ? '' : `／頼みの id: ${options.queued.id}（resource-scheduler の列で、DevOps の判じを待つ。訳: ${options.queued.why}。roster heavy asks で見られる）`}`;
   const sent = await toTpm(ctx, self, 'ask-devops', body);
   // 送れた頼みを、頼みと答えの記録に残す（後の測りに使う。頼みの訳と、待つ間に止まる物は残さない。AI-130 の段 6）。
   const key = keyOf(ctx.env);
-  if (key !== undefined) recordAsk(permitsDir(ctx), { id: randomUUID(), key, project: basename(ctx.project), what: heavy, minutes, load1: loadavg()[0] ?? 0 }, ctx.now());
+  if (key !== undefined && options.queued === undefined) recordAsk(permitsDir(ctx), { id: randomUUID(), key, project: basename(ctx.project), what: heavy, minutes, load1: loadavg()[0] ?? 0 }, ctx.now());
   return [sent, ...checked, ...wait(ctx, 'tpm', `${HEAVY_WAIT.asked}: ${heavy}。${HEAVY_NO_CEO}`)];
 }
 
