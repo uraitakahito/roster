@@ -884,6 +884,8 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
       for (const command of writes) expect(ask(command, role).allow, `${String(role)} ${command}`).toBe(false);
     }
     const reads = [
+      // 的の字が URL の引数の中に在るだけの要求は、行き先が的でないので止めない（台帳 #3231）。
+      'curl -s -X PUT "http://127.0.0.1:63194/json/new?http://127.0.0.1:8811/"',
       'curl -fsS http://127.0.0.1:8811/healthz',
       'curl -fsS http://127.0.0.1:8811/settings/allowed-owners',
       'curl -s -X GET http://127.0.0.1:8811/issues',
@@ -910,6 +912,16 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
       'wget --method=PUT http://127.0.0.1:8825/api/auto',
       'wget --post-data=x http://127.0.0.1:8812/asks',
       'http PUT http://127.0.0.1:8812/scope auto:=true',
+      // 行き先が的なら、自分の引数・fragment が付いていても、引数にほかの URL が在っても止める。
+      'curl -X PUT "http://127.0.0.1:8825/api/hands/auto?x=1" -d x',
+      'curl -X POST http://127.0.0.1:8812/permits?next=http://127.0.0.1:63194/json -d x',
+      'curl -X DELETE http://localhost:8812/permits/1#top',
+      'curl -X PUT "http://resource-scheduler-view.box:8825/api/hands/scope?from=http://127.0.0.1:31002/" -d x',
+      'curl -X POST http://resource-scheduler-view?x=1 -d y',
+      // 引数に的が在る要求と、行き先が的の要求を並べた時も止める。
+      'curl -X PUT "http://127.0.0.1:63194/json/new?http://127.0.0.1:8825/lanes" http://127.0.0.1:8825/api/hands/auto',
+      // header の値に書いた的（引数の形でない語）は、今までどおり当てる。
+      'curl -X PUT -H "Host: 127.0.0.1:8812" http://127.0.0.1:31001/scope -d x',
     ];
     for (const role of [undefined, 'software-engineer', 'devops-engineer'] as const) {
       for (const command of writes) {
@@ -925,6 +937,11 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
       'curl -fsS http://127.0.0.1:8825/api/board',
       'curl -fsS -o /tmp/r.html http://localhost:8825/road',
       'curl -I http://127.0.0.1:8825/',
+      // 的の字が URL の引数・fragment の中に在るだけの要求は、行き先が的でないので止めない（Chrome の CDP に tab を足す手。台帳 #3231）。
+      'curl -s -X PUT "http://127.0.0.1:63194/json/new?http://127.0.0.1:8825/lanes"',
+      'curl -s -X PUT http://127.0.0.1:63194/json/new?http://127.0.0.1:8812/healthz',
+      'curl -X PUT "http://127.0.0.1:31010/json/new?http://resource-scheduler-view.box:8825/road"',
+      'curl -X POST http://127.0.0.1:31002/x#http://127.0.0.1:8825/',
       // 手元で試す口（帯の口）と、ほかのサービスの口は的にしない。
       'curl -X PUT http://127.0.0.1:31002/api/auto -d x',
       'curl -X POST http://127.0.0.1:8801/api/pages',
