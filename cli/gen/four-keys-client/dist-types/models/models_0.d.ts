@@ -116,7 +116,7 @@ export interface CloseIncidentInput {
      */
     closedAt?: Date | undefined;
     /**
-     * 直したバージョン。
+     * 直した版。
      * @public
      */
     version?: string | undefined;
@@ -136,12 +136,12 @@ export interface Deployment {
      */
     repo: string | undefined;
     /**
-     * バージョン（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
+     * 版（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
      * @public
      */
     version?: string | undefined;
     /**
-     * image の名指し（`ghcr.io/<owner>/<名>:v<バージョン>` か `…@sha256:<64 字>`）。
+     * image の名指し（`ghcr.io/<owner>/<名>:v<版>` か `…@sha256:<64 字>`）。
      * @public
      */
     imageRef?: string | undefined;
@@ -196,12 +196,12 @@ export interface Incident {
      */
     startedAt: Date | undefined;
     /**
-     * 開く時に名指した壊したバージョン。
+     * 開く時に名指した壊した版。
      * @public
      */
     version?: string | undefined;
     /**
-     * 壊したデプロイの見立て（名指したバージョンのデプロイか、始まりより前の最後のデプロイ。無ければ空）。
+     * 壊したデプロイの見立て（名指した版のデプロイか、始まりより前の最後のデプロイ。無ければ空）。
      * @public
      */
     causedBy?: Deployment | undefined;
@@ -211,12 +211,12 @@ export interface Incident {
      */
     closedAt?: Date | undefined;
     /**
-     * 閉じる時に名指した直したバージョン。
+     * 閉じる時に名指した直した版。
      * @public
      */
     fixedVersion?: string | undefined;
     /**
-     * 終わり（直したバージョンのデプロイの始まりか、閉じた時）。開いている間は空。
+     * 終わり（直した版のデプロイの始まりか、閉じた時）。開いている間は空。
      * @public
      */
     endedAt?: Date | undefined;
@@ -242,7 +242,7 @@ export interface DismissGapInput {
      */
     name: string | undefined;
     /**
-     * バージョン（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
+     * 版（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
      * @public
      */
     version: string | undefined;
@@ -272,7 +272,7 @@ export interface GetHealthOutput {
      */
     status: string | undefined;
     /**
-     * four-keys のバージョン。
+     * four-keys の版。
      * @public
      */
     version: string | undefined;
@@ -344,7 +344,7 @@ export interface Levels {
  */
 export interface Numbers {
     /**
-     * 数えたデプロイ（container の repo は、前と違うバージョンが動き始めた時だけ）。
+     * 数えたデプロイ（container の repo は、前と違う版が動き始めた時だけ）。
      * @public
      */
     deployments: number | undefined;
@@ -597,8 +597,8 @@ export interface Gap {
      */
     repo: string | undefined;
     /**
-     * 候補の種類: `fix-without-incident`（直しのバージョンのデプロイで、記した障害に結ばれていない）・`open-too-long`（7 日を過ぎても
-     * 閉じていない障害）・`unknown-version`（バージョンの読めないデプロイ）。
+     * 候補の種類: `fix-without-incident`（直しの版のデプロイで、記した障害に結ばれていない）・`open-too-long`（7 日を過ぎても
+     * 閉じていない障害）・`unknown-version`（版の読めないデプロイ）。
      * @public
      */
     kind: string | undefined;
@@ -613,7 +613,7 @@ export interface Gap {
      */
     deploymentId?: string | undefined;
     /**
-     * バージョン（直しのバージョンの候補）か digest（バージョンの読めない候補）。
+     * 版（直しの版の候補）か digest（版の読めない候補）。
      * @public
      */
     what?: string | undefined;
@@ -623,7 +623,7 @@ export interface Gap {
      */
     incident?: number | undefined;
     /**
-     * 前のバージョン（直しのバージョンの候補。障害を開く時に名指すバージョン）。
+     * 前の版（直しの版の候補。障害を開く時に名指す版）。
      * @public
      */
     previousVersion?: string | undefined;
@@ -709,7 +709,7 @@ export interface OpenIncidentInput {
      */
     startedAt?: Date | undefined;
     /**
-     * 壊したバージョン。書かなければ時刻で見立てる。
+     * 壊した版。書かなければ時刻で見立てる。
      * @public
      */
     version?: string | undefined;
@@ -776,12 +776,12 @@ export interface PutDeploymentInput {
      */
     repo?: string | undefined;
     /**
-     * バージョン（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
+     * 版（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
      * @public
      */
     version?: string | undefined;
     /**
-     * image の名指し（`ghcr.io/<owner>/<名>:v<バージョン>` か `…@sha256:<64 字>`）。
+     * image の名指し（`ghcr.io/<owner>/<名>:v<版>` か `…@sha256:<64 字>`）。
      * @public
      */
     imageRef?: string | undefined;
@@ -836,7 +836,7 @@ export interface PutDeploymentCommitsOutput {
     known: number | undefined;
 }
 /**
- * image の digest のバージョン（ghcr の packages の記録の、バージョンと読める tag）。repo と digest で 1 件。
+ * image の digest の版（ghcr の packages の記録の、版と読める tag）。repo と digest で 1 件。
  * @public
  */
 export interface ImageVersion {
@@ -846,7 +846,7 @@ export interface ImageVersion {
      */
     digest: string | undefined;
     /**
-     * バージョン（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
+     * 版（`v1.2.3`・`1.2.3`・`v1.2.3-rc.1`）。
      * @public
      */
     version: string | undefined;
@@ -874,7 +874,7 @@ export interface PutImageVersionsOutput {
     added: number | undefined;
     known: number | undefined;
     /**
-     * 同じ digest に、もう違うバージョンがあった数。
+     * 同じ digest に、もう違う版があった数。
      * @public
      */
     conflicts: number | undefined;
@@ -950,7 +950,7 @@ export interface PutRepoInput {
      */
     imageAliases?: string[] | undefined;
     /**
-     * 記し始めた時。これより前の直しのバージョンは、推し量りで障害とする。
+     * 記し始めた時。これより前の直しの版は、推し量りで障害とする。
      * @public
      */
     recordingSince?: Date | undefined;

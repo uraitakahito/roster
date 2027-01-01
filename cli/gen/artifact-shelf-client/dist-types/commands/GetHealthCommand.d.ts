@@ -24,7 +24,7 @@ declare const GetHealthCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * 動いているかと、artifact-shelf のバージョン。
+ * 動いているかと、artifact-shelf の版。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

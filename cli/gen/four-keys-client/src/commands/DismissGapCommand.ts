@@ -23,9 +23,9 @@ export interface DismissGapCommandInput extends DismissGapInput {}
 export interface DismissGapCommandOutput extends DismissGapOutput, __MetadataBearer {}
 
 /**
- * 記し忘れの候補「直しのバージョンで、記した障害に結ばれていない」（`fix-without-incident`）を、障害でないと記して外す
- * （行を足す。外すのは候補だけで、デプロイの数・リードタイム・変更障害率・復元時間は変えない）。バージョンは、その repo に
- * 記したデプロイのある物だけ（無ければ 404）。同じバージョンの 2 度目は 409。戻す手は無い（後で障害と分かれば、障害を記せば数に入る）。
+ * 記し忘れの候補「直しの版で、記した障害に結ばれていない」（`fix-without-incident`）を、障害でないと記して外す
+ * （行を足す。外すのは候補だけで、デプロイの数・リードタイム・変更障害率・復元時間は変えない）。版は、その repo に
+ * 記したデプロイのある物だけ（無ければ 404）。同じ版の 2 度目は 409。戻す手は無い（後で障害と分かれば、障害を記せば数に入る）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

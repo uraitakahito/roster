@@ -274,7 +274,7 @@ export interface GetHealthOutput {
      */
     status: string | undefined;
     /**
-     * castlist のバージョン。
+     * castlist の版。
      * @public
      */
     version: string | undefined;
@@ -490,7 +490,7 @@ export interface FrameSource {
  */
 export interface GetRequestIntervalFrameOutput {
     /**
-     * 受け渡しのバージョン（`heptascope/1`）。
+     * 受け渡しの版（`heptascope/1`）。
      * @public
      */
     protocol: string | undefined;
@@ -857,13 +857,13 @@ export interface SessionRow {
     inferred: boolean | undefined;
     /**
      * 稼働を替える出来事（6 種）の最新の種類（GetSession の `state.presence` と同じ）。1 つも無ければ無い。
-     * 1.1.0 で足した欄（前のバージョンの答えには無い）。
+     * 1.1.0 で足した欄（前の版の答えには無い）。
      * @public
      */
     presence?: string | undefined;
     /**
      * 時刻ずれの行（登録・出来事・model と effort のどれか）を持つか（ListSessions の絞りの `skewed` と同じ意味。線は見ない）。
-     * `clockSkew` は登録だけの印で、これとは別。1.1.0 で足した欄（前のバージョンの答えには無い）。
+     * `clockSkew` は登録だけの印で、これとは別。1.1.0 で足した欄（前の版の答えには無い）。
      * @public
      */
     skewed?: boolean | undefined;
@@ -1089,7 +1089,7 @@ export interface ToolUseNotes {
  */
 export interface GetToolUseFrameOutput {
     /**
-     * 受け渡しのバージョン（`heptascope/1`）。
+     * 受け渡しの版（`heptascope/1`）。
      * @public
      */
     protocol: string | undefined;
@@ -1179,7 +1179,7 @@ export interface GetUsageFrameInput {
  */
 export interface GetUsageFrameOutput {
     /**
-     * 受け渡しのバージョン（`heptascope/1`）。
+     * 受け渡しの版（`heptascope/1`）。
      * @public
      */
     protocol: string | undefined;
@@ -1815,7 +1815,7 @@ export interface Usage {
      * 区間の total input tokens の和（2.4.0 から）。total input tokens は、1 つの API リクエストで送った量（入力 ＋ cache 読み ＋
      * cache 書き。出力は入らない。用語集の「total input tokens」）。castlist が `inputTokens`・`cacheReadTokens`・`cacheWrite5mTokens`・
      * `cacheWrite1hTokens` の和を出す（送り手は送らない。前に足した行にも在る）。同じ時の行をまとめる時は、足す。
-     * 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前のバージョンの答えを読む client を壊すため）。
+     * 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前の版の答えを読む client を壊すため）。
      * 欄の並びを替えないよう、mixin の UsageFields でなく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
      * @public
      */
@@ -2593,7 +2593,7 @@ export interface PutUsageInput {
     sentAt: Date | undefined;
     /**
      * その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。
-     * 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前のバージョンで受けた行と同じ本文になる）。
+     * 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。
      * 欄の並びを替えないよう、終わりに置く。
      * @public
      */
@@ -2764,7 +2764,7 @@ export interface PutUsageOutput {
      * 区間の total input tokens の和（2.4.0 から）。total input tokens は、1 つの API リクエストで送った量（入力 ＋ cache 読み ＋
      * cache 書き。出力は入らない。用語集の「total input tokens」）。castlist が `inputTokens`・`cacheReadTokens`・`cacheWrite5mTokens`・
      * `cacheWrite1hTokens` の和を出す（送り手は送らない。前に足した行にも在る）。同じ時の行をまとめる時は、足す。
-     * 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前のバージョンの答えを読む client を壊すため）。
+     * 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前の版の答えを読む client を壊すため）。
      * 欄の並びを替えないよう、mixin の UsageFields でなく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
      * @public
      */

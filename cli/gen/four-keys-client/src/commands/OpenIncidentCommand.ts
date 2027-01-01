@@ -23,7 +23,7 @@ export interface OpenIncidentCommandInput extends OpenIncidentInput {}
 export interface OpenIncidentCommandOutput extends OpenIncidentOutput, __MetadataBearer {}
 
 /**
- * 障害を開く（`four-keys incident open`）。壊したデプロイは、バージョンを名指せばそれ、名指さなければ
+ * 障害を開く（`four-keys incident open`）。壊したデプロイは、版を名指せばそれ、名指さなければ
  * 始まりより前にその repo で最後に動き始めたデプロイに結ぶ。
  * @example
  * Use a bare-bones client and the command you need to make an API call.

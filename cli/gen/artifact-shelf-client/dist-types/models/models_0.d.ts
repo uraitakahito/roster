@@ -644,7 +644,7 @@ export interface GetHealthOutput {
      */
     status: string | undefined;
     /**
-     * artifact-shelf のバージョン。
+     * artifact-shelf の版。
      * @public
      */
     version: string | undefined;

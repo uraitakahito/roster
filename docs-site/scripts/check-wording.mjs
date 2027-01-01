@@ -227,6 +227,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .filter((f) => f !== "" && f !== SELF && !f.endsWith("pnpm-lock.yaml"))
     // cli/gen/ の取った定義と生成した client は、castlist・artifact-shelf・message-records の release の tag の字で、roster では替えられない（check-old-name と同じ。AI-36）。
     .filter((f) => !/^cli\/gen\/(model|[^/]+-client)\//.test(f))
+    // 用語の断片は glossary の repo が書き出した物で、roster では替えられない（手で直すと glossary.yml の検査が落とす。local-109）。
+    .filter((f) => !/^docs-site\/src\/glossary\//.test(f))
     .filter((f) => !/\.(png|jpe?g|gif|ico|webp|pdf|woff2?)$/i.test(f));
   const errors = files.flatMap((f) => {
     let text;

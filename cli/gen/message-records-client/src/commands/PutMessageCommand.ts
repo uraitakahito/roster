@@ -32,7 +32,7 @@ export interface PutMessageCommandOutput extends PutMessageOutput, __MetadataBea
  *   - `deliveredAt` は、まだ無い時だけ入れる（初めの時刻を保つ）。
  * - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
  *   誤りにもしない）。形は、書き足す時も見る。
- * - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前のバージョンの呼び手の書き込みが先に届いても、後で埋まる）。
+ * - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
  *   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`ceoInputAt`。4.2.0 から。`ceoInputAt` の前の名は `pmInputAt`）も同じ（`relayedAt` は、送った後の書き足しで入る）。
  * - 答えた時刻は、5.1.0 から `ceoInputAt` と前の名 `pmInputAt` のどちらでも受ける（片方ならそれ・両方が同じ時刻ならそれ・
  *   違えば 400 で何も替えない）。答えと記録では、両方の名に同じ値を載せる（前の名は C4 で外す）。

@@ -49,8 +49,8 @@ export declare class InternalError extends __BaseException {
     constructor(opts: __ExceptionOptionType<InternalError, __BaseException>);
 }
 /**
- * 線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側のバージョンが古いか新しい。
- * 値を替えたバージョンを入れた時は、DevOps が `PutLines` で覚えた組を替える。
+ * 線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側の版が古いか新しい。
+ * 値を替えた版を入れた時は、DevOps が `PutLines` で覚えた組を替える。
  * @public
  */
 export declare class LinesMismatch extends __BaseException {
