@@ -21,7 +21,7 @@ import { BOARD, SIGN_MOUNT, SKINS_MOUNT, type Board } from '../board.ts';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
 import { localIssuesUrl } from '../local-issues.ts';
-import { envLabel, type DeclaredVersion, type ReadyProbe } from '../config.ts';
+import { envLabel, type DeclaredVersion, type InfraEnv, type ReadyProbe } from '../config.ts';
 import { DEFAULT_NATS_URL, type Context } from '../context.ts';
 import { envOf } from '../env.ts';
 import type { ExecOptions } from '../exec.ts';
@@ -31,8 +31,8 @@ import { isPinnedName, pinnedImage, readPinned, sameImage, type PinnedName } fro
 import { tagDigest } from './image.ts';
 import { CARRY_ENV, declaredRun, mountFlag, type ImageDefaults } from '../declared-run.ts';
 import type { Probe, Read } from '../probe.ts';
-import { cloneGaps, missingSharedInfra, runGaps, writeCloneGuards, writeSharedInfra, type CloneGap } from '../org-adopt.ts';
-import { SETUP_INFRA } from '../shared-config.ts';
+import { cloneGaps, missingScreenInfra, missingSharedInfra, runGaps, screenLayer, writeCloneGuards, writeScreenInfra, writeSharedInfra, type CloneGap } from '../org-adopt.ts';
+import { SCREEN_INFRA, SETUP_INFRA } from '../shared-config.ts';
 import { ROLES } from '../protocol.ts';
 import { CLI_NAMES, insideCli } from '../session.ts';
 import { shellQuote } from '../shell.ts';
@@ -144,12 +144,16 @@ interface Row {
   held?: boolean
   /** 段 9 で、宣言した container に無い物がある（setup は作らない。t-cqm7）。 */
   absent?: boolean
+  /** 段 9 の行の環境の名（終わりの文で、無い物のある環境を名指す。local-113）。 */
+  env?: string
   /** 段 9 の環境に守りの外の名があり、起こさない（終わりの文に注を添える。review-10 の指摘 1）。 */
   outside?: boolean
   /** バージョンが違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
   /** 組織の設定に書く、基盤の container の守りの宣言の名（y で、作る手の前に書く。local-13 の段 4）。 */
   declare?: string[]
+  /** 組織の設定に書く画面の宣言の名（守りの欄と起動の設定の欄。y で、基盤の宣言の後・作る手の前に書く。local-113）。 */
+  screens?: string[]
   /** 組織の設定に守りの欄だけを足す clone（clean な既定の branch の物。y で、基盤の宣言の後に書く。local-27）。 */
   cloneGuards?: CloneGap[]
   /** 書かない clone の、足りない項の数（⚠ のまま。終わりの文に出す）。 */
@@ -158,6 +162,9 @@ interface Row {
 
 /** clone の守りの行の題（local-27）。 */
 const CLONE_TITLE = '⚠ 守りが効いていない宣言';
+
+/** 画面の宣言の行の題（local-113）。 */
+const SCREEN_TITLE = '宣言. 画面の宣言（組織の設定）';
 
 /** メッセージの記録の container の名（AI-110 で pagetray.box から替えた）。 */
 export const MESSAGE_RECORDS_CONTAINER = 'message-records.box';
@@ -597,9 +604,9 @@ interface Declared {
  * 段 3〜8 と前の環境が見る名は除く（2 度起こさない。review-2 の提案 4）。
  * 起こす手が guard でその環境に当たらない名（守りの外）も除く。当て方は guard が止める時と同じ touched で見る（review-2 の提案 3・review-6 の指摘 2）。
  */
-function declaredEnvs(ctx: Pick<Context, 'config'>, taken: Map<string, string>): Array<Omit<Declared, 'absent'>> {
+function declaredEnvs(infra: Record<string, InfraEnv>, taken: Map<string, string>): Array<Omit<Declared, 'absent'>> {
   const seen = new Map(taken);
-  return Object.entries(ctx.config.infra)
+  return Object.entries(infra)
     .filter(([, e]) => e.start !== undefined && e.start.length > 0)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([env, e]) => {
@@ -636,8 +643,10 @@ function declarationRow(ctx: Context): Row[] {
   // 組織を決められない時（状態の folder が組織・project の物でない）は、行を出さない（書かない側に倒す。--check を打つメンバーの $ROSTER_STATE など）。
   if (missing === undefined) return [];
   const rows: Row[] = [];
-  // 基盤の名のうち、同梱の元から書く物は、clone の差に数えない（2 度書かない）。
-  const gaps = cloneGaps(ctx, missing.names);
+  // 画面の宣言の行で書く名（無い名と start の無い名。local-113）。
+  const screens = missingScreenInfra(ctx)?.names ?? [];
+  // 基盤の名と画面の名のうち、同梱の元から書く物は、clone の差に数えない（2 度書かない。local-113 の review-1 の指摘 3）。
+  const gaps = cloneGaps(ctx, [...missing.names, ...screens]);
   if (gaps.length > 0) {
     const writable = gaps.filter(g => g.unclean === undefined);
     const left = gaps.filter(g => g.unclean !== undefined).reduce((n, g) => n + g.count, 0);
@@ -650,6 +659,7 @@ function declarationRow(ctx: Context): Row[] {
     rows.push({ title: CLONE_TITLE, state: `${count} 件（clone の設定にだけ在り、${missing.files.config} に無い。roster は clone の infra を守りに読まない）`, actions: [], notes, ...(writable.length === 0 ? {} : { cloneGuards: writable }), ...(left === 0 ? {} : { cloneLeft: left }) });
   }
   if (missing.names.length > 0) rows.push({ title: '宣言. 基盤の container の守り（組織の設定）', state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: ['書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names });
+  if (screens.length > 0) rows.push({ title: SCREEN_TITLE, state: `無い名を書く（${missing.files.config}）: ${screens.join('・')}`, actions: [], notes: ['書くのは、組織の設定に無い名と、名は在るが start の無い名だけ（start の在る名は替えない）。守りの欄は足すだけで、起動の設定の欄（start・healthz・version）は同梱の物。roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は cli/screen-infra.jsonc', 'setup は画面を作らない。無い画面は段 9 に作る手順の URL と一緒に出る'], screens });
   return rows;
 }
 
@@ -670,7 +680,7 @@ function cloneNote(ctx: Context, rows: Row[], wrote: boolean): string[] {
   const pending = r === undefined || wrote ? 0 : (r.cloneGuards ?? []).reduce((n, g) => n + g.count, 0);
   const left = pending + (r?.cloneLeft ?? 0);
   // 組織を決められない時（宣言の行を出さない時）は出さない（declarationRow と同じ）。setup が作る名は除く。
-  const run = missingSharedInfra(ctx) === undefined ? [] : runGaps(ctx, SETUP_INFRA);
+  const run = missingSharedInfra(ctx) === undefined ? [] : runGaps(ctx, [...SETUP_INFRA, ...SCREEN_INFRA]);
   return [
     ...(left === 0 ? [] : [`⚠ 守りが効いていない宣言: ${left} 件（上の「⚠ 守りが効いていない宣言」の注。${pending === 0 ? '' : 'y で書く。'}${(r?.cloneLeft ?? 0) === 0 ? '' : '書かない clone の物は、clone を直してから roster setup か、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む'}）`]),
     ...(run.length === 0 ? [] : [`起動の設定（start・healthz・ready・version）をまだ取り込んでいない環境: ${run.join('・')}（段 9 では起動しない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）`]),
@@ -840,7 +850,7 @@ function inspectConfiguration(ctx: Pick<Context, 'exec'>, name: string): { value
  * ready を書かない物は待たない（落ちたら段 10 が知らせ、もう 1 度 setup。t-cqm7 の confirm-3 の項目 3）。
  */
 function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
-  const row: Row = { title: `9. 設定が宣言した container（${d.env}）`, state: '', actions: [], notes: [...d.skipped] };
+  const row: Row = { title: `9. 設定が宣言した container（${d.env}）`, env: d.env, state: '', actions: [], notes: [...d.skipped] };
   // 守りの外の名が 1 つでもあれば、その環境は起こさない（順に依る物を、欠けたまま起こさない。無い物と同じ扱い。review-10 の指摘 1）。
   if (d.outside) {
     row.notes.push('守りの外の名があるので、この環境は起こさない');
@@ -869,7 +879,10 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
   }
   if (missing.length > 0) {
     row.state = '無い（setup は作らない）';
-    row.notes.push(`無い: ${missing.join('・')}。宣言した repo の docs の「動かす」で作る（宣言: ${d.label}）。この環境は起こさない`);
+    row.notes.push(d.version === undefined
+      ? `無い: ${missing.join('・')}。宣言した repo の docs の「動かす」で作る（宣言: ${d.label}）。この環境は起こさない`
+      : `無い: ${missing.join('・')}。作る手順: ${d.version.docs.replace(/#.*$/, '')}（宣言: ${d.label}）。この環境は起こさない`);
+    row.notes.push('roster start の後に、DevOps Engineer メンバーが作る');
     row.absent = true;
     return { row, declared: { ...d, absent: true } };
   }
@@ -976,8 +989,11 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   if (!blocked) {
     // 起こす名を全て段 3〜8 に譲った環境（組織の設定が local-issues の運びの欄を持つ時など）は、行も確かめも出さない（その段が作り、確かめる。
     // local-27 の plan-3 の review-2 の提案 3）。前の環境に譲った名がある環境は、今までどおり行に注を出す。
-    const core = (env: string): boolean => (ctx.config.infra[env]?.start ?? []).every(name => taken.has(name));
-    for (const d of declaredEnvs(ctx, taken).filter(d => !core(d.env))) {
+    // 段 9 で infra を読む所（declaredEnvs・core・守りの照らし）は全て、画面の宣言を重ねた infra で読む（書く前の --check と、
+    // container system を起こした後の 2 回目の一覧のため。local-113 の review-1 の指摘 1・2）。
+    const infra = screenLayer(ctx);
+    const core = (env: string): boolean => (infra[env]?.start ?? []).every(name => taken.has(name));
+    for (const d of declaredEnvs(infra, taken).filter(d => !core(d.env))) {
       const { row, declared: one } = declaredRow(ctx, d);
       rows.push(row);
       declared.push(one);
@@ -1003,6 +1019,7 @@ function render(rows: Row[], deferred: boolean, steps: string[], check: boolean)
     out.push(`${r.title}: ${r.state}`);
     if (!check) {
       if (r.declare !== undefined) out.push(`    書く: 組織の設定に ${r.declare.join('・')} の守りの宣言`);
+      if (r.screens !== undefined) out.push(`    書く: 組織の設定に ${r.screens.join('・')} の画面の宣言`);
       for (const g of r.cloneGuards ?? []) out.push(`    書く: 組織の設定に ${g.dir} の ${[...g.envs.map(e => e.name), ...g.mcp.map(m => `mcp.${m.name}`)].join('・')} の守りの欄`);
       for (const a of r.actions) {
         for (const w of a.after ?? []) out.push(`    待つ: ${waitLabel(w)}`);
@@ -1218,7 +1235,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
 
 /** 段 9 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
 const absentNote = (rows: Row[]): string[] => [
-  ...rows.some(r => r.absent === true) ? ['宣言した container で無い物がある（setup は作らない。上の注）'] : [],
+  ...rows.some(r => r.absent === true) ? [`宣言した container で無い物がある（setup は作らない。上の注）: ${rows.filter(r => r.absent === true).map(r => r.env).join('・')}。roster start の後に、TPM メンバー（組織なら Director）に「無い container を作る」と頼む`] : [],
   ...rows.some(r => r.outside === true) ? ['宣言の match の守りの外の名がある環境は、起動していない（上の注）'] : [],
 ];
 
@@ -1305,9 +1322,10 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     const blocked = rows.find(r => r.blocked !== undefined);
     const todo = rows.flatMap(r => r.actions);
     const writes = rows.flatMap(r => r.declare ?? []);
+    const screenWrites = rows.flatMap(r => r.screens ?? []);
     const cloneWrites = rows.flatMap(r => r.cloneGuards ?? []);
-    /** 組織の設定に書く物（基盤の宣言か clone の守りの欄）がある。 */
-    const writing = writes.length > 0 || cloneWrites.length > 0;
+    /** 組織の設定に書く物（基盤の宣言・画面の宣言・clone の守りの欄）がある。 */
+    const writing = writes.length > 0 || screenWrites.length > 0 || cloneWrites.length > 0;
     const held = rows.some(r => r.held === true);
     if (options.check && blocked === undefined && (todo.length > 0 || writing)) {
       ctx.print([...setupHint(ctx, { creates: writing || !todo.every(startsOnly), deferred, held, upgrades: steps.length > 0 }), ...render(rows, deferred, steps, true)]);
@@ -1347,6 +1365,14 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       }
       catch (e) {
         return { lines: [`書けなかった: 組織の設定の基盤の守りの宣言: ${(e as Error).message}`, REST_UNDONE], status: 1 };
+      }
+    }
+    if (screenWrites.length > 0) {
+      try {
+        ctx.print(writeScreenInfra(ctx, screenWrites));
+      }
+      catch (e) {
+        return { lines: [`書けなかった: 組織の設定の画面の宣言: ${(e as Error).message}`, REST_UNDONE], status: 1 };
       }
     }
     if (cloneWrites.length > 0) {

@@ -28,6 +28,15 @@ export const OPTIONAL_SHARED_INFRA = ['heptascope', 'actions-stopwatch', 'four-k
  */
 export const SETUP_INFRA = [...SHARED_INFRA, 'local-issues'] as const;
 
+/**
+ * roster setup が同梱の写し（cli/screen-infra.jsonc）から組織の設定に書く、画面とその聞く先の名（local-113）。組織の設定に無い名と、名は在るが start の無い名に、
+ * 守りの欄と起動の設定の欄を書き、段 9 に並べる（setup は作らない。無い物は作る手順の URL を出し、作るのは roster が起きた後の DevOps Engineer メンバー）。
+ * OPTIONAL_SHARED_INFRA（roster start が写す元の folder に在れば写す、持ち主の決まった共有の物）とは訳が違うので揃えない:
+ * あちらは authzdesk（製品の開発の環境）と local-issues（段 8 が作る）を持ち、こちらは glossary-*・resource-scheduler-* を持つ。
+ * machine-metrics・machine-metrics-view は入れない（setup --check に足さない決め。t-vrwz の残り）。
+ */
+export const SCREEN_INFRA = ['actions-stopwatch', 'four-keys', 'four-keys-view', 'glossary-server', 'glossary-view', 'heptascope', 'local-issues-view', 'resource-scheduler', 'resource-scheduler-view', 'stopwatch-view', 'token-usage-view'] as const;
+
 /** 写す名: 基盤の名と、在れば写す名のうち写す元に在る物。 */
 const copiedNames = (source: Record<string, InfraEnv> | undefined): string[] =>
   [...SHARED_INFRA, ...OPTIONAL_SHARED_INFRA.filter(name => source?.[name] !== undefined)];
