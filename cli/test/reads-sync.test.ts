@@ -1,12 +1,13 @@
 // 起動時に読んだ物の照らしを置き場に置く（local-114 の roster reads sync）: 偽の置き場で、置く・置かない・写しの使い回し・鍵・hook の形を見る。
 // 記録の形は reads.test.ts と同じ作り物の Claude Code の jsonl。
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { COPY_KEY, readsSync } from '../src/commands/reads.ts';
 import type { Context } from '../src/context.ts';
 import { tryFileLock } from '../src/file-lock.ts';
+import { protocolPath } from '../src/skill-paths.ts';
 import { guardSettings } from '../src/guard.ts';
 import { writeRole } from '../src/roster.ts';
 import { world, writeTpmRow } from './helpers.ts';
@@ -18,6 +19,23 @@ const TOKEN = ['gh', 'p_', 'b'.repeat(36)].join('');
 let n = 0;
 const line = (o: object): string => `${JSON.stringify(o)}\n`;
 const instructions = (path: string, content: string): string => line({ type: 'attachment', timestamp: '2027-01-02T00:00:00.000Z', uuid: `u${++n}`, attachment: { type: 'instructions', files: [{ path, type: 'User', content }] } });
+
+/** Read の呼び（assistant の tool_use）と、その結果（user の tool_result。10 行の file を全部読んだ）。 */
+const readCall = (id: string, path: string, at: string): string => line({ type: 'assistant', timestamp: at, uuid: `u${++n}`, cwd: '/', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: path } }] } });
+const readResult = (id: string, path: string, at: string): string => line({ type: 'user', timestamp: at, uuid: `u${++n}`, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'x' }] }, toolUseResult: { file: { filePath: path, startLine: 1, numLines: 10, totalLines: 10 } } });
+/** Bash の呼びと結果。 */
+const bashCall = (id: string, command: string, at: string): string => line({ type: 'assistant', timestamp: at, uuid: `u${++n}`, cwd: '/', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } });
+const bashResult = (id: string, at: string): string => line({ type: 'user', timestamp: at, uuid: `u${++n}`, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'x' }] } });
+
+/** 偽の roster の root に、10 行の protocol.md を置く（更新時刻は `mtime`）。 */
+function withProtocol(ctx: Context, mtime: Date): { ctx: Context, protocol: string } {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-reads-root-')));
+  const protocol = protocolPath(root);
+  mkdirSync(join(protocol, '..'), { recursive: true });
+  writeFileSync(protocol, Array.from({ length: 10 }, (_, i) => `行 ${i + 1}`).join('\n') + '\n');
+  utimesSync(protocol, mtime, mtime);
+  return { ctx: { ...ctx, root }, protocol };
+}
 
 /** t-x7k2 の Software Engineer メンバーと、その会話の記録（設定の folder の下の projects/<名>/<session>.jsonl）と、CLAUDE.md。 */
 function setup() {
@@ -117,6 +135,55 @@ describe('roster reads sync', () => {
     s.role.state.write(`sessions/${SID}.jsonc`, { session: SID, cli: 'claude', id: 'c1', name: 'x', present: true, seq: {} });
     expect(await readsSync(s.role)).toEqual([]);
     expect(s.w.store.posts).toEqual([]);
+  });
+});
+
+describe('roster reads sync の控え', () => {
+  test('Read の呼びと結果が別の sync に分かれても、読みを落とさない', async () => {
+    const s = setup();
+    const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-01T00:00:00Z'));
+    appendFileSync(s.transcript, readCall('r1', protocol, '2027-01-02T00:00:01.000Z'));
+    await readsSync(ctx);
+    expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('missing');
+    appendFileSync(s.transcript, readResult('r1', protocol, '2027-01-02T00:00:02.000Z'));
+    await readsSync(ctx);
+    expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
+  });
+
+  test('控えに Bash の命令の字を持たず、名指した file と読み方だけを持つ（命令の長さに依らず、次の sync でも同じに照らす）', async () => {
+    const s = setup();
+    const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-01T00:00:00Z'));
+    const command = `echo ${'a'.repeat(3000)} ${TOKEN} > /dev/null; cat ${protocol}`;
+    appendFileSync(s.transcript, bashCall('b1', command, '2027-01-02T00:00:01.000Z') + bashResult('b1', '2027-01-02T00:00:02.000Z'));
+    await readsSync(ctx);
+    expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
+    const saved = readFileSync(join(ctx.state.dir, 'reads', `${SID}.json`), 'utf8');
+    expect(saved).not.toContain(TOKEN);
+    expect(saved).not.toContain('a'.repeat(100));
+    // 次の sync（控えから照らし直す）でも、同じに読んだと数える。
+    appendFileSync(s.transcript, instructions(join(s.dir, 'other.md'), '別\n'));
+    await readsSync(ctx);
+    expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
+  });
+
+  test('読んだ後に変わった protocol.md（◐）には、disk の今の中身の写しを付けない', async () => {
+    const s = setup();
+    const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-03T00:00:00Z'));
+    appendFileSync(s.transcript, readCall('r1', protocol, '2027-01-02T00:00:01.000Z') + readResult('r1', protocol, '2027-01-02T00:00:02.000Z'));
+    await readsSync(ctx);
+    const row = s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'));
+    expect(row?.mark).toBe('stale');
+    expect(row?.copy).toBeUndefined();
+  });
+
+  test('Staff Engineer メンバーの reads.json は、頼んだ課題の Key の下に置く', async () => {
+    const s = setup();
+    writeRole(s.w.tpm, { key: 't-x7k2.staff', subject: 't-x7k2', role: 'staff-engineer', title: 'レビュー t-x7k2', cwd: join(s.dir, 'work'), addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address: 'file:2' });
+    const base = s.w.role('t-x7k2.staff', 'file:2');
+    const staff = { ...base, env: { ...base.env, ROSTER_PAGES_DIR: s.role.env.ROSTER_PAGES_DIR, ROSTER_ROLE: 'staff-engineer', CLAUDE_CODE_SESSION_ID: SID } };
+    await readsSync(staff);
+    expect(s.placed('t-x7k2.staff')).toEqual([]);
+    expect(s.placed('t-x7k2')).toEqual(['reads.json']);
   });
 });
 

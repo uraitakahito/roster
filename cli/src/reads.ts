@@ -17,6 +17,8 @@ export type Observed =
   | { kind: 'invoked-skills', at: string, uuid: string, names: string[] }
   | { kind: 'read', at: string, uuid: string, path: string, start: number, count: number, total: number }
   | { kind: 'bash', at: string, uuid: string, command: string, cwd: string, persisted: boolean }
+  /** 控えに持つ形の Bash（命令の字の代わりに、読んだ file と読み方。`withoutContent` が作る）。 */
+  | { kind: 'bash-reads', at: string, uuid: string, files: { path: string, read: BashRead }[] }
   | { kind: 'compact', at: string, uuid: string, preserved: string[] };
 
 type Json = Record<string, unknown>;
@@ -43,12 +45,16 @@ function resultText(content: unknown): string {
   return content.map(part => isObj(part) ? str(part.text) : '').join('');
 }
 
+/** 結果をまだ見ていない Read・Bash の呼び（id ごと）。input は照らしに使う欄（Read の file_path・Bash の command）だけ。 */
+export type PendingCalls = Map<string, { name: string, input: Json, cwd: string }>;
+
 /**
  * 記録の行（JSON を読んだ物の並び）から、照らしに使う出来事を抜く。読めない行・型の違う行は飛ばす。
  * Read・Bash は、呼び（assistant の tool_use）と結果（user の tool_result）を id で結ぶ。結果の無い呼び（まだ返っていない・中断）は数えない。
+ * `calls` を渡すと、前に読んだ所の結果の無い呼びから続けて結び、読み終えた時に結果の無い呼びだけが残る（増えた所だけを読む sync が、
+ * 呼びと結果が別の回に分かれても読みを落とさないため）。
  */
-export function observe(lines: unknown[]): Observed[] {
-  const calls = new Map<string, { name: string, input: Json, cwd: string }>();
+export function observe(lines: unknown[], calls: PendingCalls = new Map()): Observed[] {
   const out: Observed[] = [];
   for (const line of lines) {
     if (!isObj(line)) continue;
@@ -79,7 +85,8 @@ export function observe(lines: unknown[]): Observed[] {
     if (line.type === 'assistant' && isObj(line.message) && Array.isArray(line.message.content)) {
       for (const part of line.message.content) {
         if (isObj(part) && part.type === 'tool_use' && (part.name === 'Read' || part.name === 'Bash') && isObj(part.input)) {
-          calls.set(str(part.id), { name: str(part.name), input: part.input, cwd: str(line.cwd) });
+          const input = part.name === 'Read' ? { file_path: part.input.file_path } : { command: part.input.command };
+          calls.set(str(part.id), { name: str(part.name), input, cwd: str(line.cwd) });
         }
       }
       continue;
@@ -94,7 +101,9 @@ export function observe(lines: unknown[]): Observed[] {
     for (const part of line.message.content) {
       if (!isObj(part) || part.type !== 'tool_result') continue;
       const call = calls.get(str(part.tool_use_id));
-      if (call === undefined || part.is_error === true) continue;
+      if (call === undefined) continue;
+      calls.delete(str(part.tool_use_id));
+      if (part.is_error === true) continue;
       if (call.name === 'Read') {
         const file = isObj(line.toolUseResult) && isObj(line.toolUseResult.file) ? line.toolUseResult.file : undefined;
         if (file === undefined) continue;
@@ -202,9 +211,15 @@ const expandHome = (word: string, home: string): string => word.replace(/^~(?=\/
  * - `$(roster page path <URL>)` の語と、それを入れた変数は、pageFile(URL) の path として読む（依頼書を cat で読む形）。
  */
 export function bashRead(command: string, cwd: string, target: string, home: string, persisted: boolean, pageFile: (url: string) => string | undefined = () => undefined): BashRead | undefined {
+  return bashReads(command, cwd, home, persisted, pageFile).get(target);
+}
+
+/** Bash の命令 1 つが名指した file ごとの読み方（決まりは `bashRead` と同じ。path は解いた絶対の path）。 */
+export function bashReads(command: string, cwd: string, home: string, persisted: boolean, pageFile: (url: string) => string | undefined = () => undefined): Map<string, BashRead> {
   const vars = new Map<string, string>();
   let dir = cwd;
-  let found: BashRead | undefined;
+  const found = new Map<string, BashRead>();
+  let targets: string[] = [];
   const seg: string[][] = [[]];
   const ops: string[] = [];
   for (const w of words(command)) {
@@ -216,9 +231,12 @@ export function bashRead(command: string, cwd: string, target: string, home: str
   }
   const rank = (r: BashRead): number => r.how === 'full' ? 3 : r.how === 'lines' ? 2 : r.how === 'unknown-part' ? 1 : 0;
   const better = (r: BashRead): void => {
-    if (found === undefined || rank(r) > rank(found)) found = r;
-    // 範囲は 1 つにまとめず並べる（間の読んでいない行を読んだに数えないため。重ねるのは judge の coveredLines）。
-    else if (found.how === 'lines' && r.how === 'lines') found = { how: 'lines', ranges: [...found.ranges, ...r.ranges] };
+    for (const target of targets) {
+      const had = found.get(target);
+      if (had === undefined || rank(r) > rank(had)) found.set(target, r);
+      // 範囲は 1 つにまとめず並べる（間の読んでいない行を読んだに数えないため。重ねるのは judge の coveredLines）。
+      else if (had.how === 'lines' && r.how === 'lines') found.set(target, { how: 'lines', ranges: [...had.ranges, ...r.ranges] });
+    }
   };
   const resolveWord = (w: string): string | undefined => {
     const sub = /^\$\(\s*roster\s+page\s+path\s+(\S+?)\s*\)$/.exec(w);
@@ -250,8 +268,8 @@ export function bashRead(command: string, cwd: string, target: string, home: str
     const next = (seg[i + 1] ?? []).filter(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     // 出力を file に書いた（`> out`・`>> out`・`&> out`。`2>` は誤りだけなので除く）なら、画面に出ていないので「触れた」。
     const cut = (ops[i] === '|' && !PASS_THROUGH.has(next[0] ?? '') && !dropsBlankOnly(next)) || writesStdout(argv);
-    const named = withoutRedirects(argv).filter(a => !a.startsWith('-') || a.startsWith('$(')).some(a => resolveWord(a) === target);
-    if (!named) return;
+    targets = [...new Set(withoutRedirects(argv).filter(a => !a.startsWith('-') || a.startsWith('$(')).flatMap(a => resolveWord(a) ?? []))];
+    if (targets.length === 0) return;
     if (cmd === 'cat' && argv.every(a => !a.startsWith('-'))) {
       better(cut ? { how: 'touched' } : persisted ? { how: 'unknown-part' } : { how: 'full' });
       return;
@@ -349,14 +367,17 @@ const squeeze = (text: string): string => text.split('\n').map(l => l.trimEnd())
 export const contentHash = (text: string): string => createHash('sha256').update(squeeze(text)).digest('hex');
 
 /**
- * 控えに持つ形にする（読んだ中身を指紋に替える。増えた所だけを読む時に、前の出来事を持ち越すため）。
- * Bash の命令の字は 2,000 字で切る（照らしに使うのは path の語だけ）。
+ * 控えに持つ形にする（増えた所だけを読む時に、前の出来事を持ち越すため）。読んだ中身は指紋に替え、Bash の命令は字を持たずに、
+ * 名指した file と読み方（触れただけの物は除く）に解いて持つ（命令の字の秘密を控えに書かず、長い会話でも控えを小さくするため）。
  */
-export function withoutContent(observed: Observed[]): Observed[] {
+export function withoutContent(observed: Observed[], home: string, pageFile: (url: string) => string | undefined = () => undefined): Observed[] {
   return observed.map((o) => {
     if (o.kind === 'instructions') return { ...o, files: o.files.map(f => ({ path: f.path, type: f.type, content: '', hash: f.hash ?? contentHash(f.content) })) };
     if (o.kind === 'nested') return { ...o, content: '', hash: o.hash ?? contentHash(o.content) };
-    if (o.kind === 'bash') return { ...o, command: o.command.slice(0, 2000) };
+    if (o.kind === 'bash') {
+      const files = [...bashReads(o.command, o.cwd, home, o.persisted, pageFile)].filter(([, read]) => read.how !== 'touched').map(([path, read]) => ({ path, read }));
+      return { kind: 'bash-reads', at: o.at, uuid: o.uuid, files };
+    }
     return o;
   });
 }
@@ -447,8 +468,8 @@ export function judge(input: JudgeInput): Reads {
         ranges.push([o.start, o.start + Math.max(o.count, 1) - 1]);
         readAt = o.at;
       }
-      else if (o.kind === 'bash') {
-        const r = bashRead(o.command, o.cwd, target, home, o.persisted, input.pageFile);
+      else if (o.kind === 'bash' || o.kind === 'bash-reads') {
+        const r = o.kind === 'bash' ? bashRead(o.command, o.cwd, target, home, o.persisted, input.pageFile) : o.files.find(f => f.path === target)?.read;
         if (r === undefined || r.how === 'touched') return;
         if (!live(o, i)) {
           before = o.at;

@@ -8,11 +8,11 @@ import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
 import { dropFileLock, tryFileLock } from '../file-lock.ts';
 import { shortenHome } from '../home.ts';
-import { contentHash, importsOf, judge, observe, publicReads, withoutContent, type DiskFile, type Expected, type Mark, type Observed, type Reads } from '../reads.ts';
+import { contentHash, importsOf, judge, observe, publicReads, withoutContent, type DiskFile, type Expected, type Mark, type Observed, type PendingCalls, type Reads } from '../reads.ts';
 import { secretLines } from '../secrets.ts';
 import { keyOf, roleOf } from '../self.ts';
 import { currentSession } from '../session.ts';
-import { allRoles, readRole, requireSelf, type RoleRecord } from '../roster.ts';
+import { allRoles, readRole, requireSelf, subjectOf, type RoleRecord } from '../roster.ts';
 import { protocolPath, skillPaths } from '../skill-paths.ts';
 import { lastSessionOf, readSession } from './castlist.ts';
 import { findFiles, postFile } from './file.ts';
@@ -158,7 +158,12 @@ interface SyncState {
   copies: Record<string, string>
   /** 前に置いた reads.json の指紋（照らした時刻を除いた中身の）。同じなら置き直さない。 */
   last: string
+  /** 結果をまだ見ていない Read・Bash の呼び（次の sync が、結果の行と結ぶ。多くて PENDING_MAX）。 */
+  pending?: [string, { name: string, input: Record<string, unknown>, cwd: string }][]
 }
+
+/** 控えに持ち越す、結果の無い呼びの数の上限（中断して結果の返らない呼びが溜まり続けないように、新しい方を残す）。 */
+const PENDING_MAX = 50;
 
 /** 写しを置く、project の共通の Key（メンバーの Key の file を消しても、ほかのメンバーの写しが消えないように）。 */
 export const COPY_KEY = 'reads';
@@ -254,15 +259,17 @@ export async function readsSync(ctx: Context): Promise<string[]> {
     const stateFile = `reads/${safeName(sid)}.json`;
     const before = ctx.state.read<SyncState>(stateFile) ?? { offset: 0, observed: [], copies: {}, last: '' };
     const chunk = readFrom(session.transcript, before.offset);
-    const observed = [...chunk.restarted ? [] : before.observed, ...observe(chunk.lines)];
+    const calls: PendingCalls = new Map(chunk.restarted ? [] : before.pending ?? []);
+    const observed = [...chunk.restarted ? [] : before.observed, ...observe(chunk.lines, calls)];
     const leads = record.role === 'tpm' || record.role === 'director';
+    const pageFile = (url: string): string | undefined => pageFileOf(ctx.env, url);
     const reads = judge({
       observed,
       expected: expectedOf(ctx, record, session.transcript),
       home: homedir(),
       otherRoleDirs: leads ? [] : allRoles(ctx).filter(r => r.role === 'tpm' || r.role === 'director').map(r => r.cwd),
       disk: diskFile,
-      pageFile: url => pageFileOf(ctx.env, url),
+      pageFile,
       now: ctx.now(),
     });
     const state: SyncState = { ...before, copies: { ...before.copies } };
@@ -274,6 +281,8 @@ export async function readsSync(ctx: Context): Promise<string[]> {
           continue;
         }
         if (!COPIED.has(row.mark)) continue;
+        // 読んだ後に変わった SKILL.md・protocol.md は、disk の今の中身が読んだ時の物でないので、写しを置かない。
+        if (row.mark === 'stale' && (row.kind === 'skill' || row.kind === 'protocol')) continue;
         // 記録に中身の在る物（指示の file）はその中身を、Read・Bash で読んだ物（SKILL.md・protocol.md）は照らした時の disk を写す。
         const disk = row.kind === 'skill' || row.kind === 'protocol' ? diskFile(expected.find(e => shortenHome(e.path) === row.path)?.path ?? '')?.text : undefined;
         const hash = row.hash ?? (disk === undefined ? undefined : contentHash(disk));
@@ -282,7 +291,7 @@ export async function readsSync(ctx: Context): Promise<string[]> {
       const out = publicReads(reads);
       const sig = sha256(JSON.stringify({ ...out, checkedAt: '' }));
       if (sig !== before.last) {
-        const url = await putText(ctx, record.key, 'reads.json', `${JSON.stringify({ ...out, session: sid, key: record.key, role: record.role }, null, 2)}\n`);
+        const url = await putText(ctx, subjectOf(record), 'reads.json', `${JSON.stringify({ ...out, session: sid, key: record.key, role: record.role }, null, 2)}\n`);
         if (url !== undefined) state.last = sig;
       }
     }
@@ -290,7 +299,7 @@ export async function readsSync(ctx: Context): Promise<string[]> {
       // 置き場・castlist が応えない: 控えを書き替えない（次の sync が同じ所を読み直し、読んだ中身から写しを置ける）。
       return [`照らし: 置き場に置けなかった（${(e as Error).message.split('\n')[0] ?? ''}）。次に手を止めた時に置き直す`];
     }
-    ctx.state.write(stateFile, { ...state, offset: chunk.offset, observed: withoutContent(observed) });
+    ctx.state.write(stateFile, { ...state, offset: chunk.offset, observed: withoutContent(observed, homedir(), pageFile), pending: [...calls].slice(-PENDING_MAX) });
     return [state.last === before.last ? '照らし: 変わりが無いので置かなかった' : `照らし: ${reads.ring.read} / ${reads.ring.expected} を置いた`];
   }
   finally {
