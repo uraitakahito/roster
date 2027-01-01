@@ -112,11 +112,11 @@ describe('roster ask wording と roster report wording', () => {
     expect(ask!.ask).toBeDefined();
     expect(out.join('\n')).toContain('【ask-wording】');
     expect(out).toContain('状態: 回答待ち(レビュー): 文言 roster#12');
-    // 同じ PR の判定待ちの頼みは、2 度目を断る。
+    // 同じ PR の判定待ちの依頼は、2 度目を断る。
     await expect(askWording(w.se, { url: PR })).rejects.toThrow(/もう頼んであります（#1/);
   });
 
-  test('判定を返すと、記録し、頼んだメンバーへ【wording】を届ける。返していない頼みが無くなれば、常駐の状態を戻す', async () => {
+  test('判定を返すと、記録し、頼んだメンバーへ【wording】を届ける。返していない依頼が無くなれば、常駐の状態を戻す', async () => {
     const w = await setup();
     answerPr(w, HEAD1, [doc('足した字')]);
     await askWording(w.se, { url: PR });
@@ -129,8 +129,8 @@ describe('roster ask wording と roster report wording', () => {
     await expect(reportWording(w.editor!, { request: 9, verdict: 'approve', url, summary: 'x' })).rejects.toThrow(/#9 がありません/);
     const out = await reportWording(w.editor!, { request: 1, verdict: 'concerns', url, summary: '言い回し 1 つ' });
     expect(out.join('\n')).toContain('【wording】');
-    expect(out).toContain(`記録した: 頼み #1 Concerns（見た head: ${HEAD1.slice(0, 12)}）`);
-    expect(out).toContain('返していない頼みは無い');
+    expect(out).toContain(`記録した: 依頼 #1 Concerns（見た head: ${HEAD1.slice(0, 12)}）`);
+    expect(out).toContain('返していない依頼は無い');
     expect(readWordingAsks(w.se)[0]).toMatchObject({ verdict: 'concerns', page: url, summary: '言い回し 1 つ' });
     await expect(reportWording(w.editor!, { request: 1, verdict: 'approve', url, summary: 'x' })).rejects.toThrow(/もう判定を返しています/);
   });
@@ -145,7 +145,7 @@ describe('roster ask wording と roster report wording', () => {
     await reportWording(w.editor!, { request: 1, verdict: 'approve', url, summary: 'よい' });
     // rebase だけ: head は替わったが、足した字は同じ。
     answerPr(w, HEAD2, [{ ...doc('足した字'), patch: '@@ -3,1 +3,2 @@\n 替わった前の行\n+足した字' }]);
-    expect((await askWording(w.se, { url: PR }))[0]).toBe(`字が前の頼み #1 と同じなので、判定 Approved を引き継ぎました（頼み #2。Managing Editor を通していない。見た head: ${HEAD2.slice(0, 12)}）`);
+    expect((await askWording(w.se, { url: PR }))[0]).toBe(`字が前の依頼 #1 と同じなので、判定 Approved を引き継ぎました（依頼 #2。Managing Editor を通していない。見た head: ${HEAD2.slice(0, 12)}）`);
     expect(readWordingAsks(w.se)[1]).toMatchObject({ n: 2, head: HEAD2, verdict: 'approve', inherited: 1 });
     // 字を足した: 前の head（#2 の head）からの差分だけを渡す。
     const HEAD3 = 'c'.repeat(40);
@@ -171,12 +171,12 @@ describe('roster ask wording と roster report wording', () => {
     answerPr(w, HEAD1, [], { from: HEAD1, status: 'identical', body: '動かし方' });
     w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD1} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字')] }), stderr: '' });
     const out = await askWording(w.se, { url: PR });
-    expect(out.some(l => l.startsWith('頼み: #2'))).toBe(true);
+    expect(out.some(l => l.startsWith('依頼: #2'))).toBe(true);
     const second = readWordingAsks(w.se)[1]!;
     expect(second).toMatchObject({ n: 2, head: HEAD1, from: HEAD1, previous: 1, lines: 1 });
     expect(second.inherited).toBeUndefined();
     const text = readFileSync(second.diff, 'utf8');
-    expect(text).toContain('# file の字は前の頼みから替わっていない。見るのは PR の本文だけ。');
+    expect(text).toContain('# file の字は前の依頼から替わっていない。見るのは PR の本文だけ。');
     expect(text).toContain('+動かし方');
     expect(text).not.toContain('docs/guide.md');
     // 本文を空にした: 見る字が無いので、前の判定を引き継ぐ。
@@ -184,8 +184,31 @@ describe('roster ask wording と roster report wording', () => {
     answerPr(w, HEAD1, [], { from: HEAD1, status: 'identical' });
     w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD1} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字')] }), stderr: '' });
     await reportWording(w.editor!, { request: 2, verdict: 'approve', url, summary: 'よい' });
-    expect((await askWording(w.se, { url: PR }))[0]).toBe(`前の頼み #2 の後に見る字が無い（file の差分が無く、PR の本文が空）ので、判定 Approved を引き継ぎました（頼み #3。Managing Editor を通していない。見た head: ${HEAD1.slice(0, 12)}）`);
+    expect((await askWording(w.se, { url: PR }))[0]).toBe(`前の依頼 #2 の後に見る字が無い（file の差分が無く、PR の本文が空）ので、判定 Approved を引き継ぎました（依頼 #3。Managing Editor を通していない。見た head: ${HEAD1.slice(0, 12)}）`);
     expect(readWordingAsks(w.se)[2]).toMatchObject({ n: 3, inherited: 2, verdict: 'approve' });
+  });
+
+  test('前が Needs changes で、見る字が無い見直しは引き継がず、消した字で直ったかを見るよう送る（review-19 の提案）', async () => {
+    const w = await setup();
+    const extra: CompareFile = { filename: 'docs/extra.md', status: 'added', patch: '@@ -0,0 +1 @@\n+直す字' };
+    answerPr(w, HEAD1, [doc('足した字'), extra], { body: '題' });
+    await askWording(w.se, { url: PR });
+    const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-wording-page-'))), 'p.html');
+    writeFileSync(html, '<title>判定</title>');
+    const url = (await pagePut(w.editor!, html, { kind: 'result' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+    await reportWording(w.editor!, { request: 1, verdict: 'reject', url, summary: 'extra.md と本文を直す' });
+    // extra.md の変更を取り消し、本文も消した: 前の head からの差分は extra.md だけで、それは PR の差分に無い。
+    answerPr(w, HEAD2, [doc('足した字')]);
+    answerPr(w, HEAD2, [{ ...extra, status: 'removed', patch: '@@ -1 +0,0 @@\n-直す字' }], { from: HEAD1 });
+    w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD2} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字')] }), stderr: '' });
+    const out = await askWording(w.se, { url: PR });
+    expect(out.some(l => l.startsWith('依頼: #2'))).toBe(true);
+    const second = readWordingAsks(w.se)[1]!;
+    expect(second).toMatchObject({ n: 2, head: HEAD2, from: HEAD1, previous: 1, lines: 0 });
+    expect(second.inherited).toBeUndefined();
+    const text = readFileSync(second.diff, 'utf8');
+    expect(text).toContain('# 前の依頼 #1（Needs changes）の後に足した字は無い。消した字で、前の指摘が直ったかを見る。');
+    expect(text).toContain('# 変更を取り消した file: docs/extra.md');
   });
 
   test('指紋は PR の本文でも替わる（空の行は見ない）', () => {
@@ -195,14 +218,14 @@ describe('roster ask wording と roster report wording', () => {
     expect(addedPrint([doc('x')], '題 \r\n本文')).toBe(addedPrint([doc('x')], '題\n本文'));
   });
 
-  test('Managing Editor が起きていなければ、頼みを残して TPM メンバーへ知らせ、名乗りで渡す', async () => {
+  test('Managing Editor が起きていなければ、依頼を残して TPM メンバーへ知らせ、名乗りで渡す', async () => {
     const w = await setup(false);
     answerPr(w, HEAD1, [doc('足した字')]);
     const out = await askWording(w.se, { url: PR });
-    expect(out[0]).toBe('Managing Editor が起きていません。頼み #1 は残しました（起きた時の名乗りで渡る。足した行 1）');
+    expect(out[0]).toBe('Managing Editor が起きていません。依頼 #1 は残しました（起きた時の名乗りで渡る。足した行 1）');
     expect(readWordingAsks(w.se)[0]?.ask).toBeUndefined();
     expect(wordingList(w.se, { open: true })[0]).toMatch(/^#1 返していない https:\/\/github.com\/uraitakahito\/roster\/pull\/12 t-x7k2 .* まだ渡していない$/);
-    // 起きたら、名乗りに返していない頼みが出る。
+    // 起きたら、名乗りに返していない依頼が出る。
     const root = fakeRoot();
     await editorStart({ ...w.tpm, root }, { wait: 0 });
     const address = w.wire.list().find(s => s.title === 'Managing Editor')?.address ?? '';
@@ -215,7 +238,7 @@ describe('roster ask wording と roster report wording', () => {
     const w = await setup();
     answerPr(w, HEAD1, [{ filename: 'pnpm-lock.yaml', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]);
     const out = await askWording(w.se, { url: PR });
-    expect(out[0]).toMatch(/^見る字が無いので、対象外と記録しました（頼み #1。pnpm-lock.yaml: /);
+    expect(out[0]).toMatch(/^見る字が無いので、対象外と記録しました（依頼 #1。pnpm-lock.yaml: /);
     expect(readWordingAsks(w.se)[0]).toMatchObject({ n: 1, exempt: true, head: HEAD1 });
     expect(wordingList(w.se, { open: false })[0]).toMatch(/^#1 対象外/);
   });
@@ -231,7 +254,7 @@ describe('roster ask wording と roster report wording', () => {
     expect(readWordingAsks(many.se)[0]?.exempt).toBeUndefined();
   });
 
-  test('allow で通した頼みも、判定が無ければ返していない頼みに残り、head が替われば替わったと記録する（review-9 の指摘 3）', async () => {
+  test('allow で通した依頼も、判定が無ければ返していない依頼に残り、head が替われば替わったと記録する（review-9 の指摘 3）', async () => {
     const w = await setup();
     answerPr(w, HEAD1, [doc('足した字')]);
     await askWording(w.se, { url: PR });
@@ -242,7 +265,7 @@ describe('roster ask wording と roster report wording', () => {
     expect(readWordingAsks(w.se).map(a => a.superseded)).toEqual([2, undefined]);
   });
 
-  test('roster ask tpm --wording: Needs changes の頼みだけを、番号・判定のページ・PR を付けて上げ、上げた時刻を残す（review-11 の指摘 1）', async () => {
+  test('roster ask tpm --wording: Needs changes の依頼だけを、番号・判定のページ・PR を付けて上げ、上げた時刻を残す（review-11 の指摘 1）', async () => {
     const w = await setup();
     answerPr(w, HEAD1, [doc('足した字')]);
     await askWording(w.se, { url: PR });
@@ -257,10 +280,10 @@ describe('roster ask wording と roster report wording', () => {
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 9 })).rejects.toThrow(/自分の課題/);
     answerPr(w, HEAD2, [doc('直した字')]);
     await askWording(w.se, { url: PR });
-    await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 1 })).rejects.toThrow(/同じ PR の頼み #2 があります/);
+    await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 1 })).rejects.toThrow(/同じ PR の依頼 #2 があります/);
   });
 
-  test('上げた後に字が同じ頼みで引き継げば、上げた時刻も写す（review-13 の提案 5）', async () => {
+  test('上げた後に字が同じ依頼で引き継げば、上げた時刻も写す（review-13 の提案 5）', async () => {
     const w = await setup();
     answerPr(w, HEAD1, [doc('足した字')]);
     await askWording(w.se, { url: PR });
@@ -294,11 +317,11 @@ describe('roster ask wording と roster report wording', () => {
     w.wire.stop(seAddress);
     const out = await reportWording(w.editor!, { request: 1, verdict: 'approve', url: await put(w), summary: 'よい' });
     // 送りが落ちれば訳の行、落ちなければ送った行（どちらでも、判定は記録に残る）。
-    expect(out[1]).toBe(`記録した: 頼み #1 Approved（見た head: ${HEAD1.slice(0, 12)}）`);
+    expect(out[1]).toBe(`記録した: 依頼 #1 Approved（見た head: ${HEAD1.slice(0, 12)}）`);
     expect(readWordingAsks(w.se)[0]?.verdict).toBe('approve');
   });
 
-  test('返る前に head が替われば、古い頼みを替わったと記録して、新しい頼みを出す。同じ head なら断る（review-7 の指摘 5）', async () => {
+  test('返る前に head が替われば、古い依頼を替わったと記録して、新しい依頼を出す。同じ head なら断る（review-7 の指摘 5）', async () => {
     const w = await setup();
     answerPr(w, HEAD1, [doc('足した字')]);
     await askWording(w.se, { url: PR });

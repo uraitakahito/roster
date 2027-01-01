@@ -65,8 +65,8 @@ Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【
 | 【ask-review】 | 課題のメンバー → その課題の Staff Engineer メンバー | 計画・提案のページか PR を見てほしい（下の「レビュー」）。Staff Engineer メンバーが居なければ、命令が起こして依頼書で渡す（その時、メッセージは無い） | `roster ask review --url <見る物の URL> [--focus "<見てほしい所>"]` |
 | 【review】 | Staff Engineer メンバー → 頼んだ課題のメンバー | レビューのページと判定を返す | `roster report review --url <レビューのページの URL> --verdict <判定> --summary "<一言>"` |
 
-| 【ask-wording】 | 課題のメンバー → Managing Editor（組織に 1 人） | PR の文言（自然な日本語か・専門用語を正しく使っているか）を見てほしい（下の「文言の確認」）。Managing Editor が起きていなければ、頼みを残し、班の TPM メンバーへ【note】で知らせる | `roster ask wording --url <PR の URL>` |
-| 【wording】 | Managing Editor → 頼んだ課題のメンバー | 判定のページと文言の判定を返す | `roster report wording --request <頼みの番号> --verdict <判定> --url <判定のページの URL> --summary "<一言>"` |
+| 【ask-wording】 | 課題のメンバー → Managing Editor（組織に 1 人） | PR の文言（自然な日本語か・専門用語を正しく使っているか）を見てほしい（下の「文言の確認」）。Managing Editor が起きていなければ、依頼を残し、班の TPM メンバーへ【note】で知らせる | `roster ask wording --url <PR の URL>` |
+| 【wording】 | Managing Editor → 頼んだ課題のメンバー | 判定のページと文言の判定を返す | `roster report wording --request <依頼の番号> --verdict <判定> --url <判定のページの URL> --summary "<一言>"` |
 
 宛先は、どれも命令が名簿から引く（書かない）。送り手の名は、命令が名簿の題から付ける。
 
@@ -247,19 +247,19 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 
 前の名: 「文言の確かめ」「文言の門」（2027-01-02 に「文言の確認」「文言の merge 条件」に替えた。命令の名とオプションは替えていない）。
 
-PR の文言（自然な日本語か・専門用語を正しく使っているか）を見るのは、Managing Editor（組織に 1 人。名簿の Key は `managing-editor`、skill `/managing-editor`）。文言の方針は HUMAN から Managing Editor がじかに受け、状態の folder の `wording/policy.md` に書く（書けるのは Managing Editor の主の会話だけ。語の定義は用語集のまま）。Managing Editor は、頼みごとに読むだけのサブエージェント（skill `wording-check`）を起こして確かめ、判定を返す。**起こすのは HUMAN の `roster editor start` だけ**で、TPM メンバー・Director・メンバーは起こさない・閉じない。
+PR の文言（自然な日本語か・専門用語を正しく使っているか）を見るのは、Managing Editor（組織に 1 人。名簿の Key は `managing-editor`、skill `/managing-editor`）。文言の方針は HUMAN から Managing Editor がじかに受け、状態の folder の `wording/policy.md` に書く（書けるのは Managing Editor の主の会話だけ。語の定義は用語集のまま）。Managing Editor は、依頼ごとに読むだけのサブエージェント（skill `wording-check`）を起こして確かめ、判定を返す。**起こすのは HUMAN の `roster editor start` だけ**で、TPM メンバー・Director・メンバーは起こさない・閉じない。
 
 1. **頼む**（課題のメンバー）: PR を出したら、`roster ask wording --url <PR の URL>`。命令が PR の head を読み、その head の差分（PR の本文と、見る file の足した行）を file に書いて、【ask-wording】を Managing Editor へじかに送る。
-   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。file の字も PR の本文も前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。file の字が替われば、前の head からの差分だけを渡す。PR の本文だけを直した時は、本文だけを渡す（本文も文言の確認で見るので、直したら打ち直す）。返る前に head が替われば、前の頼みを「替わった」と記録して新しい頼みを出す（同じ head なら断る）。
+   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。file の字も PR の本文も前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。file の字が替われば、前の head からの差分だけを渡す。PR の本文だけを直した時は、本文だけを渡す（本文も文言の確認で見るので、直したら打ち直す）。返る前に head が替われば、前の依頼を「替わった」と記録して新しい依頼を出す（同じ head なら断る）。
    - **対象外**: 見る字が無い PR（足した行が lock・画像・版の字だけ）は、対象外と記録し、Managing Editor を通さない（PR の本文も見ない）。GitHub が差分の字を返さない file が在る PR と、file の数が GitHub の上限に達した PR は、対象外にしない。
-   - Managing Editor が起きていなければ、頼みは残り（起きた時の名乗りで渡る）、班の TPM メンバーへ【note】で知らせが行く。
+   - Managing Editor が起きていなければ、依頼は残り（起きた時の名乗りで渡る）、班の TPM メンバーへ【note】で知らせが行く。
 2. **見て返す**（Managing Editor）: 判定のページを置き、`roster report wording` で返す。判定は「レビュー」と同じ 4 つ（Approved・Concerns・Needs changes・Not assessed）。判定と、判定が見た head が記録に残る（課題管理の課題には書かない。判定のページと `roster wording list` で見る）。
-3. **扱う**（課題のメンバー）: 判定のページを読み、指摘を自分で確かめてから扱う。Needs changes は直して見直しを頼む。**受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --wording <頼みの番号>` で上げる**（命令が頼みの番号・判定・判定のページ・PR を本文に足し、上げたことを頼みの記録に残す。`--wording` が受けるのは、自分の課題の、判定が Needs changes の頼みだけ。TPM メンバー → Director（`roster ask director`）→ Managing Editor（【ask-editor】）と上がる。横の道は作らない）。決まるまで、その PR は merge しない。Managing Editor が訳を受ければ `roster wording allow` で通す。
+3. **扱う**（課題のメンバー）: 判定のページを読み、指摘を自分で確かめてから扱う。Needs changes は直して見直しを頼む。**受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --wording <依頼の番号>` で上げる**（命令が依頼の番号・判定・判定のページ・PR を本文に足し、上げたことを依頼の記録に残す。`--wording` が受けるのは、自分の課題の、判定が Needs changes の依頼だけ。TPM メンバー → Director（`roster ask director`）→ Managing Editor（【ask-editor】）と上がる。横の道は作らない）。決まるまで、その PR は merge しない。Managing Editor が訳を受ければ `roster wording allow` で通す。
 
 **文言の merge 条件**: merge 条件が入っている間は、`roster pr merge`・`roster ship` が、その PR のいちばん新しい文言の確認の依頼を見る。依頼が無い・判定がまだ・Not assessed・Needs changes・判定が見た head と今の head が違う PR は、merge しない（Approved・Concerns・対象外・allow の記録なら通す）。
 
 - merge 条件を入れる・切る: `roster wording gate on|off|show`（状態の folder の `wording/gate.jsonc`。組織の全ての班に効く）。既定は切れている。替えるのは、HUMAN が自分の terminal で `--human "<言葉>"`、か Managing Editor が HUMAN の言葉を `--note` に添えて。
-- 判定を待たずに通す: `roster wording allow <頼みの番号>`（Managing Editor の `--note "<訳>"`、か HUMAN の terminal の `--human "<言葉>"`）。その頼みの head にだけ効き、後に commit が入れば、また止まる。通した頼みも、判定が無ければ「返していない」に残り、Managing Editor が後で字を見る。頼んだメンバーへの知らせは無い（`roster wording list` か merge の打ち直しで見る）。
+- 判定を待たずに通す: `roster wording allow <依頼の番号>`（Managing Editor の `--note "<訳>"`、か HUMAN の terminal の `--human "<言葉>"`）。その依頼の head にだけ効き、後に commit が入れば、また止まる。通した依頼も、判定が無ければ「返していない」に残り、Managing Editor が後で字を見る。頼んだメンバーへの知らせは無い（`roster wording list` か merge の打ち直しで見る）。
 - `roster wording allow` と `roster wording gate on|off` を、課題のメンバー・TPM メンバー・Director が打つと guard が止める（`ROSTER_RAW=1` でも外れない）。
 - 一覧: `roster wording list [--open]`（番号・判定・PR・頼んだメンバー・差分の file）。
 

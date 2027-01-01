@@ -216,7 +216,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--later <勧告の題>', '見送る（今は決めない。繰り返せる）', collect, [] as string[])
     .action(async (options: { url: string, do: string[], accept: string[], later: string[] }) => print(await reportDecided(createContext(), { url: options.url, adopted: options.do, accepted: options.accept, later: options.later })));
   report.command('wording').description('【wording】（Managing Editor）判定のページと文言の判定を、頼んだメンバーへじかに返す（判定と見た head を記録する）')
-    .requiredOption('--request <番号>', '判定を返す頼みの番号（roster wording list --open で見る）')
+    .requiredOption('--request <番号>', '判定を返す依頼の番号（roster wording list --open で見る）')
     .requiredOption('--verdict <判定>', Object.entries(WORDING_VERDICTS).map(([id, label]) => `${id}（${label}）`).join('・'))
     .requiredOption('--url <URL>', '判定のページ（roster page put で置いた URL）')
     .requiredOption('--summary <一言>')

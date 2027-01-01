@@ -7,7 +7,7 @@ import type { GuardedPaths } from './org-adopt.ts';
 import type { RoleName } from './protocol.ts';
 import { pullKey } from './reviews.ts';
 
-/** 状態の folder の中の、文言の方針の folder（方針の file と、頼みごとの方針の抜き書きを置く）。 */
+/** 状態の folder の中の、文言の方針の folder（方針の file と、依頼ごとの方針の抜き書きを置く）。 */
 export const WORDING_DIR = 'wording';
 /** 文言の方針の file の名。 */
 export const POLICY_FILE = 'policy.md';
@@ -75,7 +75,7 @@ export function wordingDenies(state: Pick<Context['state'], 'dir'>, role: RoleNa
 
 /** 文言の確認の依頼 1 件（状態の folder の wording/asks/番号.jsonc。レビューの reviews/ と同じ形）。 */
 export interface WordingAsk {
-  /** 頼みの番号（project の中の通し）。 */
+  /** 依頼の番号（project の中の通し）。 */
   n: number
   /** 頼んだメンバーの名簿の Key。 */
   key: string
@@ -86,7 +86,7 @@ export interface WordingAsk {
   askedAt: string
   /** 見る head（命令が先に読み、差分もこの head を名指して取る）。 */
   head: string
-  /** 差分の元（初めての頼みは PR の base の branch、見直しは前の頼みの head）。 */
+  /** 差分の元（初めての依頼は PR の base の branch、見直しは前の依頼の head）。 */
   from: string
   /** 差分の file（足した行を持つ。常駐とサブエージェントが読む）。 */
   diff: string
@@ -94,24 +94,24 @@ export interface WordingAsk {
   lines: number
   /** PR の base から head までの、見る足した行の指紋（見直しで字が同じなら、前の判定を引き継ぐ）。 */
   print: string
-  /** 見直しの時、前の頼みの番号。 */
+  /** 見直しの時、前の依頼の番号。 */
   previous?: number
-  /** 頼みを渡したメッセージの id（判定の返事の先）。常駐が起きていなかった頼みには無い（名乗りの時に渡す）。 */
+  /** 依頼を渡したメッセージの id（判定の返事の先）。常駐が起きていなかった依頼には無い（名乗りの時に渡す）。 */
   ask?: string
   verdict?: WordingVerdict
   /** 判定のページの URL。 */
   page?: string
   summary?: string
   checkedAt?: string
-  /** 字が前と同じで、前の頼みの判定を引き継いだ時の、前の頼みの番号（常駐を通していない）。 */
+  /** 字が前と同じで、前の依頼の判定を引き継いだ時の、前の依頼の番号（常駐を通していない）。 */
   inherited?: number
   /** 課題のメンバーが判定（Needs changes）を受けずに roster ask tpm --wording で上げた、最初の時刻。 */
   escalatedAt?: string
-  /** 返る前に PR の head が替わり、新しい頼みに替わった時の、新しい頼みの番号（返していない頼みの一覧に出さない）。 */
+  /** 返る前に PR の head が替わり、新しい依頼に替わった時の、新しい依頼の番号（返していない依頼の一覧に出さない）。 */
   superseded?: number
-  /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない頼み（merge 条件は満たしたとする。常駐が後で一覧で見る）。 */
+  /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない依頼（merge 条件は満たしたとする。常駐が後で一覧で見る）。 */
   exempt?: true
-  /** 判定を待たずに通すと決めた記録（roster wording allow。その頼みの head にだけ効く）。 */
+  /** 判定を待たずに通すと決めた記録（roster wording allow。その依頼の head にだけ効く）。 */
   allowed?: WordingAllowed
 }
 
@@ -145,8 +145,8 @@ export const writeGate = (ctx: Pick<Context, 'state'>, gate: WordingGate): void 
 export type WordingJudge = { ok: true, ask: WordingAsk } | { ok: false, why: string };
 
 /**
- * 文言の判定で merge を通すか（merge 条件が入っている時だけ呼ぶ。pr.ts の prepareMerge）。その PR のいちばん新しい頼みを見る:
- * 頼みが無い・見た head が今の head と違う・判定がまだ・Not assessed・Needs changes（allow が無い）なら止める。対象外・allow・Approved・Concerns なら通す。
+ * 文言の判定で merge を通すか（merge 条件が入っている時だけ呼ぶ。pr.ts の prepareMerge）。その PR のいちばん新しい依頼を見る:
+ * 依頼が無い・見た head が今の head と違う・判定がまだ・Not assessed・Needs changes（allow が無い）なら止める。対象外・allow・Approved・Concerns なら通す。
  */
 export function judgeWording(asks: WordingAsk[], url: string, head: string): WordingJudge {
   const no = (why: string): WordingJudge => ({ ok: false, why: `${why}。merge していません（文言の merge 条件が入っている。AI-141）` });
@@ -169,7 +169,7 @@ export function judgeWording(asks: WordingAsk[], url: string, head: string): Wor
 }
 
 /**
- * 返していない頼みか（判定が無く、新しい頼みに替わってもおらず、対象外でもない）。allow で通した頼みも、判定が無ければ返していない頼みに残す
+ * 返していない依頼か（判定が無く、新しい依頼に替わってもおらず、対象外でもない）。allow で通した依頼も、判定が無ければ返していない依頼に残す
  * （常駐が後で字を見直す。名乗りと --open に出る。review-9 の指摘 3）。
  */
 export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined && a.exempt !== true;
@@ -186,12 +186,12 @@ export type WordingVerdict = keyof typeof WORDING_VERDICTS;
 
 const askFile = (n: number): string => `${WORDING_DIR}/asks/${n}.jsonc`;
 
-/** 頼みの一覧（番号の順）。 */
+/** 依頼の一覧（番号の順）。 */
 export function readWordingAsks(ctx: Pick<Context, 'state'>): WordingAsk[] {
   return ctx.state.list(`${WORDING_DIR}/asks`).map(name => ctx.state.read<WordingAsk>(`${WORDING_DIR}/asks/${name}.jsonc`)).filter(a => a !== undefined).sort((a, b) => a.n - b.n);
 }
 
-/** 頼みを足す（番号は、無い番号の file を「在れば失敗」で作って決める。同時に頼んでも同じ番号にならない）。diff は番号から決まるので、make が番号を受けて書く。 */
+/** 依頼を足す（番号は、無い番号の file を「在れば失敗」で作って決める。同時に頼んでも同じ番号にならない）。diff は番号から決まるので、make が番号を受けて書く。 */
 export function addWordingAsk(ctx: Pick<Context, 'state' | 'now'>, make: (n: number) => Omit<WordingAsk, 'n' | 'askedAt'>): WordingAsk {
   const askedAt = ctx.now().toISOString();
   for (let n = Math.max(0, ...readWordingAsks(ctx).map(a => a.n)) + 1; ; n++) {
@@ -200,13 +200,13 @@ export function addWordingAsk(ctx: Pick<Context, 'state' | 'now'>, make: (n: num
   }
 }
 
-/** 頼みに欄を足す。 */
+/** 依頼に欄を足す。 */
 export function patchWordingAsk(ctx: Pick<Context, 'state'>, n: number, fields: Partial<Omit<WordingAsk, 'n'>>): void {
   const ask = ctx.state.read<WordingAsk>(askFile(n));
   if (ask !== undefined) ctx.state.write(askFile(n), { ...ask, ...fields });
 }
 
-/** 頼みを消す（送る前に止まった回）。 */
+/** 依頼を消す（送る前に止まった回）。 */
 export const removeWordingAsk = (ctx: Pick<Context, 'state'>, n: number): void => ctx.state.remove(askFile(n));
 
 /** 差分の file の在り処（状態の folder の wording/diffs/番号.patch）。 */

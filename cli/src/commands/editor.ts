@@ -1,5 +1,5 @@
 // roster editor …: Managing Editor を起こす（start。HUMAN が打つ）と、Managing Editor の名乗り（AI-141）。
-// Managing Editor は HUMAN の直下の常駐 1 人で、文言の方針を持ち、課題のメンバーの頼みで文言を確かめる。
+// Managing Editor は HUMAN の直下の常駐 1 人で、文言の方針を持ち、課題のメンバーの依頼で文言を確かめる。
 // 起こすのも閉じるのも HUMAN で、roster assign・dismiss・close は Managing Editor を断る（Auditor と同じ。human-direct.ts）。
 import { existsSync } from 'node:fs';
 import { TpmError } from '../skill-sets.ts';
@@ -48,7 +48,7 @@ export function editorHello(ctx: Context, record: RoleRecord): string[] {
     `文言の方針の file: ${policy}${existsSync(policy) ? '' : '（まだ無い。HUMAN から方針を受けたら、ここに書く）'}`,
     `知らせの先（組織の上の TPM 側の行）: ${top === undefined ? '無い（起きていない）' : `${ROLES[top.role].label}（${top.address ?? '宛先が無い'}）`}`,
     `自分の宛先: ${record.address}`,
-    // 起きていない間に残った頼みと、返していない頼みを渡す（【ask-wording】は起きていない間は送られない。AI-141 の計画の 4 の表）。
+    // 起きていない間に残った依頼と、返していない依頼を渡す（【ask-wording】は起きていない間は送られない。AI-141 の計画の 4 の表）。
     ...openAsks(ctx),
     // 答えていない相談（【ask-editor】）も渡す（AI-141 の段 6）。
     ...((lines: string[]) => lines.length === 0 ? [] : [`答えていない相談（${lines.length} 件。roster report editor-answer --request <番号> で答える）:`, ...lines.map(l => `  ${l}`)])(openEditorAskLines(ctx)),
@@ -60,7 +60,7 @@ export function registerEditor(program: Command, print: (lines: string[]) => voi
   const editor = program.command('editor').description('Managing Editor（HUMAN が起こす。文言の方針を持ち、文言を確かめる）');
   const wording = program.command('wording').description('文言の確認の依頼（Managing Editor が受け、課題のメンバーが roster ask wording で頼む）と、文言の merge 条件');
   wording.command('list').description('文言の確認の依頼の一覧（番号・判定・PR・頼んだメンバー・差分の file）')
-    .option('--open', '返していない頼みだけ', false)
+    .option('--open', '返していない依頼だけ', false)
     .action((options: { open: boolean }) => print(wordingList(createContext(), options)));
   wording.command('allow <番号>').description('その PR だけ、文言の判定を待たずに merge 条件を満たしたとして通す（Managing Editor は --note、HUMAN は自分の terminal で --human）')
     .option('--human <HUMAN の言葉>', 'HUMAN の言葉の原文（HUMAN の terminal だけ）')

@@ -1,5 +1,5 @@
 // Managing Editor と、組織の上の TPM 側の行（組織では Director、組織でない project では TPM メンバー。topTpm）の間の道（AI-141 の段 6）。
-// 【edit-request】: Managing Editor → 上の TPM 側の行（文言の直しの頼み。いつもの課題として班に振る。返事は要らない）。
+// 【edit-request】: Managing Editor → 上の TPM 側の行（文言の直しの依頼。いつもの課題として班に振る。返事は要らない）。
 // 【ask-editor】: 上の TPM 側の行 → Managing Editor（相談。判定を受けない課題のメンバーの訳と案も、この道で届く。計画の上げ先 Y）。答えは【editor-answer】。
 import type { Context } from '../context.ts';
 import { isTpmRole } from '../protocol.ts';

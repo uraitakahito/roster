@@ -424,11 +424,11 @@ export const HEADINGS = {
   'decided': { from: 'role', turn: 'oneway' },
   // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
   'review': { from: 'role', record: 'レビュー', peer: true, turn: { answers: ['ask-review'] } },
-  // 課題のメンバーが、PR の文言の確認を Managing Editor に頼む（roster ask wording）。Managing Editor へじかに届く（居なければ頼みを残す。AI-141）。
+  // 課題のメンバーが、PR の文言の確認を Managing Editor に頼む（roster ask wording）。Managing Editor へじかに届く（居なければ依頼を残す。AI-141）。
   'ask-wording': { from: 'role', peer: true, turn: 'request' },
   // Managing Editor だけが送る。判定のページと判定。頼んだ課題のメンバーへじかに届く（AI-141）。
   'wording': { from: 'role', peer: true, turn: { answers: ['ask-wording'] } },
-  // Managing Editor だけが送る。文言の直しの頼み。組織の上の TPM 側の行（組織では Director、ほかでは TPM メンバー。topTpm）へじかに届く。返事は要らない（AI-141 の段 6）。
+  // Managing Editor だけが送る。文言の直しの依頼。組織の上の TPM 側の行（組織では Director、ほかでは TPM メンバー。topTpm）へじかに届く。返事は要らない（AI-141 の段 6）。
   'edit-request': { from: 'role', peer: true, turn: 'oneway' },
   // Managing Editor だけが送る。【ask-editor】への答え。相談した上の TPM 側の行へじかに届く（AI-141 の段 6）。
   'editor-answer': { from: 'role', peer: true, turn: { answers: ['ask-editor'] } },

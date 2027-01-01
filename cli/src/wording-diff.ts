@@ -66,15 +66,16 @@ export function bodyOf(body: string | undefined): string[] {
 }
 
 /** 差分の file の字と、足した行の数。PR の本文は、頭に足した行として載せる。 */
-export function diffText(options: { url: string, head: string, from: string, files: (CompareFile & { patch: string })[], skipped: { filename: string, why: string }[], body?: string, truncated: boolean }): { text: string, lines: number } {
+export function diffText(options: { url: string, head: string, from: string, files: (CompareFile & { patch: string })[], skipped: { filename: string, why: string }[], body?: string, truncated: boolean, notes?: string[] }): { text: string, lines: number } {
   const bodyLines = bodyOf(options.body);
   const out = [
     `# 文言の確認の差分: ${options.url}`,
     `# 見る head: ${options.head}（元: ${options.from}）`,
     '# 見るのは、頭に + の付いた行の字だけ。',
     ...options.skipped.map(s => `# 見ない file: ${s.filename}（${s.why}）`),
-    // file の字が前の頼みから替わらず、本文だけが替わった見直し（lightboard#205。Managing Editor の相談 #2）。
-    ...(options.files.length === 0 && options.skipped.length === 0 && bodyLines.length > 0 ? ['# file の字は前の頼みから替わっていない。見るのは PR の本文だけ。'] : []),
+    ...(options.notes ?? []),
+    // file の字が前の依頼から替わらず、本文だけが替わった見直し（lightboard#205。Managing Editor の相談 #2）。
+    ...(options.files.length === 0 && options.skipped.length === 0 && bodyLines.length > 0 ? ['# file の字は前の依頼から替わっていない。見るのは PR の本文だけ。'] : []),
     ...(options.truncated ? [`# GitHub の compare が返す file の上限（${COMPARE_FILE_LIMIT}）に達した。後ろの file は載っていない`] : []),
     '',
   ];
