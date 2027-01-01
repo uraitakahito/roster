@@ -333,7 +333,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       await mirrorSettled();
       process.exit(r.code);
     });
-  const task = program.command('task').description('ローカルの課題（local-issues。HUMAN と AI だけが使う手元の課題の置き場）');
+  const task = program.command('task').description('ローカルの課題（local-issues。ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場）');
   task.command('allow-owners <names...>').description('出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（HUMAN が自分の terminal で打つ。残す名を全て打つ。container exec で local-issues.box の中の口へ送る。session からは guard が止める）')
     .action(async (names: string[]) => {
       if (rowKeyOf(process.env) !== undefined || insideCli(process.env) !== undefined) {

@@ -1,4 +1,4 @@
-// local-issues（HUMAN と AI だけが使う、手元の課題の置き場。AI-119）の client。
+// local-issues（ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場。AI-119）の client。
 // roster task の命令（段 6）・外へ出す字の当て（段 5 の guard と roster push）・個人の課題（roster key と課題管理の道具 local。t-ga44）が、ここから呼ぶ。
 // URL は $ROSTER_LOCAL_ISSUES_URL、無ければ http://127.0.0.1:8811（local-issues の run.md の口）。
 // local-issues も Host が 127.0.0.1・localhost の要求だけを受けるので、ほかの host の URL は受けない。

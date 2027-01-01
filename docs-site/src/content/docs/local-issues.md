@@ -3,13 +3,13 @@ title: ローカルの課題
 description: roster task の命令（ローカルの課題を足す・読む・結ぶ・上げる・外の課題の写しを取る・共有の課題の対）と、出してよい owner の一覧・外へ出す字の守り
 ---
 
-ローカルの課題は、HUMAN と AI だけが使う手元の課題の置き場。会話や頭の中にしか無かった細かい課題（先回りして片付けられる物・外の課題に書くまでもない物）を、番号 `local-N` で持つ。中身は [local-issues](https://uraitakahito.github.io/local-issues/)が持ち、roster は生成した client で呼ぶだけで、課題の字を repo にも roster の状態の folder にも置かない。口と環境変数は [設定](/configuration/#ローカルの課題local-issues任意)。
+ローカルの課題は、チームで共有する課題（Jira・GitHub の Issue）と違い、ほかの開発者に共有しない課題。HUMAN と AI だけが使う。会話や頭の中にしか無かった細かい課題（先回りして片付けられる物・外の課題に書くまでもない物）を、番号 `local-N` で持つ。中身は [local-issues](https://uraitakahito.github.io/local-issues/)が持ち、roster は生成した client で呼ぶだけで、課題の字を repo にも roster の状態の folder にも置かない。口と環境変数は [設定](/configuration/#ローカルの課題local-issues任意)。
 
 ## 命令
 
 | 命令 | すること | 誰が |
 |---|---|---|
-| `roster key --title <題>` | 個人の課題を足し、その番号（`local-N`）だけを出す（振る課題の Key にする。対の課題でなければ、`roster assign local-N` は名簿の課題管理の課題を `local-N` で埋め、名乗り・【end】で課題を進行中・済みにする。記録（コメント）は書かない）。`--parent <local-N>` で子の課題として作る。番号が名簿の行・前に使った Key（置き場のページの folder）と重なれば止まる。応えない時は、打ち直す前に `roster task list` で作れていないかを見る | TPM 側（Director・TPM。メンバーの session からは断る） |
+| `roster key --title <題>` | ローカルの課題を新しく作り（共有の課題と対にしない物）、その番号（`local-N`）だけを出す（振る課題の Key にする。対の課題でなければ、`roster assign local-N` は名簿の課題管理の課題を `local-N` で埋め、名乗り・【end】で課題を進行中・済みにする。記録（コメント）は書かない）。`--parent <local-N>` で子の課題として作る。番号が名簿の行・前に使った Key（置き場のページの folder）と重なれば止まる。応えない時は、打ち直す前に `roster task list` で作れていないかを見る | TPM 側（Director・TPM。メンバーの session からは断る） |
 | `roster key --pair <Key>` | 共有の課題（Jira の `ABC-12`・GitHub の `owner/repo#12`。`github` を宣言した設定の repo の Issue なら `gh-12` も）の対の課題の番号（`local-N`）だけを出す。Jira・GitHub を読み（読めなければ作らない）、対が無ければ作り（題は外の題の頭の 200 字）、在ればその番号を出す（同じ Key に 2 つ作らない）。`--title`・`--parent` は付けない（下の「[共有の課題の対](#共有の課題の対)」） | TPM 側（Codex CLI の囲いの中では断る） |
 | `roster task add <題>` | 課題を足す。`--body <本文>`・`--status <状態>`・`--wait build:<分>\|deploy:<分>`（待ちの長さ。先回りして片付けられる課題の印） | 誰でも |
 | `roster task show <番号>` | 課題 1 つ（本文・結び・外の課題の写し。対の課題は対の Key と写し・読めない印も）を出す | 誰でも |
@@ -20,12 +20,12 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 | `roster task raise <番号>` | 先に始める物として上げる。`--reason <訳>` | HUMAN。session からは、HUMAN がそう言った時だけ、その言葉を `--human "<言葉>"` で写して打つ |
 | `roster task lower <番号>` | 上げた印を外す（上げた時の言葉も消えるので、下げた時の言葉は状態の folder の `local-issues-lowered.jsonl` に番号と一緒に残す） | HUMAN（`raise` と同じ） |
 | `roster task refresh [番号]` | 結んだ外の課題（Jira・GitHub）を読み、Key・URL・題・状態だけを写す。対の課題も読み直し、対の題と状態を書く（済んだ対は番号を名指した時だけ）。番号を書かなければ、全ての結びと済んでいない対を写し、親が済んで開いた子も挙げる | 誰でも（Codex CLI の囲いの中では断る） |
-| `roster task pair <Key> --to <local-N>` | 在る個人の課題を、共有の課題（`roster key --pair` と同じ形の Key）の対にする（個人の課題が先の時。題を外の題に替え、子はそのまま）。動いている課題は、次の続きの【brief】で名簿の課題管理の課題が対の Key に替わる（外へ書く名が無ければ、外へ書く名も対の Key になる。もう在る行は替えない） | TPM 側（Codex CLI の囲いの中では断る） |
+| `roster task pair <Key> --to <local-N>` | 在るローカルの課題を、共有の課題（`roster key --pair` と同じ形の Key）の対にする（ローカルの課題が先の時。題を外の題に替え、子はそのまま）。動いている課題は、次の続きの【brief】で名簿の課題管理の課題が対の Key に替わる（外へ書く名が無ければ、外へ書く名も対の Key になる。もう在る行は替えない） | TPM 側（Codex CLI の囲いの中では断る） |
 | `roster task pair --roster` | 名簿の行の課題管理の課題（Jira・GitHub）に、全て対を作る（在れば番号を出す。今動く共有の課題を対に載せる）。部下の TPM メンバーが打つと自分の班の行だけで、ほかの班の Key は 1 行で出す（その班の TPM メンバーが打つ）。Director と HUMAN の terminal は、全ての行 | TPM 側（同じ） |
 | `roster task allow-owners <名…>` | 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的）を置き換える（残す名を全て打つ）。中で `container exec local-issues.box /local-issues-server allowed-owners set <名…>` を打ち（local-issues の host の口には書く操作が無い）、今の一覧と、足した名・外した名を出す | HUMAN の terminal だけ（Claude Code の外。session からは guard が止め、命令も断る。`local-issues.box` への `container exec` も、役割に依らず guard が止める） |
 | `roster task owners` | 出してよい owner の一覧と、最後に変えた時刻・道（`admin-socket` か、起こす時の初めの値 `LOCAL_ISSUES_ALLOWED_OWNERS`）を出す | 誰でも |
 
-- 今動く roster の課題（`t-abcd`）に `part_of` で結んだ個人の課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close <t-…>` で閉じた時に済みにする（`related` で結んだ課題は替えない。交代の【dismiss】では見ない。【dismiss】の前に閉じた時は替えずに、結んだ番号を 1 行で出す）。
+- 今動く roster の課題（`t-abcd`）に `part_of` で結んだローカルの課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close <t-…>` で閉じた時に済みにする（`related` で結んだ課題は替えない。交代の【dismiss】では見ない。【dismiss】の前に閉じた時は替えずに、結んだ番号を 1 行で出す）。
 - 書いた人は、名簿の Key（roster が起こした session）で残る。名簿の Key が無ければ、AI の CLI の中は `ai`、外（HUMAN の terminal）は `human`（local-78 より前の記録は `ceo`）。
 - 打った値（状態・待ち・結びの種類）は、local-issues へ送る前に確かめ、違えば訳を出して止まる。
 - どの命令も、出してよい owner の一覧が空の時（どの repo へ出す字も当てる）と、一覧が HUMAN の `roster task allow-owners` でない道で変わった時（local-issues の「最後に変えた時刻」が HUMAN の書けた時刻と合わない socket の変え。書けた時刻は組織の状態の folder の親の `allowed-owners-ceo.json` に残す。名は残さない）に、頭に 1 行を出す（HUMAN が一度書いた後に、DB が作り直されて初めの値の行が現れた時も）。時刻の file は守りではなく確かめの印（session からも書ける）。
@@ -34,7 +34,7 @@ description: roster task の命令（ローカルの課題を足す・読む・�
 
 ## 共有の課題の対
 
-roster の中の Key は、全て個人の課題の番号（`local-N`。t-ga44 から。前の `t-` の Key は、今動いている課題だけに残る）。共有の課題（Jira の課題・GitHub の Issue）1 つに、対の個人の課題を 1 つ持つ（`cli/src/commands/task.ts` の「対の課題」）。
+roster の中の Key は、全てローカルの課題の番号（`local-N`。t-ga44 から。前の `t-` の Key は、今動いている課題だけに残る）。共有の課題（Jira の課題・GitHub の Issue）1 つに、対のローカルの課題を 1 つ持つ（`cli/src/commands/task.ts` の「対の課題」）。
 
 - **振る**: TPM メンバーが `roster key --pair <Key>` で対の `local-N` を出し、`roster assign <local-N>` で振る。`roster assign` は、名簿の課題管理の課題を対の Jira・GitHub の Key にし（違う `--issue` は断る）、記録・進行中・済みは今どおりそちらへ書く。名簿にもページにも無い Jira・GitHub の Key をそのまま `roster assign` に渡すと断る（今動く共有の課題は、その Key のまま済むまで回す）。
 - **正本は Jira・GitHub**: 対の状態は手で替えない（`roster task status` が断る）。外の今（題と状態）は、`roster report end` で課題を閉じた時・TPM メンバーの `roster close`・`roster task refresh` が対に写す（Jira の状態の種類で、GitHub の Issue は closed の時だけ済み。開いた Issue は、済んだ対だけを未着手に戻す）。読めなければ、前の写しが在る時だけ読めない印を付ける（状態は替えない）。Jira の課題が移って Key が替わっていれば、対の Key と、名簿の課題管理の課題を今の Key に替える（外へ書く名は替えない。動いている課題の名で、開いた PR の branch の頭と食い違わないため）。

@@ -146,7 +146,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 
 - 中身はページに書き、記録には写さない。
 - 課題の状態: TPM メンバーの `roster assign` が、メンバーを起こした時（名乗りを待つなら名乗った後）と続きの【brief】の時に、課題が始め（Jira の To Do・未着手）なら「進行中」にする。済みにするのは `roster report end`（済みにできなかった時の打ち直しは、TPM メンバーの `roster issue close`）だけ。GitHub の Issue は進行中には替えない。
-- **対の課題**（t-ga44。名簿の Key は個人の課題の `local-N` で、共有の Jira の課題・GitHub の Issue と対になった物）: 課題管理の課題は対の Jira・GitHub の Key（`roster hello` の「課題管理の課題」）で、記録・進行中・済みは今どおりそこに書く。対の `local-N` には、Jira・GitHub の今の題と状態が写る（`roster report end` で閉じた時・TPM メンバーの `roster close`・`roster task refresh`）。対の状態は `roster task status` で替えない（正本は Jira・GitHub なので、命令が断る）。
+- **対の課題**（t-ga44。名簿の Key はローカルの課題の `local-N` で、共有の Jira の課題・GitHub の Issue と対になった物）: 課題管理の課題は対の Jira・GitHub の Key（`roster hello` の「課題管理の課題」）で、記録・進行中・済みは今どおりそこに書く。対の `local-N` には、Jira・GitHub の今の題と状態が写る（`roster report end` で閉じた時・TPM メンバーの `roster close`・`roster task refresh`）。対の状態は `roster task status` で替えない（正本は Jira・GitHub なので、命令が断る）。
 - GitHub の Issue を使う project では、PR の題か本文に課題の Key を書くとき `Refs #12` と書く。`Closes #12` と書くと merge で勝手に閉じ、【dismiss】で閉じる決まりとずれる。
 
 ## 思わぬ出来事
@@ -246,7 +246,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 
 ## 課題を読む
 
-課題の Key が Jira（`AI-12`）か GitHub の Issue（`gh-12`）の形なら、課題の題・状態・本文・コメントを `roster issue view <Key>` で読む。対の課題（上の「記録」）は、課題管理の課題の Jira・GitHub の Key で読む（`roster hello` の `課題の中身:` の行がその Key を出す）。個人の課題（`local-12`）も `roster issue view` で local-issues の題・状態・本文を読める（コメントは無い）。
+課題の Key が Jira（`AI-12`）か GitHub の Issue（`gh-12`）の形なら、課題の題・状態・本文・コメントを `roster issue view <Key>` で読む。対の課題（上の「記録」）は、課題管理の課題の Jira・GitHub の Key で読む（`roster hello` の `課題の中身:` の行がその Key を出す）。ローカルの課題（`local-12`）も `roster issue view` で local-issues の題・状態・本文を読める（コメントは無い）。
 
 - その Key の道具を宣言した設定が無い project でも読める（設定の `tracker` は `roster` の命令が課題に記録を書くかを決めるだけで、課題は Key の形で道具を選んで読む）。
 - `roster hello` が `課題の中身:` の行を返したら、依頼書と一緒に読む。依頼書に Jira や GitHub の URL しか無くても、まずこれで読む。
