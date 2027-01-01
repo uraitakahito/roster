@@ -96,6 +96,9 @@ export function recordsOf(dir: string, service: Partial<ServiceDeps> = {}): Heav
     runs: async () => Promise.resolve(host.readRuns()),
     place: async (ask, now, load, held, askId) => {
       if (askId !== undefined) throw new TpmError('頼みを名指して割り当てるのは、サービスの道の間だけです（手の道には、頼みの列が無い）');
+      // 名指しの割り当ては、サービスの道の間だけ置く（手の道の置く判じは流れている回を見ないので、相手の軽い形の外の回の上に 2 つ目を書いてしまう。
+      // 手の道の記録をサービスへ戻す時も、名指しを写す欄が無い。local-91 の review-13 の 4・6）。
+      if (ask.pair === true) throw new TpmError('名指しの割り当て（--pair）は、サービスの道の間だけ置けます（手の道の間は、名指しの無い割り当てか --light で置く）');
       return Promise.resolve(givePermit(dir, ask, now, undefined, load, held));
     },
     remove: async (removal, slot, now, held) => Promise.resolve(removePermit(dir, removal, slot, now, undefined, held)),

@@ -27,8 +27,10 @@ declare const PlacePermitCommand_base: {
  * 割り当てを置く。重なりの判じと書き込みを、1 つの transaction でする。
  *
  * - 時刻の重なる割り当てが無ければ置く。
- * - 重なる割り当てが在れば置かない（`busy`）。ただし軽い割り当ては、別の Key の軽い割り当て 1 つとだけ重ねてよい
- *   （始まりの秒が同じ物とは重ねない）。その時は `load1` が要り、線（`lightLoad`）以上なら置かない（`load`）。
+ * - 重なる割り当てが在れば置かない（`busy`）。ただし重ねてよい割り当て（軽い割り当てと名指しの割り当て）は、別の Key の
+ *   重ねてよい割り当て 1 つとだけ重ねてよい（始まりの秒が同じ物とは重ねない）。その時は `load1` が要り、線（`lightLoad`）
+ *   以上なら置かない（`load`）。相手の名指しの割り当てで軽い形の外の回が流れていて、その上限の終わりが始まりより後なら、
+ *   置かない（`running`。`free` にその終わり）。
  * - 置かなかった時は、重なる割り当てと、同じ長さが入るいちばん早い始まりを返す。
  * - どの結果も 200 で返す。置いたかは `outcome` で見る。
  * @example
@@ -46,6 +48,7 @@ declare const PlacePermitCommand_base: {
  *   minutes: Number("int"), // required
  *   start: new Date("TIMESTAMP"),
  *   light: true || false,
+ *   pair: true || false,
  *   raw: true || false,
  *   holdsPushes: true || false,
  *   kinds: [ // Kinds
@@ -72,13 +75,14 @@ declare const PlacePermitCommand_base: {
  *     maxRuns: Number("int"), // required
  *     per30Minutes: Number("int"), // required
  *     blenderRunSeconds: Number("int"), // required
+ *     pairRunMinutes: Number("int"),
  *   },
  *   by: "STRING_VALUE", // required
  * };
  * const command = new PlacePermitCommand(input);
  * const response = await client.send(command);
  * // { // PlacePermitOutput
- * //   outcome: "placed" || "busy" || "load", // required
+ * //   outcome: "placed" || "busy" || "load" || "running", // required
  * //   permit: { // Permit
  * //     id: Number("long"), // required
  * //     key: "STRING_VALUE", // required
@@ -87,6 +91,7 @@ declare const PlacePermitCommand_base: {
  * //     from: new Date("TIMESTAMP"), // required
  * //     until: new Date("TIMESTAMP"), // required
  * //     light: true || false, // required
+ * //     pair: true || false, // required
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // Kinds // required
@@ -105,6 +110,7 @@ declare const PlacePermitCommand_base: {
  * //       from: new Date("TIMESTAMP"), // required
  * //       until: new Date("TIMESTAMP"), // required
  * //       light: true || false, // required
+ * //       pair: true || false, // required
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required

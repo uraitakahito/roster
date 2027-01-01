@@ -426,12 +426,13 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--raw', '素で打つ印を付ける（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
     .option('--holds-pushes', 'push を待たせる印を付ける（割り当てが始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき割り当てに付ける。早く終えたら、流すメンバーが roster heavy return で返す）')
     .option('--light', '軽い割り当ての印を付ける（--kind が要り、種は cargo・vitest・playwright・shot（撮りだけ）だけ。別の Key の軽い割り当て 1 つと重ねてよい（shot と playwright の割り当ては重ねない）。--raw・--holds-pushes とは並べない）')
+    .option('--pair', '名指しの割り当ての印を付ける（--kind が要り、種は --light と同じ。重なる間の回は軽い形で流す条件で、軽い割り当てか別の名指しの割り当て 1 つと重ねてよい。重なる間の回は 1 回 10 分まで。--light・--raw・--holds-pushes とは並べない）')
     .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender・shot。shot は撮り（roster chrome run）だけの軽い割り当て。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
     .option('--ask <id>', 'サービスの道の間: 判じを待つ頼み（roster heavy asks の id）を名指して割り当てる（置けたら、頼みは列から外れる。書かなくても、その Key の判じを待つ頼みが 1 つだけなら命令が名指す）')
     .option('--no-ask', 'サービスの道の間: 頼みを名指さずに置く（列の頼みと別の中身の割り当てを、同じ Key に置く時。頼みは列に残る）')
-    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }) => {
+    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, pair?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }) => {
       const r = await heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;

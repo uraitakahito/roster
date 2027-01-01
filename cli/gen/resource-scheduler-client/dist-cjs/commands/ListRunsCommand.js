@@ -31,6 +31,9 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       permit: Number("long"),
  * //       permitFrom: new Date("TIMESTAMP"),
  * //       light: true || false, // required
+ * //       shaped: true || false, // required
+ * //       cap: Number("int"),
+ * //       loadMax: Number("double"),
  * //       worktree: "STRING_VALUE", // required
  * //       realWorktree: "STRING_VALUE", // required
  * //       repo: "STRING_VALUE",

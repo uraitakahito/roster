@@ -7,6 +7,7 @@ import { CHROME_RECORD, chromeExpire, EXPIRE_LOG, chromeList, chromeRun, chromeS
 import type { Context } from '../src/context.ts';
 import { heavyPermit } from '../src/commands/heavy.ts';
 import { MIRROR_OUTBOX, type MirrorEntry } from '../src/heavy-outbox.ts';
+import { LIGHT_RUN_SECONDS } from '../src/heavy.ts';
 import { writePath } from '../src/heavy-path.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { world } from './helpers.ts';
@@ -666,6 +667,18 @@ describe('サービスの道の撮り（BeginShot。AI-130 の段 9b）', () => 
     expect(w.shots()).toHaveLength(3);
     expect(new Set(w.shots().map(s => s.body?.id)).size).toBe(1);
     expect(w.rows()[0]).toMatchObject({ type: 'start', mode: 'permit', slot: '2026-12-27T11:50:00Z', light: true });
+  });
+
+  test('名指しの割り当ての内の撮りも、軽い撮りの止め（1 回 5 分・load の見張り）をかけて流す（local-91 の C の review-13 の 1）', async () => {
+    const pair = { ...permit, light: false, pair: true };
+    const w = service(s => go(s, { mode: 'permit', light: true, permit: 3, permitFrom: '2026-12-27T11:50:00Z' }, pair));
+    const limits: number[] = [];
+    const ops = { ...fakeOps(), shot: shot(), runWatched: (_exe: string, _args: string[], timeoutMs: number) => {
+      limits.push(timeoutMs);
+      return Promise.resolve({ status: 0, stdout: '', stderr: '', stuck: [] });
+    } };
+    expect((await chromeRun(w.ctx, ['http://127.0.0.1:8801/'], { bin: '/x/chromium', timeout: 900 }, ops)).status).toBe(0);
+    expect(limits).toEqual([LIGHT_RUN_SECONDS * 1000]);
   });
 
   test('start は、軽い割り当てで流せない訳を添えて頼み、起こせたらすぐ終わりを控える。軽い割り当ての内なら断る', async () => {

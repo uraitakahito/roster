@@ -223,6 +223,12 @@ export interface Lines {
    * @public
    */
   blenderRunSeconds: number | undefined;
+
+  /**
+   * 名指しの割り当ての、重なる間に始めた回の長さの上限（分）。無ければ 10（0.6.0 で足した欄。前の版の呼ぶ側の組には無い）。
+   * @public
+   */
+  pairRunMinutes?: number | undefined;
 }
 
 /**
@@ -324,6 +330,12 @@ export interface Permit {
    * @public
    */
   light: boolean | undefined;
+
+  /**
+   * 名指しの割り当て（環境の受け持ちが、重なる間は軽い形で流す条件で重ねてよいと名指した割り当て。0.6.0）。
+   * @public
+   */
+  pair: boolean | undefined;
 
   /**
    * 素で打つ印。
@@ -577,6 +589,13 @@ export interface BeginRunInput {
   lightProblem?: string | undefined;
 
   /**
+   * host が軽い形かを読んだか（読んで `lightProblem` が無ければ、軽い形の回。名指しの割り当てが重なる間は、
+   * 読んでいない回を流さない。0.6.0）。
+   * @public
+   */
+  lightRead?: boolean | undefined;
+
+  /**
    * 軽い cargo の出力先。
    * @public
    */
@@ -667,6 +686,24 @@ export interface Run {
    * @public
    */
   light: boolean | undefined;
+
+  /**
+   * 軽い形で流した回（host が形を読み、軽い形だった。0.6.0）。
+   * @public
+   */
+  shaped: boolean | undefined;
+
+  /**
+   * 始める時に決めた、この回の長さの上限（秒。名指しの割り当ての回。無ければ既定の上限）。
+   * @public
+   */
+  cap?: number | undefined;
+
+  /**
+   * 流れている間の 1 分の load の最大（始まりと心拍で読んだ物。0.6.0）。
+   * @public
+   */
+  loadMax?: number | undefined;
 
   worktree: string | undefined;
   /**
@@ -1912,6 +1949,13 @@ export interface PlacePermitInput {
    */
   light?: boolean | undefined;
 
+  /**
+   * 名指しの割り当て（0.6.0）。重なる間は、内の回を軽い形で流す条件で、ほかの重ねてよい割り当て 1 つと重ねてよい。
+   * 種が要り、種は cargo・vitest・playwright・shot だけ。`light`・`raw`・`holdsPushes` と並べない。
+   * @public
+   */
+  pair?: boolean | undefined;
+
   raw?: boolean | undefined;
   holdsPushes?: boolean | undefined;
   kinds?: Kind[] | undefined;
@@ -1980,7 +2024,7 @@ export interface PlacePermitOutput {
   holding: Permit[] | undefined;
 
   /**
-   * 同じ長さの割り当てが入る、いちばん早い始まり（`busy` の時）。
+   * 同じ長さの割り当てが入る、いちばん早い始まり（`busy` の時）。`running` の時は、相手の回の上限の終わり。
    * @public
    */
   free?: Date | undefined;

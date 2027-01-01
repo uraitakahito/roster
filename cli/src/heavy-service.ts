@@ -92,6 +92,7 @@ export function permitOf(p: ResourceScheduler.Permit): Permit {
     key: p.key,
     what: p.what,
     ...(p.light === true ? { light: true as const } : {}),
+    ...(p.pair === true ? { pair: true as const } : {}),
     ...(p.kinds === undefined || p.kinds.length === 0 ? {} : { kinds: [...p.kinds] as NonNullable<Permit['kinds']> }),
     ...(p.runs === undefined ? {} : { runs: p.runs }),
     ...(p.per30 === undefined ? {} : { per30: p.per30 }),
@@ -204,6 +205,7 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
         minutes: ask.minutes,
         ...(ask.start === undefined ? {} : { start: new Date(ask.start) }),
         ...(ask.light === true ? { light: true } : {}),
+        ...(ask.pair === true ? { pair: true } : {}),
         ...(ask.raw === true ? { raw: true } : {}),
         ...(ask.holdsPushes === true ? { holdsPushes: true } : {}),
         ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }),
@@ -222,6 +224,8 @@ export function serviceRecords(dir: string, url: string, host: HostRecords, deps
         result = { kind: 'given', permit: placed, bad: [] };
       }
       else if (out.outcome === 'busy' && out.free !== undefined) result = { kind: 'busy', holding, free: stamp(out.free), bad: [] };
+      // 重なる名指しの割り当てで軽い形の外の回が流れている（local-91 の C）: 待たせる形は順番待ちと同じで、free はその回の上限の終わり。
+      else if (out.outcome === 'running' && out.free !== undefined) result = { kind: 'busy', holding, free: stamp(out.free), running: true, bad: [] };
       else if (out.outcome === 'load' && load1 !== undefined) result = { kind: 'load', holding, load: load1, bad: [] };
       else throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}）を読めません。割り当てが置かれたかは roster heavy list で確かめてください`);
       return result;

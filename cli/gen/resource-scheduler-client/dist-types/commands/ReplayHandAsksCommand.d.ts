@@ -62,6 +62,7 @@ declare const ReplayHandAsksCommand_base: {
  *     maxRuns: Number("int"), // required
  *     per30Minutes: Number("int"), // required
  *     blenderRunSeconds: Number("int"), // required
+ *     pairRunMinutes: Number("int"),
  *   },
  * };
  * const command = new ReplayHandAsksCommand(input);

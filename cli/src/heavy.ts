@@ -101,6 +101,11 @@ export interface Permit {
    * 印を付けるのは DevOps Engineer メンバーで、`heavy permit --light` で付ける。
    */
   light?: true
+  /**
+   * 名指しの割り当ての印（local-91 の C）。DevOps Engineer メンバーが「重なる間の回は軽い形で流す」条件で名指した割り当てで、軽い割り当てか別の名指しの割り当て
+   * 1 つと重ねてよい。重なる間の回は軽い形だけ・1 回 PAIR_RUN_MINUTES 分まで。種の欄が要り、種は LIGHT_KINDS だけ。`heavy permit --pair` で付ける。
+   */
+  pair?: true
   /** 枠の内として流してよい種（t-mjns 段 2。無ければ種を問わない）。外の種は、枠が無いものとして短い物の線で判じる。 */
   kinds?: (typeof PERMIT_KINDS)[number][]
   /** 枠の内の全部の回の上限（打ち直し・落ちた回・名指しの回を含む。撮りは数えない）。 */
@@ -134,6 +139,13 @@ export const RAW_MARK = ' | 素で打つ';
  * 重い割り当てとして重ねない（締まる側。plan-1 の 2 章 1）。
  */
 export const LIGHT_MARK = ' | 軽い';
+/** 名指しの割り当ての印の字（local-91 の C）。軽い割り当ての印と同じ所に置く。前の版は印を「何を」の続きに読み、重い割り当てとして重ねない（締まる側）。 */
+export const PAIR_MARK = ' | 名指し';
+/** 名指しの割り当てが重なる間に始めた回の長さの上限（分）。resource-scheduler の線の組の pairRunMinutes と同じ値。 */
+export const PAIR_RUN_MINUTES = 10;
+
+/** 重ねてよい割り当てか（軽い割り当てか名指しの割り当て。local-91 の C）。 */
+export const joinable = (p: Permit): boolean => p.light === true || p.pair === true;
 
 /**
  * 種と回数の欄（`kind=cargo,vitest runs=15 per30=8`。書いた物だけ）。無ければ空。
@@ -150,7 +162,7 @@ export function limitsText(p: Pick<Permit, 'kinds' | 'runs' | 'per30'>): string 
 }
 
 /** 許しを記録の 1 行にする。 */
-export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.light === true ? LIGHT_MARK : ''}${limitsText(p) === '' ? '' : ` | ${limitsText(p)}`}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
+export const permitRow = (p: Permit): string => `- ${p.from} 〜 ${p.until} | ${p.project} | ${p.key} | ${p.what}${p.light === true ? LIGHT_MARK : p.pair === true ? PAIR_MARK : ''}${limitsText(p) === '' ? '' : ` | ${limitsText(p)}`}${p.raw === true ? RAW_MARK : ''}${p.holdsPushes === true ? HOLDS_PUSHES_MARK : ''}`;
 
 /** 欄の段の頭（「何を」の後ろの段がこれで始まれば欄と読む）。 */
 const LIMIT_HEAD = /^(kind|runs|per30)=/;
@@ -277,12 +289,13 @@ export function readPermits(dir: string): { permits: Permit[], bad: string[] } {
       const limits = tail !== undefined && LIMIT_HEAD.test(tail) ? readLimits(tail) : {};
       const head = (tail !== undefined && LIMIT_HEAD.test(tail) ? body.slice(0, cut) : body).trimEnd();
       const light = head.endsWith(LIGHT_MARK);
-      // 軽い印は、種の欄が在り、種が全て LIGHT_KINDS で、素で打つ印・push を待たせる印と並ばない時だけ読む（ほかは読めない行。緩む側に倒さない）。
-      const lightOk = !light || (limits?.kinds !== undefined && limits.kinds.every(k => (LIGHT_KINDS as readonly string[]).includes(k)) && !raw && !marked);
+      const pair = !light && head.endsWith(PAIR_MARK);
+      // 軽い印・名指しの印は、種の欄が在り、種が全て LIGHT_KINDS で、素で打つ印・push を待たせる印と並ばない時だけ読む（ほかは読めない行。緩む側に倒さない）。
+      const lightOk = !(light || pair) || (limits?.kinds !== undefined && limits.kinds.every(k => (LIGHT_KINDS as readonly string[]).includes(k)) && !raw && !marked);
       if (limits === undefined || !lightOk) bad.push(line);
       else {
-        const what = (light ? head.slice(0, -LIGHT_MARK.length) : head).trim();
-        permits.push({ from, until, project: project.trim(), key: key.trim(), what, ...(light ? { light: true as const } : {}), ...limits, ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
+        const what = (light ? head.slice(0, -LIGHT_MARK.length) : pair ? head.slice(0, -PAIR_MARK.length) : head).trim();
+        permits.push({ from, until, project: project.trim(), key: key.trim(), what, ...(light ? { light: true as const } : {}), ...(pair ? { pair: true as const } : {}), ...limits, ...(raw ? { raw: true as const } : {}), ...(marked ? { holdsPushes: true as const } : {}) });
       }
     }
   }
@@ -370,9 +383,14 @@ export function withDirLock<T>(dir: string, name: string, what: string, run: () 
 }
 
 /** slot（軽い割り当て）と今重なっている相手: 別の Key の、始まって空いていない軽い割り当て（いつまでを過ぎても内の回が流れている物も。無ければ undefined。slot が軽くなければいつも undefined）。 */
-export const lightPartner = (permits: Permit[], slot: Permit, now: Date, held?: Held): Permit | undefined => slot.light !== true
+export const lightPartner = (permits: Permit[], slot: Permit, now: Date, held?: Held): Permit | undefined => !joinable(slot)
   ? undefined
-  : permits.find(p => p.light === true && p.key !== slot.key && permitStarted(p, now) && permitBusy(p, now, held));
+  : permits.find(p => joinable(p) && p.key !== slot.key && permitStarted(p, now) && permitBusy(p, now, held));
+
+/** 名指しの割り当て slot の後に重なる相手: 別の Key の、まだ始まっていない重ねてよい割り当てのうち、いちばん早く始まる物（local-91 の C。resource-scheduler の next_partner と同じ）。 */
+export const nextPartner = (permits: Permit[], slot: Permit, now: Date): Permit | undefined => permits
+  .filter(p => joinable(p) && p.key !== slot.key && Date.parse(p.from) > now.getTime())
+  .sort((a, b) => Date.parse(a.from) - Date.parse(b.from))[0];
 
 /** slot が、相手より後から始まった枠か（重なる間に load が LIGHT_STOP_LOAD を越えたら、後の枠の回が止める。始まりの秒は重ならないので 1 つに決まる）。 */
 export const startsLater = (slot: Permit, partner: Permit): boolean => Date.parse(slot.from) > Date.parse(partner.from);
@@ -391,7 +409,7 @@ export function lightStop(permits: Permit[], slot: Permit, now: Date, load: () =
 
 /** 始まった軽い割り当てが 2 つ重なっていれば、重なりが終わる時刻（早い方の空く時刻。秒に切り上げる）。重なっていなければ undefined（重なる間は割り当ての外の短い物を流さない）。 */
 export function lightPairUntil(permits: Permit[], now: Date, held?: Held): string | undefined {
-  const live = permits.filter(p => p.light === true && permitStarted(p, now) && permitBusy(p, now, held));
+  const live = permits.filter(p => joinable(p) && permitStarted(p, now) && permitBusy(p, now, held));
   if (live.length < LIGHT_MAX) return undefined;
   const first = Math.min(...live.map(p => permitEnd(p, held)));
   return stamp(new Date(Math.ceil(first / 1000) * 1000));
@@ -406,7 +424,7 @@ const overlapping = (permits: Permit[], start: number, length: number, held?: He
  * 重なる割り当ても 3 つ目に数える、締まる側）で、それが軽い割り当てで、別の Key で、始まりの秒が違う（後から始まった割り当てを 1 つに決めるため。review-3 の 2）。
  */
 export const joinsLight = (holding: Permit[], key: string, start: number, kinds?: Permit['kinds']): boolean => holding.length === LIGHT_MAX - 1
-  && holding.every(p => p.light === true && p.key !== key && Date.parse(p.from) !== start && !chromeClash(p.kinds, kinds));
+  && holding.every(p => joinable(p) && p.key !== key && Date.parse(p.from) !== start && !chromeClash(p.kinds, kinds));
 
 /**
  * 撮りだけの割り当て（種 shot）と playwright の割り当ての組か（local-91 の B-2。共通の DevOps の D5）。どちらも Chrome を起こし、GPU は load に出ないので重ねない。
@@ -428,7 +446,7 @@ function nextFree(permits: Permit[], start: number, length: number, light?: { ke
     return holding.length === 0 || (light !== undefined && joinsLight(holding, light.key, t, light.kinds));
   };
   const ends = permits.map(p => Math.ceil(permitEnd(p, held) / 1000) * 1000);
-  const after = light === undefined ? [] : permits.filter(p => p.light === true).map(p => Math.ceil(Date.parse(p.from) / 1000) * 1000 + 1000);
+  const after = light === undefined ? [] : permits.filter(joinable).map(p => Math.ceil(Date.parse(p.from) / 1000) * 1000 + 1000);
   const candidates = [...new Set([...ends, ...after])].filter(t => t > start).sort((a, b) => a - b);
   return candidates.find(fits) ?? start;
 }
@@ -437,7 +455,7 @@ function nextFree(permits: Permit[], start: number, length: number, light?: { ke
  * 割り当てを頼んだ結果。given は書いた割り当て、busy は時刻の重なる割り当てが在って書かなかった（holding がその行、free は同じ長さの割り当てが入る、いちばん早い始まり）、
  * load は軽い割り当てを重ねてよい形だが、鍵の中で読んだ load が LIGHT_LOAD 以上で書かなかった（local-5。時刻の重なりとは別の答え）。
  */
-export type PermitResult = ({ kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string } | { kind: 'load', holding: Permit[], load: number }) & {
+export type PermitResult = ({ kind: 'given', permit: Permit } | { kind: 'busy', holding: Permit[], free: string, running?: true } | { kind: 'load', holding: Permit[], load: number }) & {
   /** 飛ばして読んだ読めない行（記録に残す。local-35）。 */
   bad: string[]
 };
@@ -449,7 +467,7 @@ export type PermitResult = ({ kind: 'given', permit: Permit } | { kind: 'busy', 
  * 読めない行は飛ばして読み（空きは読めた行だけで見る）、書く時も記録に残して、bad で返す（local-35。前は読めない行が在る間は書かずに止まり、
  * 直されるまで DevOps Engineer メンバーが割り当てを書けなかった。push の待ちの local-32 にそろえる）。
  */
-export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0, held?: Held): PermitResult {
+export function givePermit(dir: string, ask: { project: string, key: string, what: string, minutes: number, start?: number, holdsPushes?: boolean, raw?: boolean, light?: boolean, pair?: boolean } & Pick<Permit, 'kinds' | 'runs' | 'per30'>, now: () => Date, waitMs = LOCK_WAIT_MS, load: () => number = () => 0, held?: Held): PermitResult {
   return withPermitsLock(dir, () => {
     refuseOnServicePath(dir, '割り当て');
     const { permits, bad } = readPermits(dir);
@@ -464,7 +482,7 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     // 過ぎた行は消すが、内の回が流れていて空いていない行は残す（その間は、重なる割り当てを置かせない。AI-130 の段 7）。
     const live = permits.filter(p => permitBusy(p, at, held));
     const holding = overlapping(live, start, length, held);
-    const light = ask.light === true ? { key: ask.key, ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }) } : undefined;
+    const light = ask.light === true || ask.pair === true ? { key: ask.key, ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }) } : undefined;
     if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start, ask.kinds))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light, held))), bad };
     // 重ねる 2 つ目の枠は、鍵の中で読んだ load が LIGHT_LOAD 未満の時だけ書く（共通の DevOps の線 (3)。表示用の読みでは遅い。review-3 の 2）。
     if (holding.length > 0) {
@@ -472,7 +490,7 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
       if (now1 >= LIGHT_LOAD) return { kind: 'load', holding, load: now1, bad };
     }
     const limits = { ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }), ...(ask.runs === undefined ? {} : { runs: ask.runs }), ...(ask.per30 === undefined ? {} : { per30: ask.per30 }) };
-    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.light === true ? { light: true as const } : {}), ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
+    const permit: Permit = { from: stamp(new Date(start)), until: stamp(new Date(start + length)), project: ask.project, key: ask.key, what: ask.what, ...(ask.light === true ? { light: true as const } : {}), ...(ask.pair === true ? { pair: true as const } : {}), ...limits, ...(ask.raw === true ? { raw: true as const } : {}), ...(ask.holdsPushes === true ? { holdsPushes: true as const } : {}) };
     writePermits(dir, [...live, permit].sort((a, b) => Date.parse(a.from) - Date.parse(b.from)), bad);
     // 書いた割り当ての写しを、サービスへ送る物に控える（鍵の中なので、控えの順は書いた順。AI-130 の段 6）。
     queueMirror(dir, { permits: [permitCopy(permit)] });

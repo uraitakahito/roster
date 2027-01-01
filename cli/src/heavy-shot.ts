@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
-import { type Held, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
-import { heldUntil } from './heavy-hold.ts';
+import { type Held, joinable, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
+import { heldUntil, unshapedIn } from './heavy-hold.ts';
 import { goneRuns, type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
@@ -120,10 +120,11 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
     const slot = permits.find(p => p.key === key && permitStarted(p, now) && permitOpen(p, now));
     // 軽い割り当ての内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
     // 2 つの枠を通じて Chrome は同時に 1 つ、重なる間は起こす前に load LIGHT_LOAD 未満（どちらも待つ）。
-    if (slot?.light === true) {
+    // 名指しの割り当ての内の撮りも、軽い割り当ての内の撮りと同じに縛る（resource-scheduler の decide_shot と同じ。local-91 の C）。
+    if (slot?.light === true || slot?.pair === true) {
       if (what === 'roster chrome start') {
         return { rows: [], answer: { refuse: [
-          `軽い割り当て（${slot.from} から）の内では roster chrome start を起こしません（${START_IN_LIGHT}）`,
+          `${slot.light === true ? '軽い' : '名指しの'}割り当て（${slot.from} から）の内では roster chrome start を起こしません（${START_IN_LIGHT}）`,
           'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）割り当てを roster ask devops --heavy で頼んでください',
         ] } };
       }
@@ -143,7 +144,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       }
     }
     // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての内の撮りも起こさずに待つ（heavy run と同じ。軽い割り当てどうしは除く）。
-    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && !(slot.light === true && p.light === true));
+    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && (!(joinable(slot) && joinable(p)) || unshapedIn(runs, p, now, procs)));
     if (before.length > 0) return { rows: [], answer: { wait: `  前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）: ${before.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}` } };
     const refusal = ((): string[] | undefined => {
       if (slot !== undefined && load >= LOAD_LIMIT) {
@@ -190,7 +191,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       load: Number(load.toFixed(2)),
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
-      ...(slot?.light === true ? { light: true as const } : {}),
+      // 名指しの割り当ての内の撮りは、重なるかに依らず軽い撮りと記す（resource-scheduler の review-11 の 2）。
+      ...(slot?.light === true || slot?.pair === true ? { light: true as const } : {}),
       ...gpu,
     };
     return { rows: [start], answer: { slot } };
@@ -326,7 +328,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   }
   if ('wait' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', `  ${SHOT_WAIT_MS / 60_000} 分待っても空きませんでした:`, answer.wait, `  空いてから打ち直してください`].join('\n'));
   if ('refuse' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', ...answer.refuse.map(l => `  ${l}`)].join('\n'));
-  return { id, dir, began: Date.now(), ...(answer.slot?.light === true ? { light: answer.slot } : {}) };
+  // 名指しの割り当ての内の撮りも、軽い撮りの止め（1 回の長さ・load の止め）をかける（始めの行の light と揃える。review-13 の 1）。
+  return { id, dir, began: Date.now(), ...(answer.slot?.light === true || answer.slot?.pair === true ? { light: answer.slot } : {}) };
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */

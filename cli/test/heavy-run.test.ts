@@ -7,10 +7,11 @@ import { describe, expect, test } from 'vitest';
 import { heavyPermit, heavyRuns } from '../src/commands/heavy.ts';
 import { BUSY_RECHECK_MS, BUSY_WAIT_MS, heavyRun, type HeavyRunDeps, REFUSED_HEAD, RUN_BUSY, RUN_NO_PERMIT, RUN_REFUSED, RUN_SPENT, splitAssigns } from '../src/commands/heavy-run.ts';
 import { realLightFs } from '../src/heavy-light.ts';
+import { STOP_GRACE_SECONDS } from '../src/heavy-hold.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
-import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
+import { givePermit, HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PAIR_RUN_MINUTES, PERMITS_FILE, permitsDir, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
 import { fingerprint, keptRuns, lastLength, lengthOf, peekRuns, readRuns, type RunEnd, RUNS_FILE, RUNS_LOCK, type RunStart, snapProcs, type StuckProc } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
@@ -854,6 +855,67 @@ describe('前の割り当てが、いつまでを過ぎても空いていない�
     expect(await heavyRun(other, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_NO_PERMIT);
     expect(f.lines.join('\n')).not.toContain('前の割り当てが');
     expect(clock.now.getTime()).toBe(Date.parse(NOW));
+  });
+});
+
+describe('名指しの割り当ての内の回（local-91 の C）', () => {
+  // 手の道の命令は名指しを断るので、記録の口（サービスの道の写しと同じ行）で置く。
+  const pairPermit = (ctx: Context, key: string, start?: string) => givePermit(permitsDir(ctx), { project: 'ai', key, what: 'cargo test 2 回', minutes: 30, kinds: ['cargo'], pair: true, ...(start === undefined ? {} : { start: Date.parse(start) }) }, ctx.now, undefined, () => 3);
+  const MINE = `${new Date(Date.parse(NOW) + 1000).toISOString().slice(0, 19)}Z`;
+  function groupFake(worktree: string, over: Parameters<typeof fake>[1] = {}) {
+    const limits: number[] = [];
+    const f = fake(worktree, {
+      lightFs: realLightFs({ CARGO_HOME: join(dirname(worktree), 'cargo-home') }),
+      runGroup: (_argv, _env, control) => {
+        limits.push(control.limitMs);
+        return Promise.resolve({ status: 0, signal: null, stuck: [] });
+      },
+      ...over,
+    });
+    return { ...f, limits };
+  }
+  const starts = (base: string): RunStart[] => readRuns(base).starts;
+
+  test('軽い割り当てと重なる間は軽い形だけを流し、1 回 10 分（止まりきる猶予を足した上限を始めの行に残す）', async () => {
+    const { ctx, base, worktree } = setup();
+    await permit(ctx, 't-y', { light: true, kind: ['cargo'] });
+    pairPermit(ctx, 't-x7k2', MINE);
+    clock.now = new Date(Date.parse(NOW) + 2000);
+    const f = groupFake(worktree);
+    expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(RUN_SPENT);
+    expect(f.lines.join('\n')).toContain('名指しの割り当てで、重なる相手の割り当てが始まっている間は軽い形だけ');
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
+    expect(f.limits).toEqual([PAIR_RUN_MINUTES * 60 * 1000]);
+    expect(starts(base)[0]).toMatchObject({ mode: 'permit', slot: MINE, shaped: true, cap: PAIR_RUN_MINUTES * 60 + STOP_GRACE_SECONDS });
+    expect(starts(base)[0]?.light).toBeUndefined();
+  });
+
+  test('重ならない間は軽い形の外も流せ、後に重なる相手の始まりまでに上限を切る。1 分に満たなければ 76 で断る', async () => {
+    const { ctx, base, worktree } = setup();
+    pairPermit(ctx, 't-x7k2');
+    const later = `${new Date(Date.parse(NOW) + 10 * 60_000).toISOString().slice(0, 19)}Z`;
+    await permit(ctx, 't-y', { light: true, kind: ['cargo'], start: later });
+    const f = groupFake(worktree);
+    expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(0);
+    expect(starts(base)[0]).toMatchObject({ cap: 600 - STOP_GRACE_SECONDS });
+    expect(starts(base)[0]?.shaped).toBeUndefined();
+    expect(f.limits).toEqual([(600 - 2 * STOP_GRACE_SECONDS) * 1000]);
+    clock.now = new Date(Date.parse(later) - (60 + STOP_GRACE_SECONDS - 1) * 1000);
+    expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(RUN_SPENT);
+    expect(f.lines.join('\n')).toContain('1 分の内に始まります');
+    // 軽い形の回は、相手の始まりで切らない（重なってからも流せる形）。
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
+    expect(starts(base).at(-1)?.cap).toBeUndefined();
+  });
+
+  test('相手の無い名指しの割り当ては、名指しの無い割り当てと同じに流す（上限を決めず group でも起こさない）', async () => {
+    const { ctx, base, worktree } = setup();
+    pairPermit(ctx, 't-x7k2');
+    const f = groupFake(worktree);
+    expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(0);
+    expect(f.limits).toEqual([]);
+    expect(f.ran).toHaveLength(1);
+    expect(starts(base)[0]?.cap).toBeUndefined();
   });
 });
 

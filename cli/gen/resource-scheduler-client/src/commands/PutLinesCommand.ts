@@ -50,6 +50,7 @@ export interface PutLinesCommandOutput extends PutLinesOutput, __MetadataBearer 
  *     maxRuns: Number("int"), // required
  *     per30Minutes: Number("int"), // required
  *     blenderRunSeconds: Number("int"), // required
+ *     pairRunMinutes: Number("int"),
  *   },
  *   by: "STRING_VALUE", // required
  * };
@@ -73,6 +74,7 @@ export interface PutLinesCommandOutput extends PutLinesOutput, __MetadataBearer 
  * //     maxRuns: Number("int"), // required
  * //     per30Minutes: Number("int"), // required
  * //     blenderRunSeconds: Number("int"), // required
+ * //     pairRunMinutes: Number("int"),
  * //   },
  * // };
  *

@@ -233,6 +233,14 @@ exports.RefusalReason = {
      */
     NOT_SHORT: "notShort",
     /**
+     * 名指しの割り当てが重なる間は、軽い形の外を流さない（`problem`。0.6.0）。
+     */
+    PAIR_SHAPE: "pairShape",
+    /**
+     * 名指しの割り当てで軽い形の外の回を始めるには、後に重なる相手（`partner`）の始まり（`until`）まで 1 分も無い（0.6.0）。
+     */
+    PAIR_SOON: "pairSoon",
+    /**
      * 30 分の回数を使い切った（`window`・`limit`・`next`・`inPermit`）。
      */
     PER30_SPENT: "per30Spent",
@@ -364,4 +372,9 @@ exports.PlaceOutcome = {
      * 置いた。
      */
     PLACED: "placed",
+    /**
+     * 重ねてよい形だが、相手の名指しの割り当てで軽い形の外の回が流れていて、その上限の終わり（`free`）が始まりより後なので、
+     * 置いていない（0.6.0）。
+     */
+    RUNNING: "running",
 };

@@ -77,6 +77,7 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  *     maxRuns: Number("int"), // required
  *     per30Minutes: Number("int"), // required
  *     blenderRunSeconds: Number("int"), // required
+ *     pairRunMinutes: Number("int"),
  *   },
  *   by: "STRING_VALUE", // required
  * };
@@ -95,6 +96,9 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  * //     permit: Number("long"),
  * //     permitFrom: new Date("TIMESTAMP"),
  * //     light: true || false, // required
+ * //     shaped: true || false, // required
+ * //     cap: Number("int"),
+ * //     loadMax: Number("double"),
  * //     worktree: "STRING_VALUE", // required
  * //     realWorktree: "STRING_VALUE", // required
  * //     repo: "STRING_VALUE",
@@ -126,6 +130,7 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  * //     from: new Date("TIMESTAMP"), // required
  * //     until: new Date("TIMESTAMP"), // required
  * //     light: true || false, // required
+ * //     pair: true || false, // required
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // Kinds // required
@@ -137,7 +142,7 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  * //   },
  * //   refusal: { // Refusal
  * //     code: "busy" || "spent" || "noPermit", // required
- * //     reason: "lightShape" || "lightClash" || "runsSpent" || "busyKind" || "per30Spent" || "lightLoad" || "loadLimit" || "lightPair" || "heldOver" || "notShort", // required
+ * //     reason: "lightShape" || "lightClash" || "runsSpent" || "busyKind" || "per30Spent" || "lightLoad" || "loadLimit" || "lightPair" || "heldOver" || "notShort" || "pairShape" || "pairSoon", // required
  * //     wait: true || false, // required
  * //     offKind: {
  * //       id: Number("long"), // required
@@ -147,6 +152,7 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  * //       from: new Date("TIMESTAMP"), // required
  * //       until: new Date("TIMESTAMP"), // required
  * //       light: true || false, // required
+ * //       pair: true || false, // required
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
@@ -168,6 +174,9 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  * //       permit: Number("long"),
  * //       permitFrom: new Date("TIMESTAMP"),
  * //       light: true || false, // required
+ * //       shaped: true || false, // required
+ * //       cap: Number("int"),
+ * //       loadMax: Number("double"),
  * //       worktree: "STRING_VALUE", // required
  * //       realWorktree: "STRING_VALUE", // required
  * //       repo: "STRING_VALUE",
@@ -211,6 +220,7 @@ export interface BeginShotCommandOutput extends BeginShotOutput, __MetadataBeare
  * //       from: new Date("TIMESTAMP"), // required
  * //       until: new Date("TIMESTAMP"), // required
  * //       light: true || false, // required
+ * //       pair: true || false, // required
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required

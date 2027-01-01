@@ -3,7 +3,7 @@
 // DevOps Engineer メンバーの命令（roster heavy permit・list）の出力に出す。値と境は resource-scheduler の芯（crates/core/src/run.rs の cap_secs・held_until・over_cap）と同じ。
 // 割り当ての判じ（heavy.ts）は記録（heavy-runs.ts）を知らないので、ここで記録から「空けない時刻を答える口」（Held）を作って渡す。
 import { BLENDER_RUN_SECONDS } from './heavy-blender.ts';
-import { type Held, LIGHT_RUN_SECONDS, LOCK_WAIT_MS, MAX_MINUTES, type Permit, permitOpen } from './heavy.ts';
+import { type Held, LIGHT_RUN_SECONDS, LOCK_WAIT_MS, MAX_MINUTES, nextPartner, PAIR_RUN_MINUTES, type Permit, permitOpen } from './heavy.ts';
 import { running, type RunProcs, type Runs, type RunStart } from './heavy-runs.ts';
 import type { ProcRow } from './mail.ts';
 import { cargoRuns, compilingUnder } from './push-wait.ts';
@@ -12,16 +12,41 @@ import { recordsOf } from './heavy-records.ts';
 /** 長さで止める回（軽い割り当ての内の回・Blender の回）が止まりきるまでの猶予（秒。SIGTERM の後の待ちと SIGKILL の後の待ちの和。芯の STOP_GRACE_SECS と同じ）。 */
 export const STOP_GRACE_SECONDS = 15;
 
+/**
+ * 名指しの割り当て slot の内の回の長さの上限（秒。resource-scheduler の pair_cap と同じ）: 重なる間に始めた回は PAIR_RUN_MINUTES 分＋止まりきる猶予、重ならない時の
+ * 軽い形の外の回は後に重なる相手の始まりまで（1 分に満たなければ soon で断る）。既定のまま（軽い割り当て・重い割り当て・軽い形の回・相手が無いか遠い）なら undefined。
+ */
+export function pairCap(permits: Permit[], slot: Permit, now: Date, paired: boolean, shaped: boolean): { cap?: number, soon?: Permit } {
+  if (slot.pair !== true) return {};
+  if (paired) return { cap: PAIR_RUN_MINUTES * 60 + STOP_GRACE_SECONDS };
+  if (shaped) return {};
+  const next = nextPartner(permits, slot, now);
+  if (next === undefined) return {};
+  // 止まりきる猶予を引いた時刻までに止める（相手の始まりには回が残らない。resource-scheduler の review-11 の 3）。
+  const left = Math.floor(Date.parse(next.from) / 1000) - Math.floor(now.getTime() / 1000) - STOP_GRACE_SECONDS;
+  if (left < 60) return { soon: next };
+  return left < MAX_MINUTES * 60 ? { cap: left } : {};
+}
+
+/**
+ * 割り当て p の内で、軽い形の外の回（軽い割り当ての回でも、形の読めた回でもない物）が流れているか（local-91 の C）。前の割り当てがいつまでを過ぎて
+ * 空けていない間、重ねてよいどうしでも待たせるのに使う（resource-scheduler の held_over_before と同じ。review-11 の 1）。
+ */
+export const unshapedIn = (runs: Runs, p: Permit, now: Date, procs: HoldProcs): boolean => runs.starts
+  .some(s => s.key === p.key && s.slot === p.from && s.light !== true && s.shaped !== true && running(s, runs, now, procs));
+
 /** 記録の cargo run を、始まりからこの長さの内は組んでいると読む（ms。組み始める前の、依存の読み・build の folder の鍵の待ち）。 */
 export const IDLE_GRACE_MS = 30_000;
 
-/** 種ごとの 1 回の上限（秒）: 軽い割り当ての内の回は 5 分、Blender の回は 10 分（どちらも止まりきる猶予を足す）、ほかは 60 分。 */
-export const capSeconds = (s: Pick<RunStart, 'kind' | 'light'>): number => s.light === true
-  ? LIGHT_RUN_SECONDS + STOP_GRACE_SECONDS
-  : s.kind === 'blender' ? BLENDER_RUN_SECONDS + STOP_GRACE_SECONDS : MAX_MINUTES * 60;
+/** 種ごとの 1 回の上限（秒）: 始める時に決めた上限（名指しの割り当ての内の回。local-91 の C）が在ればそれ、軽い割り当ての内の回は 5 分、Blender の回は 10 分（どちらも止まりきる猶予を足す）、ほかは 60 分。 */
+export const capSeconds = (s: Pick<RunStart, 'kind' | 'light' | 'cap'>): number => s.cap !== undefined
+  ? s.cap
+  : s.light === true
+    ? LIGHT_RUN_SECONDS + STOP_GRACE_SECONDS
+    : s.kind === 'blender' ? BLENDER_RUN_SECONDS + STOP_GRACE_SECONDS : MAX_MINUTES * 60;
 
 /** 回が上限に届く時刻（ms）。 */
-export const capAt = (s: Pick<RunStart, 'at' | 'kind' | 'light'>): number => Date.parse(s.at) + capSeconds(s) * 1000;
+export const capAt = (s: Pick<RunStart, 'at' | 'kind' | 'light' | 'cap'>): number => Date.parse(s.at) + capSeconds(s) * 1000;
 
 /**
  * 記録の cargo run が、組み終えて自分の binary を流しているだけか（heavy run で起こしたままの server）。組んでいる間（heavy run の子孫に rustc・build script が居る間）と、
