@@ -327,7 +327,7 @@ describe('assign', () => {
 });
 
 describe('newKey（roster key --title。t-ga44）', () => {
-  test('local-issues に個人の課題を作り、その Key を返す（書いた人は名簿の Key）', async () => {
+  test('local-issues にローカルの課題を作り、その Key を返す（書いた人は名簿の Key）', async () => {
     const w = world();
     expect(await newKey(w.tpm, { title: '作り物の題' })).toEqual({ key: 'local-1', notes: [] });
     expect(w.localIssues.sent).toEqual([{ op: 'CreateIssue', input: { title: '作り物の題', actor: 'tpm' } }]);
@@ -350,8 +350,8 @@ describe('newKey（roster key --title。t-ga44）', () => {
 
   test('題が空・親が local-N の形でなければ、送らずに止まる', async () => {
     const w = world();
-    await expect(newKey(w.tpm, { title: '  ' })).rejects.toThrow(/--title に個人の課題の短い題/);
-    await expect(newKey(w.tpm, { title: '作り物の題', parent: 'EXAMPLE-1' })).rejects.toThrow(/--parent は個人の課題の Key（local-12 の形）/);
+    await expect(newKey(w.tpm, { title: '  ' })).rejects.toThrow(/--title にローカルの課題の短い題/);
+    await expect(newKey(w.tpm, { title: '作り物の題', parent: 'EXAMPLE-1' })).rejects.toThrow(/--parent はローカルの課題の Key（local-12 の形）/);
     expect(w.localIssues.sent).toEqual([]);
   });
 
@@ -380,10 +380,10 @@ describe('newKey（roster key --title。t-ga44）', () => {
   });
 });
 
-describe('個人の課題を振る（roster assign local-N。t-ga44）', () => {
+describe('ローカルの課題を振る（roster assign local-N。t-ga44）', () => {
   test('Key は小文字にそろえ、名簿の課題管理の課題を Key で埋め、写しを置き、記録の先は local', async () => {
     const w = world();
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     const out = await assign(w.tpm, 'LOCAL-1', SE);
     expect(out).toContain('課題の記録: local');
     expect(requireRole(w.tpm, 'local-1')).toMatchObject({ key: 'local-1', issue: 'local-1' });
@@ -397,19 +397,19 @@ describe('個人の課題を振る（roster assign local-N。t-ga44）', () => {
 
   test('--issue を付ければ、そちらを課題管理の課題にする（Key では埋めない）', async () => {
     const w = world({ tracker: 'jira' });
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await assign(w.tpm, 'local-1', { ...SE, issue: 'EXAMPLE-1', noIssueCopy: '試験' });
     expect(requireRole(w.tpm, 'local-1').issue).toBe('EXAMPLE-1');
   });
 
-  test('無い個人の課題は、読めずにメンバーを起こさない（対を持つかが分からないため）', async () => {
+  test('無いローカルの課題は、読めずにメンバーを起こさない（対を持つかが分からないため）', async () => {
     const w = world();
     await expect(assign(w.tpm, 'local-9', SE)).rejects.toThrow(/local-9 を local-issues から読めません（.*404.*対を持つかが分からないので、メンバーは起こしていません/);
     expect(readRole(w.tpm, 'local-9')).toBeUndefined();
   });
 });
 
-describe('roster close と part_of の個人の課題（今動く t- の課題。t-ga44）', () => {
+describe('roster close と part_of のローカルの課題（今動く t- の課題。t-ga44）', () => {
   /** t-x7k2 を振り、【done】の後に【dismiss】した所。 */
   async function dismissed(handover = false) {
     const w = world();
@@ -423,22 +423,22 @@ describe('roster close と part_of の個人の課題（今動く t- の課題�
     return w;
   }
 
-  test('【dismiss】で終えた t- を閉じると、part_of で結んだ済んでいない個人の課題だけを済みにする', async () => {
+  test('【dismiss】で終えた t- を閉じると、part_of で結んだ済んでいないローカルの課題だけを済みにする', async () => {
     const w = await dismissed();
     const out = await close(w.tpm, 't-x7k2');
-    expect(out.at(-1)).toBe('個人の課題を済みにした: local-1（t-x7k2 の分けた一部）');
+    expect(out.at(-1)).toBe('ローカルの課題を済みにした: local-1（t-x7k2 の分けた一部）');
     expect(w.localIssues.issues.map(i => i.status)).toEqual(['done', 'todo', 'done']);
     expect(w.localIssues.sent.filter(s => s.op === 'UpdateIssue')).toEqual([{ op: 'UpdateIssue', input: { key: 'local-1', status: 'done', actor: 'tpm' } }]);
   });
 
   test('交代の【dismiss】では替えない。【dismiss】の前に閉じた時は替えずに 1 行で知らせる', async () => {
     const w = await dismissed(true);
-    expect((await close(w.tpm, 't-x7k2')).some(l => l.includes('個人の課題'))).toBe(false);
+    expect((await close(w.tpm, 't-x7k2')).some(l => l.includes('ローカルの課題'))).toBe(false);
     const before = world();
     await hello(before.tpm, TPM);
     await assign(before.tpm, 't-x7k2', SE);
     before.localIssues.add({ title: '作り物の分けた一部', links: [{ target: 't-x7k2', kind: 'part_of' }] });
-    expect((await close(before.tpm, 't-x7k2')).at(-1)).toBe('個人の課題は済みにしていない: local-1（t-x7k2 の分けた一部。【dismiss】の前に閉じたので、済んだか分からない）。済んだなら roster task status <番号> done');
+    expect((await close(before.tpm, 't-x7k2')).at(-1)).toBe('ローカルの課題は済みにしていない: local-1（t-x7k2 の分けた一部。【dismiss】の前に閉じたので、済んだか分からない）。済んだなら roster task status <番号> done');
     expect(before.localIssues.issues[0]?.status).toBe('todo');
   });
 
@@ -447,7 +447,7 @@ describe('roster close と part_of の個人の課題（今動く t- の課題�
     w.localIssues.down = true;
     const out = await close(w.tpm, 't-x7k2');
     expect(out[0]).toMatch(/^閉じた: /);
-    expect(out.at(-1)).toMatch(/^t-x7k2 に結んだ個人の課題を引けなかった（local-issues（.*）が応えません.*roster task list --linked-to t-x7k2/);
+    expect(out.at(-1)).toMatch(/^t-x7k2 に結んだローカルの課題を引けなかった（local-issues（.*）が応えません.*roster task list --linked-to t-x7k2/);
     expect(readRole(w.tpm, 't-x7k2')).toBeUndefined();
   });
 });

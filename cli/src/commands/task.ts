@@ -201,7 +201,7 @@ function pairRefusal(key: string, counterpart: string, url: string | undefined, 
 }
 
 /**
- * roster の課題（今動く t- の Key）に `part_of`（分けた一部）で結んだ、済んでいない個人の課題の番号（t-ga44 の plan-7 の「6.」）。
+ * roster の課題（今動く t- の Key）に `part_of`（分けた一部）で結んだ、済んでいないローカルの課題の番号（t-ga44 の plan-7 の「6.」）。
  * 引くのは linkedTo で、結びの種類で絞る（別の訳で related に結んだ課題は入れない）。引けなければ訳の字。
  */
 export async function openParts(ctx: Ctx, target: string): Promise<{ keys: string[] } | { error: string }> {
@@ -225,16 +225,16 @@ export async function openParts(ctx: Ctx, target: string): Promise<{ keys: strin
 /** openParts の課題を、全て済みにする（roster close）。出す行を返す（投げない。閉じるのは止めない）。 */
 export async function doneParts(ctx: Ctx, target: string): Promise<string[]> {
   const open = await openParts(ctx, target);
-  if ('error' in open) return [`${target} に結んだ個人の課題を引けなかった（${open.error}）。済みにするなら roster task list --linked-to ${target} で見て roster task status <番号> done`];
+  if ('error' in open) return [`${target} に結んだローカルの課題を引けなかった（${open.error}）。済みにするなら roster task list --linked-to ${target} で見て roster task status <番号> done`];
   const lines: string[] = [];
   for (const key of open.keys) {
     try {
       await call(ctx, 'UpdateIssue', (c, api, o) => c.send(new api.UpdateIssueCommand({ key, status: 'done', actor: actorOf(ctx.env) }), o));
-      lines.push(`個人の課題を済みにした: ${key}（${target} の分けた一部）`);
+      lines.push(`ローカルの課題を済みにした: ${key}（${target} の分けた一部）`);
     }
     catch (e) {
       if (!(e instanceof TpmError)) throw e;
-      lines.push(`個人の課題を済みにできなかった: ${key}（${e.message}）。roster task status ${key} done で打ち直す`);
+      lines.push(`ローカルの課題を済みにできなかった: ${key}（${e.message}）。roster task status ${key} done で打ち直す`);
     }
   }
   return lines;
@@ -616,7 +616,7 @@ export interface PairOptions {
 
 /**
  * 対にする（TPM 側だけ。外を読むので Codex CLI の囲いの中では断る）。
- * - `roster task pair <Key> --to local-N`: 在る課題を対にする（PairIssue。個人の課題が先の時。題を外の題に替え、子はそのまま）。
+ * - `roster task pair <Key> --to local-N`: 在る課題を対にする（PairIssue。ローカルの課題が先の時。題を外の題に替え、子はそのまま）。
  * - `roster task pair --roster`: 名簿の行の課題管理の課題（Jira・GitHub）に、全て対を作る（使い始めの 1 度。今動く共有の課題を画面に載せる）。
  *   部下の TPM メンバーは自分の班の行だけ（inOwnTeam。ほかの班の Key は 1 行で出す）。Director と HUMAN の terminal は、全ての行。
  */
@@ -630,7 +630,7 @@ export async function taskPair(ctx: Context, key: string | undefined, options: P
   }
   if (key === undefined || options.to === undefined) throw new TpmError('roster task pair <Jira・GitHub の Key> --to <local-N> か、roster task pair --roster で打つ');
   const to = options.to.toLowerCase();
-  if (!LOCAL_KEY.test(to)) throw new TpmError(`--to は個人の課題の Key（local-12 の形）にしてください: ${options.to}`);
+  if (!LOCAL_KEY.test(to)) throw new TpmError(`--to はローカルの課題の Key（local-12 の形）にしてください: ${options.to}`);
   const counterpart = await pairKeyOf(ctx, key);
   const head = await notice(ctx);
   const read = readExternal(ctx, counterpart);

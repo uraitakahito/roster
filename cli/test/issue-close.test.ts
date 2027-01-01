@@ -110,19 +110,19 @@ describe('roster issue close（TPM メンバーの打ち直し）', () => {
   });
 });
 
-describe('個人の課題（道具 local。t-ga44）', () => {
-  /** 個人の課題 local-1 を振り、【done】の後に【dismiss】を受けた所。 */
+describe('ローカルの課題（道具 local。t-ga44）', () => {
+  /** ローカルの課題 local-1 を振り、【done】の後に【dismiss】を受けた所。 */
   async function localDismissed(handover = false): Promise<World & { se: ReturnType<World['role']> }> {
     const w = world();
     await hello(w.tpm, TPM);
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await assign(w.tpm, 'local-1', { role: 'software-engineer', title: '計画と実装', brief: BRIEF, wait: 0 });
     await finish(w, 'local-1', 'file:1');
     await dismiss(w.tpm, 'local-1', { handover });
     return { ...w, se: w.role('local-1', 'file:1') };
   }
 
-  test('roster report end は、記録（コメント）を書かずに個人の課題を済みにする', async () => {
+  test('roster report end は、記録（コメント）を書かずにローカルの課題を済みにする', async () => {
     const w = await localDismissed();
     const out = await reportEnd(w.se, { url: OUT, prs: [], removed: [], left: 'なし' });
     expect(out).toContain('課題を閉じた: local-1');
@@ -148,9 +148,9 @@ describe('個人の課題（道具 local。t-ga44）', () => {
     expect(closes(w)).toMatchObject([{ issue: 'local-1', by: 'local-1', ok: false }]);
   });
 
-  test('roster issue close は個人の課題も閉じる（もう済んでいれば替えない）', async () => {
+  test('roster issue close はローカルの課題も閉じる（もう済んでいれば替えない）', async () => {
     const w = world();
-    w.localIssues.add({ title: '作り物の個人の課題', status: 'in_progress' });
+    w.localIssues.add({ title: '作り物のローカルの課題', status: 'in_progress' });
     w.localIssues.add({ title: '作り物の済んだ課題', status: 'done' });
     expect(await issueClose(w.tpm, ['local-1', 'LOCAL-2'])).toEqual(['課題を閉じた: local-1', '課題はもう済んでいた: LOCAL-2（済み。替えていない）']);
     expect(w.localIssues.issues.map(i => i.status)).toEqual(['done', 'done']);

@@ -570,7 +570,7 @@ export const noteRole = (role: RoleRecord): string => isRepoMember(role) && role
   : ROLES[role.role].label;
 
 /**
- * 課題に記録を書く。課題が無い・課題管理を使わない project・記録（コメント）を持たない道具の課題（個人の課題 local-12。t-ga44）なら書かない
+ * 課題に記録を書く。課題が無い・課題管理を使わない project・記録（コメント）を持たない道具の課題（ローカルの課題 local-12。t-ga44）なら書かない
  * （書かない記録は tracker.jsonl にも残さない）。
  * メンバーの記録には、記録「レビュー」を書かずに返った判定（Codex CLI で動くレビューのメンバーの物。頼みの carry）を、リンクの段に 1 行ずつ足す
  * （同じページ・同じ判定は 1 行）。書けた後に carry を消す。書いた直後に落ちると、同じ行が次の記録にもう 1 度載る（コメントは増えない）。

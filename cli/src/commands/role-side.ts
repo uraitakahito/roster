@@ -73,7 +73,7 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   // 課題の Key が Jira か GitHub の Issue の形なら、課題管理の設定によらず中身を読める。
   const subject = subjectOf(record);
   const issueKey = record.issue ?? subject;
-  // 外へ書く名（branch・PR と commit の題の頭）。個人の課題の Key か、外へ書く名を持つ行だけに出す（Staff Engineer メンバーは branch を作らない。t-ga44）。
+  // 外へ書く名（branch・PR と commit の題の頭）。ローカルの課題の Key か、外へ書く名を持つ行だけに出す（Staff Engineer メンバーは branch を作らない。t-ga44）。
   const out = outNameOf(ctx, record);
   const outName = record.role !== 'staff-engineer' && (out.externalKey !== undefined || isLocalKey(subject)) ? [outNameLine(subject, out)] : [];
   return [

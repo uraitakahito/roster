@@ -122,7 +122,7 @@ const removesPages = (head: string): boolean =>
   (REMOVE_PAGES.test(head) && REMOVE_ENDPOINTS.some(endpoint => head.includes(endpoint))) || STORE_CLI_REMOVE.some(pattern => pattern.test(head));
 
 /**
- * local-issues（手元の課題の置き場。AI-119）の口へ、GET でない要求を直に送る命令（curl・wget・httpie・xh）。口には認証が無いので、
+ * local-issues（ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場。AI-119）の口へ、GET でない要求を直に送る命令（curl・wget・httpie・xh）。口には認証が無いので、
  * session から書くのは roster task の命令だけにする（課題を消す・上げる・下げるを直に書かれないため。上げる・下げるは HUMAN の手。出してよい owner の一覧は、host の口に書く操作が無い）。
  * 書く形: curl の GET・HEAD でない -X・--request と、本文を送る旗（-d・--data*・--json・-F・--form・-T・--upload-file）、wget の GET でない --method と --post-*・--body-*、
  * httpie・xh の POST・PUT・PATCH・DELETE の語と、本文の `k=v`・`k:=v`・`@file`。
@@ -1477,7 +1477,7 @@ export function judge(asked: Asked): Verdict {
   }
   // (11) local-issues の口へ直に書く命令（AI-119 段 5）。役割の無い session（TPM メンバー）も止める。ROSTER_RAW=1 は効かない（守りを外す道にしない）。
   if (commands.some(words => writesLocalIssues(words.join(' ')))) {
-    return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、出してよい owner の一覧は HUMAN が自分の terminal で roster task allow-owners を打ちます（host の口には一覧を書く操作が無い）。読むだけ（GET）は通ります。' };
+    return { allow: false, reason: 'local-issues（ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、出してよい owner の一覧は HUMAN が自分の terminal で roster task allow-owners を打ちます（host の口には一覧を書く操作が無い）。読むだけ（GET）は通ります。' };
   }
   // (13) resource-scheduler と、その画面の口へ直に書く命令（AI-138）。役割に依らず止める（DevOps Engineer メンバーも roster heavy の命令で書く）。ROSTER_RAW=1 は効かない。
   if (commands.some(words => writesResourceScheduler(words.join(' ')))) {

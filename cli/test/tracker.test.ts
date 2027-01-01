@@ -91,7 +91,7 @@ describe('JiraTracker', () => {
     const jira = new JiraTracker(fake().exec);
     expect(['AI-12', 'AB2-1'].map(k => jira.owns(k))).toEqual([true, true]);
     expect(['t-same-se', 'gh-12', 'ai-12', '12'].map(k => jira.owns(k))).toEqual([false, false, false, false]);
-    // 個人の課題の Key は、大文字で書いても Jira に回さない（t-ga44）。
+    // ローカルの課題の Key は、大文字で書いても Jira に回さない（t-ga44）。
     expect(['local-1', 'LOCAL-1', 'Local-12'].map(k => jira.owns(k))).toEqual([false, false, false]);
   });
 
@@ -254,7 +254,7 @@ describe('route・RoutedTracker', () => {
     expect(route(trackers, exec, 'AI-12')).toEqual({ tool: 'jira', source: jira });
     expect(route(trackers, exec, 'gh-12')).toEqual({ tool: 'github', source: web });
     expect(route(trackers, exec, 't-x7k2')).toBeUndefined();
-    // 個人の課題の Key は、設定に依らず道具 local（Jira の形 LOCAL-1 より先に見る。t-ga44）。
+    // ローカルの課題の Key は、設定に依らず道具 local（Jira の形 LOCAL-1 より先に見る。t-ga44）。
     expect(route(trackers, exec, 'local-1')).toEqual({ tool: 'local' });
     expect(route(trackers, exec, 'LOCAL-1')).toEqual({ tool: 'local' });
     expect(route({ jira: [], github: [] }, exec, 'local-1')).toEqual({ tool: 'local' });
@@ -289,7 +289,7 @@ describe('route・RoutedTracker', () => {
     expect(calls).toHaveLength(0);
   });
 
-  test('個人の課題の Key は、設定に依らず道具 local に渡し、記録（コメント）を持たないと答える（t-ga44）', async () => {
+  test('ローカルの課題の Key は、設定に依らず道具 local に渡し、記録（コメント）を持たないと答える（t-ga44）', async () => {
     const { exec, calls } = fake();
     const seen: string[] = [];
     const local: Tracker = {
@@ -316,7 +316,7 @@ describe('route・RoutedTracker', () => {
     expect(await tracker.githubRepo('local-1')).toBeUndefined();
     expect(calls).toHaveLength(0);
     // 道具を渡さずに作った物は、Key は持つが読まない
-    await expect(new RoutedTracker({ jira: [], github: [] }, exec).view('local-1')).rejects.toThrow(/個人の課題（local-issues）の道具を渡していません/);
+    await expect(new RoutedTracker({ jira: [], github: [] }, exec).view('local-1')).rejects.toThrow(/ローカルの課題（local-issues）の道具を渡していません/);
   });
 
   test('github を宣言した設定が 2 つ以上なら、gh- の Key は止まる（Jira の Key は通る）', () => {

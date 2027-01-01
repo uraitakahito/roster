@@ -136,11 +136,11 @@ describe('roster assign（対の Key を課題管理の課題に・外へ書く�
     expect(newSubMark(() => 0)).toBe(SAFE_CHARS.charAt(0).repeat(4));
   });
 
-  test('名乗りが外へ書く名を出す（対・子・対の無い個人の課題）', async () => {
+  test('名乗りが外へ書く名を出す（対・子・対の無いローカルの課題）', async () => {
     const w = await jiraWorld();
     w.localIssues.add({ title: '作り物の共有の課題', counterpart: 'EXAMPLE-1' });
     w.localIssues.add({ title: '作り物の子', parent: 'local-1' });
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await assign(w.tpm, 'local-1', SE);
     await assign(w.tpm, 'local-2', SE);
     await assign(w.tpm, 'local-3', SE);
@@ -150,9 +150,9 @@ describe('roster assign（対の Key を課題管理の課題に・外へ書く�
     expect((await hello(w.role('local-3', 'file:3'))).find(l => l.startsWith('外へ書く名: local-3（対の Jira・GitHub の課題が無いので名簿の Key。社の repo には書けない'))).toBeDefined();
   });
 
-  test('個人の課題が先の時: task pair の後の続きの【brief】で、課題管理の課題と外へ書く名を対の Key に替える', async () => {
+  test('ローカルの課題が先の時: task pair の後の続きの【brief】で、課題管理の課題と外へ書く名を対の Key に替える', async () => {
     const w = await jiraWorld();
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await assign(w.tpm, 'local-1', SE);
     await finish(w, 'local-1', 'file:1');
     w.answers.set(VIEW, jira('作り物の共有の課題'));
@@ -165,7 +165,7 @@ describe('roster assign（対の Key を課題管理の課題に・外へ書く�
 
   test('続きの【brief】で対の Key を課題管理の課題にできなければ、名簿を替えずに 1 行出し、依頼書は送る', async () => {
     const w = await jiraWorld();
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await assign(w.tpm, 'local-1', SE);
     await finish(w, 'local-1', 'file:1');
     // github を宣言していない世界で、GitHub の Issue の対になった（作り物。task pair の確かめの前に対にされた時）
@@ -196,7 +196,7 @@ describe('roster assign（対の Key を課題管理の課題に・外へ書く�
 
   test('task pair --to は、名簿に行が在り課題管理の課題を対の Key にできなければ、対にする前に止まる', async () => {
     const w = await jiraWorld();
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await assign(w.tpm, 'local-1', SE);
     w.answers.set(GH_VIEW, { status: 0, stdout: JSON.stringify({ title: '作り物の Issue', state: 'open', url: 'https://example.com/example/repo/issues/1' }), stderr: '' });
     await expect(taskPair(w.tpm, 'example/repo#1', { to: 'local-1' })).rejects.toThrow(/local-1 を example\/repo#1 の対にしていません（名簿に local-1 の行が在り.*github を宣言した設定の repo が 無い/);
@@ -311,7 +311,7 @@ describe('roster task status と task pair', () => {
     const w = await jiraWorld();
     w.localIssues.add({ title: '作り物の対', counterpart: 'EXAMPLE-1', counterpartRef: { key: 'EXAMPLE-1', url: URL1, title: '作り物の対', state: '作り物の未着手' } });
     w.localIssues.add({ title: '作り物の読めない対', counterpart: 'EXAMPLE-2', counterpartLostAt: '2026-12-26T00:00:00Z' });
-    w.localIssues.add({ title: '作り物の個人の課題' });
+    w.localIssues.add({ title: '作り物のローカルの課題' });
     await expect(taskStatus(w.tpm, 'local-1', 'done')).rejects.toThrow(`local-1 は EXAMPLE-1 の対の課題です。状態の正本は Jira（${URL1}）なので、ここでは替えません。Jira で替え、roster task refresh local-1 で写す`);
     await expect(taskStatus(w.tpm, 'local-2', 'done')).rejects.toThrow(/読めない印の付いた対なので.*--note "<訳>"/);
     expect((await taskStatus(w.tpm, 'local-2', 'done', '作り物の訳')).at(-1)).toBe('替えた: local-2 を 済み に');
@@ -370,7 +370,7 @@ describe('roster task status と task pair', () => {
     const w = await jiraWorld();
     await expect(taskPair(w.role('local-1', 'file:1'), 'EXAMPLE-1', { to: 'local-1' })).rejects.toThrow(/TPM メンバーの命令です/);
     await expect(taskPair(w.tpm, 'EXAMPLE-1', {})).rejects.toThrow(/--to <local-N>/);
-    await expect(taskPair(w.tpm, 'EXAMPLE-1', { to: 'EXAMPLE-2' })).rejects.toThrow(/--to は個人の課題の Key/);
+    await expect(taskPair(w.tpm, 'EXAMPLE-1', { to: 'EXAMPLE-2' })).rejects.toThrow(/--to はローカルの課題の Key/);
     await expect(taskPair(w.tpm, 'EXAMPLE-1', { roster: true })).rejects.toThrow(/--roster には Key と --to を付けません/);
     expect(w.localIssues.sent).toEqual([]);
   });
@@ -389,13 +389,13 @@ describe('外へ書く名を送る・知らせる', () => {
     expect(outNameOf(w.tpm, { subject: 'local-1' })).toEqual({ externalKey: 'EXAMPLE-1' });
   });
 
-  test('roster push: 個人の課題の番号の branch には、外へ書く名で作り直す手を出す', async () => {
+  test('roster push: ローカルの課題の番号の branch には、外へ書く名で作り直す手を出す', async () => {
     const w = await jiraWorld();
     const row = { role: 'software-engineer' as const, title: 'x', cwd: w.project, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' };
     writeRole(w.tpm, { ...row, key: 'local-2', issue: 'local-2', externalKey: 'EXAMPLE-1', subMark: 'x7k2' });
     writeRole(w.tpm, { ...row, key: 'local-3', issue: 'local-3' });
     w.answers.set('git symbolic-ref --quiet --short HEAD', { status: 0, stdout: 'local-2/impl\n', stderr: '' });
-    expect(localBranchHint(w.role('local-2', 'file:1'), w.project)).toBe('branch の名 local-2/impl に個人の課題の番号が在る。外へ書く名（EXAMPLE-1）で作り直す: git branch -m example-1/sub-x7k2-impl（commit の題の頭も EXAMPLE-1 に書き直す。外へ書く名は roster hello が出す）');
+    expect(localBranchHint(w.role('local-2', 'file:1'), w.project)).toBe('branch の名 local-2/impl にローカルの課題の番号が在る。外へ書く名（EXAMPLE-1）で作り直す: git branch -m example-1/sub-x7k2-impl（commit の題の頭も EXAMPLE-1 に書き直す。外へ書く名は roster hello が出す）');
     expect(localBranchHint(w.role('local-3', 'file:2'), w.project)).toMatch(/外へ書く名が無い（対の Jira・GitHub の課題が無い）ので、社の repo には出せない/);
     w.answers.set('git symbolic-ref --quiet --short HEAD', { status: 0, stdout: 'example-1/impl\n', stderr: '' });
     expect(localBranchHint(w.role('local-2', 'file:1'), w.project)).toBeUndefined();

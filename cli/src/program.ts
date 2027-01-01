@@ -181,9 +181,9 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     });
 
   program.command('roles').description('名簿を、動いている居場所と突き合わせて出す').action(async () => print(await roles(createContext())));
-  program.command('key').description('個人の課題か、共有の課題（Jira・GitHub）の対を local-issues に作り、その Key（local-N）を出す（TPM 側だけ。名簿の行・前に使った Key と重なれば止まる。新しい t- の Key は作らない）')
-    .option('--title <題>', '個人の課題の短い題（local-issues の課題の題になる）')
-    .option('--parent <local-N>', '親の個人の課題（子の課題として作る）')
+  program.command('key').description('ローカルの課題か、共有の課題（Jira・GitHub）の対を local-issues に作り、その Key（local-N）を出す（TPM 側だけ。名簿の行・前に使った Key と重なれば止まる。新しい t- の Key は作らない）')
+    .option('--title <題>', 'ローカルの課題の短い題（local-issues の課題の題になる）')
+    .option('--parent <local-N>', '親のローカルの課題（子の課題として作る）')
     .option('--pair <Key>', '共有の課題（Jira の ABC-12・GitHub の owner/repo#12・gh-12）の対を出す（無ければ作り、在ればその番号。題は Jira・GitHub の題）')
     .action(async (options: KeyOptions) => {
       const made = await newKey(createContext(), options);
@@ -221,7 +221,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       assertNotSharedKey(ctx, key, options.role as RoleName);
       print(await assign(ctx, key, { ...options, ...skip, ...(cause ? {} : { noCause: true }), ...(members === undefined ? {} : { members: Number(members) }), role: options.role as RoleName, wait: Number(options.wait) }));
     });
-  program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す（【dismiss】で終えた t- の課題なら、part_of で結んだ個人の課題を済みにする）').action(async (key: string) => print(await close(createContext(), key)));
+  program.command('close <key>').description('メンバーの居場所を閉じ、名簿から消す（【dismiss】で終えた t- の課題なら、part_of で結んだローカルの課題を済みにする）').action(async (key: string) => print(await close(createContext(), key)));
   const member = program.command('member').description('Tech Lead メンバーが、自分の課題の repo のメンバーを起こす・依頼書と知らせを送る・片付けさせる・閉じる');
   {
     member.command('add <name>').description('repo のメンバー（Software Engineer メンバー）を起こし、依頼書を渡す（名簿の Key は <課題の Key>.<名>）')
@@ -364,8 +364,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   task.command('status <key> <status>').description('状態を替える（todo・in_progress・waiting・done。対の課題は正本の Jira・GitHub で替えるので断る）')
     .option('--note <訳>', '読めない印の付いた対の課題を done にする時の訳（本文の終わりに足す）')
     .action(async (key: string, status: string, options: { note?: string }) => print(await taskStatus(createContext(), key, status, options.note)));
-  task.command('pair [key]').description('共有の課題（Jira・GitHub）の対にする（TPM 側だけ）: <Key> --to <local-N> は在る個人の課題を対にし、--roster は名簿の Jira・GitHub の課題管理の課題に全て対を作る')
-    .option('--to <local-N>', '対にする在る個人の課題')
+  task.command('pair [key]').description('共有の課題（Jira・GitHub）の対にする（TPM 側だけ）: <Key> --to <local-N> は在るローカルの課題を対にし、--roster は名簿の Jira・GitHub の課題管理の課題に全て対を作る')
+    .option('--to <local-N>', '対にする在るローカルの課題')
     .option('--roster', '名簿の Jira・GitHub の課題管理の課題に、全て対を作る（在れば番号を出す。部下の TPM メンバーは自分の班の行だけ）')
     .action(async (key: string | undefined, options: PairOptions) => print(await taskPair(createContext(), key, options)));
   task.command('raise <key>').description('先に始める物として上げる（HUMAN の手。session からは HUMAN の言葉を --human で写す。guard も止める）')
@@ -525,7 +525,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exitCode = r.status;
     });
 
-  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue・個人の課題 local-N）を読む・進行中にする・閉じる');
+  const issue = program.command('issue').description('課題管理の課題（Jira・GitHub の Issue・ローカルの課題 local-N）を読む・進行中にする・閉じる');
   issue.command('view <key>').description('課題の題・状態・本文・コメントを出す（課題管理が none の project でも、Key の形で道具を選んで読む）')
     .action(async (key: string) => print(await issueView(createContext(), key)));
   issue.command('start [keys...]').description('TPM メンバーが課題を進行中にする（To Do・未着手の課題だけ。roster assign も、名乗りを受けた時と続きの【brief】の時にする。失敗の打ち直しと揃えに使う）')

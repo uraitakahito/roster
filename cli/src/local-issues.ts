@@ -1,5 +1,5 @@
 // local-issues（ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場。AI-119）の client。
-// roster task の命令（段 6）・外へ出す字の当て（段 5 の guard と roster push）・個人の課題（roster key と課題管理の道具 local。t-ga44）が、ここから呼ぶ。
+// roster task の命令（段 6）・外へ出す字の当て（段 5 の guard と roster push）・ローカルの課題（roster key と課題管理の道具 local。t-ga44）が、ここから呼ぶ。
 // URL は $ROSTER_LOCAL_ISSUES_URL、無ければ http://127.0.0.1:8811（local-issues の run.md の口）。
 // local-issues も Host が 127.0.0.1・localhost の要求だけを受けるので、ほかの host の URL は受けない。
 import type { HttpHandler } from '@smithy/core/protocols';
@@ -27,11 +27,11 @@ export function localIssuesUrl(ctx: Pick<Context, 'env'>): string {
   return url.replace(/\/+$/, '');
 }
 
-/** 個人の課題（local-issues の課題）の Key の形（`local-12`。roster key が作り、名簿・ページの folder・課題管理の課題に使う。t-ga44）。 */
+/** ローカルの課題（local-issues の課題）の Key の形（`local-12`。roster key が作り、名簿・ページの folder・課題管理の課題に使う。t-ga44）。 */
 export const LOCAL_KEY = /^local-[1-9][0-9]*$/;
 
 /**
- * 個人の課題の Key か（大小を問わない）。`LOCAL-12` は Jira の Key の形にも合うので、Jira の道具（tracker/jira.ts の owns）と道具の選び（tracker/routed.ts）は、
+ * ローカルの課題の Key か（大小を問わない）。`LOCAL-12` は Jira の Key の形にも合うので、Jira の道具（tracker/jira.ts の owns）と道具の選び（tracker/routed.ts）は、
  * どちらもこの関数で先に除く（LOCAL-12 を Jira に回さない所を 1 つにする）。
  */
 export const isLocalKey = (key: string): boolean => LOCAL_KEY.test(key.toLowerCase());
