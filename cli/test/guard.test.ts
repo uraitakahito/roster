@@ -937,6 +937,10 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
     // GitHub の repo の path などに在る同じ名は、この決まりの的にしない（止まっても、訳はこの決まりの物でない）。
     const elsewhere = ask('curl -X POST https://example.com/repos/example/resource-scheduler-view/x -d y', 'software-engineer');
     expect(JSON.stringify(elsewhere)).not.toContain('resource-scheduler（CPU の割り当てのサービス');
+    // container の命令（道具が curl・wget・httpie でない）は、名が在っても、この決まりでは止めない（止めるかは共有の環境の手続きが決める）。
+    for (const command of ['roster infra run resource-scheduler -- container stop resource-scheduler.box', 'container run -d --name resource-scheduler.box -p 127.0.0.1:8812:8080 example/image:v1']) {
+      expect(JSON.stringify(ask(command, 'devops-engineer')), command).not.toContain('resource-scheduler（CPU の割り当てのサービス');
+    }
   });
 });
 
