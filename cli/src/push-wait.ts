@@ -6,7 +6,7 @@
 // rustup の proxy の下の toolchain の cargo は、1 本に畳む。この roster push の先祖と子孫（自分の確かめ）は数えない。
 // 割り当ての load の線（50・80）は判じない（判じるのは DevOps Engineer メンバー。protocol.md の「roster を動かす環境の負荷」）。
 import { join } from 'node:path';
-import { WRAPPERS as PREFIXES } from './guard.ts';
+import { PREFIX_NAMES as PREFIXES } from './shell.ts';
 import { clipBadLine, type Held, MAX_MINUTES, permitBusy, permitEnd, permitHeldOver, type Permit, permitRow, PERMITS_FILE, permitStarted } from './heavy.ts';
 import type { ProcRow, Procs } from './mail.ts';
 import { recordsOf } from './heavy-records.ts';
@@ -98,7 +98,7 @@ const CARGO_HELPERS = new Set(['git', 'ssh', 'rustup', 'cargo-credential']);
 
 /**
  * pid（heavy run）の下で、cargo run が組んだ binary が起きたか（review-13 の指摘 1・2）。
- * pid の子と、cargo の名の process・前置きの命令（guard の WRAPPERS: timeout・time・sudo など。子を fork する物も）の子を辿り、
+ * pid の子と、cargo の名の process・前置きの命令（shell.ts の PREFIX_NAMES: timeout・time・sudo など。子を fork する物も）の子を辿り、
  * cargo でも前置きでも組む process でも取り寄せの道具でもない process が居れば起きたと見る
  * （cargo が binary に exec で替わって子の名が変わった時と、cargo の子に binary が居る時の両方。rustc の子の linker・build script の子は辿らない。
  * 前置きを辿らないと、timeout 600 cargo run の timeout を binary と見て、組む前に built が付く。review-16 の指摘 1）。

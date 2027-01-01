@@ -40,7 +40,7 @@ import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import { agentCliReason, launchesAgentCli } from './guard-cli.ts';
 import type { RoleName } from './protocol.ts';
-import { rawCommands, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
+import { flagIn, openEnvSplit, prefixOf, rawCommands, readFlag, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
 import type { State } from './state.ts';
 
 /** 手元の builder（buildkit）の環境の名（この repo の設定と、ほかの project へ写す SHARED_INFRA の名）。 */
@@ -272,27 +272,6 @@ const allowsReview = (words: string[]): boolean =>
 const WORKSPACE_ENV = /^ROSTER_(?:ROLE|KEY)$/;
 /** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。 */
 const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly', 'local']);
-/** env の、環境を全て空にする旗。 */
-const ENV_CLEARS = new Set(['-i', '--ignore-environment', '-']);
-
-/** 後ろの命令を動かす前置きの命令（walkPrefix が、その後ろの命令の名を読む）。 */
-export const WRAPPERS = new Set(['env', 'sudo', 'nice', 'nohup', 'timeout', 'gtimeout', 'xargs', 'command', 'exec', 'builtin', 'time', 'caffeinate']);
-/** env の、値を次の語に取る旗（-u・--unset は WORKSPACE_ENV を見るので別に読む）。 */
-const ENV_VALUE_FLAGS = new Set(['-C', '--chdir', '-P', '-S', '--split-string']);
-/**
- * env のほかの前置きの、値を次の語に取る旗。値は、命令の名になる語（`sudo -u bun …` の bun）でも値として飛ばす（review-1 の指摘 5 の (c)）。
- * 表に無い旗の後ろの、命令の名にならない語も、値とみなして飛ばす（walkPrefix）。
- */
-const WRAPPER_VALUE_FLAGS: Record<string, Set<string>> = {
-  sudo: new Set(['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U', '-T', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout']),
-  nice: new Set(['-n', '--adjustment']),
-  timeout: new Set(['-s', '-k', '--signal', '--kill-after']),
-  gtimeout: new Set(['-s', '-k', '--signal', '--kill-after']),
-  xargs: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file']),
-  exec: new Set(['-a']),
-  time: new Set(['-o', '-f', '--output', '--format']),
-  caffeinate: new Set(['-t', '-w']),
-};
 /** script の file を引数に取って動かす道具（`node …/src/cli.ts`・`npx roster`・`pnpm exec roster`。review-10 の提案 1 の (a)）。shell の `sh <file>` も同じに読む。 */
 const RUNNERS = new Set(['node', 'deno', 'bun', 'tsx', 'npx', 'pnpx', 'bunx', 'pnpm', 'npm', 'yarn']);
 /** RUNNERS の、script の前に置く小命令の語（`pnpm exec`・`npm exec`・`pnpm dlx`・`yarn dlx`・`deno run`・`bun x`）。 */
@@ -323,52 +302,75 @@ const namesWorkspaceEnv = (word: string): boolean => WORKSPACE_ENV.test(word.spl
 /** 語が、命令の名になる語（roster・eval・前置き・shell・RUNNERS）か。 */
 const headWord = (word: string | undefined): boolean => {
   const name = baseName(word);
-  return name === 'roster' || name === 'eval' || WRAPPERS.has(name) || SHELLS.has(name) || RUNNERS.has(name);
+  return name === 'roster' || name === 'eval' || prefixOf(name) !== undefined || SHELLS.has(name) || RUNNERS.has(name);
 };
 
 /**
- * 単純な命令（書いたままの語）の、頭の代入と前置きの命令（WRAPPERS。いくつ重なっても）を辿り、後ろの命令の名の位置と、辿る間に WORKSPACE_ENV を替えたかを返す。
- * 替える形: 頭の代入（`ROSTER_ROLE= …`）・前置きの後ろの代入（`env ROSTER_ROLE= …`・`sudo ROSTER_KEY=x …`）・env の `-u`・`--unset`・環境を空にする旗
- * （前置きの後ろの env も。`xargs -n 1 env -u ROSTER_ROLE roster …`。review-10 の提案 1 の (b)）。
- * 前置きの旗の値（表の旗の後ろの語。命令の名になる語でも）・数（`timeout 60`）は飛ばす。表に無い旗の後ろは、命令の名になる語でなければ値と読む（`env -i roster`）。
+ * 単純な命令（書いたままの語）の、頭の代入と前置きの命令（shell.ts の表。いくつ重なっても）を辿り、後ろの命令の名の位置と、辿る間に WORKSPACE_ENV を替えたかを返す。
+ * 替える形: 頭の代入（`ROSTER_ROLE= …`）・前置きの後ろの代入（`env ROSTER_ROLE= …`・`sudo ROSTER_KEY=x …`）・env の `-u`・`--unset`（`-uX`・まとめた `-iu X` も）・
+ * 環境を空にする旗（`-i` をまとめた字に含む物・`--ignore-environment`・`-`。前置きの後ろの env も。`xargs -n 1 env -u ROSTER_ROLE roster …`。review-10 の提案 1 の (b)）。
+ * 前置きの名・値を取る旗（短い旗は getopt と同じ）・operand（`timeout 60`・`taskset 0x1`・`flock /tmp/l`）は shell.ts の表で読む（local-68。前は guard.ts に別の
+ * 12 個の表を持ち、`stdbuf -o0 env -u ROSTER_ROLE roster …` などを見落とした。台帳 #3120）。値は、命令の名になる語（`sudo -u bun …` の bun）でも値として飛ばす。
+ * env のほかの前置きでは、値を取る字に当たらない旗の後ろの、命令の名にならない語も、値とみなして飛ばす（表に無い値の旗のため）。env の旗は表で全て読めるので、そうしない。
  * 値の旗は、替えたかが分かった後も読み飛ばす（`env -u ROSTER_ROLE -u PATH roster` の PATH を命令の名と読まない。review-1 の指摘 1）。
+ * `env -S '<字>'` は開かない（呼ぶ側が openEnvSplit をかけてから渡す）。開いていない時は、値を飛ばす。
  */
 export function walkPrefix(words: string[]): { at: number, sets: boolean } {
   let sets = false;
   let k = 0;
   for (; k < words.length && ASSIGNMENT.test(words[k] ?? ''); k += 1) if (namesWorkspaceEnv(words[k] ?? '')) sets = true;
-  while (WRAPPERS.has(baseName(words[k]))) {
-    const wrapper = baseName(words[k]);
-    const values = WRAPPER_VALUE_FLAGS[wrapper] ?? new Set<string>();
+  for (let prefix = prefixOf(words[k]); prefix !== undefined; prefix = prefixOf(words[k])) {
+    // env の旗は表で全て読めるので、表に無い旗の後ろの語を値と読まない。
+    const env = baseName(words[k]) === 'env';
+    let operands = prefix.operands ?? 0;
+    // 既定で環境を絞る前置き（sudo・doas）は、絞りを外す旗（sudo -E）が無ければ替えと読む（review-4 の指摘 3）。
+    let preserved = false;
+    let login = false;
     for (k += 1; k < words.length; k += 1) {
       const word = words[k] ?? '';
       if (ASSIGNMENT.test(word)) {
         if (namesWorkspaceEnv(word)) sets = true;
         continue;
       }
-      if (wrapper === 'env') {
-        if (word === '-u' || word === '--unset') {
-          k += 1;
-          if (WORKSPACE_ENV.test(words[k] ?? '')) sets = true;
-        }
-        else if (/^(?:-u|--unset=)./.test(word)) {
-          if (WORKSPACE_ENV.test(word.replace(/^(?:-u|--unset=)/, ''))) sets = true;
-        }
-        else if (ENV_VALUE_FLAGS.has(word)) k += 1;
-        else if (ENV_CLEARS.has(word)) sets = true;
-        else if (!word.startsWith('-')) break;
+      if (word === '--') {
+        // `--` の後も、残りの operand（`timeout -- 10`）を飛ばしてから次の前置きへ進む（review-5 の指摘 1）。
+        k += 1 + operands;
+        break;
+      }
+      if (word.startsWith('-')) {
+        const read = readFlag(prefix, word);
+        const value = read.kind === 'next' ? words[k + 1] : read.value;
+        // 環境を空にする旗（env の -i・-・exec の -c）と、変数を消す・書く値の旗（env の -u・arch の -d・arch の -e。review-4 の指摘 2）。
+        if ((env && word === '-') || flagIn(prefix.clears, word, read)) sets = true;
+        if (read.opt !== undefined && prefix.unsets?.has(read.opt) === true && WORKSPACE_ENV.test(value ?? '')) sets = true;
+        if (read.opt !== undefined && prefix.assigns?.has(read.opt) === true && namesWorkspaceEnv(value ?? '')) sets = true;
+        if (flagIn(prefix.preserves, word, read)) preserved = !word.includes('=') || preservesWorkspaceEnv(word);
+        if (flagIn(prefix.logins, word, read)) login = true;
+        // 読み分けられない旗（sudo -h）は、次の語が命令の名になる語でなければ値と読む。
+        if (read.kind === 'next' || (read.kind === 'split' && read.value === undefined) || (read.kind === 'ambiguous' && !headWord(words[k + 1]) && !(words[k + 1] ?? '-').startsWith('-'))) k += 1;
         continue;
       }
-      if (values.has(word)) {
-        k += 1;
+      // operand（lock の file・時間・mask）は、命令の名の字（`flock /tmp/roster`）でも先に飛ばす（review-5 の指摘 5）。
+      if (operands > 0) {
+        operands -= 1;
         continue;
       }
       if (headWord(word)) break;
-      if (!word.startsWith('-') && !/^\d+(?:\.\d+)?[smhd]?$/.test(word) && !(words[k - 1] ?? '').startsWith('-')) break;
+      if (env) break;
+      const prev = words[k - 1] ?? '';
+      if (/^\d+(?:\.\d+)?[smhd]?$/.test(word) || (prev.startsWith('-') && prev !== '--' && readFlag(prefix, prev).opt === undefined)) continue;
+      break;
     }
+    if (prefix.resets === true && (!preserved || login)) sets = true;
   }
   return { at: k, sets };
 }
+
+/** `--preserve-env=<名,…>` が、役割と Key の変数を両方とも残すか。 */
+const preservesWorkspaceEnv = (word: string): boolean => {
+  const names = (word.split('=')[1] ?? '').split(',');
+  return names.includes('ROSTER_ROLE') && names.includes('ROSTER_KEY');
+};
 
 /** shell の命令（`sh -c '<字>'`）の、-c の字。 */
 function shellScript(words: string[], at: number): string | undefined {
@@ -402,19 +404,26 @@ function runsRosterScript(words: string[], at: number): boolean {
 }
 
 /**
- * 単純な命令（書いたままの語）が、WORKSPACE_ENV を替えるか: 頭と前置きの後ろの代入・env の `-u`・`--unset`・環境を空にする旗（walkPrefix）と、
- * 変数を書く命令（`export ROSTER_KEY=x`・`unset ROSTER_ROLE`）。sh -c・eval の字の中も見る。
+ * 単純な命令（書いたままの語）が、WORKSPACE_ENV を替えるか、替えるならどこに効くか。same はその命令の子にだけ効く替え（頭と前置きの後ろの代入・env の `-u`・
+ * 環境を空にする旗・既定で環境を絞る sudo・doas。walkPrefix）、later は後ろの命令に効く替え（変数を書く命令 `export ROSTER_KEY=x`・`unset ROSTER_ROLE` と、命令の無い代入 `ROSTER_ROLE=`）。
+ * sh -c・eval の字の中も見る（sh -c の中の替えは、その命令の中の roster に効くので same。eval の中は中の答えのまま）。env -S の字は開いてから辿る（local-68）。
  */
-function setsWorkspaceEnv(raw: string[]): boolean {
-  const words = withoutShellWords(raw);
-  if (ENV_SETTERS.has(words[0] ?? '')) return words.slice(1).some(namesWorkspaceEnv);
+function workspaceChange(raw: string[]): 'same' | 'later' | undefined {
+  const words = openEnvSplit(withoutShellWords(raw));
+  if (ENV_SETTERS.has(words[0] ?? '')) return words.slice(1).some(namesWorkspaceEnv) ? 'later' : undefined;
+  // 命令の無い代入（`ROSTER_ROLE=; roster …`）は shell の変数を書き、後ろの命令に効く（export された変数なら子にも渡る）。
+  if (words.length > 0 && words.every(w => ASSIGNMENT.test(w))) return words.some(namesWorkspaceEnv) ? 'later' : undefined;
   const { at, sets } = walkPrefix(words);
-  if (sets) return true;
+  if (sets) return 'same';
   // sh -c・eval の字は、中の命令を書いたままの語で見る。
   const name = baseName(words[at]);
-  if (name === 'eval') return rawCommands(words.slice(at + 1).join(' ')).some(setsWorkspaceEnv);
+  // eval は今の shell で動くので、中の替えの効き方をそのまま返す（中の export は後ろの命令に効く。review-6 の指摘 1）。sh -c の中は子の shell の中だけなので same。
+  if (name === 'eval') {
+    const inner = rawCommands(words.slice(at + 1).join(' ')).map(workspaceChange);
+    return inner.includes('later') ? 'later' : inner.includes('same') ? 'same' : undefined;
+  }
   const script = SHELLS.has(name) ? shellScript(words, at) : undefined;
-  return script !== undefined && rawCommands(script).some(setsWorkspaceEnv);
+  return script !== undefined && rawCommands(script).some(inner => workspaceChange(inner) !== undefined) ? 'same' : undefined;
 }
 
 /**
@@ -423,7 +432,7 @@ function setsWorkspaceEnv(raw: string[]): boolean {
  * review-10 の提案 1 の (a)）。sh -c・eval の字の中も見る。引数に roster の path がある命令（`cd …/roster && …`）は動かさない（review-9 の提案 3）。
  */
 function runsRoster(raw: string[]): boolean {
-  const words = withoutShellWords(raw);
+  const words = openEnvSplit(withoutShellWords(raw));
   const { at } = walkPrefix(words);
   const name = baseName(words[at]);
   if (name === 'roster') return true;
@@ -433,10 +442,13 @@ function runsRoster(raw: string[]): boolean {
   return (SHELLS.has(name) || RUNNERS.has(name)) && runsRosterScript(words, at);
 }
 
-/** 命令が roster を動かし（runsRoster）、同じ命令で WORKSPACE_ENV を替えるか（t-pq5v の段 3。review-5 の提案 1）。 */
+/**
+ * 命令が roster を動かし（runsRoster）、WORKSPACE_ENV を替えるか（t-pq5v の段 3。review-5 の提案 1）。子にだけ効く替え（same）は、同じ単純な命令の中の
+ * roster の時だけ見る（`sudo ls; roster …` の sudo は roster に効かない。local-68 の review-5 の指摘 7）。後ろに効く替え（export・unset）は、1 行の中のどの命令でも見る。
+ */
 const spoofsWorkspace = (command: string): boolean => {
   const raws = rawCommands(command);
-  return raws.some(runsRoster) && raws.some(setsWorkspaceEnv);
+  return raws.some(raw => runsRoster(raw) && workspaceChange(raw) === 'same') || (raws.some(runsRoster) && raws.some(raw => workspaceChange(raw) === 'later'));
 };
 
 /** 消すだけの push に並べてよい、出力の量だけを替える旗（字のまま。略しは数えない）。 */
@@ -1396,7 +1408,7 @@ export function judge(asked: Asked): Verdict {
     return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
   if (asked.role !== undefined && spoofsWorkspace(asked.command)) {
-    return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i と、export・unset で替えると、メンバーの物でない役割と Key で動きます。' };
+    return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i・exec -c・arch -e・arch -d と、export・unset で替えると、メンバーの物でない役割と Key で動きます（sudo（-E の無い形）・doas も環境を絞り、役割と Key の無い roster を動かします）。' };
   }
   // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（CEO の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);

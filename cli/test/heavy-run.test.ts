@@ -913,7 +913,7 @@ describe('軽い割り当ての内の回（local-5）', () => {
       expect(await heavyRun(ctx, cmd, f.deps)).toBe(RUN_SPENT);
     }
     expect(f.lines.join('\n')).toContain('-j・--jobs');
-    expect(f.lines.join('\n')).toContain('前置きで env を替える形');
+    expect(f.lines.join('\n')).toContain('前置きで env か process の組を替える形');
     expect(f.lines.join('\n')).toContain('sh -c の中の命令を受けません');
     expect(await heavyRun(ctx, ['cargo', 'test', '-j4'], f.deps)).toBe(0);
   });

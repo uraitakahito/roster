@@ -10,7 +10,7 @@ import { PATH_MARK } from '../src/heavy-path.ts';
 import { RUNS_FILE } from '../src/heavy-runs.ts';
 import { guard, infraApprove, infraList, infraRevoke, infraRun } from '../src/commands/infra.ts';
 import { readRolesConfig, type ConfigSource, type InfraEnv } from '../src/config.ts';
-import { codexHooks, commandOf, guardSettings, judge, hitsWords, judgeMcp, judgeWrite, touched, writeOf, type Approval } from '../src/guard.ts';
+import { codexHooks, commandOf, guardSettings, judge, hitsWords, judgeMcp, judgeWrite, touched, walkPrefix, writeOf, type Approval } from '../src/guard.ts';
 import type { RoleName } from '../src/protocol.ts';
 import { scanCommand, splitCommands, splitCommandsMarked, SUBSTITUTED } from '../src/shell.ts';
 import { world } from './helpers.ts';
@@ -970,6 +970,108 @@ describe('pattern で process に合図を送る命令（台帳 #89・#92）', (
 
   test('止めた訳の命令の字に、$(…) の跡の空の語を残さない', () => {
     expect(ask('kill $(pgrep -f x)', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('止めます（kill）') as string });
+  });
+});
+
+describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。local-68 の続き。台帳 #3120）', () => {
+  // 試験は字を judge に渡すだけで、命令は打たない。前は guard.ts に別の 12 個の前置きの表を持ち、env -S の中も開かず、次の形を通した。
+  const R = 'roster ask tpm x';
+  const SPOOF = expect.stringContaining('役割と Key はメンバーの物を') as string;
+  test.each([
+    // env -S の中。
+    `env -S 'ROSTER_ROLE= ${R}'`,
+    `env -S '-u ROSTER_ROLE ${R}'`,
+    `env -S -i ${R}`,
+    `env -iS '${R}'`,
+    `sudo -u root env -S 'ROSTER_KEY=x ${R}'`,
+    // 前の表に無い前置きの後ろ。
+    `stdbuf -o0 env -u ROSTER_ROLE ${R}`,
+    `stdbuf -o0 ROSTER_ROLE= ${R}`,
+    `/usr/bin/stdbuf -o0 env -i ${R}`,
+    `doas env -u ROSTER_ROLE ${R}`,
+    `setsid env -u ROSTER_ROLE ${R}`,
+    `ionice -c 3 env -u ROSTER_KEY ${R}`,
+    `chrt -f 10 env -i ${R}`,
+    `flock /tmp/l env -i ${R}`,
+    `taskset 0x1 env -i ${R}`,
+    `arch -x86_64 env -i ${R}`,
+    // env のまとめた短い旗。
+    `env -iu ROSTER_ROLE ${R}`,
+    `env -0i ${R}`,
+    `env -0u ROSTER_KEY ${R}`,
+    // 環境を空にする・替える env のほかの旗（review-4 の指摘 2）と、既定で環境を絞る sudo・doas（指摘 3）。
+    `exec -c ${R}`,
+    `arch -e ROSTER_ROLE= ${R}`,
+    `arch -d ROSTER_ROLE ${R}`,
+    `sudo ${R}`,
+    `sudo -u root ${R}`,
+    `sudo -iE ${R}`,
+    `sudo --preserve-env=PATH ${R}`,
+    `doas ${R}`,
+    // 表に無い旗の後ろの前置き（headWord は shell.ts の表で見る。指摘 4）。
+    `sudo -E stdbuf -o0 env -u ROSTER_ROLE ${R}`,
+    // review-5 の指摘 1・3〜6: -- の後の operand・sh -c と eval の中の env -S・arch -c・命令の名の字の operand・sudo -h の後ろの env -S。
+    `timeout -- 10 env -u ROSTER_ROLE ${R}`,
+    `sh -c "env -S 'ROSTER_ROLE= ${R}'"`,
+    `eval "env -S '-u ROSTER_ROLE ${R}'"`,
+    `arch -c ${R}`,
+    `flock /tmp/roster env -i ${R}`,
+    `sudo -E -h env -S 'ROSTER_ROLE= ${R}'`,
+    // 後ろの命令に効く替え（export・unset）は、別の命令でも見る。
+    `export ROSTER_ROLE=x; ${R}`,
+    // eval は今の shell で動くので、中の export・unset・命令の無い代入も後ろの命令に効く（review-6 の指摘 1）。
+    `eval "export ROSTER_ROLE=x"; ${R}`,
+    `eval ROSTER_ROLE=x; ${R}`,
+    'eval "unset ROSTER_KEY" && roster inbox',
+    // 前から止めていた形（変わらない）。
+    `env -u ROSTER_ROLE ${R}`,
+    `env -uROSTER_ROLE ${R}`,
+    `sudo -iu root env -u ROSTER_ROLE ${R}`,
+    `nice -n5 env -i ${R}`,
+    `timeout -s9 5 env -i ${R}`,
+  ])('断る: %s', (command) => {
+    expect(ask(command, 'software-engineer')).toEqual({ allow: false, reason: SPOOF });
+  });
+
+  test.each([
+    `stdbuf -o0 ${R}`,
+    `env -u FOO ${R}`,
+    `env -S 'FOO=1 ${R}'`,
+    `setsid ${R}`,
+    `env -u ROSTER_ROLEX ${R}`,
+    `sudo -E ${R}`,
+    `sudo --preserve-env ${R}`,
+    `sudo --preserve-env=ROSTER_ROLE,ROSTER_KEY ${R}`,
+    `exec -a foo ${R}`,
+    `arch -e FOO=1 ${R}`,
+    // 子にだけ効く替えは、同じ単純な命令の中の roster の時だけ見る（review-5 の指摘 7）。
+    `sudo ls; ${R}`,
+    'sudo -n true && roster inbox',
+    `ROSTER_ROLE= true; ${R}`,
+    // sh -c の中の export は子の shell の中だけ。
+    'sh -c "export ROSTER_ROLE=x"; roster inbox',
+  ])('通す: %s', (command) => {
+    expect(ask(command, 'software-engineer')).toEqual({ allow: true });
+  });
+
+  test.each<[string, number, boolean]>([
+    ['stdbuf -o0 roster x', 2, false],
+    ['taskset 0x1 roster x', 2, false],
+    ['flock -w 5 /tmp/l roster x', 4, false],
+    ['timeout -k 5 60 roster x', 4, false],
+    ['sudo -iu bun roster x', 3, true],
+    ['sudo -h host roster x', 3, true],
+    ['sudo -E -u bun roster x', 4, false],
+    ['env -iu FOO roster x', 3, true],
+    ['env -0u ROSTER_ROLE roster x', 3, true],
+    ['env --unset=ROSTER_KEY roster x', 2, true],
+    ['env -C /tmp roster x', 3, false],
+    ['env FOO roster x', 1, false],
+    ['timeout -- 600 cargo test', 3, false],
+    ['env -Sx cargo test', 2, false],
+    ['flock /tmp/roster roster x', 2, false],
+  ])('walkPrefix: %s', (command, at, sets) => {
+    expect(walkPrefix(command.split(' '))).toEqual({ at, sets });
   });
 });
 
