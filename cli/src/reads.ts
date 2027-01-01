@@ -46,7 +46,7 @@ function resultText(content: unknown): string {
 }
 
 /** 結果をまだ見ていない Read・Bash の呼び（id ごと）。input は照らしに使う欄（Read の file_path・Bash の command）だけ。 */
-export type PendingCalls = Map<string, { name: string, input: Json, cwd: string }>;
+export type PendingCalls = Map<string, { name: string, input: Record<string, unknown>, cwd: string }>;
 
 /**
  * 記録の行（JSON を読んだ物の並び）から、照らしに使う出来事を抜く。読めない行・型の違う行は飛ばす。
