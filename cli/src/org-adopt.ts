@@ -350,6 +350,64 @@ export function writeSharedInfra(ctx: Context, names: string[]): string[] {
   return adoptFrom(ctx, requireOrgFiles(ctx), sharedInfraSource(ctx), names, { note: 'roster setup: 組織の設定に無い基盤の container の守りの宣言を書いた（無い名だけ）' });
 }
 
+/** roster の repo が持つ画面の宣言の写し（cli/screen-infra.jsonc）の path（local-113）。 */
+export const screenInfraFile = (root: string): string => join(root, 'cli', 'screen-infra.jsonc');
+
+/**
+ * 画面の宣言の元（local-113）: 同梱の file（cli/screen-infra.jsonc）。file が無ければ undefined（画面の行も重ねも出さない。roster の repo には必ず在り、試験が見る）。
+ */
+export function screenInfraSource(ctx: Pick<Context, 'exec' | 'root'>): DeclSource | undefined {
+  const file = screenInfraFile(ctx.root);
+  if (!existsSync(file)) return undefined;
+  const bundled = readRolesConfig(file);
+  const commit = ctx.exec('git', ['-C', ctx.root, 'rev-parse', 'HEAD']);
+  return { label: `roster の同梱の画面の宣言（${file}）`, config: { ...bundled, mcp: {} }, ...(commit.status === 0 ? { commit: commit.stdout.trim() } : {}) };
+}
+
+/** 組織の設定を今の disk から読んだ infra（setup が同じ回で書いた後も、書いた物を読む）。無ければ空。 */
+function diskOrgInfra(files: OrgFiles): Record<string, InfraEnv> {
+  return existsSync(files.config) ? readRolesConfig(files.config).infra : {};
+}
+
+/**
+ * 組織の設定に書く画面の名（roster setup の「宣言. 画面の宣言」の行。local-113）: 同梱の名のうち、組織の設定に無い名と、名は在るが start の無い名。
+ * start の在る名は替えない（adoptEnv は元の start で組織の運びの欄を上書きするので、ここで外す）。組織を決められなければ undefined。
+ */
+export function missingScreenInfra(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env' | 'exec' | 'root'>): { files: OrgFiles, names: string[] } | undefined {
+  const files = orgFiles(ctx);
+  if (files === undefined) return undefined;
+  const source = screenInfraSource(ctx);
+  if (source === undefined) return { files, names: [] };
+  const declared = diskOrgInfra(files);
+  return { files, names: Object.keys(source.config.infra).filter(name => declared[name]?.start === undefined) };
+}
+
+/** roster setup（HUMAN の terminal）が、画面の宣言を adopt と同じ道で書く（守りは足すだけ・起動の設定の欄は同梱の物。記録の行と書く前の控えが残る。local-113）。 */
+export function writeScreenInfra(ctx: Context, names: string[]): string[] {
+  const source = screenInfraSource(ctx);
+  if (source === undefined) throw new TpmError(`同梱の画面の宣言（${screenInfraFile(ctx.root)}）が無い`);
+  return adoptFrom(ctx, requireOrgFiles(ctx), source, names, { note: 'roster setup: 組織の設定に無い画面の宣言（名が無いか、start が無い物）を書いた' });
+}
+
+/**
+ * 段 9 が読む infra（local-113）: 読んだ時の設定の infra に、画面の宣言を重ねた物。画面の名ごとに、読んだ時の設定に start が在ればそのまま、
+ * 無ければ今の disk の組織の設定の物（setup が同じ回で書いた後。container system を起こした後の 2 回目の一覧のため）、それも start が無ければ同梱の物を、
+ * adoptEnv と同じ決まり（守りは足す・起動の設定の欄は組で写す）で重ねる。--check（書かない）と y のどの回でも、同じ形で並ぶ。
+ */
+export function screenLayer(ctx: Pick<Context, 'config' | 'project' | 'state' | 'env' | 'exec' | 'root'>): Record<string, InfraEnv> {
+  const infra = { ...ctx.config.infra };
+  const files = orgFiles(ctx);
+  const source = screenInfraSource(ctx);
+  if (files === undefined || source === undefined) return infra;
+  const disk = diskOrgInfra(files);
+  for (const [name, bundled] of Object.entries(source.config.infra)) {
+    if (infra[name]?.start !== undefined) continue;
+    const fromDisk = disk[name];
+    infra[name] = adoptEnv(infra[name], fromDisk?.start !== undefined ? fromDisk : bundled, false, undefined).env;
+  }
+  return infra;
+}
+
 /** 控えを、守りの宣言の設定として読む（無ければ undefined）。 */
 function goodConfig(files: OrgFiles): FileConfig | undefined {
   if (!existsSync(files.good)) return undefined;

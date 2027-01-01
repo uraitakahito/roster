@@ -15,7 +15,7 @@ import { startedOf } from '../src/four-keys.ts';
 import { pinnedImage, type PinnedName } from '../src/images.ts';
 import { infraAdopt } from '../src/org-adopt.ts';
 import { ORG_CHANGES, type InfraChange } from '../src/org-infra.ts';
-import { SETUP_INFRA } from '../src/shared-config.ts';
+import { OPTIONAL_SHARED_INFRA, SCREEN_INFRA, SETUP_INFRA } from '../src/shared-config.ts';
 import { orgStateDir } from '../src/org.ts';
 import { State } from '../src/state.ts';
 import { carryRun, type Running } from '../src/upgrade-steps.ts';
@@ -1435,7 +1435,8 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(check.status).toBe(0);
     expect(w.printed).toContain('9. 設定が宣言した container（authzdesk）: 無い（setup は作らない）');
     expect(w.printed).toContain('    注: 無い: authzdesk-openfga.box。宣言した repo の docs の「動かす」で作る（宣言: authzdesk）。この環境は起こさない');
-    expect(check.lines.at(-1)).toBe('宣言した container で無い物がある（setup は作らない。上の注）');
+    expect(w.printed).toContain('    注: roster start の後に、DevOps Engineer メンバーが作る');
+    expect(check.lines.at(-1)).toBe('宣言した container で無い物がある（setup は作らない。上の注）: authzdesk。roster start の後に、TPM メンバー（組織なら Director）に「無い container を作る」と頼む');
     expect(check.lines.some(l => l.includes('authzdesk（'))).toBe(false);
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
@@ -2464,5 +2465,128 @@ describe('roster setup: four-keys には名指した環境の起こし直しだ�
     expect(r.lines).toContain(`注: four-keys の URL はあるが、送る環境を名指していないので、起こし直しを送らない（${rolesConfigFile(only.ctx.project)} の four-keys を { "url": …, "envs": [ … ] } の形にする）`);
     const named = setupWorld(PRESENT, { config: { 'castlist': CASTLIST, 'four-keys': { url: 'http://127.0.0.1:8807', envs: ['heptascope'] } } });
     expect((await setup(named.ctx, { check: true }, fakes())).lines.join('\n')).not.toContain('送る環境を名指していない');
+  });
+});
+
+describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に並べる（local-113）', () => {
+  const bundledFile = join(repo, 'cli', 'screen-infra.jsonc');
+  const screens = readRolesConfig(bundledFile).infra;
+  const file = (ctx: Context): string => rolesConfigFile(ctx.project);
+  const adopted = (ctx: Context): InfraChange[] => ctx.state.lines<InfraChange>(ORG_CHANGES).filter(r => r.kind === 'adopt');
+  const TITLE = '宣言. 画面の宣言（組織の設定）';
+
+  /** 基盤の宣言は在る 1 班の形の root に、同梱の画面の宣言を写す。states は画面の container の様子（書かない名は、無い）。 */
+  function screenWorld(states: Record<string, 'running' | 'stopped'> = {}, options: { m?: Machine, infra?: Record<string, unknown> } = {}): { w: World, ctx: Context } {
+    const { w, ctx } = setupWorld(options.m ?? PRESENT, { config: { castlist: CASTLIST, infra: options.infra ?? {} } });
+    mkdirSync(join(ctx.root, 'cli'), { recursive: true });
+    copyFileSync(bundledFile, join(ctx.root, 'cli', 'screen-infra.jsonc'));
+    w.answers.set(`git -C ${ctx.root} rev-parse HEAD`, ok('0123456789abcdef0123456789abcdef01234567\n'));
+    for (const e of Object.values(screens)) {
+      for (const name of e.start ?? []) {
+        const state = states[name];
+        w.answers.set(`container inspect ${name}`, state === undefined ? noContainer(name) : box(name, state, `ghcr.io/uraitakahito/${name}:v0.1.0`));
+      }
+    }
+    return { w, ctx };
+  }
+
+  test('同梱の画面の宣言は SCREEN_INFRA の名をちょうど覆い、どの名も start・healthz・version（repo も）を持ち、owner を持たない', () => {
+    expect(Object.keys(screens).sort()).toEqual([...SCREEN_INFRA].sort());
+    for (const [name, e] of Object.entries(screens)) {
+      expect(e.start, name).toBeDefined();
+      expect(e.healthz, name).toBeDefined();
+      expect(e.version?.github, name).toBe(`uraitakahito/${name}`);
+      expect(e.owner, name).toBeUndefined();
+    }
+  });
+
+  test('OPTIONAL_SHARED_INFRA とは揃えない（片方だけに在る名は、決めたとおり）', () => {
+    const optional = OPTIONAL_SHARED_INFRA as readonly string[];
+    const screen = SCREEN_INFRA as readonly string[];
+    expect(optional.filter(n => !screen.includes(n)).sort()).toEqual(['authzdesk', 'local-issues']);
+    expect(screen.filter(n => !optional.includes(n)).sort()).toEqual(['glossary-server', 'glossary-view', 'resource-scheduler', 'resource-scheduler-view']);
+  });
+
+  test('--check: 組織の設定に無い画面は宣言の行と段 9 に出て（無い・作る手順の URL）、段 10 は確かめず、10 で終わって書かない', async () => {
+    const { w, ctx } = screenWorld({ 'token-usage-view': 'running' });
+    const before = readFileSync(file(ctx), 'utf8');
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(10);
+    const text = w.printed.join('\n');
+    expect(text).toContain(`${TITLE}: 無い名と start の無い名を書く（${file(ctx)}）: ${Object.keys(screens).join('・')}`);
+    expect(w.printed).toContain('9. 設定が宣言した container（heptascope）: 無い（setup は作らない）');
+    expect(w.printed).toContain('    注: 無い: heptascope。作る手順: https://uraitakahito.github.io/heptascope/run.html（宣言: heptascope）。この環境は起こさない');
+    expect(w.printed).toContain('    注: roster start の後に、DevOps Engineer メンバーが作る');
+    expect(w.printed).toContain('9. 設定が宣言した container（token-usage-view）: 在る（動いている）');
+    expect(r.lines).toContain('    確かめていない: heptascope（setup が起こさない環境。上の段 9 の注）');
+    expect(r.lines.at(-1)).toMatch(/^宣言した container で無い物がある（setup は作らない。上の注）: actions-stopwatch・four-keys・.*heptascope.*。roster start の後に/);
+    expect(readFileSync(file(ctx), 'utf8')).toBe(before);
+    expect(adopted(ctx)).toEqual([]);
+  });
+
+  test('y で書く: 無い名は全ての欄、start の無い名は起動の設定の欄を足し（守りは足すだけ）、start の在る名は替えない。2 度目は行を出さない', async () => {
+    const guardOnly = { guard: 'tpm', match: ['この組織で足した項'] };
+    const own = { guard: 'tpm', match: ['--name heptascope'], start: ['heptascope'], healthz: 'http://127.0.0.1:9999/healthz' };
+    const { w, ctx } = screenWorld({}, { infra: { 'glossary-view': guardOnly, 'heptascope': own } });
+    const f = fakes();
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(0);
+    expect(f.asked).toEqual(['上の「書く」を書きますか [y/N] ']);
+    const names = Object.keys(screens).filter(n => n !== 'heptascope');
+    expect(w.printed).toContain(`    書く: 組織の設定に ${names.join('・')} の画面の宣言`);
+    const written = readRolesConfig(file(ctx)).infra;
+    expect(written.heptascope?.healthz).toBe('http://127.0.0.1:9999/healthz');
+    expect(written['glossary-view']?.match).toEqual([...new Set([...guardOnly.match, ...screens['glossary-view']?.match ?? []])]);
+    expect(written['glossary-view']?.start).toEqual(['glossary-view']);
+    expect(written['token-usage-view']?.version?.github).toBe('uraitakahito/token-usage-view');
+    expect(written['token-usage-view']?.owner).toBeUndefined();
+    const [row] = adopted(ctx).filter(a => (a.from ?? '').includes('画面の宣言'));
+    expect(row?.note).toContain('roster setup');
+    expect(existsSync(join(ctx.state.dir, 'infra-history', row?.history ?? 'x', 'config.jsonc'))).toBe(true);
+    const printed = w.printed.length;
+    const again = await setup(ctx, { check: true }, fakes());
+    expect(w.printed.slice(printed).join('\n')).not.toContain(`${TITLE}:`);
+    expect(again.status).toBe(0);
+  });
+
+  test('container system が止まっている → y で宣言を書いて起こす → 2 回目の一覧に画面が段 9 に並び、終わりの文が無い画面を名指す（review-1 の指摘 1）', async () => {
+    const { w, ctx } = screenWorld({}, { m: { ...PRESENT, system: 'stopped' } });
+    const f = fakes();
+    f.tty = (cmd, args) => {
+      f.ttyCalls.push([cmd, ...args]);
+      if (args.join(' ') === 'system start') w.answers.set('container system status', ok('FIELD               VALUE\nstatus              running\n'));
+      return 0;
+    };
+    const r = await setup(ctx, { check: false }, f);
+    expect(r.status).toBe(0);
+    // 1 回目の一覧（container system が止まっている）で宣言の行が出て、y で書いた後の 2 回目の一覧に画面が並ぶ。
+    expect(w.printed.findIndex(l => l.startsWith(`${TITLE}:`))).toBeLessThan(w.printed.indexOf('9. 設定が宣言した container（heptascope）: 無い（setup は作らない）'));
+    expect(w.printed).toContain('9. 設定が宣言した container（heptascope）: 無い（setup は作らない）');
+    // y の道の段 10 は、無い物のある環境を確かめずに飛ばし（今の決まり）、終わりの文が名指す。
+    expect(r.lines.some(l => /^宣言した container で無い物がある（.*）: .*heptascope/.test(l))).toBe(true);
+  });
+
+  test('clone に画面の宣言が在り組織に無い時、「⚠ 守りが効いていない宣言」に出さず、画面の宣言の行だけに出す（review-1 の指摘 3）', async () => {
+    const { w, ctx } = screenWorld();
+    const dir = join(ctx.project, 'heptascope');
+    mkdirSync(join(dir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(rolesConfigFile(dir), JSON.stringify({ infra: { heptascope: screens.heptascope === undefined ? {} : { guard: 'tpm', match: screens.heptascope.match, start: ['heptascope'] } } }));
+    w.answers.set(`git -C ${dir} symbolic-ref --short refs/remotes/origin/HEAD`, ok('origin/main\n'));
+    w.answers.set(`git -C ${dir} rev-parse --abbrev-ref HEAD`, ok('main\n'));
+    w.answers.set(`git -C ${dir} status --porcelain`, ok(''));
+    mkdirSync(ctx.state.dir, { recursive: true });
+    const config = createContext({ ...ctx.env, ROSTER_STATE: ctx.state.dir }, ctx.project).config;
+    const r = await setup({ ...ctx, config }, { check: true }, fakes());
+    const text = [...w.printed, ...r.lines].join('\n');
+    expect(text).toContain(`${TITLE}: 無い名と start の無い名を書く`);
+    expect(text).not.toMatch(/^⚠ 守りが効いていない宣言: /m);
+    expect(text).not.toContain('をまだ取り込んでいない環境');
+  });
+
+  test('同梱の file が無ければ（roster の repo の外の root）、画面の行も段 9 の重ねも出さない', async () => {
+    const { w, ctx } = setupWorld(PRESENT);
+    const r = await setup(ctx, { check: true }, fakes());
+    expect(r.status).toBe(0);
+    expect(w.printed.join('\n')).not.toContain(TITLE);
   });
 });
