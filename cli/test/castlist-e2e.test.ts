@@ -80,7 +80,7 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
     // find: この project のラベルで、HUMAN と TPM メンバーが引ける（今の道の形の --json）。
     const [text = ''] = await castlistFind(s.tpm, { label: [`tpm.project:${s.w.project}`], json: true });
     const found = JSON.parse(text) as { as_of: string, sessions: { id: string, name: string, kind: string, present: boolean }[], next: unknown };
-    expect(found.sessions.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['ceo.1', 'human']].sort());
+    expect(found.sessions.map(a => [a.name, a.kind]).sort()).toEqual([[name, 'ai'], ['human.1', 'human']].sort());
     expect(found.sessions.find(a => a.id === id)?.present).toBe(true);
 
     // show: 名でも引け、今の状態・最新の model と effort・鍵・HUMAN からの線を出す。
@@ -89,7 +89,7 @@ describe.skipIf(CASTLIST === '')('cli と castlist のつなぎ', () => {
     expect(shown).toContain('今: 稼働中（entered');
     expect(shown).toContain('model と effort: claude-sonnet-5・high（observed');
     expect(shown).toContain(`claude.session:${sid}（鍵）`);
-    expect(shown).toContain(`ceo.1 → ${name}（launched`);
+    expect(shown).toContain(`human.1 → ${name}（launched`);
 
     // events と settings: 登場の出来事、頼んだ物と見た物の 2 行、頼んだ物と違う見た物（mismatch）。
     const [events = ''] = await castlistEvents(s.tpm, { session: id, json: true });
