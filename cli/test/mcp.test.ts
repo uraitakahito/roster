@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
 import { mcpCheckLines, mcpConfigJson, mcpConfigName, mcpDenies, mcpField, mcpGuardField, mcpWarning, roleAllows, probeAll, probeMcp, redact, runHeadersHelper, memberServers, probeStdio, touchesProtected, writeMcpConfig, type McpHttpServer, type McpServer } from '../src/mcp.ts';
 import { memberMcp } from '../src/run-role.ts';
-import { migrateLegacyJson, State } from '../src/state.ts';
+import { State } from '../src/state.ts';
 
 let dir: string;
 let n = 0;
@@ -184,13 +184,6 @@ describe('Claude Code に渡す物', () => {
   test('file の名は、名簿と同じく Key の / や # を _ に替える', () => {
     expect(mcpConfigName('owner/repo#12')).toBe(join('mcp', 'owner_repo_12.jsonc'));
     expect(mcpConfigName('t-x7k2.staff')).toBe(join('mcp', 't-x7k2.staff.jsonc'));
-  });
-
-  test('書いた file は、ほかの roster の命令が起こる時の名の替え（migrateLegacyJson）に消されない', () => {
-    const state = new State(join(dir, `state-${n++}`));
-    const file = writeMcpConfig(state, 't-x.swe', { openmetadata: om() }) ?? '';
-    migrateLegacyJson(state.dir);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(mcpConfigJson({ openmetadata: om() }));
   });
 
   test('宣言があれば状態の folder に書いて path を返す。無ければ書かずに undefined', () => {

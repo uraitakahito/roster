@@ -770,16 +770,6 @@ describe('確かめを 2 列で流す（lane: side。local-28）', () => {
     expect(readFileSync(join(dir, 'lint.log'), 'utf8')).toContain('boom-line');
   });
 
-  test('横の列の file は、状態の folder の *.json の名替え（migrateLegacyJson）に当たらない名で置く', () => {
-    // どの roster の命令も、起きる時に状態の folder の *.json を *.jsonc に替える。流している間に替えられると、親が結果を読めない。
-    const r = repo([{ name: 'test', run: PASS }, { name: 'lint', run: PASS, lane: 'side' }]);
-    expect(push(r.ctx, { cwd: r.work }).code).toBe(PUSH_EXIT.pushed);
-    const dir = join(r.ctx.state.dir, 'push');
-    const names = exec('find', [dir, '-type', 'f']).stdout.trim().split('\n').map(f => f.split('/').at(-1) ?? '');
-    expect(names).toContain('side.jsonc');
-    expect(names.filter(n => n.endsWith('.json'))).toEqual([]);
-  });
-
   test('横の列も、起こす前に待ちの門を通る: 1 分の load が 40 以上の間は、横の列を起こさずに待つ（review-9 の指摘 1）', () => {
     const d = marks();
     const r = repo([{ name: 'lint', run: touches(join(d, 'lint')), lane: 'side' }, { name: 'test', run: PASS }]);

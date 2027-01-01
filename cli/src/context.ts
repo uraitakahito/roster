@@ -19,7 +19,7 @@ import { actor } from './evidence.ts';
 import { exec as realExec, type Exec } from './exec.ts';
 import { realProcs, type Procs } from './mail.ts';
 import type { Mailroom } from './mailroom/types.ts';
-import { migrateLegacyJson, State } from './state.ts';
+import { State } from './state.ts';
 import { findOrg, orgStateDir } from './org.ts';
 import type { RoleRecord } from './roster.ts';
 import { rowKeyOf } from './self.ts';
@@ -139,7 +139,6 @@ export function createContext(env: NodeJS.ProcessEnv = process.env, cwd: string 
   const root = join(import.meta.dirname, '..', '..');
   // 組織の守り（infra と mcp の守り）を重ねて読む。org は findOrg を呼んだ時だけ（メンバーは $ROSTER_STATE を受け取り、控えに書いた組織を読む。local-13）。
   const config = composeWithOrg(project, state, env, org);
-  migrateLegacyJson(state.dir);
   // folders に書いた folder の控え: 初めての読み飛ばしを guard.jsonl に残す（t-3sew。前に読めた設定が消えても、local-13 の段 5 から止めない）。
   settleConfigFolders(config, state, env);
   // 居場所の口の表（宛先の頭 → 口）。herdr の口は、いつも持つ。試験の口（file）は、設定で選んだ時だけ持つ。

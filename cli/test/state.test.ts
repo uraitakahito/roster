@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { TpmError } from '../src/skill-sets.ts';
-import { migrateLegacyJson, rosterHome, State, stateDir } from '../src/state.ts';
+import { rosterHome, State, stateDir } from '../src/state.ts';
 
 let state: State;
 
@@ -116,6 +116,26 @@ describe('State', () => {
     expect(readdirSync(state.dir)).toEqual(['tpm.jsonc']);
   });
 
+  test('中身が同じなら書き直さない（名を替えず、更新時刻も進まない）。違えば書く（AI-142）', () => {
+    const file = join(state.dir, 'noticed.jsonc');
+    state.write('noticed.jsonc', { a: 1 });
+    utimesSync(file, 1000, 1000);
+    const before = statSync(file);
+    state.write('noticed.jsonc', { a: 1 });
+    const same = statSync(file);
+    expect([same.ino, same.mtimeMs]).toEqual([before.ino, before.mtimeMs]);
+    state.write('noticed.jsonc', { a: 2 });
+    const changed = statSync(file);
+    expect(changed.mtimeMs).not.toBe(before.mtimeMs);
+    expect(state.read('noticed.jsonc')).toEqual({ a: 2 });
+  });
+
+  test('手で書いた別の字（コメント付き）の file は、同じ値でも書き直す', () => {
+    writeFileSync(join(state.dir, 'tpm.jsonc'), '{\n  // 手で書いた\n  "address": "a"\n}\n');
+    state.write('tpm.jsonc', { address: 'a' });
+    expect(readFileSync(join(state.dir, 'tpm.jsonc'), 'utf8')).toBe('{\n  "address": "a"\n}\n');
+  });
+
   test('folder の中の .jsonc を名前順に並べ、消した物と .json は出ない', () => {
     expect(state.list('roles')).toEqual([]);
     state.write('roles/t-b5c6.jsonc', {});
@@ -131,50 +151,5 @@ describe('State', () => {
     state.append('log.jsonl', { n: 1 });
     state.append('log.jsonl', { n: 2 });
     expect(state.lines('log.jsonl')).toEqual([{ n: 1 }, { n: 2 }]);
-  });
-});
-
-describe('migrateLegacyJson', () => {
-  const put = (name: string, text: string, mtime?: number): void => {
-    const file = join(state.dir, name);
-    mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, text);
-    if (mtime !== undefined) utimesSync(file, mtime, mtime);
-  };
-  const files = (): string[] => (readdirSync(state.dir, { recursive: true }) as string[]).filter(f => f.includes('.')).sort();
-
-  test('下の folder まで *.json を *.jsonc に替え、中身はそのまま', () => {
-    put('tpm.json', '{ "address": "a" }');
-    put('roles/t-x7k2.json', '{ "key": "t-x7k2" }');
-    put('file-transport/seats/file-1.json', '{}');
-    migrateLegacyJson(state.dir);
-    expect(files()).toEqual(['file-transport/seats/file-1.jsonc', 'roles/t-x7k2.jsonc', 'tpm.jsonc']);
-    expect(state.read('roles/t-x7k2.jsonc')).toEqual({ key: 't-x7k2' });
-  });
-
-  test('.jsonl・書きかけ・.jsonc には触らない', () => {
-    put('log.jsonl', '{}\n');
-    put('roles/t-x7k2.json.123.tmp', '{');
-    put('roles/t-y.jsonc', '{}');
-    migrateLegacyJson(state.dir);
-    expect(files()).toEqual(['log.jsonl', 'roles/t-x7k2.json.123.tmp', 'roles/t-y.jsonc']);
-  });
-
-  test.each([
-    ['.jsonc が新しい', 2000, 1000, 'new'],
-    ['.json が新しい', 1000, 2000, 'old'],
-  ])('両方あれば新しい方を .jsonc に残す（%s）', (_, jsoncAt, jsonAt, kept) => {
-    put('roles/t-x7k2.jsonc', '{ "v": "new" }', jsoncAt);
-    put('roles/t-x7k2.json', '{ "v": "old" }', jsonAt);
-    migrateLegacyJson(state.dir);
-    expect(files()).toEqual(['roles/t-x7k2.jsonc']);
-    expect(JSON.parse(readFileSync(join(state.dir, 'roles/t-x7k2.jsonc'), 'utf8'))).toEqual({ v: kept });
-  });
-
-  test('移し済み・folder が無いときは何もしない', () => {
-    expect(() => migrateLegacyJson(join(state.dir, 'nope'))).not.toThrow();
-    put('tpm.jsonc', '{}');
-    migrateLegacyJson(state.dir);
-    expect(files()).toEqual(['tpm.jsonc']);
   });
 });

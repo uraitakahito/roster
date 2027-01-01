@@ -323,8 +323,9 @@ export function touchesProtected(command: string, mcp: Record<string, McpServer>
 
 /**
  * 状態の folder の中の、MCP の設定の file の名（メンバーごと。TPM メンバーは tpm）。名簿の file と同じく、Key の / や # は _ に替える（roster.ts の fileOf）。
- * 拡張子は .jsonc（中身は JSON）。.json にすると、ほかの roster の命令が起こる時の migrateLegacyJson（state.ts）が .jsonc に名を替え、
- * メンバーの Claude Code が読む前に file が消える（roster#394 の後、新しいメンバーが「MCP config file not found」で起きなかった）。Claude Code は名を見ずに中身を読む。
+ * 拡張子は .jsonc（中身は JSON。状態の folder の 1 件 1 ファイルの形に揃える）。Claude Code は名を見ずに中身を読む。
+ * AI-142 までは、どの roster の命令も起きる時に状態の folder の *.json を *.jsonc に名替えしたので、.json で置くと、メンバーの Claude Code が読む前に
+ * file が消えた（roster#394 の後、新しいメンバーが「MCP config file not found」で起きなかった）。
  */
 export const mcpConfigName = (key: string): string => join('mcp', `${key.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.jsonc`);
 

@@ -4,7 +4,7 @@
 // hook を 1 つ動かすたびに --mcp-config の file が在ることを見て、roster hello を Bash の命令として guard を通して打つ。
 // assign が名乗りを見て 0 で終わるまでを見る。
 //
-// 実の形の状態の folder: 古い名の .json の file を置き、命令が起こるたびの名替え（state.ts の migrateLegacyJson）が実際に起きる形にする。
+// 実の形の状態の folder: .json の file を 1 つ置き、命令が起きても名を替えず消さない事を見る（AI-142 で、起きるたびの名替え〔前の migrateLegacyJson〕を外した）。
 // 設定に MCP の宣言を 1 つ書き、--mcp-config の file を書かせる。
 // 外の口は全て閉じる: NATS・置き場・送った記録・four-keys・callboard の URL を、開いて閉じた 127.0.0.1 の port に向け（castlist は書かない。送らない）、
 // 状態と控えの folder を一時の folder にする（手元の roster push の cli-test では本物の共有の環境が動いているので、既定の口に戻すと本物に書きうる）。
@@ -103,7 +103,7 @@ async function rig(): Promise<Rig> {
     FAKE_CLAUDE_REPORT: join(base, 'fake-claude.json'),
     PATH: `${stub}:${process.env.PATH ?? ''}`,
   };
-  // 実の形の状態の folder: 古い名の .json を置き、名替えが実際に起きる形にする（名簿の外の file にする）。
+  // 実の形の状態の folder: .json を 1 つ置く（名簿の外の file にする）。命令が起きても、そのまま残る。
   const state = orgStateDir(project, env);
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'legacy.json'), '{}\n');
@@ -202,11 +202,11 @@ describe('メンバーを起こす道を通しで流す（t-3sew）', () => {
     // 飛ばした物のほかの hook と命令は、全て 0 で終わった（hook の命令の名の崩れ・投げる hook も当てる）。
     expect(report.steps.filter(s => s.skipped === undefined && s.status !== 0), detail).toEqual([]);
     expect(report.steps.filter(s => s.skipped === 'async').length, detail).toBeGreaterThan(0);
-    // 名乗りが名簿に書かれ、古い名の .json は名を替えられた（実の形の状態の folder で流した）。
+    // 名乗りが名簿に書かれ、.json の file は名を替えられずに残った（実の形の状態の folder で流した）。
     const role = JSON.parse(readFileSync(join(r.state, 'roles', `${KEY}.jsonc`), 'utf8')) as { helloAt?: string, address?: string };
     expect(role.helloAt, detail).toBeTypeOf('string');
     expect(role.address, detail).toBe('file:1');
-    expect(existsSync(join(r.state, 'legacy.json'))).toBe(false);
-    expect(existsSync(join(r.state, 'legacy.jsonc'))).toBe(true);
+    expect(existsSync(join(r.state, 'legacy.json'))).toBe(true);
+    expect(existsSync(join(r.state, 'legacy.jsonc'))).toBe(false);
   });
 });
