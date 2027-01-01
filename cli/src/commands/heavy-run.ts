@@ -272,9 +272,11 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     if (busy.count >= HAND_LIMIT) return no({ why: 'busyKind', count: busy.count, lines: busy.lines });
     // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての回を始めずに待つ
     // （軽い割り当てどうしは重ねてよいので除く。resource-scheduler の芯の HeldOver と同じ）。
+    // 前の割り当ての内で、軽い形の外の回が流れているか（重ねてよいどうしでも待たせる。resource-scheduler の review-11 の 1）。
+    const unshapedIn = (p: Permit): boolean => runs.starts.some(s => s.key === p.key && s.slot === p.from && s.light !== true && s.shaped !== true && running(s, runs, now, procs));
     // 名指しの割り当ての内の回の上限（重なる間は PAIR_RUN_MINUTES 分。重ならない時の軽い形の外の回は、後に重なる相手の始まりまで）。
     const capped = slot === undefined ? {} : pairCap(permits, slot, now, paired, light.problem === undefined);
-    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && !(joinable(slot) && joinable(p)));
+    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && (!(joinable(slot) && joinable(p)) || unshapedIn(p)));
     if (before.length > 0) return no({ why: 'heldOver', before: before.map(p => ({ key: p.key, what: p.what, from: p.from, until: p.until, free: stamp(Math.ceil(permitEnd(p, hold) / 1000) * 1000) })) });
     if (slot !== undefined && use !== undefined) {
       // per30 は待つ間に空きうるので、ほかの同じ種の待ちの後に見る。

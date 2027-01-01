@@ -121,7 +121,6 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
     // 軽い割り当ての内の撮り（local-5。Director の答え A）: start は断る（roster の外で Chrome が動き続け、同時に 1 つと 40 の止めを守れない）。
     // 2 つの枠を通じて Chrome は同時に 1 つ、重なる間は起こす前に load LIGHT_LOAD 未満（どちらも待つ）。
     // 名指しの割り当ての内の撮りも、軽い割り当ての内の撮りと同じに縛る（resource-scheduler の decide_shot と同じ。local-91 の C）。
-    const paired = slot?.pair === true && lightPartner(permits, slot, now, hold) !== undefined;
     if (slot?.light === true || slot?.pair === true) {
       if (what === 'roster chrome start') {
         return { rows: [], answer: { refuse: [
@@ -192,7 +191,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       load: Number(load.toFixed(2)),
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
-      ...(slot?.light === true || paired ? { light: true as const } : {}),
+      // 名指しの割り当ての内の撮りは、重なるかに依らず軽い撮りと記す（resource-scheduler の review-11 の 2）。
+      ...(slot?.light === true || slot?.pair === true ? { light: true as const } : {}),
       ...gpu,
     };
     return { rows: [start], answer: { slot } };

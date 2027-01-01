@@ -859,7 +859,6 @@ describe('前の割り当てが、いつまでを過ぎても空いていない�
 });
 
 describe('名指しの割り当ての内の回（local-91 の C）', () => {
-  const PARTNER = `${NOW.slice(0, 19)}Z`;
   const MINE = `${new Date(Date.parse(NOW) + 1000).toISOString().slice(0, 19)}Z`;
   function groupFake(worktree: string, over: Parameters<typeof fake>[1] = {}) {
     const limits: number[] = [];
@@ -896,10 +895,10 @@ describe('名指しの割り当ての内の回（local-91 の C）', () => {
     await permit(ctx, 't-y', { light: true, kind: ['cargo'], start: later });
     const f = groupFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(0);
-    expect(starts(base)[0]).toMatchObject({ cap: 600 });
+    expect(starts(base)[0]).toMatchObject({ cap: 600 - STOP_GRACE_SECONDS });
     expect(starts(base)[0]?.shaped).toBeUndefined();
-    expect(f.limits).toEqual([(600 - STOP_GRACE_SECONDS) * 1000]);
-    clock.now = new Date(Date.parse(later) - 30_000);
+    expect(f.limits).toEqual([(600 - 2 * STOP_GRACE_SECONDS) * 1000]);
+    clock.now = new Date(Date.parse(later) - (60 + STOP_GRACE_SECONDS - 1) * 1000);
     expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(RUN_SPENT);
     expect(f.lines.join('\n')).toContain('1 分の内に始まります');
     // 軽い形の回は、相手の始まりで切らない（重なってからも流せる形）。

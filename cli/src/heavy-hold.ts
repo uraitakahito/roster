@@ -22,7 +22,8 @@ export function pairCap(permits: Permit[], slot: Permit, now: Date, paired: bool
   if (shaped) return {};
   const next = nextPartner(permits, slot, now);
   if (next === undefined) return {};
-  const left = Math.floor(Date.parse(next.from) / 1000) - Math.floor(now.getTime() / 1000);
+  // 止まりきる猶予を引いた時刻までに止める（相手の始まりには回が残らない。resource-scheduler の review-11 の 3）。
+  const left = Math.floor(Date.parse(next.from) / 1000) - Math.floor(now.getTime() / 1000) - STOP_GRACE_SECONDS;
   if (left < 60) return { soon: next };
   return left < MAX_MINUTES * 60 ? { cap: left } : {};
 }
