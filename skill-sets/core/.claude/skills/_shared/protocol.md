@@ -245,6 +245,8 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 
 ## 文言の確認
 
+前の名: 「文言の確かめ」「文言の門」（2027-01-02 に「文言の確認」「文言の merge 条件」に替えた。命令の名とオプションは替えていない）。
+
 PR の文言（自然な日本語か・専門用語を正しく使っているか）を見るのは、Managing Editor（組織に 1 人。名簿の Key は `managing-editor`、skill `/managing-editor`）。文言の方針は HUMAN から Managing Editor がじかに受け、状態の folder の `wording/policy.md` に書く（書けるのは Managing Editor の主の会話だけ。語の定義は用語集のまま）。Managing Editor は、頼みごとに読むだけのサブエージェント（skill `wording-check`）を起こして確かめ、判定を返す。**起こすのは HUMAN の `roster editor start` だけ**で、TPM メンバー・Director・メンバーは起こさない・閉じない。
 
 1. **頼む**（課題のメンバー）: PR を出したら、`roster ask wording --url <PR の URL>`。命令が PR の head を読み、その head の差分（PR の本文と、見る file の足した行）を file に書いて、【ask-wording】を Managing Editor へじかに送る。

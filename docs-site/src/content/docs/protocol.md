@@ -596,6 +596,8 @@ Auditor（役割 `auditor`。題は `Audit`、課題の Key は `audit`。skill 
 
 ## Managing Editor
 
+前の名: 「文言の確かめ」「文言の門」（2027-01-02 に「文言の確認」「文言の merge 条件」に替えた。命令の名とオプションは替えていない）。
+
 Managing Editor（役割 `managing-editor`。題は `Managing Editor`、名簿の Key は `managing-editor`。skill は `/managing-editor`）は、文言の方針を HUMAN からじかに受けて持ち、PR の文言（自然な日本語か・専門用語を正しく使っているか）を確かめるメンバー（AI-141）。組織に 1 人で、名簿の上の者は HUMAN。頼みごとに読むだけの subagent（skill `wording-check`・agent type `wording-checker`）を起こして確かめ、判定を返す。決まりは `protocol.md` の「文言の確認」。コードは `cli/src/commands/editor.ts`・`cli/src/commands/wording.ts`・`cli/src/commands/editor-desk.ts`・`cli/src/wording.ts`・`cli/src/wording-diff.ts`。
 
 | 命令 | 打つ人 | すること |
