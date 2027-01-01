@@ -284,6 +284,45 @@ cd <組織か 1 班の project の folder>
 - Auditor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。TPM メンバーは閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
 - 閉じた・消えた後は、上の `roster audit start` で起こし直す。
 
+## 文言の確かめ（Managing Editor）
+
+PR の文言（自然な日本語か・専門用語を正しく使っているか）は、Managing Editor が確かめる（AI-141）。HUMAN は、Managing Editor を起こし、文言の方針をその居場所でじかに伝え、文言の門を入れるか決める。決まりは `protocol.md` の「文言の確かめ」、命令は[メンバーのあいだの決まり](/protocol/#managing-editor)。
+
+### Managing Editor を起こす（初めと、host を起こし直した後）
+
+Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ。
+
+```sh
+cd <組織か 1 班の project の folder>
+<roster の置き場所>/cli/bin/roster editor start
+```
+
+- Herdr.app に `Managing Editor` の居場所ができ、Managing Editor が名乗って待つ。組織に 1 人で、もうあれば断る。
+- この命令は HUMAN が自分の手で打つ。TPM メンバーとほかのメンバーが打つと guard が止める。
+- model などは `.claude/roles/config.jsonc` の `managing-editor` に書く（[設定](/configuration/)）。動かす CLI は Claude Code だけ。
+
+### 方針を伝える
+
+`Managing Editor` の居場所に、文言の方針（揃える字・避ける言い方など）を書く。Managing Editor が状態の folder の `wording/policy.md` に書き、確かめに使う。語の定義は用語集（glossary-server）のまま。2 度目からは、先に `/clear` を打ってから `/managing-editor` を呼ぶ。
+
+### 文言の門を入れる・切る
+
+門が効いている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で打つ（組織の全ての班に効く）。
+
+```sh
+<roster の置き場所>/cli/bin/roster wording gate on --human "<HUMAN の言葉>"
+<roster の置き場所>/cli/bin/roster wording gate off --human "<HUMAN の言葉>"
+<roster の置き場所>/cli/bin/roster wording gate show
+```
+
+- 急ぎで 1 つの PR だけを判定を待たずに通すなら、`roster wording allow <頼みの番号> --human "<言葉>"`（頼みの番号は `roster wording list --open`）。その頼みの head にだけ効く。
+- すぐ戻す時は `gate off`（merge の門だけを外す。頼みと Managing Editor は残る）。
+
+### Managing Editor を閉じる・起こし直す
+
+- Managing Editor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。閉じても、方針の file・頼みの記録・判定のページは残る。閉じている間の頼みは残り、起こした時の名乗りで渡る（門が効いていれば、その間の PR は merge されない）。
+- 閉じた・消えた後は、上の `roster editor start` で起こし直す。
+
 ## 新しい環境の準備（roster setup）
 
 新しい環境で初めて roster を動かす時に、HUMAN が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）・local-issues（ローカルの課題）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
