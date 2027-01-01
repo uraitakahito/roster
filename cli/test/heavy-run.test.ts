@@ -1,6 +1,6 @@
 // roster heavy run（t-mjns の段 1）: 手で流す重い命令の型の表・メンバーの側の線・流した記録・guard が heavy run の後ろを開くこと。
 // 記録と鍵は、試験ごとの一時の folder に閉じる（本物の ~/.local/state/roster/heavy-runs.jsonl を読み書きしない）。子は動かさない（deps.run を替える）。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -894,7 +894,9 @@ describe('名指しの割り当ての内の回（local-91 の C）', () => {
     const { ctx, base, worktree } = setup();
     pairPermit(ctx, 't-x7k2');
     const later = `${new Date(Date.parse(NOW) + 10 * 60_000).toISOString().slice(0, 19)}Z`;
-    await permit(ctx, 't-y', { light: true, kind: ['cargo'], start: later });
+    // 名指しの行に重なる軽い割り当ては、サービスの道でだけ置ける（手の道は名指しの行の上に重ねない。local-102）。サービスの写しと同じ行を書く。
+    const until = `${new Date(Date.parse(NOW) + 40 * 60_000).toISOString().slice(0, 19)}Z`;
+    appendFileSync(join(permitsDir(ctx), PERMITS_FILE), `- ${later} 〜 ${until} | ai | t-y | cargo test 2 回 | 軽い | kind=cargo\n`);
     const f = groupFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(0);
     expect(starts(base)[0]).toMatchObject({ cap: 600 - STOP_GRACE_SECONDS });
@@ -1205,14 +1207,14 @@ describe('手の道: 前の名指しの割り当ての軽い形の外の回で�
     givePermit(permitsDir(s.ctx), { project: 'ai', key: 't-aaaa', what: 'a', minutes: 10, kinds: ['cargo'], pair: true, start: T0 }, () => new Date(T0), undefined, () => 3);
     givePermit(permitsDir(s.ctx), { project: 'ai', key: 't-x7k2', what: 'x', minutes: 20, kinds: ['cargo'], light: true, start: T0 + 10 * MIN }, () => new Date(T0), undefined, () => 3);
     // 名指しの割り当ての内で、軽い形の外（shaped でない）か軽い形の回が、いつまでを過ぎても流れている。
-    seed(s.base, [startRow('/other', { id: 'a1', key: 't-aaaa', mode: 'permit', slot: new Date(T0).toISOString().slice(0, 19) + 'Z', at: new Date(T0 + MIN).toISOString(), pid: 900, started: 'S', ...(shaped ? { shaped: true } : {}) })]);
+    seed(s.base, [startRow('/other', { id: 'a1', key: 't-aaaa', kind: 'vitest', command: 'npx vitest run', shape: 'vitest run', mode: 'permit', slot: new Date(T0).toISOString().slice(0, 19) + 'Z', at: new Date(T0 + MIN).toISOString(), pid: 900, started: 'S', ...(shaped ? { shaped: true } : {}) })]);
     s.clock.now = new Date(T0 + 10 * MIN + 1000);
     return s;
   }
 
   test('軽い形の外の回が流れていれば、軽い割り当ての回を始めずに待つ', async () => {
     const { ctx, worktree } = lay(false);
-    const f = fake(worktree, { alive: { 900: 'S' } });
+    const f = fake(worktree, { alive: { 900: 'S' }, runGroup: () => Promise.resolve({ status: 0, signal: null, stuck: [] }) });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_BUSY);
     expect(f.lines.join('\n')).toContain('前の割り当てが、いつまでを過ぎても空いていない');
     expect(f.ran).toHaveLength(0);
@@ -1220,7 +1222,7 @@ describe('手の道: 前の名指しの割り当ての軽い形の外の回で�
 
   test('流れているのが軽い形の回なら、重ねてよい相手として待たない', async () => {
     const { ctx, worktree } = lay(true);
-    const f = fake(worktree, { alive: { 900: 'S' } });
+    const f = fake(worktree, { alive: { 900: 'S' }, runGroup: () => Promise.resolve({ status: 0, signal: null, stuck: [] }) });
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
     expect(f.lines.join('\n')).not.toContain('前の割り当てが');
   });

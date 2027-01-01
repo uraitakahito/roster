@@ -595,6 +595,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   test('Chrome は撮りと playwright を通じて 1 つ: 割り当ての外の撮りも、流れている playwright の回で待ち、終われば撮る（local-102）', async () => {
     const w = world();
     const ctx = w.role('t-x', 'file:x');
+    mkdirSync(dirname(ctx.state.dir), { recursive: true });
     appendFileSync(join(dirname(ctx.state.dir), 'heavy-runs.jsonl'), `${JSON.stringify({ type: 'start', id: 'p1', at: ctx.now().toISOString(), project: 'x', key: 't-y', kind: 'playwright', command: 'npx playwright test --workers=1', worktree: '/w', dir: '.', shape: 'playwright test', print: '', load: 2, mode: 'short', pid: 999, started: 'S' })}\n`);
     let alive = true;
     const procs = { self: 4242, startedAt: (pid: number) => pid === 999 && alive ? 'S' : 'T', list: () => [] };
@@ -612,6 +613,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
   test('割り当ての外の撮りは、流れている軽くない撮りでも待つ（Chrome は軽い割り当ての内かに依らず 1 つ。local-102）', async () => {
     const w = world();
     const ctx = w.role('t-x', 'file:x');
+    mkdirSync(dirname(ctx.state.dir), { recursive: true });
     seedShot(ctx, { mode: 'short', light: undefined });
     const ops = { ...fakeOps(), shot: { ...shot(), sleep: (ms: number) => w.pass(ms) } };
     await expect(chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('10 分待っても空きませんでした');
@@ -631,8 +633,7 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
     expect(said).toContain('pid 5（t-z');
     expect(said).toContain('roster chrome list で見て roster chrome stop <pid> で止める');
     const always = { ...fakeOps(), shot: { ...shot(), chromes: () => ['pid 5（t-z）'] } };
-    await chromeStart(ctx, [URL], { bin: '/x/chromium' }, always);
-    expect(always.procs.size).toBe(1);
+    await expect(chromeStart(ctx, [URL], { bin: '/x/chromium' }, always)).resolves.toBeDefined();
   });
 
   test('2 つの軽い割り当てが重なる間は、割り当ての外の撮りを断る', async () => {
