@@ -273,15 +273,15 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 
 ### メンバーに渡す MCP の server（`mcp`）
 
-TPM メンバーと、roster が起こす全てのメンバーに、MCP の server を渡す（t-w78y。用語集の正本 OpenMetadata の組み込みの MCP を、メンバーから読むため）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster がメンバーを起こすたびに、合わせた設定から渡す。
+TPM メンバーと、roster が起こす全てのメンバーに、MCP の server を渡す（t-w78y。用語集の server の MCP を、メンバーから読むため。下の例は、用語集の正本 glossary-server の読む口）。Claude Code は、`--add-dir` の先の `.mcp.json` と settings を読まないので、roster がメンバーを起こすたびに、合わせた設定から渡す。
 
 ```jsonc
 {
   "mcp": {
-    "openmetadata": {
-      "url": "http://127.0.0.1:8808/mcp", // host は 127.0.0.1 か localhost の http（path は書ける）
-      "headersHelper": "bin/om-mcp-headers", // この repo の root からの path（.. で外へ出ない）
-      "deny": ["create_entity", "patch_entity"], // 止めるツールの名（mcp__<名>__ を付けずに）
+    "glossary-server": {
+      "url": "http://127.0.0.1:8815/mcp", // host は 127.0.0.1 か localhost の http（path は書ける）
+      "headersHelper": "bin/glossary-mcp-headers", // この repo の root からの path（.. で外へ出ない）。token の要らない server でも要る（空の header {} を出す file を置く）
+      "deny": ["propose_term"], // 止めるツールの名（mcp__<名>__ を付けずに）
       "doc": "docs/src/mcp.md", // 設定の仕方の頁（つながらない時の警告に出す。任意）
     },
   },
@@ -295,10 +295,10 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-⚠ 警告: MCP の server につながりません: openmetadata
-  openmetadata: headersHelper が 1 で終わりました: om-mcp-headers: token の file が読めない: /Users/me/.config/glossary/openmetadata-reader-token
-    このメンバーの Claude Code では mcp__openmetadata__* の道具が使えません（ほかは動く）。
-    宣言: /path/to/glossary/.claude/roles/config.jsonc の mcp.openmetadata（url http://127.0.0.1:8808/mcp・headersHelper /path/to/glossary/bin/om-mcp-headers）
+⚠ 警告: MCP の server につながりません: glossary-server-write
+  glossary-server-write: headersHelper が 1 で終わりました: glossary-mcp-write-headers: app client の id の file が読めない: /Users/me/.config/glossary-server/writer/glossary-writer-client-id（docs/src/mcp.md）
+    このメンバーの Claude Code では mcp__glossary-server-write__* の道具が使えません（ほかは動く）。
+    宣言: /path/to/glossary/.claude/roles/config.jsonc の mcp.glossary-server-write（url http://127.0.0.1:8815/mcp・headersHelper /path/to/glossary/bin/glossary-mcp-write-headers）
     設定の仕方（token の置き場・server の起こし方）: /path/to/glossary/docs/src/mcp.md
   直したら roster mcp check で確かめ、メンバーを起こし直す（動いているメンバーは Claude Code の /mcp でつなぎ直せる）。
   （直すのは、設定の仕方の頁が名指すメンバー。直せないメンバーは、TPM メンバーに伝える）
@@ -306,7 +306,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 ```
 
 - **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 全てつながる・宣言が無い、1 つながらない物がある）。メンバーからも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、stdio の `command` の file が無い・動かせない・答える前に終わった（stderr の頭の 1 行）・`initialize` を断った、のどれか。token の値は出さない。
-- **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。`roles` の無い項は課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ、`roles` の在る項はその役にだけ付けられ（Visual Designer メンバーには、`roles` に `visual-designer` を名指した項だけ。下の「役の限り」）、`optIn` でない名・宣言に無い名は断る。起こす時も同じ照らしをする。許した名が後で設定から消えた・`optIn` でなくなった・`roles` からその役が外れた時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
+- **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す提案を出す `glossary-server-write` など）に使う。`roles` の無い項は課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ、`roles` の在る項はその役にだけ付けられ（Visual Designer メンバーには、`roles` に `visual-designer` を名指した項だけ。下の「役の限り」）、`optIn` でない名・宣言に無い名は断る。起こす時も同じ照らしをする。許した名が後で設定から消えた・`optIn` でなくなった・`roles` からその役が外れた時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
 - **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出し、`roles` の在る項のうち打った人の役に無い物（TPM メンバーと HUMAN の terminal では `roles` の在る項の全て）を「役の限りの外なので、確かめていない」と出す（どちらも headersHelper・command を動かさない）。`--with-opt-in` を付けた時だけ、全ての項を確かめる（メンバーからは打てない。DevOps Engineer メンバーと HUMAN の terminal は打てる）。
 - **stdio の server（`command`・`env`）**: `url`・`headersHelper` の代わりに `command`（この repo の root からの path。`..` で外へ出ない。在る file は symlink を解いた先も repo の中。引数は取らないので、要る物は file の中か `env` に書く）と `env`（`{ "<英大文字・数字・_ の名>": "<1 行の字。NUL を含まない>" }`。任意）を書くと、Claude Code がメンバーごとに子の process で起こし、標準入出力で話す（AI-136）。`url`・`headersHelper` と一緒には書けない（`env` も `command` の在る項だけ）。`deny`・`doc`・`optIn`・`protect`・`roles` は http の server と同じ（`protect` の在る項は、Bash・Monitor でその `command` を動かす形も、`headersHelper` と同じく止める）。
 
@@ -324,7 +324,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 ```
 
 - **役の限り（`roles`）**: `"roles": ["visual-designer"]` のように、渡してよい役を 1 つ以上書く（書けるのは `software-engineer`・`tech-lead`・`devops-engineer`・`sustaining-engineer`・`visual-designer`）。役は 2 か所で照らす。許す時（`roster assign … --mcp <名>`）は、`roles` に無い役への許しを断る（Visual Designer メンバーには、`roles` に `visual-designer` を名指した項だけを許せる）。起こす時（`roster run-role`・`roster hello`）は、名簿に許しが残っていても、`roles` にその役が無ければ渡さない（設定の `roles` を狭めれば、前に許したメンバーにも次に起こす時から渡らない。`optIn` の項から `roles` を消すと、課題のメンバーの 4 つの役だけの物に戻り、前に許した Visual Designer メンバーには渡らない）。`roles` の在る項は TPM メンバーと `roster start` にも渡さず、確かめない。書かなければ役を限らない（今までどおり）。
-- **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どのメンバーでも次の 2 つで止める。DevOps Engineer メンバーの Bash だけは通す（秘密を扱う）。
+- **守る file（`protect`）**: `"protect": ["~/.config/glossary-server/writer/glossary-writer-password", …]`（`~/` か `/` で始まる path）。どのメンバーでも次の 2 つで止める。DevOps Engineer メンバーの Bash だけは通す（秘密を扱う）。
   - Bash・Monitor: guard が、命令の文字列にその file の名があれば止め、その server の headersHelper（stdio の server は command）を動かす形も止める（直す・見る命令は通す）。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
   Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の文字列を調べるので、書き方を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（HUMAN の terminal など）も止めない。
