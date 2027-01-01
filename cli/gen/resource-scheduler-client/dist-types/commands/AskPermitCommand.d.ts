@@ -55,7 +55,7 @@ declare const AskPermitCommand_base: {
  *   minutes: Number("int"), // required
  *   light: true || false,
  *   kinds: [ // Kinds
- *     "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ *     "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  *   ],
  *   runs: Number("int"),
  *   per30: Number("int"),
@@ -91,7 +91,7 @@ declare const AskPermitCommand_base: {
  * //     minutes: Number("int"), // required
  * //     light: true || false, // required
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),
@@ -119,7 +119,7 @@ declare const AskPermitCommand_base: {
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),
@@ -138,7 +138,7 @@ declare const AskPermitCommand_base: {
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
- * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //       ],
  * //       runs: Number("int"),
  * //       per30: Number("int"),

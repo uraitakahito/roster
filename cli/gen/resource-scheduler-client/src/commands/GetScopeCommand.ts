@@ -38,7 +38,7 @@ export interface GetScopeCommandOutput extends GetScopeOutput, __MetadataBearer 
  * // { // GetScopeOutput
  * //   scope: { // Scope
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     maxMinutes: Number("int"), // required
  * //     maxRuns: Number("int"), // required

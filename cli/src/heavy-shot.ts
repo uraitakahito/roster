@@ -28,6 +28,8 @@ export interface ShotDeps {
   sleep?: (ms: number) => void
   /** サービスの裏の、聞き直しの待ちと時計（無ければ本物。試験で替える）。 */
   service?: Pick<ServiceDeps, 'sleep' | 'clock'>
+  /** GPU の使用率（%）。撮りの始まりと終わりの行に残す（無いか読めなければ書かない。local-91 の B-2）。 */
+  gpu?: () => number | undefined
 }
 
 /** 軽い割り当ての内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
@@ -106,9 +108,9 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   const id = randomUUID();
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
-  // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
-  const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsOf(dir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service }).begin<Answer>(ctx.now, (runs) => {
+  // process の照会（ps）と GPU の使用率の読み（ioreg）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7・review-8 の 1）。
+  const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]), gpuField(deps));
+  const decideWith = (procs: ShotDeps['procs'], gpu: { gpu?: number }): Promise<Answer> => recordsOf(dir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service }).begin<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
@@ -189,12 +191,13 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
       ...(slot?.light === true ? { light: true as const } : {}),
+      ...gpu,
     };
     return { rows: [start], answer: { slot } };
-  }, way => viaService(way, procs));
+  }, way => viaService(way, procs, gpu));
   // サービスの道の頼み方（AI-130 の段 9b）: host で読んだ load と居なくなった回を BeginShot に渡し、答えを手の道と同じ形（断り・待ち・通す）に直す。
   // 始めてよいと答えた撮りの始めの行は、host の控えに書く。
-  const viaService = async (way: ServiceWay, procs: ShotDeps['procs']): Promise<Answer> => {
+  const viaService = async (way: ServiceWay, procs: ShotDeps['procs'], gpu: { gpu?: number }): Promise<Answer> => {
     const now = ctx.now();
     const load = deps.load();
     const host = recordsOf(dir).host;
@@ -247,6 +250,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         mode: inPermit ? 'permit' : 'short',
         ...(inPermit ? { slot: slot.from } : {}),
         ...(out.run.light === true ? { light: true as const } : {}),
+        ...gpu,
       };
       if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
         try {
@@ -326,8 +330,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */
-export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): Promise<string | undefined> {
-  const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept };
+export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}, gpu?: ShotDeps['gpu']): Promise<string | undefined> {
+  const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept, ...gpuField({ gpu }) };
   try {
     await recordsFor(ctx).end(ctx.now, end);
     return undefined;
@@ -335,6 +339,12 @@ export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pi
   catch (e) {
     return `roster chrome: 撮りの終わりの行を書けなかった（${e instanceof Error ? e.message : String(e)}）`;
   }
+}
+
+/** 始まり・終わりの行に足す GPU の使用率の欄（読めた時だけ）。 */
+function gpuField(deps: Pick<ShotDeps, 'gpu'>): { gpu?: number } {
+  const value = deps.gpu?.();
+  return value === undefined ? {} : { gpu: value };
 }
 
 /** 本物の口の一覧（組織の project の設定）。 */

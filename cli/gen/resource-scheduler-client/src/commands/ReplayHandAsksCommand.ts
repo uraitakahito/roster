@@ -92,7 +92,7 @@ export interface ReplayHandAsksCommandOutput extends ReplayHandAsksOutput, __Met
  * //         raw: true || false,
  * //         holdsPushes: true || false,
  * //         kinds: [ // Kinds
- * //           "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //           "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //         ],
  * //         runs: Number("int"),
  * //         per30: Number("int"),
@@ -111,7 +111,7 @@ export interface ReplayHandAsksCommandOutput extends ReplayHandAsksOutput, __Met
  * //   ],
  * //   scope: { // Scope
  * //     kinds: [ // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     maxMinutes: Number("int"), // required
  * //     maxRuns: Number("int"), // required

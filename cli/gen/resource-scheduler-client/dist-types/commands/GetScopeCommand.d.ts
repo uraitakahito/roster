@@ -39,7 +39,7 @@ declare const GetScopeCommand_base: {
  * // { // GetScopeOutput
  * //   scope: { // Scope
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     maxMinutes: Number("int"), // required
  * //     maxRuns: Number("int"), // required

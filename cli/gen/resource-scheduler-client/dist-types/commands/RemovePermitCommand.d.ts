@@ -59,7 +59,7 @@ declare const RemovePermitCommand_base: {
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),
@@ -77,7 +77,7 @@ declare const RemovePermitCommand_base: {
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
- * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //       ],
  * //       runs: Number("int"),
  * //       per30: Number("int"),

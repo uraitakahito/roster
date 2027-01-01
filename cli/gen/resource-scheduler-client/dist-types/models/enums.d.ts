@@ -50,6 +50,10 @@ export declare const Kind: {
     readonly IMAGE: "image";
     readonly PLAYWRIGHT: "playwright";
     readonly SCRIPT: "script";
+    /**
+     * 撮り（Chrome の写し）。撮りだけの軽い割り当てに書く。割り当ての回数には数えない。
+     */
+    readonly SHOT: "shot";
     readonly VITEST: "vitest";
 };
 /**

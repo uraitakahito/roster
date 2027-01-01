@@ -36,7 +36,7 @@ declare const PutScopeCommand_base: {
  * const input = { // PutScopeInput
  *   scope: { // Scope
  *     kinds: [ // Kinds // required
- *       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ *       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  *     ],
  *     maxMinutes: Number("int"), // required
  *     maxRuns: Number("int"), // required
@@ -52,7 +52,7 @@ declare const PutScopeCommand_base: {
  * // { // PutScopeOutput
  * //   scope: { // Scope
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     maxMinutes: Number("int"), // required
  * //     maxRuns: Number("int"), // required

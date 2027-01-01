@@ -29,7 +29,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *   raw: true || false,
  *   holdsPushes: true || false,
  *   kinds: [ // Kinds
- *     "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ *     "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  *   ],
  *   runs: Number("int"),
  *   per30: Number("int"),
@@ -70,7 +70,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),
@@ -88,7 +88,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
- * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //       ],
  * //       runs: Number("int"),
  * //       per30: Number("int"),

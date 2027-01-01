@@ -35,7 +35,7 @@ export interface PutScopeCommandOutput extends PutScopeOutput, __MetadataBearer 
  * const input = { // PutScopeInput
  *   scope: { // Scope
  *     kinds: [ // Kinds // required
- *       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ *       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  *     ],
  *     maxMinutes: Number("int"), // required
  *     maxRuns: Number("int"), // required
@@ -51,7 +51,7 @@ export interface PutScopeCommandOutput extends PutScopeOutput, __MetadataBearer 
  * // { // PutScopeOutput
  * //   scope: { // Scope
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     maxMinutes: Number("int"), // required
  * //     maxRuns: Number("int"), // required

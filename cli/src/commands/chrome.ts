@@ -13,6 +13,7 @@ import { groupMembers, realGroupOps, runInGroup } from '../heavy-group.ts';
 import { beating, beatSend, mirrorSend } from '../heavy-mirror.ts';
 import { type RunEnd, type StuckProc, stuckGuide, stuckText } from '../heavy-runs.ts';
 import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
+import { readGpu } from '../heavy-gpu.ts';
 import { shellQuote } from '../shell.ts';
 import { realProcs } from '../mail.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -151,7 +152,7 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
-  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts },
+  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts, gpu: readGpu },
 };
 
 /** 起こした行・止めた行。 */
@@ -249,7 +250,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   finally {
     stopBeat();
     // 止めた訳と止めきれなかった process を終わりの行に残す（残りが居る間、次の撮りはこの撮りを流れている回に数えて待つ。review-6 の 2）。
-    const note = shot === undefined ? undefined : await endShot(ctx, shot, status, kept);
+    const note = shot === undefined ? undefined : await endShot(ctx, shot, status, kept, ops.shot?.gpu);
     if (note !== undefined) process.stderr.write(`${note}\n`);
   }
 }
@@ -326,7 +327,7 @@ export async function chromeStart(ctx: Context, args: string[], options: ChromeO
     return out;
   }
   finally {
-    const note = shot === undefined ? undefined : await endShot(ctx, shot, status);
+    const note = shot === undefined ? undefined : await endShot(ctx, shot, status, {}, ops.shot?.gpu);
     if (note !== undefined) process.stderr.write(`${note}\n`);
   }
 }

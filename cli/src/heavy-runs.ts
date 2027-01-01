@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, PERMIT_KINDS, readPermits, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
+import { LOCK_WAIT_MS, PER30_MINUTES, type Permit, readPermits, RUN_KINDS, RUNNING_MAX_MINUTES, SHORT_SECONDS, SHORT_WINDOW_MINUTES, withDirLock } from './heavy.ts';
 import { type MirrorEntry, permitCopy, queueMirror, runCopy } from './heavy-outbox.ts';
 import type { RunKind } from './heavy-kind.ts';
 import type { ProcRow } from './mail.ts';
@@ -67,6 +67,8 @@ export interface RunStart {
   slot?: string
   /** 軽い割り当ての内の回（local-5）。 */
   light?: true
+  /** 撮りの回の始まりの GPU の使用率（%。ioreg で読めた時だけ。線には使わない測り。local-91 の B-2）。 */
+  gpu?: number
   /** 軽い割り当ての内の cargo の回の出力先（realpath）。重なる相手の割り当ての回と照らす（review-3 の 1）。 */
   target?: string
 }
@@ -97,6 +99,8 @@ export interface RunEnd {
   stuck?: StuckProc[]
   /** 止めた訳（5 分を越えた・load が 40 を越えた。local-5）。 */
   stopped?: string
+  /** 撮りの回の終わりの GPU の使用率（%。ioreg で読めた時だけ。local-91 の B-2）。 */
+  gpu?: number
   /** cargo run が組み終えて自分の binary を流し始めるまでの秒（見えた時だけ。長さの覚えは、これを長さに使い、組み終えたので 0 で終わった回と見る。review-11 の指摘 1）。 */
   built?: number
 }
@@ -353,11 +357,11 @@ export interface SlotUse { total: number, window: number, next?: number }
 
 /**
  * 枠（Key と始まり）の内の回を数える。数えるのは、Key と slot が合い、mode が permit か raw（guard が素で通した回）で、
- * 種が型の表の種（PERMIT_KINDS）の始めの行。撮り（shot）は数えない（review-14 の指摘 1）。終わったか・終了コードは問わない（落ちた回も 1 回）。
+ * 種が型の表の種（RUN_KINDS）の始めの行。撮り（shot）は数えない（review-14 の指摘 1）。終わったか・終了コードは問わない（落ちた回も 1 回）。
  * per30 の次に流せる時刻は、窓の内の回を古い順に並べた (数 − per30 + 1) 番目の回の PER30_MINUTES 分後（数が per30 を越えている時も合う。review-14 の指摘 5）。
  */
 export function slotUse(runs: Runs, permit: Pick<Permit, 'key' | 'from' | 'per30'>, now: Date): SlotUse {
-  const kinds: readonly string[] = PERMIT_KINDS;
+  const kinds: readonly string[] = RUN_KINDS;
   const mine = runs.starts.filter(s => s.key === permit.key && s.slot === permit.from && (s.mode === 'permit' || s.mode === 'raw') && kinds.includes(s.kind));
   const edge = now.getTime() - PER30_MINUTES * 60_000;
   const recent = mine.map(s => Date.parse(s.at)).filter(t => t > edge).sort((a, b) => a - b);

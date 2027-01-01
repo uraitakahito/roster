@@ -425,8 +425,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--start <始まり>', '先の割り当てを約束する時の、割り当ての始まり（UTC。例 2026-12-23T14:00:00Z。無ければ今から）')
     .option('--raw', '素で打つ印を付ける（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない。roster heavy run が落ちて流せない時の逃げ道。流した物は記録に残る）')
     .option('--holds-pushes', 'push を待たせる印を付ける（割り当てが始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき割り当てに付ける。早く終えたら、流すメンバーが roster heavy return で返す）')
-    .option('--light', '軽い割り当ての印を付ける（--kind が要り、種は cargo・vitest・playwright だけ。別の Key の軽い割り当て 1 つと重ねてよい。--raw・--holds-pushes とは並べない）')
-    .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
+    .option('--light', '軽い割り当ての印を付ける（--kind が要り、種は cargo・vitest・playwright・shot（撮りだけ）だけ。別の Key の軽い割り当て 1 つと重ねてよい（shot と playwright の割り当ては重ねない）。--raw・--holds-pushes とは並べない）')
+    .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender・shot。shot は撮り（roster chrome run）だけの軽い割り当て。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
     .option('--ask <id>', 'サービスの道の間: 判じを待つ頼み（roster heavy asks の id）を名指して割り当てる（置けたら、頼みは列から外れる。書かなくても、その Key の判じを待つ頼みが 1 つだけなら命令が名指す）')
@@ -463,7 +463,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('withdraw').description('サービスの道の間: 自分の Key の、待っている割り当ての頼み（resource-scheduler の列で待つ頼み・DevOps の判じを待つ頼み）を取り下げる').action(async () => print(await heavyWithdraw(createContext())));
   heavy.command('asks').description('サービスの道の間: resource-scheduler の頼みの列で待つ頼み（頼んだ順。DevOps の判じを待つ頼みも）を、id・Key・何を・訳つきで出す（読むだけ。誰でも打てる）').action(async () => print(await heavyAsks(createContext())));
   heavy.command('scope [action]').description('サービスの道の間: 自動で割り当ててよい頼みの形（範囲）と、自動を効かせているかを見る（何も書かない。誰でも打てる）。set は、書いた欄だけを替えて範囲を置く（DevOps Engineer メンバーだけ）')
-    .option('--kinds <種>', 'set の時: 自動で割り当ててよい種（cargo・vitest・playwright を , で並べる）')
+    .option('--kinds <種>', 'set の時: 自動で割り当ててよい種（cargo・vitest・playwright・shot を , で並べる）')
     .option('--max-minutes <分>', 'set の時: 1 つの割り当ての長さの上限（分）')
     .option('--max-runs <回>', 'set の時: 割り当ての内の回数の上限')
     .option('--max-per30 <回>', 'set の時: 30 分の内の回数の上限')

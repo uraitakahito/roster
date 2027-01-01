@@ -979,7 +979,7 @@ export interface GetScopeInput {
  */
 export interface Scope {
     /**
-     * 自動で割り当ててよい種（軽い割り当ての種: cargo・vitest・playwright）。
+     * 自動で割り当ててよい種（軽い割り当ての種: cargo・vitest・playwright・shot）。
      * @public
      */
     kinds: Kind[] | undefined;
@@ -1635,7 +1635,8 @@ export interface PlacePermitInput {
      */
     start?: Date | undefined;
     /**
-     * 軽い割り当て。種が要り、種は cargo・vitest・playwright だけ。`raw`・`holdsPushes` と並べない。
+     * 軽い割り当て。種が要り、種は cargo・vitest・playwright・shot だけ。`raw`・`holdsPushes` と並べない。
+     * shot（撮り）の軽い割り当てと playwright の軽い割り当ては重ねない。
      * @public
      */
     light?: boolean | undefined;
