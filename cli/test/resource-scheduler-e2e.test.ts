@@ -154,7 +154,8 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       if (door === undefined) throw new Error('サービスの道のはず');
       expect(await door.health()).toBe('ok');
       expect(Array.isArray(await door.list())).toBe(true);
-      expect(await door.take(999_999_999, 'e2e')).toBe(false);
+      // 知らない番号の受け取りは、誤りにならない（サービスは何も替えずに応える）。
+      expect(await door.take(999_999_999, 'e2e')).toBe(true);
       let cleared: Awaited<ReturnType<typeof door.gone>> | undefined;
       let left: string[] = ['?'];
       const lost = async (): Promise<void> => {

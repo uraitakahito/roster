@@ -335,7 +335,7 @@ describe('サービスの知らせの口（生成した client に偽の HTTP �
     const f = await doorOf((s) => {
       if (s.method === 'GET' && s.path === '/healthz') return { status: 200, body: { status: 'patrolStale' } };
       if (s.method === 'GET' && s.path === '/notices') return { status: 200, body: { notices: [{ id: 3, kind: 'runOverCap', at: AT, key: 't-x' }], now: AT } };
-      if (s.method === 'POST' && s.path === '/notices/3/take') return { status: 200, body: { notice: { id: 3, kind: 'runOverCap', at: AT }, taken: true } };
+      if (s.method === 'POST' && s.path === '/notices/3/take') return { status: 200, body: { taken: true } };
       if (s.method === 'POST' && s.path === '/runs/gone') return { status: 200, body: { ended: ['run-a'], cleared: [], now: AT } };
       return undefined;
     });
