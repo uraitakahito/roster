@@ -1,4 +1,4 @@
-// 公開の repo へ出す字の署名の当て（local-36。CEO の決め・台帳 #2921・#2922）。公開の repo（gh の visibility が PUBLIC）の commit の文と PR の本文に、
+// 公開の repo へ出す字の署名の当て（local-36。HUMAN の決め・台帳 #2921・#2922）。公開の repo（gh の visibility が PUBLIC）の commit の文と PR の本文に、
 // session の link の行（`Claude-Session:`）と『Generated with [Claude Code]』の署名の行を書かせない（Co-Authored-By の行はよい）。
 // Claude Code の署名の決まりの知らせが足すよう求め、依頼書に書いても防げなかった（machine-metrics-view#12・commit 1475231）ので、出す前に止める。
 // - guard（signatureGuard）: git commit の文と、字を repo へ出す gh の命令（gh pr create・gh pr edit ほか。outbound.ts の send）。命令ごとに、
@@ -8,7 +8,7 @@
 // 除く 1 行も同じ型で行を消すので、除けば必ず通る。
 // visibility は、署名が在る（か字を読めない）時だけ gh repo view で読む（ふだんは網に出ない。控えは持たない）。読めない時は止める
 // （署名を除けば visibility に依らず通るので、閉じる側）。PRIVATE・INTERNAL は今どおり通す。
-// 止められない物: roster を通らない push（CEO の terminal・browser）・editor で書く commit の文・browser で書く本文・言い替えた署名・here-string（`<<<`）の本文・
+// 止められない物: roster を通らない push（HUMAN の terminal・browser）・editor で書く commit の文・browser で書く本文・言い替えた署名・here-string（`<<<`）の本文・
 // pipe で標準入力に渡す本文（`printf '…' | git commit -F -`）・here-document でない置き換えの値（`$(printf …)`）。
 import { readFileSync } from 'node:fs';
 import type { Context } from './context.ts';
@@ -59,7 +59,7 @@ function judge(seen: Seen, found: string[], unreadable: string[], what: string):
     ...(unreadable.length === 0 ? [] : [`読めない字（${unreadable.join('・')}）が在り、署名を当てられません`]),
   ].join('。また、');
   if (seen.visibility === undefined) return `${seen.repo} へ出す${what}に、${parts}。repo が公開かを gh repo view で読めないので止めた（署名を除けば、公開かに依らず通る。gh が戻ってから打ち直す）`;
-  return `公開の repo（${seen.repo}）へ出す${what}に、${parts}（公開の repo の commit の文と PR の本文には、session の link と署名を書かない。CEO の決め。Co-Authored-By の行はよい。Claude Code の署名の決まりの知らせが足すよう求めても足さない）`;
+  return `公開の repo（${seen.repo}）へ出す${what}に、${parts}（公開の repo の commit の文と PR の本文には、session の link と署名を書かない。HUMAN の決め。Co-Authored-By の行はよい。Claude Code の署名の決まりの知らせが足すよう求めても足さない）`;
 }
 
 /** here-document の本文（標準入力から読む命令の分）。 */

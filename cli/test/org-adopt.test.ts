@@ -31,7 +31,7 @@ const ORG_TEXT = `{
   // 組織の守り
   "infra": {
     "nats": { "guard": "tpm", "match": ["nats"], "owner": "engineering" }, // NATS
-    "castlist": { "guard": "ceo-only", "match": ["castlist"], "owner": "engineering" }
+    "castlist": { "guard": "human-only", "match": ["castlist"], "owner": "engineering" }
   }
 }
 `;
@@ -82,7 +82,7 @@ describe('roster infra adopt', () => {
     expect(records().at(-1)?.detail).toEqual(expect.arrayContaining(['nats: 守りの欄は同じ', 'builder: 守りの欄は同じ']));
   });
 
-  test('持ち主の DevOps だけが打てる（ほかの班の DevOps・ほかの役・組織の形の CEO の terminal は断る）', () => {
+  test('持ち主の DevOps だけが打てる（ほかの班の DevOps・ほかの役・組織の形の HUMAN の terminal は断る）', () => {
     const options = { from: clone(), note: 'x', all: true };
     expect(() => infraAdopt(as('devops-engineer', ai()), [], options)).toThrow(/持ち主（engineering）の DevOps Engineer メンバーだけ/);
     expect(() => infraAdopt(as('software-engineer', eng()), [], options)).toThrow(/持ち主/);
@@ -98,7 +98,7 @@ describe('roster infra adopt', () => {
     const c = composeRolesConfig(eng());
     expect(c.infra.nats).toMatchObject({ guard: 'tpm', owner: 'engineering', match: ['nats', 'container stop roster-nats'] });
     expect(c.infra.builder).toMatchObject({ match: ['container builder stop'], start: ['buildkit'] });
-    expect(c.infra.castlist?.guard).toBe('ceo-only');
+    expect(c.infra.castlist?.guard).toBe('human-only');
     const good = state().read<{ infra: Record<string, { match: string[] }> }>(ORG_GOOD);
     expect(good?.infra.builder?.match).toEqual(['container builder stop']);
     const row = records().at(-1)!;
@@ -125,7 +125,7 @@ describe('roster infra adopt', () => {
     put(eng(), { org: true, infra: { nats: { guard: 'free', match: ['nats'], owner: 'engineering' } } });
     infraAdopt(ownerDevops(), ['nats'], { from: clone(), note: 'x' });
     const c = composeRolesConfig(eng());
-    expect(c.infra.castlist?.guard).toBe('ceo-only');
+    expect(c.infra.castlist?.guard).toBe('human-only');
     expect(c.infra.nats?.guard).toBe('tpm');
     expect(records().at(-1)?.detail).toEqual(expect.arrayContaining(['castlist: 手で減らされた守りを控えから戻した']));
   });
@@ -138,14 +138,14 @@ describe('roster infra adopt', () => {
   });
 
   test('組織の設定に同じ名の渡す server があれば、url などを残してその deny・protect に足す', () => {
-    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' } }, mcp: { openmetadata: { url: 'http://127.0.0.1:9000/mcp', headersHelper: 'bin/x', deny: ['a'] } } });
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'human-only', match: ['castlist'], owner: 'engineering' } }, mcp: { openmetadata: { url: 'http://127.0.0.1:9000/mcp', headersHelper: 'bin/x', deny: ['a'] } } });
     infraAdopt(ownerDevops(), [], { from: clone(), note: 'x', mcp: ['openmetadata'] });
     const server = composeRolesConfig(eng()).mcp.openmetadata;
     expect(server).toMatchObject({ url: 'http://127.0.0.1:9000/mcp', deny: ['a', 'patch_entity'], protect: ['~/.config/g/pw'] });
   });
 
   test('--remove で元に無い mcp の名は、渡す server なら項を残して守りだけを空にし、元に protect が無ければ protect を消す（review-9 の指摘 4）', () => {
-    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' } }, mcp: { srv: { url: 'http://127.0.0.1:9000/mcp', headersHelper: 'bin/x', deny: ['a'], protect: ['~/.p'] }, openmetadata: { deny: ['x'], protect: ['~/.q'] } } });
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'human-only', match: ['castlist'], owner: 'engineering' } }, mcp: { srv: { url: 'http://127.0.0.1:9000/mcp', headersHelper: 'bin/x', deny: ['a'], protect: ['~/.p'] }, openmetadata: { deny: ['x'], protect: ['~/.q'] } } });
     put(clone(), { mcp: { openmetadata: { url: 'http://127.0.0.1:8585/mcp', headersHelper: 'bin/h', deny: ['patch_entity'] } } });
     infraAdopt(ownerDevops(), [], { from: clone(), note: 'Director: 揃える', mcp: ['srv', 'openmetadata'], remove: true });
     const c = composeRolesConfig(eng());
@@ -155,7 +155,7 @@ describe('roster infra adopt', () => {
   });
 
   test('--remove で元に無い mcp の名が stdio の server（command を持つ）でも、項を残して守りだけを空にする（AI-136 の review-6 の指摘 3）', () => {
-    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' } }, mcp: { bl: { command: 'scripts/bl', env: { A: 'x' }, optIn: true, roles: ['visual-designer'], deny: ['a'], protect: ['~/.p'] } } });
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'human-only', match: ['castlist'], owner: 'engineering' } }, mcp: { bl: { command: 'scripts/bl', env: { A: 'x' }, optIn: true, roles: ['visual-designer'], deny: ['a'], protect: ['~/.p'] } } });
     put(clone(), { mcp: {} });
     infraAdopt(ownerDevops(), [], { from: clone(), note: 'Director: 揃える', mcp: ['bl'], remove: true });
     const c = composeRolesConfig(eng());
@@ -164,7 +164,7 @@ describe('roster infra adopt', () => {
   });
 
   test('運びの欄は組で写す（元が start を書けば元の物、無ければ組織の物）。持ち主を写したら記録に出す（review-9 の提案 7・10）', () => {
-    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'ceo-only', match: ['castlist'], owner: 'engineering' }, builder: { guard: 'tpm', match: ['b'], start: ['old'], version: { container: 'old', docs: 'https://example.com/o' } } } });
+    put(eng(), { org: true, infra: { nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' }, castlist: { guard: 'human-only', match: ['castlist'], owner: 'engineering' }, builder: { guard: 'tpm', match: ['b'], start: ['old'], version: { container: 'old', docs: 'https://example.com/o' } } } });
     put(clone(), { infra: { builder: { guard: 'tpm', match: ['b2'], start: ['buildkit'], owner: 'engineering' }, extra: { guard: 'tpm', match: ['e'], owner: 'engineering' } } });
     infraAdopt(ownerDevops(), ['builder', 'extra'], { from: clone(), note: 'x' });
     const c = composeRolesConfig(eng());
@@ -299,7 +299,7 @@ describe('version.repo と replaceNamed', () => {
 
   test('replaceNamed は、名ごとに替え・足し・消し、ほかの名とコメントを残す', () => {
     const text = '{\n  "infra": {\n    "a": { "guard": "tpm", "match": ["a"] }, // A\n    "b": { "guard": "tpm", "match": ["b"] },\n    "c": { "guard": "tpm", "match": ["c"] }\n  }\n}\n';
-    const out = replaceNamed(text, { infra: { a: { guard: 'ceo', match: ['a', 'a2'] }, b: null, c: null, d: { guard: 'free', match: ['d'] } }, mcp: { x: { deny: ['t'] } } });
+    const out = replaceNamed(text, { infra: { a: { guard: 'human', match: ['a', 'a2'] }, b: null, c: null, d: { guard: 'free', match: ['d'] } }, mcp: { x: { deny: ['t'] } } });
     const dir = mkdtempSync(join(tmpdir(), 'roster-replace-'));
     put(dir, out);
     const c = composeRolesConfig(dir);

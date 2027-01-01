@@ -1,4 +1,4 @@
-// メッセージの道（t-2wz9 の proposal-7。送る行の routeId・causeId・causeBy と、【ask-ceo】の伝えた時刻・【answer】の人の入力の時刻）。
+// メッセージの道（t-2wz9 の proposal-7。送る行の routeId・causeId・causeBy と、【ask-human】の伝えた時刻・【answer】の人の入力の時刻）。
 // 命令が自分で付けるのは、取り違えようの無い時だけ（返事の先・使われていない問いが 1 つ）。時刻の近さや本文では付けない。
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { inputTimeBetween, ownInputTimeFile, recordInputTime } from '../src/commands/input-time.ts';
 import { mailPrompt, REWAIT_SIGN, WAKE_SIGN } from '../src/commands/mail.ts';
 import { messageRecordsSettled } from '../src/commands/message-record.ts';
-import { answer, askDevops, askCeo, askTpm, dismiss, notify, reportDone, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
+import { answer, askDevops, askHuman, askTpm, dismiss, notify, reportDone, reportEnd, wait, type Sent } from '../src/commands/messages.ts';
 import { askDirector, instruct } from '../src/commands/director-route.ts';
 import { requireRole, writeRole } from '../src/roster.ts';
 import { pagePut } from '../src/commands/page.ts';
@@ -201,19 +201,19 @@ describe('DevOps Engineer メンバーへの依頼書の元の頼み（使われ
   });
 });
 
-describe('【ask-ceo】の伝えた時刻と、【answer】の人の入力の時刻', () => {
-  test('TPM メンバーの wait ceo は、開いた【ask-ceo】が 1 つなら伝えた時刻を 1 度だけ控える。answer は、その後の人の入力の時刻を付ける', async () => {
+describe('【ask-human】の伝えた時刻と、【answer】の人の入力の時刻', () => {
+  test('TPM メンバーの wait human は、開いた【ask-human】が 1 つなら伝えた時刻を 1 度だけ控える。answer は、その後の人の入力の時刻を付ける', async () => {
     const w = await started();
     const url = await w.confirm();
-    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-ceo');
+    await askHuman(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-human');
     w.pass(60_000);
     const relayedAt = w.tpm.now().toISOString();
-    expect(wait(w.tpm, 'ceo', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-ceo】.+（id ${asked.id}）に ${relayedAt.replaceAll('.', '\\.')} を書いた$`));
+    expect(wait(w.tpm, 'human', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-human】.+（id ${asked.id}）に ${relayedAt.replaceAll('.', '\\.')} を書いた$`));
     w.pass(60_000);
-    expect(wait(w.tpm, 'ceo', '案')).toEqual(['状態: 回答待ち(CEO): 案']);
+    expect(wait(w.tpm, 'human', '案')).toEqual(['状態: 回答待ち(HUMAN): 案']);
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE)).toEqual([{ id: asked.id, at: relayedAt }]);
-    // CEO が TPM メンバーの居場所で答えた。
+    // HUMAN が TPM メンバーの居場所で答えた。
     w.pass(60_000);
     const input = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
@@ -223,15 +223,15 @@ describe('【ask-ceo】の伝えた時刻と、【answer】の人の入力の時
     expect(answered).toMatchObject({ replyTo: asked.id, routeId: asked.id, causeBy: 'reply', ceoInputAt: input });
   });
 
-  test('前の名【ask-pm】の行（C2 より前の roster が書いた形）も【ask-ceo】と同じに読む: 伝えた時刻・answer の返事の先と道・人の入力の時刻（t-pdu8）', async () => {
+  test('前の名【ask-pm】の行（C2 より前の roster が書いた形）も【ask-human】と同じに読む: 伝えた時刻・answer の返事の先と道・人の入力の時刻（t-pdu8）', async () => {
     const w = await started();
     const url = await w.confirm();
-    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-ceo');
+    await askHuman(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-human');
     // C2 より前の roster が書いた見出しと本文の頭に替える。
-    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === asked.id ? { ...l, heading: 'ask-pm', text: l.text.replace('【ask-ceo】', '【ask-pm】') } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
+    writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === asked.id ? { ...l, heading: 'ask-pm', text: l.text.replace('【ask-human】', '【ask-pm】') } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(60_000);
-    expect(wait(w.tpm, 'ceo', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-ceo】.+（id ${asked.id}）に `));
+    expect(wait(w.tpm, 'human', '案').at(-1)).toMatch(new RegExp(`^伝えた時刻: 【ask-human】.+（id ${asked.id}）に `));
     w.pass(60_000);
     const input = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
@@ -242,33 +242,33 @@ describe('【ask-ceo】の伝えた時刻と、【answer】の人の入力の時
     expect(log(w).filter(l => /-pm$/.test(l.heading) || 'pmInputAt' in l).map(l => l.id)).toEqual([asked.id]);
   });
 
-  test('道の欄の無い前の版の【ask-ceo】は、開いた数に入れない', async () => {
+  test('道の欄の無い前の版の【ask-human】は、開いた数に入れない', async () => {
     const w = await started();
     const old = await w.confirm();
-    await askCeo(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
-    const legacy = last(w, 'ask-ceo');
+    await askHuman(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
+    const legacy = last(w, 'ask-human');
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(60_000);
     const url = await w.confirm();
-    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-ceo');
-    wait(w.tpm, 'ceo', '案');
+    await askHuman(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-human');
+    wait(w.tpm, 'human', '案');
     expect(w.tpm.state.lines<Relayed>(RELAYED_FILE).map(l => l.id)).toEqual([asked.id]);
   });
 
-  test('伝えた時刻より前の入力は付けない。メンバーの wait ceo・手の頼みの wait ceo・開いた【ask-ceo】が 2 つの時は控えない', async () => {
+  test('伝えた時刻より前の入力は付けない。メンバーの wait human・手の頼みの wait human・開いた【ask-human】が 2 つの時は控えない', async () => {
     const w = await started();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '前の話' }));
     w.pass(60_000);
     const url = await w.confirm();
-    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
-    wait(w.se, 'ceo', '案');
-    wait(w.tpm, 'ceo', 'castlist を起こす', { hand: true });
+    await askHuman(w.se, { url, items: ['案'], waitingFor: '案' });
+    wait(w.se, 'human', '案');
+    wait(w.tpm, 'human', 'castlist を起こす', { hand: true });
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     w.pass(60_000);
     const other = await w.confirm();
-    await askCeo(w.se, { url: other, items: ['別'], waitingFor: '別' });
-    wait(w.tpm, 'ceo', '2 つ');
+    await askHuman(w.se, { url: other, items: ['別'], waitingFor: '別' });
+    wait(w.tpm, 'human', '2 つ');
     expect(w.tpm.state.lines(RELAYED_FILE)).toEqual([]);
     await answer(w.tpm, KEY, { text: '「案 A で」', urls: [url] });
     expect(last(w, 'answer').ceoInputAt).toBeUndefined();
@@ -279,11 +279,11 @@ describe('置き場の記録（pagetray 4.2.0）', () => {
   test('道の欄・伝えた時刻・人の入力の時刻を写す。伝えた時刻は後から書き足し、初めの値が勝つ', async () => {
     const w = await started();
     const url = await w.confirm();
-    await askCeo(w.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(w, 'ask-ceo');
+    await askHuman(w.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(w, 'ask-human');
     w.pass(60_000);
     const relayedAt = w.tpm.now().toISOString();
-    wait(w.tpm, 'ceo', '案');
+    wait(w.tpm, 'human', '案');
     w.pass(60_000);
     const input = w.tpm.now().toISOString();
     await mailPrompt(w.tpm, JSON.stringify({ prompt: '案 A で' }));
@@ -359,8 +359,8 @@ describe('Director との道（組織の中）', () => {
   test('答えから出た頼みは --for で名指した時だけ答えの道に入り、相手の答えも同じ道に入る', async () => {
     const { a, ai } = await org();
     const url = await a.confirm();
-    await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
-    const asked = last(a, 'ask-ceo');
+    await askHuman(a.se, { url, items: ['案'], waitingFor: '案' });
+    const asked = last(a, 'ask-human');
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     const answered = last(a, 'answer');
     await askDirector(ai, { text: '案 A の用意を', waitingFor: '用意', for: answered.id });
@@ -379,7 +379,7 @@ describe('Director との道（組織の中）', () => {
   test('名指さない頼みは、時刻が近くても答えの道に入らない（新しい道を開く）', async () => {
     const { a, ai } = await org();
     const url = await a.confirm();
-    await askCeo(a.se, { url, items: ['案'], waitingFor: '案' });
+    await askHuman(a.se, { url, items: ['案'], waitingFor: '案' });
     await answer(a.tpm, KEY, { text: '「案 A で」', urls: [url] });
     await askDirector(ai, { text: '用意を', waitingFor: '用意' });
     const ask = last(a, 'ask-director');

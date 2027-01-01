@@ -5,7 +5,7 @@
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
 // (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控え・台帳とほかの project の状態の folder の下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
-// (5) Auditor を起こす命令（roster audit start。起こすのは CEO）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは CEO。t-85wv）。
+// (5) Auditor を起こす命令（roster audit start。起こすのは HUMAN）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは HUMAN。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
 // (7) メンバーの素の git push（push は roster push で打つ。確かめを全て流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
 // (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どのメンバーからも。台帳 #402・#403。guard-chrome.ts）。
@@ -56,7 +56,7 @@ const AUDIT_ROLE: RoleName = 'auditor';
 const READ_ONLY: Partial<Record<RoleName, { name: string, instead: string, how: string }>> = {
   'auditor': {
     name: 'Auditor ',
-    instead: '直すことは、監査のページの勧告に書いてください（直すのは、CEO が通した後に振られたメンバー）。',
+    instead: '直すことは、監査のページの勧告に書いてください（直すのは、HUMAN が通した後に振られたメンバー）。',
     how: '監査のページの file は一時の folder（$TMPDIR など）に書いて roster page put で置き、見つけた食い違いは監査のページに挙げてください。',
   },
   'staff-engineer': {
@@ -97,9 +97,9 @@ const HC_CHANGES = /^(?:hc|herdr-core)(?: -\S+)* (?!-)(?!(?:ls|get|read|wait|eve
 const DIRECT: [pattern: RegExp, instead: string][] = [
   // herdr（herdr-core の hc と、Herdr.app の herdr-app do）: 読むだけの命令のほかは、全て止める（居場所を起こす・閉じる・字を送る・label を替える・core を止める）。
   [HC_CHANGES, 'roster assign・roster close（TPM メンバー。メンバーは roster ask tpm で頼む）、roster ask …・roster report …、roster wait（読むだけの hc ls・get・read・wait・events・templates・schema・server status は通る。命令ごとの help は hc help <命令>）'],
-  [/^herdr-app(?: -\S+)* do\b/, 'roster wait <work|ceo|tpm> "<何を>"（居場所の題と待ちの字は、roster の命令が Herdr.app に写す）'],
-  [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask ceo・roster answer（記録は命令が書く）'],
-  [/^gh issue (comment|close)\b/, 'roster report …・roster ask ceo・roster answer（記録は命令が書く）'],
+  [/^herdr-app(?: -\S+)* do\b/, 'roster wait <work|human|tpm> "<何を>"（居場所の題と待ちの字は、roster の命令が Herdr.app に写す）'],
+  [/^acli jira workitem (comment create|transition)\b/, 'roster report …・roster ask human・roster answer（記録は命令が書く）'],
+  [/^gh issue (comment|close)\b/, 'roster report …・roster ask human・roster answer（記録は命令が書く）'],
 ];
 
 /** 置き場のページと file を消す要求（curl の DELETE）。 */
@@ -123,7 +123,7 @@ const removesPages = (head: string): boolean =>
 
 /**
  * local-issues（手元の課題の置き場。AI-119）の口へ、GET でない要求を直に送る命令（curl・wget・httpie・xh）。口には認証が無いので、
- * session から書くのは roster task の命令だけにする（課題を消す・上げる・下げるを直に書かれないため。上げる・下げるは CEO の手。出してよい owner の一覧は、host の口に書く操作が無い）。
+ * session から書くのは roster task の命令だけにする（課題を消す・上げる・下げるを直に書かれないため。上げる・下げるは HUMAN の手。出してよい owner の一覧は、host の口に書く操作が無い）。
  * 書く形: curl の GET・HEAD でない -X・--request と、本文を送る旗（-d・--data*・--json・-F・--form・-T・--upload-file）、wget の GET でない --method と --post-*・--body-*、
  * httpie・xh の POST・PUT・PATCH・DELETE の語と、本文の `k=v`・`k:=v`・`@file`。
  */
@@ -569,33 +569,34 @@ function pushesDefault(command: string): string[] | undefined {
   return undefined;
 }
 
-/** Auditor を起こす命令。CEO が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
+/** Auditor を起こす命令。HUMAN が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
 const AUDIT_START = /^roster audit start\b/;
-/** TPM 側の行を起こす命令（CEO が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
+/** TPM 側の行を起こす命令（HUMAN が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
 const ROSTER_START = /^roster start\b/;
-/** 命令の前で替えると、roster task が CEO の terminal と読み違える環境変数（AI の CLI の印と名簿の Key）。 */
-const CEO_TELLS = '(?:CLAUDECODE|CODEX_THREAD_ID|ROSTER_KEY)';
-/** CEO_TELLS を消す・替える・環境を空にする形（`env -u CLAUDECODE`・`CLAUDECODE= …`・`unset ROSTER_KEY`・`env -i`）。 */
-const CEO_SPOOF = new RegExp(`(?:\\s-u\\s*${CEO_TELLS}\\b|--unset[=\\s]${CEO_TELLS}\\b|(?:^|[\\s;&|(])${CEO_TELLS}=|\\bunset\\b[^;&|\\n]*\\b${CEO_TELLS}\\b|\\benv\\s+(?:\\S+\\s+)*(?:-i|--ignore-environment|-)(?:\\s|$))`);
+/** 命令の前で替えると、roster task が HUMAN の terminal と読み違える環境変数（AI の CLI の印と名簿の Key）。 */
+const HUMAN_TELLS = '(?:CLAUDECODE|CODEX_THREAD_ID|ROSTER_KEY)';
+/** HUMAN_TELLS を消す・替える・環境を空にする形（`env -u CLAUDECODE`・`CLAUDECODE= …`・`unset ROSTER_KEY`・`env -i`）。 */
+const HUMAN_SPOOF = new RegExp(`(?:\\s-u\\s*${HUMAN_TELLS}\\b|--unset[=\\s]${HUMAN_TELLS}\\b|(?:^|[\\s;&|(])${HUMAN_TELLS}=|\\bunset\\b[^;&|\\n]*\\b${HUMAN_TELLS}\\b|\\benv\\s+(?:\\S+\\s+)*(?:-i|--ignore-environment|-)(?:\\s|$))`);
 
 /**
- * ローカルの課題を上げる・下げる命令（CEO の手。AI-119 段 6）で、止める形か。語の並びのどこの roster（roster の script も）でも見る（`timeout 60 roster task raise`・`sh -c "…"`）。
- * 止めるのは、CEO の言葉（--ceo）の無い形と、AI の CLI の印・名簿の Key を替える形（替えると、命令が CEO の terminal と読み、書いた人を ceo と残す。review-23 の指摘 1）。
+ * ローカルの課題を上げる・下げる命令（HUMAN の手。AI-119 段 6）で、止める形か。語の並びのどこの roster（roster の script も）でも見る（`timeout 60 roster task raise`・`sh -c "…"`）。
+ * 止めるのは、HUMAN の言葉（--human）の無い形と、AI の CLI の印・名簿の Key を替える形（替えると、命令が HUMAN の terminal と読み、書いた人を human と残す。review-23 の指摘 1）。
  */
 export function raisesTask(command: string): 'no-words' | 'spoof' | undefined {
   const calls = [...splitCommandsMarked(command), ...scanCommand(command).marked].map(marked => marked.map(w => w.replaceAll(SUBSTITUTED, '')))
     .filter(words => !TEXT_TOOLS.has(baseName(words[0])))
     .flatMap(words => words.flatMap((word, i) => (rosterScript(word) && words[i + 1] === 'task' && (words[i + 2] === 'raise' || words[i + 2] === 'lower') ? [words.slice(i + 3)] : [])));
   if (calls.length === 0) return undefined;
-  if (CEO_SPOOF.test(command)) return 'spoof';
-  return calls.some(args => !args.some(w => w === '--ceo' || w.startsWith('--ceo='))) ? 'no-words' : undefined;
+  if (HUMAN_SPOOF.test(command)) return 'spoof';
+  // 今の名 --human と、隠した前の名 --ceo（local-78 まで）のどちらでも、言葉を写したと読む。
+  return calls.some(args => !args.some(w => ['--human', '--ceo'].some(flag => w === flag || w.startsWith(`${flag}=`)))) ? 'no-words' : undefined;
 }
 
 /** container の中で命令を動かす道具の語（`container exec`・`docker exec`・`podman exec`。`container e` などの略は container の道具が持たない）。 */
 const EXEC_TOOLS = new Set(['container', 'docker', 'podman']);
 
 /**
- * 出してよい owner の一覧を変えうる命令か（AI-119 brief-41。守りを外す向きの変えは CEO の terminal の手に限る）。役割に依らず止める（DevOps Engineer
+ * 出してよい owner の一覧を変えうる命令か（AI-119 brief-41。守りを外す向きの変えは HUMAN の terminal の手に限る）。役割に依らず止める（DevOps Engineer
  * メンバーも。DevOps の手続きに local-issues.box の中で動かす手は要らない。見るのは logs・inspect・/healthz）。当てるのは実行される語だけ
  * （字を出す・読むだけの道具の引数と、引用の中の字は見ない。review-29 の提案）:
  * - roster の命令の `task allow-owners`（前の名 `task set-owners` も。roster と task の間の旗も飛ばす）。
@@ -620,7 +621,7 @@ export function setsAllowedOwners(command: string): boolean {
 }
 
 /**
- * 新しい環境の準備の命令（roster setup）か。CEO が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
+ * 新しい環境の準備の命令（roster setup）か。HUMAN が自分の terminal で打つ物（sudo の手を含む）なので、どのメンバーからも止める（--check だけの時は通す）。
  * 頭の語だけでなく、単純な命令の語のどの位置でも「名が roster の語の直後の setup」を当てる（`env -u CLAUDECODE roster setup` は頭を CLAUDECODE と読み、
  * `script -q /dev/null roster setup`・`timeout 60 roster setup` は前置きの語の表に無いため。splitCommands は sh -c・eval の中も開く。t-85wv の review-1・review-2）。
  * roster の名は rosterScript で見る（`node …/src/cli.ts setup` も）。名が変数か置き換えの跡の語（`$R setup`・`"$(command -v roster)" setup`）の直後の setup も、
@@ -1264,7 +1265,7 @@ export const OWNER_REFUSES = true;
 
 /**
  * 持ち主でない project の DevOps Engineer メンバーの手か。そうなら持ち主の名を返す（ほかは undefined）。
- * 見るのは、持ち主の欄のある「TPM に相談」「CEO の承認」の環境だけ（DevOps でない手は、持ち主に依らず judgeEnv が断る）。
+ * 見るのは、持ち主の欄のある「TPM に相談」「HUMAN の承認」の環境だけ（DevOps でない手は、持ち主に依らず judgeEnv が断る）。
  */
 export function foreignOwner(env: InfraEnv, who: Who): string | undefined {
   if (who.role !== INFRA_ROLE || env.owner === undefined || !OWNER_GUARDS.includes(env.guard)) return undefined;
@@ -1276,14 +1277,14 @@ const ownerReason = (name: string, env: InfraEnv, owner: string, who: Who): stri
   `環境 ${envLabel(name, env)} の持ち主は ${owner} の project です。${who.project} の DevOps Engineer メンバーは打てません。`
   + `代わりに打つ 1 行: roster ask tpm "環境 ${name}（持ち主 ${owner}）で <打ちたい命令> を打ってほしい。なぜ: <訳>" --waiting-for "持ち主の DevOps の手"。`
   + `${who.project} の TPM メンバーが、roster ask director で Director に頼みます（持ち主が Director でなければ、Director が持ち主の TPM メンバーに伝える）。`
-  + `急ぐのに持ち主の TPM メンバー（Director）か DevOps Engineer メンバーが居ない時も、よその DevOps は打ちません（持ち主の DevOps は Director が起こし、Director が居なければ、TPM メンバーが Director を起こす手だけを CEO に頼みます。TPM メンバーの skill の Director の節）。`;
+  + `急ぐのに持ち主の TPM メンバー（Director）か DevOps Engineer メンバーが居ない時も、よその DevOps は打ちません（持ち主の DevOps は Director が起こし、Director が居なければ、TPM メンバーが Director を起こす手だけを HUMAN に頼みます。TPM メンバーの skill の Director の節）。`;
 
 /** 環境 1 つについて、このメンバーが今、変えてよいか。 */
 export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approval | undefined, now: Date): Verdict {
   const { role } = who;
   if (env.guard === 'free') return { allow: true };
-  if (env.guard === 'ceo-only') {
-    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は CEO だけのものです（どのメンバーも、承認があっても打てない）。CEO が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask ceo で送ってください。` };
+  if (env.guard === 'human-only') {
+    return { allow: false, reason: `環境 ${envLabel(name, env)} の手は HUMAN だけのものです（どのメンバーも、承認があっても打てない）。HUMAN が自分の terminal で直に打ちます。打ってほしい 1 行と訳を確認のページに書き（roster page put）、roster ask human で送ってください。` };
   }
   if (role !== INFRA_ROLE) {
     return { allow: false, reason: `環境 ${envLabel(name, env)} を変えてよいのは DevOps Engineer メンバーだけです。roster ask devops --what … --why … で TPM メンバーに頼んでください。` };
@@ -1295,7 +1296,7 @@ export function judgeEnv(name: string, env: InfraEnv, who: Who, approval: Approv
   const expired = approval === undefined ? '' : `（承認は ${approval.until} で切れた）`;
   return {
     allow: false,
-    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには CEO の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask ceo で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
+    reason: `環境 ${envLabel(name, env)} は、ほかの人と共有です。変えるには HUMAN の承認が要ります${expired}。何を・なぜ・何が止まるかを確認のページに書き（roster page put）、roster ask human で送ってください。承認されたら TPM メンバーが roster infra approve ${name} で承認を書きます。`,
   };
 }
 
@@ -1392,22 +1393,22 @@ export function judge(asked: Asked): Verdict {
   }
   const commands = splitCommands(asked.command);
   if (commands.some(words => ROSTER_START.test(words.join(' ')))) {
-    return { allow: false, reason: 'roster start は、CEO が自分の terminal で打ちます（組織の Director か TPM メンバーを起こす）。部下の TPM メンバーは、Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします。' };
+    return { allow: false, reason: 'roster start は、HUMAN が自分の terminal で打ちます（組織の Director か TPM メンバーを起こす）。部下の TPM メンバーは、Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします。' };
   }
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
-    return { allow: false, reason: 'Auditor を起こすのは CEO です。roster audit start は、CEO が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
+    return { allow: false, reason: 'Auditor を起こすのは HUMAN です。roster audit start は、HUMAN が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
   if (setsAllowedOwners(asked.command)) {
-    return { allow: false, reason: '出してよい owner の一覧（外へ出す字を当てずに通す的）を変えるのは、CEO が自分の terminal で打つ roster task allow-owners だけです（守りを外す向きの変えを CEO の手に限るため。local-issues.box の中で動かす container exec・docker exec・podman exec も、DevOps Engineer メンバーを含めて止めます。状態を見るのは container logs・inspect と /healthz）。一覧を見るだけなら roster task owners。' };
+    return { allow: false, reason: '出してよい owner の一覧（外へ出す字を当てずに通す的）を変えるのは、HUMAN が自分の terminal で打つ roster task allow-owners だけです（守りを外す向きの変えを HUMAN の手に限るため。local-issues.box の中で動かす container exec・docker exec・podman exec も、DevOps Engineer メンバーを含めて止めます。状態を見るのは container logs・inspect と /healthz）。一覧を見るだけなら roster task owners。' };
   }
   const raised = raisesTask(asked.command);
   if (raised !== undefined) {
     return { allow: false, reason: raised === 'spoof'
-      ? 'roster task raise・lower の前で、AI の CLI の印（CLAUDECODE・CODEX_THREAD_ID）と名簿の Key（ROSTER_KEY）を替えないでください。替えると CEO の terminal と読み、書いた人を ceo と残します。'
-      : 'roster task raise・lower（先に始める物を上げる・下げる）は CEO の手です。CEO がそう言った時だけ、その言葉をそのまま --ceo "<言葉>" で写して打ちます。' };
+      ? 'roster task raise・lower の前で、AI の CLI の印（CLAUDECODE・CODEX_THREAD_ID）と名簿の Key（ROSTER_KEY）を替えないでください。替えると HUMAN の terminal と読み、書いた人を human と残します。'
+      : 'roster task raise・lower（先に始める物を上げる・下げる）は HUMAN の手です。HUMAN がそう言った時だけ、その言葉をそのまま --human "<言葉>" で写して打ちます。' };
   }
   if (setupCall(asked.command)) {
-    return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、CEO が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
+    return { allow: false, reason: 'roster setup（新しい環境の準備。sudo の手を含む）は、HUMAN が自分の terminal で打ちます。TPM メンバーとメンバーは打てません（包んで打つのも止めます）。見るだけなら roster setup --check。' };
   }
   // kill の的は、印の残った語で読む（`kill 1$(pgrep -f x)` の的を pid 1 と読まない。review-4 の指摘 4）。訳に出す字は、印を除く。
   const killer = splitCommandsMarked(asked.command).find(killsByPattern)?.map(word => word.replaceAll(SUBSTITUTED, ''));
@@ -1436,28 +1437,28 @@ export function judge(asked: Asked): Verdict {
   // (9) merge の直打ち（t-pq5v の段 3）。役割の有るメンバーも無い session（hook が付くのは TPM メンバーだけ）も止め、ROSTER_RAW=1 でも外さない。
   const merge = commands.map(words => mergesDirect(words, asked.command)).find(words => words !== undefined);
   if (merge !== undefined) {
-    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、レビューのメンバーが見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。メンバーも TPM メンバーも同じで、${RAW} でも外れません。CEO の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `merge は roster pr merge で打ってください（レビューのいちばん新しい判定と、レビューのメンバーが見た commit を確かめてから merge します。CI を待ってから merge するなら roster ship）。止めたのは ${merge.slice(0, 3).join(' ')} です（gh pr merge・gh api の merge と既定の branch の ref への書き込み・GraphQL の merge・merge の別名を作る gh alias）。メンバーも TPM メンバーも同じで、${RAW} でも外れません。HUMAN の terminal（hook が無い）は止めません。` };
   }
   // 役割の無い session（TPM メンバー）の、既定の branch を的にする素の git push も (9) に並べて止める（役割の有るメンバーは (7) が止める。review-9 の提案 4）。
   const toDefault = asked.role === undefined ? pushesDefault(asked.command) : undefined;
   if (toDefault !== undefined) {
-    return { allow: false, reason: `main へは PR と roster pr merge で入れてください（${toDefault.slice(0, 3).join(' ')}）。既定の branch（main・master）を的にする push（HEAD:main・+main・refs/heads/main・--all・--mirror も）と、送る branch を字で書かない push（git push・git push origin・HEAD・@。今の branch が main かを読めない）は、TPM メンバーでも止めます（${RAW} でも外れません）。ほかの branch へ字で名指す push（git push origin <branch>）と、branch を消す push は通します。CEO の terminal（hook が無い）は止めません。` };
+    return { allow: false, reason: `main へは PR と roster pr merge で入れてください（${toDefault.slice(0, 3).join(' ')}）。既定の branch（main・master）を的にする push（HEAD:main・+main・refs/heads/main・--all・--mirror も）と、送る branch を字で書かない push（git push・git push origin・HEAD・@。今の branch が main かを読めない）は、TPM メンバーでも止めます（${RAW} でも外れません）。ほかの branch へ字で名指す push（git push origin <branch>）と、branch を消す push は通します。HUMAN の terminal（hook が無い）は止めません。` };
   }
   // (10) 判定の守りを外す命令（役割の有るメンバーだけ。役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない）。
   if (asked.role !== undefined && commands.some(allowsReview)) {
-    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
+    return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・HUMAN の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
   if (asked.role !== undefined && spoofsWorkspace(asked.command)) {
     return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i・exec -c・arch -e・arch -d と、export・unset で替えると、メンバーの物でない役割と Key で動きます（sudo（-E の無い形）・doas も環境を絞り、役割と Key の無い roster を動かします）。' };
   }
-  // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（CEO の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
+  // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（HUMAN の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);
   if (bare !== undefined) {
     return { allow: false, reason: `push は roster push で打ってください（${bare.slice(0, 3).join(' ')}）。roster push は repo に宣言した確かめを全て流し、全て通った時だけ、確かめた commit を push します（Bash の run_in_background で起こして手を止め、終了コードで結果を見る: 0 push した・10 確かめが落ちた・1 断った・2 git fetch か git push が落ちた（fetch なら確かめは流していない））。release の tag は roster push --tag <tag>。branch を消す push（git push origin --delete <branch>）はそのまま打てます。` };
   }
   // (11) local-issues の口へ直に書く命令（AI-119 段 5）。役割の無い session（TPM メンバー）も止める。ROSTER_RAW=1 は効かない（守りを外す道にしない）。
   if (commands.some(words => writesLocalIssues(words.join(' ')))) {
-    return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、出してよい owner の一覧は CEO が自分の terminal で roster task allow-owners を打ちます（host の口には一覧を書く操作が無い）。読むだけ（GET）は通ります。' };
+    return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、出してよい owner の一覧は HUMAN が自分の terminal で roster task allow-owners を打ちます（host の口には一覧を書く操作が無い）。読むだけ（GET）は通ります。' };
   }
   if (!asked.command.includes(RAW)) {
     const heads = commands.map(words => words.join(' '));
@@ -1477,7 +1478,7 @@ export function judge(asked: Asked): Verdict {
 
 /**
  * 承認の file（班ごと: `approvals/<班>/<環境>.jsonc`。班は班の project の folder の path 全体から作る名。config-folders と同じ。review-7 の指摘 9）。組織の状態の folder に班がいくつも入るので、
- * ある班に出た CEO の承認が、同じ名の環境で、ほかの班にも効かないように分ける（t-wr54）。
+ * ある班に出た HUMAN の承認が、同じ名の環境で、ほかの班にも効かないように分ける（t-wr54）。
  */
 const approvalFile = (team: string, name: string): string => `approvals/${team.replaceAll(/[^A-Za-z0-9._-]/g, '-')}/${name}.jsonc`;
 
@@ -1502,7 +1503,7 @@ export const SHELL_TOOLS = ['Bash', 'Monitor'] as const;
 export const CLOUD_SEND_TOOLS = ['RemoteTrigger', 'SendToProject', 'SendToProjectContext'] as const;
 /** shell の命令でなく、入力の字を外へ出す字として当てる道具（MCP の道具のほか。outbound-tools.ts。t-24xf）。hook の matcher に足す。 */
 export const OUTBOUND_TOOLS = ['SendMessage', 'Agent', 'Workflow', ...CLOUD_SEND_TOOLS] as const;
-/** メンバー・TPM メンバーに渡さない道具（permissions.deny）: CEO の login した Chrome を操る道具と、cloud の session へ字を送る道具（t-24xf）。 */
+/** メンバー・TPM メンバーに渡さない道具（permissions.deny）: HUMAN の login した Chrome を操る道具と、cloud の session へ字を送る道具（t-24xf）。 */
 export const MEMBER_DENY = ['mcp__claude-in-chrome', ...CLOUD_SEND_TOOLS] as const;
 
 /** hook の標準入力（PreToolUse）から、shell の命令を取り出す。SHELL_TOOLS でなければ undefined。 */
@@ -1664,7 +1665,7 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
   // どのメンバーも、shell の命令を動かす道具（Bash・Monitor）を見る（Monitor で打った命令が guard を通らなかった。台帳 #416）。
   // MCP の道具と、入力の字を外へ出す道具（OUTBOUND_TOOLS）も見る（入力をローカルの課題に照らす。outbound-tools.ts。t-24xf）。
   const matcher = [...SHELL_TOOLS, ...(readOnly(role) === undefined ? [] : WRITE_TOOLS), `${MCP_PREFIX}.*`, ...OUTBOUND_TOOLS].join('|');
-  // CEO の login した Chrome を操る道具と、cloud の session へ字を送る道具は、どのメンバーにも渡さない（MEMBER_DENY。t-24xf）。
+  // HUMAN の login した Chrome を操る道具と、cloud の session へ字を送る道具は、どのメンバーにも渡さない（MEMBER_DENY。t-24xf）。
   const denied = [...new Set([...deny, ...MEMBER_DENY])];
   return JSON.stringify({
     hooks: {

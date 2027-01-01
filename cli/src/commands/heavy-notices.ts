@@ -11,7 +11,7 @@ import { type NoticeDoor, noticesFor } from '../heavy-notice-door.ts';
 import { recordsOf } from '../heavy-records.ts';
 import type { Runs } from '../heavy-runs.ts';
 import { addIncident, type Incident, ledgerBlocked } from '../incidents.ts';
-import { CEO_BOSS, readRole, sweepsOrg, teamTpmOf } from '../roster.ts';
+import { HUMAN_BOSS, readRole, sweepsOrg, teamTpmOf } from '../roster.ts';
 import { keyOf, rowKeyOf } from '../self.ts';
 import { heavyAskMail } from './messages.ts';
 import { takeLock } from './usage.ts';
@@ -52,7 +52,7 @@ export interface HeavyNoticesDeps {
 /**
  * 見回り（TPM 側の命令が、名乗る時・メンバーへ送る時に呼ぶ）。メンバーの session では何もしない。
  * - 心拍の切れた回で、host に process が居ない物は、どの範囲の見回りでも片付ける（ReportGone）。
- * - 人へ出す物: 回とサービスの事は組織の見回り（Director・組織の上の TPM 側の行・CEO の terminal）、外れた頼みは、頼んだメンバーの班の TPM の見回り。
+ * - 人へ出す物: 回とサービスの事は組織の見回り（Director・組織の上の TPM 側の行・HUMAN の terminal）、外れた頼みは、頼んだメンバーの班の TPM の見回り。
  */
 export async function heavyNotices(ctx: Context, options: { sweep: boolean }, deps: HeavyNoticesDeps = {}): Promise<string[]> {
   if (keyOf(ctx.env) !== undefined) return [];
@@ -219,7 +219,7 @@ async function patrol(ctx: Context, door: NoticeDoor, who: { org: boolean, self:
     if (notice.kind === 'askExpired') {
       const role = readRole(ctx, key);
       const tpm = role === undefined ? undefined : teamTpmOf(ctx, role);
-      const underling = tpm !== undefined && tpm.boss !== undefined && tpm.boss !== CEO_BOSS;
+      const underling = tpm !== undefined && tpm.boss !== undefined && tpm.boss !== HUMAN_BOSS;
       if (who.org ? underling : tpm?.key !== who.self) continue;
       if (mark === undefined) {
         const ask = notice.ask;

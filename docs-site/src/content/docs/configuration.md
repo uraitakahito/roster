@@ -5,7 +5,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 
 ## `.claude/roles/config.jsonc`（任意）
 
-`roster start` を打つ project の folder に置くと（組織の形では、組織の folder と班の folder のそれぞれ。Director と CEO の terminal の命令は組織の設定を、班の TPM（Technical Program Manager）メンバーとそのメンバーは名簿の行の班の設定を読む。[運用の「組織と班」](/operations/#組織と班)）、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
+`roster start` を打つ project の folder に置くと（組織の形では、組織の folder と班の folder のそれぞれ。Director と HUMAN の terminal の命令は組織の設定を、班の TPM（Technical Program Manager）メンバーとそのメンバーは名簿の行の班の設定を読む。[運用の「組織と班」](/operations/#組織と班)）、道具の選び方・追加の skill セット・起こすメンバーの既定を替えられる。`roster` の命令が読む。project の直下の folder にも設定があれば、集めて 1 つに合わせる（下の「[直下の folder の設定](#直下の-folder-の設定)」）。JSONC（`//`・`/* */` のコメントと、`}`・`]` の前の末尾のカンマを許す JSON）で書く。
 
 古い名前の `.claude/roles/config.json` があると、`roster` の命令はそれを読まずに止まる。`config.jsonc` が無ければ名前を替える `mv` を出す（中身はそのまま JSONC として読めるので、名前を替えるだけで移せる）。両方あれば、`config.json` を消すよう言う（要る中身は先に `config.jsonc` へ移す）。
 
@@ -39,9 +39,9 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
       "match": ["container "],
     },
     /* staging はほかのチームも使うので、
-       CEO の承認が要る */
+       HUMAN の承認が要る */
     "aws-staging": {
-      "guard": "ceo",
+      "guard": "human",
       "match": ["aws ", "ssh staging"],
     },
   },
@@ -98,7 +98,7 @@ ai/                               ← ここで roster start（設定は任意�
 | 欄 | 合わせ方 |
 |---|---|
 | `tracker` | 道具ごとに、宣言した設定を覚える（`none` は足さない）。記録を書く先は、課題の Key の形で選ぶ（下の「[課題の Key](#課題の-key)」）。`gh-12` の記録は、`github` を宣言した folder の repo の Issue に書く（`gh` をその folder で打つ）。`github` を宣言した設定が 2 つ以上あると、`gh-` の Key がどの repo の Issue かが決まらないので止まる（`folders` で 1 つに絞る）。守りでないので、直下の folder からも読む。`jira` を宣言した repo（roster・artifact-shelf・message-records）を全て `folders` から外す班は、project の folder 自身の設定に `"tracker": "jira"` を足す（`folders` を書いて課題管理を宣言した設定が 1 つも無いと、TPM メンバーの `roster hello` に ⚠ の 1 行が出る） |
-| `infra` | **直下の folder の値は読まない**（local-13 の段 5）。守りの宣言の正は組織の設定（1 班の形なら project の folder 自身の設定）で、読むのは下の「[組織の守り](#組織の守り)」の層と project の folder 自身の設定だけ。repo の宣言は、`roster infra diff` が組織と比べ、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。合わせ方は、環境の名前ごとに、同じ名前があれば `match` は足し、`guard` は厳しい方（厳しい順に ceo-only・ceo・tpm・free）にする。`start` は読んだ順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）。`version` の tag は `version.repo` の GitHub の repo から読む。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
+| `infra` | **直下の folder の値は読まない**（local-13 の段 5）。守りの宣言の正は組織の設定（1 班の形なら project の folder 自身の設定）で、読むのは下の「[組織の守り](#組織の守り)」の層と project の folder 自身の設定だけ。repo の宣言は、`roster infra diff` が組織と比べ、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。合わせ方は、環境の名前ごとに、同じ名前があれば `match` は足し、`guard` は厳しい方（厳しい順に human-only・ceo・tpm・free）にする。`start` は読んだ順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）。`version` の tag は `version.repo` の GitHub の repo から読む。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
 | `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper`・`command`・`env`・`optIn`・`roles` のどれかが違えば止まる。`headersHelper`・`command`・`doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる。メンバーに渡す server は、今までどおり直下の folder からも読む（glossary の server は `headersHelper` が glossary の repo の中にあるので、渡す班は glossary の clone を残す）。同じ名の `deny`・`protect` も足して読み、組織の設定の守りだけの項と足し合わせる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
@@ -158,7 +158,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 ### 環境の手続き
 
-`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。guard（`roster guard`）が実行の前に止めるのは、変えてよいメンバーでない手・承認の無い `ceo` の手・`ceo-only` の手（[メンバーのあいだの決まり](/protocol/#guard)）。C2（2026-12-25）より前の値 `pm`・`pm-only` も、同じ手続き（`ceo`・`ceo-only`）として読む。下の表の「TPM メンバーに相談」は DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。
+`guard` には手続き（その環境を変える前に要ること。変えると誰が困るかで決める）を書く。guard（`roster guard`）が実行の前に止めるのは、変えてよいメンバーでない手・承認の無い `human` の手・`human-only` の手（[メンバーのあいだの決まり](/protocol/#guard)）。前の値 `ceo`・`ceo-only`（local-78 より前）と `pm`・`pm-only`（C2（2026-12-25）より前）も、同じ手続き（`human`・`human-only`）として読む。下の表の「TPM メンバーに相談」は DevOps Engineer メンバーが自分で踏む手順で、guard は相談したかを見ない（DevOps Engineer メンバーの手は通す）。
 
 project の folder と、集める folder（`folders`。無ければ直下の folder）の設定を合わせても、共有の物（roster を動かす環境に 1 つの台帳・NATS・ページの置き場・画面のサーバー・builder など 10 名。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）の宣言が足りないか古いと、`roster start` が警告の枠を出す（止めはしない）。宣言が無い project では、共有の環境を止める命令を guard が止めないため（ほかの project で TPM メンバーを起こした時に起きる。AI-61）。古いとは、写す元（下）の宣言の `match` の項目が欠けているか、`guard` が写す元より弱いこと。`roster hello` は、この警告を出さない（t-c36s）。
 
@@ -168,8 +168,8 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 |---|---|---|---|
 | `free` | 自分だけ | どのメンバーも | 無し |
 | `tpm` | 並べて動いているほかのメンバー | DevOps Engineer メンバーだけ | TPM メンバーに相談 |
-| `ceo` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | CEO の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
-| `ceo-only` | CEO が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | CEO が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask ceo` で送る |
+| `human` | ほかの人・ほかのチーム | DevOps Engineer メンバーだけ | HUMAN の承認（TPM メンバーが `roster infra approve <環境> --minutes <分>` で承認を書く） |
+| `human-only` | HUMAN が自分の手に取っておく物（起こす・止める・data を消すなど） | どのメンバーも打てない（TPM メンバー・DevOps Engineer メンバー・Auditor も。`roster infra run` も止まり、`roster infra approve` も書けない） | HUMAN が自分の terminal で直に打つ。メンバーは、打ってほしい 1 行を確認のページに書いて `roster ask human` で送る |
 
 `roster infra run <環境> -- <命令>` は、環境の手続きを見てから命令を打ち、打った記録（時刻・環境・役割・Key・命令・終了コード）を状態の folder の `infra.jsonl` に残す。子の標準出力は標準出力へ、標準エラーは標準エラーへ、字をそのまま分けて渡し、終了コードも子の物を返す（`> <file>` で受けた JSON に、標準エラーの進みの行が混ざらない。2027-01-01 の local-67 まで、標準エラーも標準出力に混ぜて出していた）。出力は子が終わってからまとめて出る。
 
@@ -178,12 +178,12 @@ project の folder と、集める folder（`folders`。無ければ直下の fo
 `owner` には、その環境の持ち主の project の folder の名（班の名。英数字・`.`・`_`・`-` の 1〜128 字）を書く（2026-12-25 t-sgnw）。写す元（ai）の設定には手で書き、ほかの project の設定へは `roster start` が写しに書く（[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
 
 - 読むのは、project の folder 自身の設定の欄だけ。集める folder（repo）の宣言に書いてあっても読まず、`roster infra list` が「読まない」と添える（repo の 1 行で持ち主が黙って替わらないように）。
-- 効くのは、手続きが「TPM メンバーに相談」「CEO の承認」の環境だけ。`free`・`ceo-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。
-- 持ち主が在り、打った DevOps Engineer メンバーの project（`$ROSTER_PROJECT` の folder の名）と違う手は、guard と `roster infra run`・`roster castlist upgrade` が断る（t-sgnw の段 3 から）。素の読むだけの命令（`container logs`・`inspect` など）は通る。`roster infra run` と `roster castlist upgrade` は命令でなく環境の名で判じるので、`-- container logs` や `--dry-run` の読むだけの手も断る。断りの字に、代わりに打つ 1 行（`roster ask tpm …`。TPM メンバーが `roster ask director` で頼む。持ち主が部下の project の時も Director を通す。t-wr54）と、急ぐのに持ち主の TPM メンバー（Director）か DevOps Engineer メンバーが居ない時の道（持ち主の DevOps は Director が起こす。Director が居なければ、TPM メンバーが Director を起こす手だけを CEO に頼む）が出る。断る前（段 1）は断らずに、打った project の状態の folder の `owner-guard.jsonl` に 1 行書いていた。持ち主の project の `roster infra list` は、その間の記録を今も数えて出す（hook と `roster infra run` の両方で当たった 1 つの手は 1 件）。戻すなら、断る形にした PR を `git revert` する（定数 `OWNER_REFUSES`・記録の道の試験・docs・skill が一度に戻り、記録する形に戻る。定数だけを戻すと、記録の道を見る試験が戻らない）。欄の無い環境は、今までどおり持ち主を見ない。
+- 効くのは、手続きが「TPM メンバーに相談」「HUMAN の承認」の環境だけ。`free`・`human-only` に書いても判じに使わず、`roster infra list` が「この手続きでは効かない」と添える。
+- 持ち主が在り、打った DevOps Engineer メンバーの project（`$ROSTER_PROJECT` の folder の名）と違う手は、guard と `roster infra run`・`roster castlist upgrade` が断る（t-sgnw の段 3 から）。素の読むだけの命令（`container logs`・`inspect` など）は通る。`roster infra run` と `roster castlist upgrade` は命令でなく環境の名で判じるので、`-- container logs` や `--dry-run` の読むだけの手も断る。断りの字に、代わりに打つ 1 行（`roster ask tpm …`。TPM メンバーが `roster ask director` で頼む。持ち主が部下の project の時も Director を通す。t-wr54）と、急ぐのに持ち主の TPM メンバー（Director）か DevOps Engineer メンバーが居ない時の道（持ち主の DevOps は Director が起こす。Director が居なければ、TPM メンバーが Director を起こす手だけを HUMAN に頼む）が出る。断る前（段 1）は断らずに、打った project の状態の folder の `owner-guard.jsonl` に 1 行書いていた。持ち主の project の `roster infra list` は、その間の記録を今も数えて出す（hook と `roster infra run` の両方で当たった 1 つの手は 1 件）。戻すなら、断る形にした PR を `git revert` する（定数 `OWNER_REFUSES`・記録の道の試験・docs・skill が一度に戻り、記録する形に戻る。定数だけを戻すと、記録の道を見る試験が戻らない）。欄の無い環境は、今までどおり持ち主を見ない。
 
 `match` は命令の位置の語で当てる（`cli/src/guard.ts` の `touched`）。命令を単純な命令に分け、項目の頭が旗（`--name db`・`-v db-data*`）なら、container の命令（下）の語に、その語の並びがどこかに続けて現れれば当たる（`./up.sh --name db`・`grep -v db-data` には当てない）。頭が旗でない（`aws `・`ssh staging`・`container stop db`）なら、語のどこかに頭の語があり、残りの語がその後に順に現れれば当たる（間に旗や値、`sudo -u root`・`timeout 60` のような前置きが挟まってもよい）。ただし、名を宣言しない環境（`--name`・`--name=`・`-v` の項目の無い環境）の項目は、語が続けて並ぶ時だけ当たる（頭の語の前の前置きのほか、間に挟まってよいのは旗とその値だけ。`container exec x make clean` は `container clean` に当たらない。2026-11-27 t-9tac）。`make lint deploy` のように別の語が挟まる形も止めたいなら、その形の項目を足す。語は丸ごと一致で、末尾が `*` の語だけ前方一致（`db-data*` は `db-data-v1:/data` に当たる。`*` は語の末尾にだけ書ける）。
 
-当てるのは、命令の位置の語だけ（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、語で当たらなくても命令の字全体に項目の字が含まれれば止めていた）。見る単純な命令は、次の物。手続きに依らず、どの環境も同じ当て方（`ceo-only` の環境も）。
+当てるのは、命令の位置の語だけ（2026-12-20 t-wdgr。監査 4 の R22 (a)。前は、語で当たらなくても命令の字全体に項目の字が含まれれば止めていた）。見る単純な命令は、次の物。手続きに依らず、どの環境も同じ当て方（`human-only` の環境も）。
 
 - 命令の字の単純な命令（`;`・`&&`・`|`・括弧・`if` などの中も）と、命令の置き換え（`$(…)`・backtick）の中の命令。前置き（`sudo`・`timeout`・`env`・`nohup`・`xargs`・`find -exec`・`command`・`builtin`・`exec` など）の後ろも、path の付いた名（`/usr/local/bin/roster`）も、名で見る。
 - `eval` と、shell（`sh`・`bash`・`zsh`・`dash`・`ksh`・`fish`・`csh`・`tcsh`、名が変数か置き換えの `"$SHELL" -c`・`$(command -v bash) -c` も）の `-c` に渡す字（`-c --`・`-c -e` の形も。`--login`・`--norc` などの長い旗と `--rcfile x`・`--init-file x` の後ろも、fish の `--command`・`--command=` も）と、命令の頭と前置きの後ろの `env -S`・`--split-string` に渡す字（env と同じに語に割り、env の引数として読み直す。local-68）と、字を命令として動かす `watch`（`-x` の時は語のまま）・`su -c`・`flock <file> -c`・`script -c`（util-linux）・BSD と macOS の `script <file> <命令>` の字（local-68）。
@@ -212,15 +212,15 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - **守りだけの `mcp` の項**: `url`・`headersHelper`・`command` の無い項（`"openmetadata": { "deny": […], "protect": […] }`）は、server を渡さず、守りだけを宣言する。`deny`・`protect` のほかの欄は書けない。同じ名の渡す server が集めた設定に在れば、その `deny`・`protect` に足す（`url` などは比べない）。在らなくても、`protect` の file は止める。`roster mcp check` と、メンバーに渡す server の一覧には入らない。
 - **控え**: 組織の状態の folder の `infra-good.jsonc` に、組織の設定の守りの宣言の控えを持つ。効く守りは、控えと今の組織の設定を合わせた物なので、組織の設定を手で減らしても（環境・項を消す・手続きを弱める・持ち主を替える・`mcp` の守りを消す）守りは控えより弱まらない。控えが効くのは守りの欄（`match`・`guard`・`owner` と `mcp` の守り）だけで、運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は今の組織の設定の値が効く（守りでないので、adopt を通さずに port などを直せるように）。減らした時は `roster hello`・`roster start`・`roster infra list` の頭に ⚠ の行が出て、組織の状態の folder の `infra-changes.jsonl` に、同じ差につき 1 行が残る。足した物はそのまま効く（控えは替えない）。
 - **控えを作る時**: `infra-changes.jsonl` にまだ行が無い時だけ、初めて読んだ命令が、今の組織の設定から作る（記録に「控えを作った」の 1 行）。組織の在り処は控えに書くので、班の設定の `director` の欄を消しても、メンバー（`$ROSTER_STATE` を受け取り組織を探さない）の読む先は替わらない。
-- **読めない時**: 組織の設定が読めない（JSONC の誤り・宣言の形の誤り）なら、班の命令は控えだけで守り、⚠ を出す（止めない）。組織の folder 自身の命令は、自身の設定を読む所で今までどおり止まる。次の時は、どの命令も止める（守りが外れた形で動かないため）: 控えが読めない・控えの宣言の形が違う・控えに守りの宣言が無い・`infra-changes.jsonl` に行があるのに控えが無い・控えがまだ無い時に組織の設定が読めない。直すのは CEO が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、`infra-changes.jsonl` を別の名に移すと、次の命令が今の組織の設定から控えを作り直す。
-- **書く道**（段 2）: 組織の設定の守りは、持ち主の DevOps Engineer メンバー（組織の folder の名の班。組織の無い 1 班の形では、その project の DevOps Engineer メンバーか CEO の terminal）が `roster infra adopt <環境>… --from <repo の folder か owner/repo> --note "<訳>"` で書く（`--all` は元の環境と `mcp` の守りを全て、`--mcp <名>…` は `mcp` の守り）。
+- **読めない時**: 組織の設定が読めない（JSONC の誤り・宣言の形の誤り）なら、班の命令は控えだけで守り、⚠ を出す（止めない）。組織の folder 自身の命令は、自身の設定を読む所で今までどおり止まる。次の時は、どの命令も止める（守りが外れた形で動かないため）: 控えが読めない・控えの宣言の形が違う・控えに守りの宣言が無い・`infra-changes.jsonl` に行があるのに控えが無い・控えがまだ無い時に組織の設定が読めない。直すのは HUMAN が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、`infra-changes.jsonl` を別の名に移すと、次の命令が今の組織の設定から控えを作り直す。
+- **書く道**（段 2）: 組織の設定の守りは、持ち主の DevOps Engineer メンバー（組織の folder の名の班。組織の無い 1 班の形では、その project の DevOps Engineer メンバーか HUMAN の terminal）が `roster infra adopt <環境>… --from <repo の folder か owner/repo> --note "<訳>"` で書く（`--all` は元の環境と `mcp` の守りを全て、`--mcp <名>…` は `mcp` の守り）。
   - 取り込みは足すだけ（`match` は足し、手続きは厳しい方。持ち主は組織の物を残し、無ければ元の物）。運びの欄（`start`・`healthz`・`healthzSeconds`・`ready`・`version`）は組で写す（元が `start` を書いていれば元の物を、無ければ組織の物を残す）。`version` には元の GitHub の repo を `repo`（`owner/repo`）として書く（組織の設定は git の repo でないので、版の tag を読む repo を名指す）。
   - 書く前に、組織の設定を手で減らしてあれば、控えの守りの欄を戻してから取り込む。書いた後は、控えを書いた後の守りに替える。書く前の組織の設定と控えは、組織の状態の folder の `infra-history/<時刻>/` に写し、記録に 1 行（時刻・打った者・元と commit・訳・替えた項）を残す。
-  - 守りを減らすのは `--remove` だけ（書いた名を元の守りの欄に揃え、元に無い名は、書いた時だけ組織から消す。`--all --remove` は元の名だけを揃え、ほかの repo から来た名は消さない。渡す server の `mcp` の項は消さず、`deny`・`protect` だけを空にする）。`--note` に、減らすと決めた Director の言葉（1 班の形では CEO の言葉）を書く。`--remove` の無い取り込みで守りが減る形になれば、書かない。
-  - **`roster setup` の道**（local-27）: CEO の terminal の `roster setup` は、clean な clone（既定の branch に居て、変更も push していない commit も無い）の宣言のうち、組織の守りに足りない物の守りの欄だけを、同じ道（記録の行と書く前の控え）で足す。運びの欄は写さない（組織に無い環境でも書かない。運びの欄は、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。[運用](/operations/#新しい環境の準備roster-setup)の「clone の守りの宣言」。
+  - 守りを減らすのは `--remove` だけ（書いた名を元の守りの欄に揃え、元に無い名は、書いた時だけ組織から消す。`--all --remove` は元の名だけを揃え、ほかの repo から来た名は消さない。渡す server の `mcp` の項は消さず、`deny`・`protect` だけを空にする）。`--note` に、減らすと決めた Director の言葉（1 班の形では HUMAN の言葉）を書く。`--remove` の無い取り込みで守りが減る形になれば、書かない。
+  - **`roster setup` の道**（local-27）: HUMAN の terminal の `roster setup` は、clean な clone（既定の branch に居て、変更も push していない commit も無い）の宣言のうち、組織の守りに足りない物の守りの欄だけを、同じ道（記録の行と書く前の控え）で足す。運びの欄は写さない（組織に無い環境でも書かない。運びの欄は、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。[運用](/operations/#新しい環境の準備roster-setup)の「clone の守りの宣言」。
   - 読む: `roster infra diff`（班の集めた設定（clone を含む）の守りの宣言のうち、組織に足りない物。repo の宣言を足した時に、取り込む物を見る）・`roster infra diff --history <時刻>`（書く前の控えと今の組織の設定の、守りの項の差）・`roster infra log [--since <時刻>]`（記録の行）。
-- **書き込みの止め**（段 2）: 組織の設定と、組織の状態の folder の `infra-good.jsonc`・`infra-changes.jsonl`・`infra-history/` は、持ち主の DevOps Engineer メンバーのほかは書けない。Bash の書き出し（`>` など）・`tee`・`sed -i`・`perl -i`・`cp` の先・`truncate` などが file そのものに当たる手と、`rm`・`mv`・`rmdir`・`find … -delete` などがそれらを含む folder に当たる手は guard が止める（語の中の `$HOME`・`$ROSTER_STATE` などは開き、glob は守りの file に照らし、同じ行の `cd` は追う）。Edit・Write の道具は settings の `permissions.deny` の `Edit(<path>)` が止め（Claude Code は Write の道具の手も `Edit(<path>)` で照らす。`Write(<path>)` の rule は当たらない）。guard が書く先も見るのは、Edit・Write の道具にも guard の hook が付く読むだけのメンバー（Auditor・Staff Engineer メンバー）と Codex CLI のメンバーだけ（Codex CLI の `apply_patch` は patch の字の `*** Update File:` などの行で見る）で、ほかのメンバーの Edit・Write の道具の手を止めるのは `permissions.deny` だけ。状態の folder のほかの file は止めない。CEO の terminal と、CEO が自分で起こした Claude Code には guard が無いので効かない。字を替えて書く手（script の中から書くなど）も止めきれないが、その時も控えが守り、減らした分は記録に残る。
-- **戻す**: 取り込みは `roster infra adopt --remove` で戻す。急ぐ時は、CEO が Claude Code の外の terminal で、組織の設定と `infra-good.jsonc` の両方を `infra-history/<時刻>/` の物に写して戻す（組織の設定だけを戻すと、控えが残って「手で減らされた」と見られる）。この重ねを入れた PR を `git revert` しても戻せる（組織の状態の folder の `infra-good.jsonc` と `infra-changes.jsonl` は残っても読まれない）。
+- **書き込みの止め**（段 2）: 組織の設定と、組織の状態の folder の `infra-good.jsonc`・`infra-changes.jsonl`・`infra-history/` は、持ち主の DevOps Engineer メンバーのほかは書けない。Bash の書き出し（`>` など）・`tee`・`sed -i`・`perl -i`・`cp` の先・`truncate` などが file そのものに当たる手と、`rm`・`mv`・`rmdir`・`find … -delete` などがそれらを含む folder に当たる手は guard が止める（語の中の `$HOME`・`$ROSTER_STATE` などは開き、glob は守りの file に照らし、同じ行の `cd` は追う）。Edit・Write の道具は settings の `permissions.deny` の `Edit(<path>)` が止め（Claude Code は Write の道具の手も `Edit(<path>)` で照らす。`Write(<path>)` の rule は当たらない）。guard が書く先も見るのは、Edit・Write の道具にも guard の hook が付く読むだけのメンバー（Auditor・Staff Engineer メンバー）と Codex CLI のメンバーだけ（Codex CLI の `apply_patch` は patch の字の `*** Update File:` などの行で見る）で、ほかのメンバーの Edit・Write の道具の手を止めるのは `permissions.deny` だけ。状態の folder のほかの file は止めない。HUMAN の terminal と、HUMAN が自分で起こした Claude Code には guard が無いので効かない。字を替えて書く手（script の中から書くなど）も止めきれないが、その時も控えが守り、減らした分は記録に残る。
+- **戻す**: 取り込みは `roster infra adopt --remove` で戻す。急ぐ時は、HUMAN が Claude Code の外の terminal で、組織の設定と `infra-good.jsonc` の両方を `infra-history/<時刻>/` の物に写して戻す（組織の設定だけを戻すと、控えが残って「手で減らされた」と見られる）。この重ねを入れた PR を `git revert` しても戻せる（組織の状態の folder の `infra-good.jsonc` と `infra-changes.jsonl` は残っても読まれない）。
 
 ### push の前の確かめ（`push`）
 
@@ -258,7 +258,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 | 欄 | 書く所 | 中身 |
 |---|---|---|
 | `scripts` | その repo の `.claude/roles/config.jsonc`（打った folder の git の根の物を読む） | 重い script の path の並び（repo の根からの相対。`..` と絶対の path は受けない）。`roster heavy run -- ./ci/gen.sh`・`sh ci/gen.sh`・`bash ci/gen.sh` の形が型 `script` に当たる。中で `cargo build --release`・clippy・image の build をする script を並べる（protocol.md の「script は名でなく中身で判じる」） |
-| `shared-ports` | 組織の project（Director の folder。設定の `org` が真の folder）の `.claude/roles/config.jsonc`。組織が無ければ、起こした project の物 | 撮りを数える共有の口の並び（1〜65535 の整数）。Chrome の引数の手元の URL（`http(s)://127.0.0.1`・`localhost`・`[::1]`）の口がこれに在れば、`roster chrome run`・`start` は起こす前に、短い物の 30 分の数（種を合わせて 3 回まで）と load（自分の Key の始まった割り当ての内なら 50 未満、割り当ての外なら 20 未満）を見て、越えていれば起こさずに断る。通せば流した記録（`heavy-runs.jsonl`）に種 `shot` の行を書く（run は終わりの行も）。file:// と一覧に無い口（手元の試しの口・`roster figure` の写し）は数えない。名簿の Key の無い terminal（TPM メンバー・CEO）の撮りも数えない |
+| `shared-ports` | 組織の project（Director の folder。設定の `org` が真の folder）の `.claude/roles/config.jsonc`。組織が無ければ、起こした project の物 | 撮りを数える共有の口の並び（1〜65535 の整数）。Chrome の引数の手元の URL（`http(s)://127.0.0.1`・`localhost`・`[::1]`）の口がこれに在れば、`roster chrome run`・`start` は起こす前に、短い物の 30 分の数（種を合わせて 3 回まで）と load（自分の Key の始まった割り当ての内なら 50 未満、割り当ての外なら 20 未満）を見て、越えていれば起こさずに断る。通せば流した記録（`heavy-runs.jsonl`）に種 `shot` の行を書く（run は終わりの行も）。file:// と一覧に無い口（手元の試しの口・`roster figure` の写し）は数えない。名簿の Key の無い terminal（TPM メンバー・HUMAN）の撮りも数えない |
 
 ```jsonc
 {
@@ -291,7 +291,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 - **渡し方**: `roster run-role`（メンバーを起こす命令）と `roster start` が、起こすたびに合わせた設定を読み、状態の folder の `mcp/<Key>.jsonc`（TPM メンバーは `mcp/tpm.jsonc`。中身は JSON。`.json` にすると、roster の命令が起こる時に `.jsonc` へ名を替え、メンバーが読む前に消える）に Claude Code の MCP の設定（`type: "http"`・`url`・`headersHelper` の絶対の path。stdio の server は `type: "stdio"`・`command` の絶対の path・`env`）を書いて、`claude` に `--mcp-config <file>` を付ける。名簿には持たせないので、設定を直せば、前に振ったメンバーも次に起こす時から効く。**動いているメンバーは、閉じるまで前の設定のまま**（MCP を外したい時も同じ）。宣言が無ければ旗を付けない（今までのメンバーと同じ）。
 - **token**: `headersHelper` は、Claude Code がつなぐ時（session の始まり・つなぎ直し）に shell で動かす命令で、`{"Authorization": "Bearer …"}` のような字の値の JSON の object を stdout に出す。token は file から読んで stdout にだけ出し、repo・設定・引数・stderr に書かない（つながらない時の警告は stderr の頭の 1 行を写すので、roster は `Bearer` の後・JWT の形・40 字以上の英数字の並びを伏せてから写す）。
 - **止める**: `deny` のツールは、`--settings`（guard の hook）の `permissions.deny` に `mcp__<名>__<ツール>` として足す（roster がいつも書く `mcp__claude-in-chrome`・`RemoteTrigger`・`SendToProject`・`SendToProjectContext` と合わせる。[メンバーのあいだの決まり](/protocol/#guard-と一緒に付く-hook)）。`bypassPermissions` のメンバーでも、ツールの一覧から消える。server の名は、利用者の設定・project の `.mcp.json` の MCP の server と重ねない（roster は `--strict-mcp-config` を付けないので、同じ名の server が在ると、外へ出す字の当て（宣言した server の道具は当てない）がその道具も通す。t-24xf の review-7 の提案 5）。server の側の権限（つなぐ token の持ち主の役）と合わせて守る。server の版上げでツールの名が変わると、名で止める `deny` は外れるので、版上げの時に見直す。
-- **つながらない時**: `roster start`（CEO の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（stdio の server は `command` を起こして標準入力に 1 行で送る。答え・時間切れ・終わりのどれでも、標準入力を閉じ、子と子が起こした process が残っていれば SIGTERM、それでも残れば SIGKILL を送り、居なくなるのを待ってから返す。標準入力が閉じても終わらない server では、この後始末で 1〜3 秒が足される。roster の命令を Ctrl-C で止めると、確かめの子には合図が届かず、標準入力が閉じても終わらない server は残りうる。読むだけ。ツールは呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
+- **つながらない時**: `roster start`（HUMAN の terminal で強めて出す）と `roster hello`（TPM メンバー・メンバーの名乗りの頭）が、宣言した server に `headersHelper` の header で MCP の `initialize` を送り（stdio の server は `command` を起こして標準入力に 1 行で送る。答え・時間切れ・終わりのどれでも、標準入力を閉じ、子と子が起こした process が残っていれば SIGTERM、それでも残れば SIGKILL を送り、居なくなるのを待ってから返す。標準入力が閉じても終わらない server では、この後始末で 1〜3 秒が足される。roster の命令を Ctrl-C で止めると、確かめの子には合図が届かず、標準入力が閉じても終わらない server は残りうる。読むだけ。ツールは呼ばない。`headersHelper` は 10 秒・server は 5 秒まで待つ）、つながらない物を警告の枠で出す。止めはしない（その居場所で `mcp__<名>__*` が使えないだけ）。
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -307,7 +307,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 
 - **確かめる**: `roster mcp check` が同じ確かめをして、server ごとに「つながる」か訳を出す（0 全てつながる・宣言が無い、1 つながらない物がある）。メンバーからも打てる。訳は、`headersHelper` の file が無い・動かせない・落ちた（stderr の頭の 1 行）・出力が JSON でない、server が 401・403（token が違う・期限切れ）・ほかの status・届かない・5 秒の内に答えない・MCP の答えでない、stdio の `command` の file が無い・動かせない・答える前に終わった（stderr の頭の 1 行）・`initialize` を断った、のどれか。token の値は出さない。
 - **許したメンバーにだけ渡す（`optIn`）**: `"optIn": true` の server は、ふだんのメンバーと TPM メンバーには渡さない。`roster assign <Key> … --mcp <名>` で振ったメンバーにだけ渡す（名簿の `mcp` に残り、起こし直しでも続く）。書く口（用語集の用語を直す `openmetadata-write` など）に使う。`roles` の無い項は課題のメンバー（Software Engineer・Tech Lead・DevOps Engineer・Sustaining Engineer）にだけ、`roles` の在る項はその役にだけ付けられ（Visual Designer メンバーには、`roles` に `visual-designer` を名指した項だけ。下の「役の限り」）、`optIn` でない名・宣言に無い名は断る。起こす時も同じ照らしをする。許した名が後で設定から消えた・`optIn` でなくなった・`roles` からその役が外れた時は、その server を渡さずに起こし、`roster hello` が 1 行で知らせる（誤りで止めない）。許したメンバーの `roster hello` は「書く MCP: <名>（TPM メンバーが許した…）」の行を出す。
-- **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出し、`roles` の在る項のうち打った人の役に無い物（TPM メンバーと CEO の terminal では `roles` の在る項の全て）を「役の限りの外なので、確かめていない」と出す（どちらも headersHelper・command を動かさない）。`--with-opt-in` を付けた時だけ、全ての項を確かめる（メンバーからは打てない。DevOps Engineer メンバーと CEO の terminal は打てる）。
+- **確かめる所**: `roster hello` は、そのメンバーに渡す server だけを確かめる（許していない `optIn` の server の headersHelper は動かさない。書く利用者で login するため）。`roster start` と TPM メンバーの `roster hello` は、`optIn` の server を確かめない。`roster mcp check` は、`optIn` の server を「許したメンバーだけに渡す。確かめていない」と出し、`roles` の在る項のうち打った人の役に無い物（TPM メンバーと HUMAN の terminal では `roles` の在る項の全て）を「役の限りの外なので、確かめていない」と出す（どちらも headersHelper・command を動かさない）。`--with-opt-in` を付けた時だけ、全ての項を確かめる（メンバーからは打てない。DevOps Engineer メンバーと HUMAN の terminal は打てる）。
 - **stdio の server（`command`・`env`）**: `url`・`headersHelper` の代わりに `command`（この repo の root からの path。`..` で外へ出ない。在る file は symlink を解いた先も repo の中。引数は取らないので、要る物は file の中か `env` に書く）と `env`（`{ "<英大文字・数字・_ の名>": "<1 行の字。NUL を含まない>" }`。任意）を書くと、Claude Code がメンバーごとに子の process で起こし、標準入出力で話す（AI-136）。`url`・`headersHelper` と一緒には書けない（`env` も `command` の在る項だけ）。`deny`・`doc`・`optIn`・`protect`・`roles` は http の server と同じ（`protect` の在る項は、Bash・Monitor でその `command` を動かす形も、`headersHelper` と同じく止める）。
 
 ```jsonc
@@ -327,7 +327,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 - **守る file（`protect`）**: `"protect": ["~/.config/glossary/openmetadata-writer-password", …]`（`~/` か `/` で始まる path）。どのメンバーでも次の 2 つで止める。DevOps Engineer メンバーの Bash だけは通す（秘密を扱う）。
   - Bash・Monitor: guard が、命令の文字列にその file の名があれば止め、その server の headersHelper（stdio の server は command）を動かす形も止める（直す・見る命令は通す）。
   - Read・Edit: `--settings` の `permissions.deny` に `Read(<path>)`・`Edit(<path>)` を足す（絶対の path は `//` を頭に）。
-  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の文字列を調べるので、書き方を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（CEO の terminal など）も止めない。
+  Claude Code が MCP をつなぐ時に動かす headersHelper は Bash を通らないので、許したメンバーの書く口は止まらない。**止めきれない**: guard は命令の文字列を調べるので、書き方を替えれば回れる（間違えて読む・動かすのを止める守り）。メンバーの外の process（HUMAN の terminal など）も止めない。
 
 ## メンバーを動かす CLI（`cli`・任意）
 
@@ -355,7 +355,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 
 - `model`・`effort`・`permissionMode`・`compactWindow` は、今までどおり Claude Code の物。Codex の model と effort は別の欄に書く（旗と環境変数は無い）。
 - **課題ごとに名指す**: レビューのメンバー（Staff Engineer メンバー）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（[決まり](/protocol/#staff-engineer-メンバー)）。決まる順は、名指し → 設定の `staff-engineer.cli` → `claude`。名指しは、次に Staff Engineer メンバーを起こす時から効く（動いているメンバーは替えない）。落ちた課題のメンバーを起こし直しても、名指しは残る。`roster close` で課題のメンバーを閉じると、名簿の行と一緒に消える（続けるなら打ち直す）。
-- **Codex の置き場**: Codex で起こすには、起こす命令を打つ session（`roster assign` なら TPM メンバー、`roster ask review` なら課題のメンバー）の環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに CEO の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
+- **Codex の置き場**: Codex で起こすには、起こす命令を打つ session（`roster assign` なら TPM メンバー、`roster ask review` なら課題のメンバー）の環境に `CODEX_HOME`（Codex の置き場の folder）が要り、その下に login の印（`auth.json`）が要る（roster は在るかだけを見て、中は読まない）。どちらかが無ければ、メンバーを起こさずに HUMAN の手を 1 行で出して止まる（`CODEX_HOME` が無い時に、Codex の既定の `~/.codex` へ黙って落ちない）。roster の命令が連携の道具の core を起こす時も、`CODEX_HOME` は core へ渡す（決まりの「どの core か」）。
 - **この版で Codex で起こせるのは、Staff Engineer メンバーだけ**（役割の手順書を Codex CLI に読み替える表を持つ役割だけ。[決まり](/protocol/#codex-cli-のメンバーの-hook)）。ほかの役割の欄に `cli: "codex"` を書くと、その役割のメンバーを起こす命令が、起こさずに止まる（「Codex で起こせるのは Staff Engineer メンバーだけです」）。Claude Code のメンバーの動きは変わらない。
 - **Codex の使った量と上限**: Codex CLI のメンバーの使った量（トークンの数）は、Claude Code と同じに castlist へ送る（額は OpenAI の API の値段で直した目安。Claude Code の額と同じく、契約で払う額ではない）。Codex の 5 時間の枠か 1 週の枠が 80% 以上（戻る時刻が先）なら、Staff Engineer メンバーを起こす命令は、その回を Claude Code で起こして 1 行で知らせる。動いているメンバーの枠が尽きたら（100% 以上か、Codex が枠で turn を断った時）、台帳に書いて TPM メンバーに知らせる。枠切れで止まったレビューのメンバー（Codex は誤りの turn で手を止めた時の hook を呼ばない）は、TPM メンバーの側の命令と `roster ask review` が見つけて、Claude Code で起こし直す（[決まり](/protocol/#codex-cli-のメンバーの-hook)）。設定する欄は無い。
 
@@ -409,7 +409,7 @@ export ROSTER_EFFORT=medium
 
 ## セッションの台帳（castlist）（任意）
 
-セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の CEO を、それぞれセッションとして残す、roster と同じ host の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
+セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の HUMAN を、それぞれセッションとして残す、roster と同じ host の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
 
 - project の folder の `.claude/roles/config.jsonc` に `"castlist": "http://127.0.0.1:8802"` を書くと、`roster` が castlist に送る。直下の folder の設定に書いた値は読まない（連携と同じ）。
 - 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消すには `castlist` を書く（`roster start` は、写す元が見つかれば `w` で書ける。[環境の手続き](#環境の手続き)）。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどのメンバーにも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直したメンバーが、前のメンバー宛てで残っていた物を受け取る（Key が違うメンバーには届かない。[メンバーのあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はセッションの欄を出さない。
@@ -462,7 +462,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 - 欄はどれも任意で、書いた欄だけを渡す。知らない欄・形の違う値（URL でない字・object でない `links`）は、設定を読む時に誤りで止まる。値の細かい形（path の有無・`https` だけか）は castlist が起きる時に見て、合わなければ castlist が起きない（`roster castlist upgrade` は、写しで試す段で落ちて、本物に触らずに断る）。
 - 渡す所は 2 つ: `roster setup` が作る castlist・`roster castlist upgrade` が作り直す castlist（[運用](/operations/#castlist-の版を上げる)）。`-e` は image の参照の前に並ぶ。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
-- **値を替えた時**: 動いている castlist には効かない（環境変数は container を作る時に決まる）。次に `roster castlist upgrade` が作り直す時に、設定の値になる（今の container と値が違えば、命令が名を出す）。版を上げずに値だけを替える命令は無いので、すぐ替えるなら、CEO が castlist を止めて消し、`roster setup` で作り直す（data は volume に残る。`roster setup --check` は、状態と、打つ 1 行（`roster setup`）を出し、container を作る行は出さない）。
+- **値を替えた時**: 動いている castlist には効かない（環境変数は container を作る時に決まる）。次に `roster castlist upgrade` が作り直す時に、設定の値になる（今の container と値が違えば、命令が名を出す）。版を上げずに値だけを替える命令は無いので、すぐ替えるなら、HUMAN が castlist を止めて消し、`roster setup` で作り直す（data は volume に残る。`roster setup --check` は、状態と、打つ 1 行（`roster setup`）を出し、container を作る行は出さない）。
 
 ## 画面のサーバーに渡す値（board）（任意）
 
@@ -515,7 +515,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## ローカルの課題（local-issues）（任意）
 
-[local-issues](https://uraitakahito.github.io/local-issues/) は、CEO と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」。MCP の道具・字を外へ送る道具の入力と、GitHub の Issue へ書く記録も）で local-issues の `CheckOutbound` を呼ぶ。設定の `mcp` 欄で宣言した server の道具は当てない。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令を全て止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
+[local-issues](https://uraitakahito.github.io/local-issues/) は、HUMAN と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」。MCP の道具・字を外へ送る道具の入力と、GitHub の Issue へ書く記録も）で local-issues の `CheckOutbound` を呼ぶ。設定の `mcp` 欄で宣言した server の道具は当てない。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令を全て止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
@@ -535,7 +535,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## Dependabot の設定
 
-Dependabot の skill を使う project では、`.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` を書き、次の 2 つを置く。`/tpm` の起動では Dependabot の PR を見ない。CEO が言ったときに TPM メンバーが `/dependabot-triage` を呼ぶ。skill セットを書かなければ `/dependabot-triage` は使えない。skill セットを書いても 2 つが無いと `/dependabot-triage` と `/sustaining-engineer` は止まる。
+Dependabot の skill を使う project では、`.claude/roles/config.jsonc` の `skill-sets` に `"dependabot"` を書き、次の 2 つを置く。`/tpm` の起動では Dependabot の PR を見ない。HUMAN が言ったときに TPM メンバーが `/dependabot-triage` を呼ぶ。skill セットを書かなければ `/dependabot-triage` は使えない。skill セットを書いても 2 つが無いと `/dependabot-triage` と `/sustaining-engineer` は止まる。
 
 ### `.claude/dependabot/config.jsonc`
 

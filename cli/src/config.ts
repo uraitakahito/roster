@@ -30,11 +30,11 @@ export type MessageRoute = typeof MESSAGE_ROUTES[number];
 /**
  * 環境の手続き（変える前に要ること）。触ると誰が困るかで決める。
  * free: 自分だけ（どのメンバーも断りなく）／tpm: 並べて動くメンバー（DevOps Engineer メンバーだけ・TPM に相談）／
- * ceo: ほかの人（DevOps Engineer メンバーだけ・CEO の承認が要る）／
- * ceo-only: CEO だけ（どのメンバーも、承認があっても打てない。CEO が自分の terminal で直に打つ）。
+ * human: ほかの人（DevOps Engineer メンバーだけ・HUMAN の承認が要る）／
+ * human-only: HUMAN だけ（どのメンバーも、承認があっても打てない。HUMAN が自分の terminal で直に打つ）。
  * 並びは緩い順で、設定を合わせる時は後ろ（厳しい方）を取る。
  */
-export const GUARDS = ['free', 'tpm', 'ceo', 'ceo-only'] as const;
+export const GUARDS = ['free', 'tpm', 'human', 'human-only'] as const;
 /** 環境の手続きの名前。 */
 export type Guard = typeof GUARDS[number];
 
@@ -74,8 +74,8 @@ export interface InfraEnv {
   ownerIgnored?: { owner: string, from: string }[]
 }
 
-/** 持ち主の欄が判じに効く手続き（自由と CEO だけは、持ち主に依らず決まる。t-sgnw）。 */
-export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'ceo'];
+/** 持ち主の欄が判じに効く手続き（自由と HUMAN だけは、持ち主に依らず決まる。t-sgnw）。 */
+export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'human'];
 
 /** 持ち主の欄に書ける字（project の folder の名。state.ts の PROJECT_NAME と同じ形）。 */
 const OWNER_NAME = /^[A-Za-z0-9._-]{1,128}$/;
@@ -510,7 +510,7 @@ function infraField(value: unknown, configFile: string): Record<string, InfraEnv
     if (star !== undefined) throw new TpmError(`${configFile} の infra.${name}.match の * は、語の末尾にだけ書けます（前方一致の印。* だけの語も書けません）: ${star}`);
     if (e.guard === undefined) throw new TpmError(`${configFile} の infra.${name}.guard がありません（${GUARDS.join('・')}）`);
     infra[name] = {
-      // 新しい名の手続き（ceo・ceo-only）は前の名に寄せて読む（C2 で設定を書き換える。t-pdu8）。
+      // 前の名の手続き（ceo・ceo-only・pm・pm-only）は今の名に寄せて読む（t-pdu8・local-78）。
       guard: oneOf(currentUnknown(e.guard), GUARDS, 'free', `infra.${name}.guard`, configFile),
       match: match as string[],
       ...startFields(e, name, configFile),

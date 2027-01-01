@@ -1,7 +1,7 @@
 // guard が素で打った重い命令を止める（t-mjns の段 1 の PR 3。plan-3 の 6）。命令の単純な命令のどれかが型の表（heavy-kind.ts）に当たれば、
 // roster heavy run で打つよう止める（命令が枠・短い物・load・本数を見て流し、数を残す）。自分の Key の始まった枠に「素で打つ」印が在れば通し、
 // 流した記録に mode raw の始めの行を書く。I/O（割り当ての記録・repo の設定）を読むので、I/O を持たない judge には入れない（commands/infra.ts の guard() から呼ぶ）。
-// 当てるのは名簿の Key を持つメンバー（subagent の中・Codex CLI のメンバーも同じ hook）。Key の無い terminal（TPM メンバー・CEO）は heavy run が数えられないので止めない。
+// 当てるのは名簿の Key を持つメンバー（subagent の中・Codex CLI のメンバーも同じ hook）。Key の無い terminal（TPM メンバー・HUMAN）は heavy run が数えられないので止めない。
 // ROSTER_RAW=1 では外れない（メンバーが自分で外す旗は作らない。逃げ道は DevOps の印の割り当て）。
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';

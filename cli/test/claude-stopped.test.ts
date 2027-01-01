@@ -126,7 +126,7 @@ describe('見回り（claudeStopped）', () => {
     const [incident] = readIncidents(s.tpm).filter(i => i.tags.includes(CLAUDE_LIMIT_TAG));
     expect(incident).toMatchObject({ key: 'AI-8', source: 'watch', type: 'efficiency', tags: [CLAUDE_LIMIT_TAG] });
     expect(incident?.text).toContain('AI-8（software-engineer・指定 claude-fable-5-2）の Claude Code が止まっている: 最後の主会話の行が 2026-12-31T02:30:00.000Z の rate_limit の誤り（credits 切れ。「You\'re out of usage credits. /model to switch models.」）');
-    expect(incident?.text).toContain('CEO の手: 決めてください（credits を足すか、別の model で起こし直すか）');
+    expect(incident?.text).toContain('HUMAN の手: 決めてください（credits を足すか、別の model で起こし直すか）');
     expect(incident?.text).toContain('roster mail left で AI-8 宛ての残りを控え');
     expect(incident?.text).toContain('roster close AI-8 → roster assign AI-8 --role software-engineer --model <model> --brief <引き継ぎの依頼書>');
     expect(incident?.text).toContain(`今の依頼書 ${BRIEF}`);
@@ -170,7 +170,7 @@ describe('見回り（claudeStopped）', () => {
     expect(out).toHaveLength(1);
     const text = readIncidents(s.tpm).at(-1)?.text ?? '';
     expect(text).toContain('AI-8（software-engineer・指定 claude-fable-5-2）の Claude Code が 2026-12-31T02:45:00.000Z に model を claude-fable-5-2 から claude-opus-5-6 へ自分で替えた');
-    expect(text).toContain('CEO の手: 決めてください（このまま続けるか、credits を足して指定の model に戻すか）');
+    expect(text).toContain('HUMAN の手: 決めてください（このまま続けるか、credits を足して指定の model に戻すか）');
   });
 
   test('戻ってからまた止まれば、新しい止まりとして書く。止まりが続けば 8 日後も書き直さない', async () => {
@@ -222,7 +222,7 @@ describe('見回り（claudeStopped）', () => {
 });
 
 describe('誤りと、呼ぶ命令（review-5 の指摘 1・2・5）', () => {
-  test('戻る時刻が Date の範囲の外なら「戻る時刻は記録に無い」にする。週の枠の戻る時刻と CEO の手を書く', async () => {
+  test('戻る時刻が Date の範囲の外なら「戻る時刻は記録に無い」にする。週の枠の戻る時刻と HUMAN の手を書く', async () => {
     const s = await stage([...BEFORE, weekly(T_STOP, 'u-w', 1e20)]);
     await claudeStopped(s.tpm, { sweep: true });
     expect(readIncidents(s.tpm).at(-1)?.text).toContain('利用の枠（weekly）切れ。戻る時刻は記録に無い');
@@ -230,7 +230,7 @@ describe('誤りと、呼ぶ命令（review-5 の指摘 1・2・5）', () => {
     await claudeStopped(at(s.tpm, NOW + 10 * MIN), { sweep: true });
     const text = readIncidents(s.tpm).at(-1)?.text ?? '';
     expect(text).toContain('利用の枠（weekly）切れ。2026-12-30T05:00:00Z に戻る');
-    expect(text).toContain('CEO の手: 戻るまで待つなら要りません。急ぐなら決めてください（credits を足すか、別の model で起こし直すか）');
+    expect(text).toContain('HUMAN の手: 戻るまで待つなら要りません。急ぐなら決めてください（credits を足すか、別の model で起こし直すか）');
   });
 
   test('1 件の誤り（頼みの記録が読めない Staff）でも、ほかの件は知らせ、印を書く。読めるようになれば残りを知らせる', async () => {
@@ -320,13 +320,13 @@ describe('範囲ともう一方への知らせ（部下の TPM と Director）',
 });
 
 describe('役割ごとの手（handOf）', () => {
-  test('TPM 側の行・Auditor は CEO へ、repo のメンバーは Tech Lead へ、返っていない頼みの無い Staff は手が要らない', async () => {
+  test('TPM 側の行・Auditor は HUMAN へ、repo のメンバーは Tech Lead へ、返っていない頼みの無い Staff は手が要らない', async () => {
     const s = await stage(BEFORE);
     const base = requireRole(s.tpm, 'AI-8');
     const as = (more: Partial<RoleRecord>): RoleRecord => ({ ...base, ...more });
-    expect(handOf(s.tpm, as({ key: 'director', role: 'director', boss: 'ceo' }))).toContain('CEO に伝える（組織の上の行は、CEO が roster start で起こし直し');
-    expect(handOf(s.tpm, as({ key: 'tpm/ai', role: 'tpm', boss: 'director', team: '/teams/ai' }))).toBe('CEO に伝え、Director が居場所を確かめる（居場所が消えていれば、Director が roster assign tpm/ai --role tpm --cwd /teams/ai で起こし直し。課題の命令では替えない）');
-    expect(handOf(s.tpm, as({ key: 'audit', role: 'auditor' }))).toContain('CEO の roster audit start');
+    expect(handOf(s.tpm, as({ key: 'director', role: 'director', boss: 'ceo' }))).toContain('HUMAN に伝える（組織の上の行は、HUMAN が roster start で起こし直し');
+    expect(handOf(s.tpm, as({ key: 'tpm/ai', role: 'tpm', boss: 'director', team: '/teams/ai' }))).toBe('HUMAN に伝え、Director が居場所を確かめる（居場所が消えていれば、Director が roster assign tpm/ai --role tpm --cwd /teams/ai で起こし直し。課題の命令では替えない）');
+    expect(handOf(s.tpm, as({ key: 'audit', role: 'auditor' }))).toContain('HUMAN の roster audit start');
     expect(handOf(s.tpm, as({ key: 'AI-8.web', role: 'software-engineer', subject: 'AI-8' }))).toContain('課題の Tech Lead メンバーに伝える（roster notify AI-8');
     expect(handOf(s.tpm, as({ key: 'AI-8.staff', role: 'staff-engineer', subject: 'AI-8' }))).toBe('返っていないレビューの頼みは無い。次の roster ask review が起こすので、今は手が要らない');
     // 課題に子（Staff・repo のメンバー）が居れば、close がそれらも閉じると添える。起こした folder が project と違えば --cwd を添える。

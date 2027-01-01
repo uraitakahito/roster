@@ -120,7 +120,7 @@ function roleOfName(ctx: Context, name: Recipient): RoleRecord | undefined {
   return allRoles(ctx).find(r => nameOfRole(r) === name);
 }
 
-/** 見回りの範囲の名（state の file の名に使う）。組織（Director・組織の上の TPM 側の行・CEO の terminal）は org、部下の TPM メンバーは自分の Key。 */
+/** 見回りの範囲の名（state の file の名に使う）。組織（Director・組織の上の TPM 側の行・HUMAN の terminal）は org、部下の TPM メンバーは自分の Key。 */
 function scopeOf(ctx: Context): string {
   return sweepsOrg(ctx) ? 'org' : encodeURIComponent(rowKeyOf(ctx.env) ?? 'org');
 }

@@ -199,9 +199,9 @@ function matchesState(state: State, org: string, env: NodeJS.ProcessEnv): boolea
   return basename(state.dir) === basename(orgStateDir(org, { ...env, ROSTER_STATE: undefined }));
 }
 
-/** 止める時に添える、CEO が Claude Code の外の terminal で直す手。 */
+/** 止める時に添える、HUMAN が Claude Code の外の terminal で直す手。 */
 const restoreHint = (state: State): string =>
-  `直すのは CEO が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、${join(state.dir, ORG_CHANGES)} を別の名に移すと、次の命令が今の組織の設定から控えを作り直します（docs の設定の「組織の守り」）`;
+  `直すのは HUMAN が Claude Code の外の terminal で: 組織の設定が正しいのを確かめてから、${join(state.dir, ORG_CHANGES)} を別の名に移すと、次の命令が今の組織の設定から控えを作り直します（docs の設定の「組織の守り」）`;
 
 /**
  * 組織が見つからなかった時、班の設定の director の欄が名指す兄弟に設定の file が在るのに読めなければ止める
@@ -229,7 +229,7 @@ function unreadableDirector(here: string): void {
 
 /**
  * 重ねて読む組織の守りを組む。読まない時（状態の folder が無い・組織の設定に守りの宣言が無く、控えも無い）は undefined。
- * hint は、findOrg を呼んだ命令（CEO の terminal など）の組織の project。控えの path と違えば、控えだけで守る。
+ * hint は、findOrg を呼んだ命令（HUMAN の terminal など）の組織の project。控えの path と違えば、控えだけで守る。
  * 投げるのは、閉じる側に倒して止める時: 控えが読めない・記録の行があるのに控えが無い・初めての時に組織の設定が読めない。
  * write が偽なら、状態の folder に書かない（控えを作らず、記録の行を書かない。控えが無ければ、今の組織の設定から作るはずの控えを手元だけで組む）。
  * 見るだけの道（roster start が写す元を探す時）が使う（local-13 の review-13 の提案 3）。
@@ -398,6 +398,6 @@ export function orgWarnings(config: Pick<RolesConfig, 'orgInfra' | 'sources' | '
   const own = config.sources[0]?.file ?? '.claude/roles/config.jsonc';
   return [
     ...config.orgInfra?.notes ?? [],
-    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${own} にも無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境と、clean な clone の守りの欄は roster setup（CEO の terminal）が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（CEO の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
+    ...(lost === 0 ? [] : [`⚠ 直下の folder（clone）の設定の infra の守りの宣言のうち、組織の守りにも ${own} にも無い ${lost} 項が効いていません（roster は clone の infra を守りに読まない）。基盤の環境と、clean な clone の守りの欄は roster setup（HUMAN の terminal）が書きます。ほかは roster infra diff で見て、roster infra adopt <環境> --from <clone の folder>（HUMAN の terminal か、この project の DevOps Engineer メンバー）で取り込みます`]),
   ];
 }

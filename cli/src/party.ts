@@ -13,7 +13,7 @@ export interface Party {
   launch?: string
 }
 
-/** Director の無い組織の TPM メンバーの名簿の Key（roster start が書く）。roster が起こしていない session（CEO の terminal など）の組も、この名にする。 */
+/** Director の無い組織の TPM メンバーの名簿の Key（roster start が書く）。roster が起こしていない session（HUMAN の terminal など）の組も、この名にする。 */
 export const TPM_PARTY = 'tpm';
 
 /** 名簿の行の組（TPM 側の行は起こしの id を付けない）。 */

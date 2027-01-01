@@ -23,7 +23,7 @@ const SET_UP_JOB = 'Set up job';
 /** 外の障害の形。stranded: runner が付かずに取り消された（AI-79）・unfetched: action の取り落とし（AI-124）。 */
 export type StrandKind = 'stranded' | 'unfetched';
 
-/** 命令が流し直す回数の上限（CEO の決定。AI-79 の confirm-1）。初めの試みと合わせて、1 続きの中で runner の付かない試みが 3 つになったら流し直さない（EPISODE_GAP_MS）。 */
+/** 命令が流し直す回数の上限（HUMAN の決定。AI-79 の confirm-1）。初めの試みと合わせて、1 続きの中で runner の付かない試みが 3 つになったら流し直さない（EPISODE_GAP_MS）。 */
 export const RESCUE_LIMIT = 2;
 
 /**

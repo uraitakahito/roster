@@ -1,5 +1,5 @@
 // roster task allow-owners・roster task owners: 出してよい GitHub の owner の一覧（外へ出す字を当てずに通す的。AI-119 brief-41 の段 3）。
-// allow-owners は CEO の terminal だけ（守りを外す向きの変えを CEO の手に限るため。guard が session からの形を止める）。
+// allow-owners は HUMAN の terminal だけ（守りを外す向きの変えを HUMAN の手に限るため。guard が session からの形を止める）。
 // local-issues の host の口に書く操作は無いので、container の中の CLI を container exec で打つ（local-issues.ts の setAllowedOwners）。
 // 名は秘密でないので、どちらも名を出す。
 import type { Context } from '../context.ts';
@@ -24,7 +24,7 @@ function changeLines(before: readonly string[], owners: readonly string[], at: s
   ];
 }
 
-/** 書けた時刻を残す（書けない時は、次の roster task の命令が「CEO でない道で変わった」と出す。一覧は書けている）。 */
+/** 書けた時刻を残す（書けない時は、次の roster task の命令が「HUMAN でない道で変わった」と出す。一覧は書けている）。 */
 function stamp(ctx: Pick<Context, 'state'>, at: string): void {
   try {
     writeAllowStamp(ctx, at);
@@ -35,7 +35,7 @@ function stamp(ctx: Pick<Context, 'state'>, at: string): void {
 }
 
 /**
- * allow-owners の本体: 一覧を置き換え、今の一覧と、足した名・外した名を出す。書けた時刻を残す（CEO でない変えを見分けるため）。
+ * allow-owners の本体: 一覧を置き換え、今の一覧と、足した名・外した名を出す。書けた時刻を残す（HUMAN でない変えを見分けるため）。
  * exec が落ちた・答えを読めない時も、server は書く操作を commit まで走らせるので、一覧を読み直し、打った名と同じなら書けたとする（review-32 の提案 4）。
  */
 export async function allowSet(ctx: Pick<Context, 'env' | 'clients' | 'exec' | 'state'>, names: string[]): Promise<{ code: number, lines: string[] }> {

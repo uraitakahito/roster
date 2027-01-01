@@ -1,4 +1,4 @@
-// local-issues（CEO と AI だけが使う、手元の課題の置き場。AI-119）の client。
+// local-issues（HUMAN と AI だけが使う、手元の課題の置き場。AI-119）の client。
 // roster task の命令（段 6）・外へ出す字の当て（段 5 の guard と roster push）・個人の課題（roster key と課題管理の道具 local。t-ga44）が、ここから呼ぶ。
 // URL は $ROSTER_LOCAL_ISSUES_URL、無ければ http://127.0.0.1:8811（local-issues の run.md の口）。
 // local-issues も Host が 127.0.0.1・localhost の要求だけを受けるので、ほかの host の URL は受けない。
@@ -39,9 +39,9 @@ export const isLocalKey = (key: string): boolean => LOCAL_KEY.test(key.toLowerCa
 /** 状態の名（local-issues の字 → 出す字）。 */
 export const STATUS_LABEL: Readonly<Record<string, string>> = { todo: '未着手', in_progress: '進行中', waiting: '待ち', done: '済み' };
 
-/** 書いた人の名（名簿の Key が在ればそれ。無ければ、AI の CLI の中は ai、外は CEO の terminal で ceo）。 */
+/** 書いた人の名（名簿の Key が在ればそれ。無ければ、AI の CLI の中は ai、外は HUMAN の terminal で human。前の記録には前の値 ceo が残る）。 */
 export function actorOf(env: NodeJS.ProcessEnv): string {
-  return rowKeyOf(env) ?? (insideCli(env) === undefined ? 'ceo' : 'ai');
+  return rowKeyOf(env) ?? (insideCli(env) === undefined ? 'human' : 'ai');
 }
 
 /** callLocalIssues が使う物。 */
@@ -121,7 +121,7 @@ export type AllowedSet =
   | { kind: 'failed', reason: string };
 
 /**
- * 出してよい owner の一覧を置き換える（CEO の terminal の roster task allow-owners だけが呼ぶ）。host の口に書く操作は無いので、
+ * 出してよい owner の一覧を置き換える（HUMAN の terminal の roster task allow-owners だけが呼ぶ）。host の口に書く操作は無いので、
  * container の中の CLI を `container exec` で打つ（local-issues の run.md の「出してよい owner の一覧」）。
  */
 export function setAllowedOwners(ctx: Pick<Context, 'exec'>, owners: string[]): AllowedSet {

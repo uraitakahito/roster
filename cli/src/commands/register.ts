@@ -1,5 +1,5 @@
 // やりとりの命令を commander に載せる。
-import type { Command } from 'commander';
+import { Option, type Command } from 'commander';
 import { createContext } from '../context.ts';
 import { WAIT, type WaitKind } from '../protocol.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -8,31 +8,60 @@ import { VERDICTS } from '../reviews.ts';
 import { findFlakyMerged } from './flaky.ts';
 import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDirector } from './director-route.ts';
 import { askHeavy, ASK_WAIT_MAX, ASK_WAIT_MINUTES, type HeavyAskOptions, realHeavyAskDeps } from './heavy-ask.ts';
-import { answer, askDevops, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
+import { answer, askDevops, askHuman, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
-import { currentWaitKind, formerNameUsed } from '../renamed.ts';
+import { currentWaitKind, formerNameUsed, formerOptions, renamedOption } from '../renamed.ts';
 
 const collect = (value: string, all: string[]): string[] => [...all, value];
+
+/** HUMAN の決定を写す旗（--human-answer・--human-quote）と、隠した前の名（--ceo-answer・--ceo-quote。local-78 まで）を足す。 */
+function humanQuoteOptions(command: Command): Command {
+  return command
+    .option('--human-answer <id>', 'HUMAN の決定を伝える時: その決定を写した【answer】の id（--human-quote と一緒に）')
+    .option('--human-quote <text>', 'HUMAN の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .addOption(new Option('--ceo-answer <id>').hideHelp())
+    .addOption(new Option('--ceo-quote <text>').hideHelp());
+}
+
+/** HUMAN の決定を写す旗の値（今の名と前の名を 1 つにし、前の名が使われたら記録する）。中の欄の名は ceoAnswer・ceoQuote のまま。 */
+interface HumanQuoteFlags { humanAnswer?: string, humanQuote?: string, ceoAnswer?: string, ceoQuote?: string }
+function humanQuote<T extends HumanQuoteFlags>(options: T): Omit<T, keyof HumanQuoteFlags> & { ceoAnswer?: string, ceoQuote?: string } {
+  const { humanAnswer, humanQuote: quote, ceoAnswer, ceoQuote, ...rest } = options;
+  const ctx = createContext();
+  // 2 つの旗の食い違いを、どちらの記録よりも先に確かめる（断った回の記録を残さない。local-78 の review-2 の提案 3）。
+  renamedOption('--human-answer', '--ceo-answer', humanAnswer, ceoAnswer);
+  renamedOption('--human-quote', '--ceo-quote', quote, ceoQuote);
+  const answer = formerOptions(ctx, '--human-answer', humanAnswer, [['--ceo-answer', ceoAnswer]]);
+  const words = formerOptions(ctx, '--human-quote', quote, [['--ceo-quote', ceoQuote]]);
+  return { ...rest, ...(answer === undefined ? {} : { ceoAnswer: answer }), ...(words === undefined ? {} : { ceoQuote: words }) };
+}
+
+/** HUMAN の言葉の旗（--human）の値。隠した前の名 --ceo も受ける。無ければ断る（director-route off・on）。 */
+function humanWords(options: { human?: string, ceo?: string }): string {
+  const words = formerOptions(createContext(), '--human', options.human, [['--ceo', options.ceo]]);
+  if (words === undefined) throw new TpmError('--human <HUMAN の言葉>（原文のまま）を付けてください');
+  return words;
+}
 /** 問いの命令の --needs-reply の説明（oneway-words.ts。t-9ncz）。 */
 const NEEDS_REPLY_HELP = '本文に「返事は要らない」などの字が在っても、返事を待つ問いとして送る（字が引用や別の話の時。--no-reply（返事の先を付けない）とは別）';
 
 /** やりとりの命令（状態を替える `wait`・人に見せる `show`・メッセージを送る `ask`・`report`・TPM メンバーの `answer`・`notify`・`dismiss`）を命令の木に足す。print は命令の出す行を書き出す。 */
 export function registerMessages(program: Command, print: (lines: string[]) => void): void {
   program.command('wait <kind> <what>').description(`状態 wait を替える（kind は ${Object.keys(WAIT).join('・')}。CPU負荷が高い試しの「待つ」の答えの後は heavy）`)
-    .option('--hand', '（wait ceo）CEO に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
+    .option('--hand', '（wait human）HUMAN に手の操作（画面の操作・! の 1 行）を頼んだ。頼んだ手を台帳に数える', false)
     .option('--queue', '（wait heavy）答えが順番待ち（前の割り当てと重なる）', false)
     .option('--load', '（wait heavy）答えが環境が混んでいる（load が線の上）', false)
     .option('--until <時刻>', '（wait heavy）頼み直してよくなる時刻（答えに在った UTC の字のまま）')
     .action((name: string, what: string, options: { hand: boolean, queue: boolean, load: boolean, until?: string }) => {
       const heavy = options.queue || options.load || options.until !== undefined;
       if (name === 'heavy') {
-        if (options.hand) throw new TpmError('--hand は roster wait ceo だけに付ける（CEO に手の操作を頼んだ回）');
+        if (options.hand) throw new TpmError('--hand は roster wait human だけに付ける（HUMAN に手の操作を頼んだ回）');
         if (options.queue === options.load || options.until === undefined) throw new TpmError('roster wait heavy には、--queue（順番待ち）か --load（環境が混んでいる）のどちらか 1 つと、--until <頼み直す時刻> を付けてください');
         print(waitHeavy(createContext(), what, { reason: options.queue ? 'queue' : 'load', until: options.until }));
         return;
       }
       if (heavy) throw new TpmError('--queue・--load・--until は roster wait heavy に付けます');
-      // 前の名の kind（pm）は、今の名（ceo）と同じに動く（書く状態の字は今の名。t-pdu8）。
+      // 前の名の kind（ceo・pm）は、今の名（human）と同じに動く（書く状態の字は今の名。t-pdu8・local-78）。
       const kind = currentWaitKind(name);
       if (!(kind in WAIT)) throw new TpmError(`kind は ${Object.keys(WAIT).join('・')} のどれかにしてください`);
       const ctx = createContext();
@@ -52,7 +81,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       if (review !== undefined && !/^[1-9]\d*$/.test(review)) throw new TpmError('--review は、レビューの頼みの番号（1 以上の数）にしてください');
       print(await askTpm(createContext(), { text, ...rest, ...(review === undefined ? {} : { review: Number(review) }) }));
     });
-  const askCeoCommand = (name: string, hidden: boolean): Command => ask.command(name, { hidden }).description('【ask-ceo】確認のページを送る（課題に「確認」の記録も書く）')
+  const askHumanCommand = (name: string, hidden: boolean): Command => ask.command(name, { hidden }).description('【ask-human】確認のページを送る（課題に「確認」の記録も書く）')
     .requiredOption('--url <URL>', '確認のページ（roster page put で置いた URL）')
     .requiredOption('--item <題>', '決めてほしい項目の題（繰り返せる）', collect, [] as string[])
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
@@ -60,12 +89,13 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
     .action(async (options: { url: string, item: string[], waitingFor: string, supersede: string[], needsReply: boolean }) => {
       const ctx = createContext();
-      if (hidden) formerNameUsed(ctx, `roster ask ${name}`, 'roster ask ceo');
-      print(await askCeo(ctx, { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede, needsReply: options.needsReply }));
+      if (hidden) formerNameUsed(ctx, `roster ask ${name}`, 'roster ask human');
+      print(await askHuman(ctx, { url: options.url, items: options.item, waitingFor: options.waitingFor, supersede: options.supersede, needsReply: options.needsReply }));
     });
-  askCeoCommand('ceo', false);
-  // 前の名（C2 より前の名）。help に出さない別名で、今の名と同じに動く（送る見出しは【ask-ceo】。t-pdu8）。
-  askCeoCommand('pm', true);
+  askHumanCommand('human', false);
+  // 前の名（ceo は local-78 まで、pm は t-pdu8 の C2 まで）。help に出さない別名で、今の名と同じに動く（送る見出しは【ask-human】）。
+  askHumanCommand('ceo', true);
+  askHumanCommand('pm', true);
   ask.command('devops').description('【ask-devops】共有の環境で DevOps Engineer メンバーの手が要る')
     .option('--what <何を>', '頼む事（CPU の割り当ては --heavy）')
     .option('--heavy <何を>', 'CPU の割り当ての頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を割り当て待ち（返事待ち）にする')
@@ -92,14 +122,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
     .action(async (text: string, options: { waitingFor: string, needsReply: boolean }) => print(await askLead(createContext(), { text, ...options })));
   // 部下の TPM メンバーから、上の Director（名簿の行の boss）への道（t-pdu8 の C2-D。t-wr54 で組織の中の送りにした）。
-  ask.command('director <text>').description('【ask-director】部下の TPM メンバーが、上の Director に頼む・問う（返事を待つ。答えは【director-notify】で来る）。宛先は名簿の行の boss')
+  humanQuoteOptions(ask.command('director <text>').description('【ask-director】部下の TPM メンバーが、上の Director に頼む・問う（返事を待つ。答えは【director-notify】で来る）。宛先は名簿の行の boss')
     .requiredOption('--waiting-for <what>', '何を待つか（状態に出す）')
-    .option('--key <key>', '関わる課題の Key（無ければ自分の名簿の Key）')
-    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
-    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--key <key>', '関わる課題の Key（無ければ自分の名簿の Key）'))
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
-    .action(async (text: string, options: { waitingFor: string, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string, needsReply: boolean }) => print(await askDirector(createContext(), { text, ...options })));
+    .action(async (text: string, options: HumanQuoteFlags & { waitingFor: string, key?: string, for?: string, needsReply: boolean }) => print(await askDirector(createContext(), { text, ...humanQuote(options) })));
   ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer メンバーへじかに届く。居なければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
@@ -109,15 +137,13 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string, needsReply: boolean }) => print(await askReview(createContext(), options)));
 
   const report = program.command('report').description('メンバーが TPM メンバーに知らせる');
-  report.command('director <text>').description('【report-director】部下の TPM メンバーが、上の Director へ、【instruct】への答え・知らせを送る（返事は要らない）。答えていない【instruct】が 1 つあれば、それを返事の先にする')
+  humanQuoteOptions(report.command('director <text>').description('【report-director】部下の TPM メンバーが、上の Director へ、【instruct】への答え・知らせを送る（返事は要らない）。答えていない【instruct】が 1 つあれば、それを返事の先にする')
     .option('--reply-to <id>', '答える【instruct】の id（まだ答えていない指示・問いがいくつもある時に、名指す）')
     .option('--no-reply', '答えでない知らせ（返事の先を付けない）')
-    .option('--key <key>', '関わる課題の Key（無ければ TPM メンバーの Key）')
-    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
-    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
+    .option('--key <key>', '関わる課題の Key（無ければ TPM メンバーの Key）'))
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
-    .action(async (text: string, options: { replyTo?: string, reply: boolean, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string }) => {
-      const { reply, ...rest } = options;
+    .action(async (text: string, options: HumanQuoteFlags & { replyTo?: string, reply: boolean, key?: string, for?: string }) => {
+      const { reply, ...rest } = humanQuote(options);
       print(await reportDirector(createContext(), { text, ...rest, ...(reply ? {} : { noReply: true }) }));
     });
   report.command('note <text>').description('【note】返事の要らない知らせを、班の TPM メンバーへ送る（状態は替えない。repo のメンバーからも TPM メンバーへ。済んだ事は done・merged、思わぬ出来事は incident）')
@@ -146,7 +172,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--kind <種類>', `成果の種類（${Object.keys(DONE_KINDS).join('・')}。課題には ${Object.values(DONE_KINDS).join('・')} の記録を書く）`, 'result')
     .requiredOption('--summary <要点>')
     .option('--remaining <残り>', '依頼の外で直すとよい物・やらなかった物・merge していない PR（無ければ「なし」。直すのを勧める物には「確かめた: <方法>」か「確かめていない」を添える）')
-    .option('--decisions <決めてほしいこと>', '【ask-ceo】で送った項目の題（無ければ「なし」）')
+    .option('--decisions <決めてほしいこと>', '【ask-human】で送った項目の題（無ければ「なし」）')
     .option('--point <要点>', '課題の記録に書く要点（3 つまで・繰り返せる）', collect, [] as string[])
     .option('--briefs <依頼書>', '1 通で済ませた依頼書（brief-2,brief-3 のように名か URL を「,」で並べる。無ければ、見ていた依頼書のいちばん古い 1 つを済ませる）')
     .action(async (options: { url?: string, kind: string, summary: string, remaining?: string, decisions?: string, point: string[], briefs?: string }) => {
@@ -166,12 +192,12 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--tag <tag>', '同じ種の出来事を数える印（繰り返せる。権限で断られた命令は 権限）', collect, [] as string[])
     .option('--severe', 'すぐ止めないと害が広がる', false)
     .action(async (text: string, options: { type: string, tag: string[], severe: boolean }) => print(await reportIncident(createContext(), { ...options, text, tags: options.tag })));
-  report.command('audit').description('【audit】（Auditor）監査のページを CEO へじかに報告した。記録を残し、TPM メンバーに写しを送る')
+  report.command('audit').description('【audit】（Auditor）監査のページを HUMAN へじかに報告した。記録を残し、TPM メンバーに写しを送る')
     .requiredOption('--url <URL>', '監査のまとめのページ（roster page put --kind audit で置いた URL）')
     .requiredOption('--summary <要点>')
-    .option('--item <題>', 'CEO に決めてほしい項目の題か、勧告の詳細のページ（--kind finding）の URL（繰り返せる。字が詳細の URL で始まれば、命令が題を頭に付ける）', collect, [] as string[])
+    .option('--item <題>', 'HUMAN に決めてほしい項目の題か、勧告の詳細のページ（--kind finding）の URL（繰り返せる。字が詳細の URL で始まれば、命令が題を頭に付ける）', collect, [] as string[])
     .action(async (options: { url: string, summary: string, item: string[] }) => print(await reportAudit(createContext(), { url: options.url, summary: options.summary, items: options.item })));
-  report.command('decided').description('【decided】（Auditor）CEO の決定を TPM メンバーに渡す')
+  report.command('decided').description('【decided】（Auditor）HUMAN の決定を TPM メンバーに渡す')
     .requiredOption('--url <URL>', '監査のまとめのページ（roster report audit の --url と同じ）')
     .option('--do <勧告の題>', 'する（TPM メンバーが課題にして振る。繰り返せる）。題か、勧告の詳細のページの URL で始まる字（題を頭に付ける。--accept・--later も）', collect, [] as string[])
     .option('--accept <勧告の題>', '受け入れる（直さない。繰り返せる）', collect, [] as string[])
@@ -209,7 +235,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--reply-to <id>', '返事の先のメッセージの id（まだ応えていない問いがいくつもある時に、名指す。Key が 1 つの時だけ）')
     .option('--no-reply', '問いへの返事でない（返事の先を付けない）。まだ応えていない問いがあれば、送らずに止まる')
     .option('--keep-open', '問いへの返事でなく、まだ応えていない問いを開いたまま送る（本当に別の話の時だけ）')
-    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。CEO の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
+    .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録。HUMAN の答えから出た送りなど。知らせでは、命令は元の頼みを選ばず、時刻でも付けない）')
     .action(async (args: string[], options: { replyTo?: string, reply: boolean, keepOpen?: boolean, for?: string }) => {
       // commander の可変の引数は終わりにしか置けないので、終わりの 1 つを本文と読む（t-b6qd）。
       const text = args.at(-1);
@@ -223,27 +249,28 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
       }));
     });
   // 見る・止める・戻すは、Director と部下の TPM メンバーの 2 人ごと（roster director-route。前の roster cross-project は t-wr54 で替えた）。
-  const route = program.command('director-route').description('Director と部下の TPM メンバーの道を見る・止める・戻す（2 人ごと。戻すのは CEO の言葉）');
+  const route = program.command('director-route').description('Director と部下の TPM メンバーの道を見る・止める・戻す（2 人ごと。戻すのは HUMAN の言葉）');
   route.command('list [key]').description('2 人の間のやりとり（止めの印・答えの無い頼み・届かなかった物・直近・2 週の数え）を出す。Director は Key を書かなければ部下を全て出す')
     .action((key: string | undefined) => print(directorRouteList(createContext(), key)));
-  route.command('off <key>').description('CEO の言葉で、その相手との間の送りを、両向きとも止める')
-    .requiredOption('--ceo <words>', 'CEO の言葉（原文のまま）')
-    .action((key: string, options: { ceo: string }) => print(directorRouteSwitch(createContext(), key, false, options.ceo)));
-  route.command('on <key>').description('CEO の言葉で、止めた送りを戻す')
-    .requiredOption('--ceo <words>', 'CEO の言葉（原文のまま）')
-    .action((key: string, options: { ceo: string }) => print(directorRouteSwitch(createContext(), key, true, options.ceo)));
-  program.command('instruct <key> <text>').description('Director が、部下の TPM メンバー（名簿の Key。tpm/<班>）へ送る。--waiting-for 在りは【instruct】（指示・問い。返事を待つ。答えは【report-director】で来る）、無しは【director-notify】（【ask-director】への答え・知らせ）')
+  route.command('off <key>').description('HUMAN の言葉で、その相手との間の送りを、両向きとも止める')
+    .option('--human <words>', 'HUMAN の言葉（原文のまま。要る）')
+    .addOption(new Option('--ceo <words>').hideHelp())
+    .action((key: string, options: { human?: string, ceo?: string }) => print(directorRouteSwitch(createContext(), key, false, humanWords(options))));
+  route.command('on <key>').description('HUMAN の言葉で、止めた送りを戻す')
+    .option('--human <words>', 'HUMAN の言葉（原文のまま。要る）')
+    .addOption(new Option('--ceo <words>').hideHelp())
+    .action((key: string, options: { human?: string, ceo?: string }) => print(directorRouteSwitch(createContext(), key, true, humanWords(options))));
+  const instructCommand = program.command('instruct <key> <text>').description('Director が、部下の TPM メンバー（名簿の Key。tpm/<班>）へ送る。--waiting-for 在りは【instruct】（指示・問い。返事を待つ。答えは【report-director】で来る）、無しは【director-notify】（【ask-director】への答え・知らせ）')
     .option('--waiting-for <what>', '指示・問いで、何を待つか（状態に出す）。無ければ答え・知らせ')
     .option('--question', '（--waiting-for と一緒に）指示でなく問い。頭の字を「問い。指示ではない」にする', false)
     .option('--reply-to <id>', '（答え）答える【ask-director】の id（まだ答えていない頼みがいくつもある時に、名指す）')
     .option('--no-reply', '（--waiting-for 無し）答えでない知らせ（返事の先を付けない）')
     .option('--key <key>', '関わる課題の Key（無ければ TPM メンバーの Key）')
-    .option('--ceo-answer <id>', 'CEO の決定を伝える時: その決定を写した【answer】の id（--ceo-quote と一緒に）')
-    .option('--ceo-quote <text>', 'CEO の決定を伝える時: その【answer】の「」の中の字（まるごと）')
     .option('--for <id>', '元の頼み（この送りを出す元になった頼み）の id を名指す（道の記録）')
-    .option('--needs-reply', `（--waiting-for と一緒に）${NEEDS_REPLY_HELP}`, false)
-    .action(async (target: string, text: string, options: { waitingFor?: string, question: boolean, replyTo?: string, reply: boolean, key?: string, ceoAnswer?: string, ceoQuote?: string, for?: string, needsReply: boolean }) => {
-      const { reply, question, needsReply, ...rest } = options;
+    .option('--needs-reply', `（--waiting-for と一緒に）${NEEDS_REPLY_HELP}`, false);
+  humanQuoteOptions(instructCommand)
+    .action(async (target: string, text: string, options: HumanQuoteFlags & { waitingFor?: string, question: boolean, replyTo?: string, reply: boolean, key?: string, for?: string, needsReply: boolean }) => {
+      const { reply, question, needsReply, ...rest } = humanQuote(options);
       if (needsReply && rest.waitingFor === undefined) throw new TpmError('--needs-reply は、返事を待つ --waiting-for と一緒に書きます。送っていません');
       print(await instruct(createContext(), target, { text, ...rest, ...(question ? { question: true } : {}), ...(needsReply ? { needsReply: true } : {}), ...(reply ? {} : { noReply: true }) }));
     });

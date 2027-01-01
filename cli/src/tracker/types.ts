@@ -18,7 +18,7 @@ export interface NoteLink {
  */
 export interface Note {
   kind: NoteKind
-  /** 書いたメンバー（Software Engineer・TPM・DevOps Engineer）。書き手のアカウントはいつも CEO なので、字で書く。 */
+  /** 書いたメンバー（Software Engineer・TPM・DevOps Engineer）。書き手のアカウントはいつも HUMAN なので、字で書く。 */
   role: string
   summary: string
   links: NoteLink[]

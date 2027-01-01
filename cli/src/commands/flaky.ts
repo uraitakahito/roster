@@ -20,7 +20,7 @@ export function findsFlaky(ctx: Context): boolean {
 
 /**
  * 読むだけのメンバーの session か: 名簿の Key を持ち、役が Staff Engineer メンバーか Auditor（local-28）。
- * findsFlaky の逆ではない: 名簿の Key の無い session（CEO が自分で起こした Claude Code・人の terminal）は、読むだけのメンバーに数えない。
+ * findsFlaky の逆ではない: 名簿の Key の無い session（HUMAN が自分で起こした Claude Code・人の terminal）は、読むだけのメンバーに数えない。
  */
 export function readsOnly(ctx: Context): boolean {
   const key = keyOf(ctx.env);

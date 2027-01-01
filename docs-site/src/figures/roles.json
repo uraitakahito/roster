@@ -12,7 +12,7 @@
     },
     {
       "id": "byceo",
-      "label": "CEO が起こす"
+      "label": "HUMAN が起こす"
     },
     {
       "id": "bydir",
@@ -33,7 +33,7 @@
       "lane": "human",
       "col": 2,
       "type": "external",
-      "label": "CEO",
+      "label": "HUMAN",
       "sublabel": "人"
     },
     {

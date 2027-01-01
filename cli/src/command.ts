@@ -1,6 +1,6 @@
 // 利用者が写して打つ 1 行（cd と claude の命令）を組む。
 import { join } from 'node:path';
-import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, CEO_REF, registerCeo, requireUp } from './castlist.ts';
+import { busyMessage, castlistUrl, downMessage, missingCastlistWarning, HUMAN_REF, registerHuman, requireUp } from './castlist.ts';
 import type { Context } from './context.ts';
 import type { RolesConfig } from './config.ts';
 import { TPM_PARTY } from './party.ts';
@@ -20,7 +20,7 @@ import { skillSetDir, TpmError } from './skill-sets.ts';
  * 手順書（tpm/SKILL.md の「返事の言葉」）と同じ文にする（command.test.ts が見る）。手順書の 1 行は会話の中に読まれるだけで、
  * 11-27 に直された後も締めの返事が英語に戻ったため（監査 audit-2 の R13・t-jen6）。
  */
-export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事でも日本語で書く。CEO の言葉への返事だけでなく、メンバーのメッセージ・システムの知らせ（連携の道具や hook の包みが英語でも）・tool の結果を受けた回も、手を止める前の締めの返事も同じ。英語の語は、命令・file の名・見出し・原文の写しのほかは訳す。';
+export const REPLY_LANGUAGE = '画面への返事は、誰の・何への返事でも日本語で書く。HUMAN の言葉への返事だけでなく、メンバーのメッセージ・システムの知らせ（連携の道具や hook の包みが英語でも）・tool の結果を受けた回も、手を止める前の締めの返事も同じ。英語の語は、命令・file の名・見出し・原文の写しのほかは訳す。';
 
 /**
  * roster start が起こす TPM 側の役（設定の欄 org が真の project なら director、ほかは役 tpm。t-wr54）。役の skill は `/director`・`/tpm`。
@@ -32,7 +32,7 @@ export const startRole = (config: Pick<RolesConfig, 'org'>): TpmRole => config.o
 export const tpmKey = (role: TpmRole): string => role === 'director' ? 'director' : TPM_PARTY;
 
 /**
- * roster start が起こす TPM 側の役の、CEO に見せる名（Director か TPM メンバー。起こす・起こしていないの字に使う。local-6）。
+ * roster start が起こす TPM 側の役の、HUMAN に見せる名（Director か TPM メンバー。起こす・起こしていないの字に使う。local-6）。
  * particle（を・は など）を渡せば後ろに付ける。英字で終わる名（Director）の後は、文書の書き方に合わせて空白を挟む。
  */
 export const tpmSideName = (role: TpmRole, particle = ''): string => {
@@ -64,8 +64,8 @@ export function buildCommand(dir: string, root: string, skillSets: string[], env
 
 /**
  * roster start: project（ctx.project）で TPM 側の行（組織なら Director、無ければ TPM メンバー）を起こす 1 行を返す。castlist を設定していなければ buildCommand の 1 行だけ。
- * 設定していれば、起きているかを見て（止まっていれば 1 行を出さずに、CEO が打つ 1 行を添えて止める）、CEO を人のセッションとして登録し、
- * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（CEO）・頼んだ model と effort・起こしたばかりの印。
+ * 設定していれば、起きているかを見て（止まっていれば 1 行を出さずに、HUMAN が打つ 1 行を添えて止める）、HUMAN を人のセッションとして登録し、
+ * 1 行の頭に起こしの印を付ける: 起こしの id（打つたびに uuidgen で作る）・起こした者（HUMAN）・頼んだ model と effort・起こしたばかりの印。
  * warnings は、castlist の時計がずれている時の 1 行（標準出力の 1 行と分けて出す）。
  * alert は、castlist を設定していない時の警告の枠（強めて出す。missingCastlistWarning）。
  * infra は、共有の物の守り（infra の宣言）が足りない・古い時の警告の枠（強めて出す。shared-config.ts の sharedInfraWarning）。lookup は写す元を探した結果（roster start が探して渡す。既定は「見つからない」）。
@@ -83,13 +83,13 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
   const done = `${tpmSideName(startRole(ctx.config), 'は')}起こしていません（起こす 1 行も出していません）。`;
   const after = ['打ってから、もう 1 度 roster start を打ってください。'];
   const warnings = await requireUp(ctx, done, after);
-  const registered = await registerCeo(ctx, url);
+  const registered = await registerHuman(ctx, url);
   if (registered.kind === 'busy') throw new TpmError(busyMessage(url, done));
   if (registered.kind === 'down') throw new TpmError(downMessage(ctx, url, done, after));
-  if (registered.kind === 'refused') throw new TpmError(`castlist（${url}）が CEO の登録を断りました（${registered.code}: ${registered.error}）`);
+  if (registered.kind === 'refused') throw new TpmError(`castlist（${url}）が HUMAN の登録を断りました（${registered.code}: ${registered.error}）`);
   const launch = [
     `${envName('LAUNCH')}="$(uuidgen)"`,
-    `${envName('LAUNCHED_BY')}=${shellQuote(CEO_REF)}`,
+    `${envName('LAUNCHED_BY')}=${shellQuote(HUMAN_REF)}`,
     `${envName('LAUNCH_MODEL')}=${shellQuote(settings.model)}`,
     `${envName('LAUNCH_EFFORT')}=${shellQuote(settings.effort)}`,
     `${envName('LAUNCH_FRESH')}=1`,

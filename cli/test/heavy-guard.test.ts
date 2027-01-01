@@ -93,7 +93,7 @@ describe('heavyGuard', () => {
     expect(rows.at(-1)).toMatchObject({ kind: 'cargo', mode: 'raw', shape: 'trunk serve' });
   });
 
-  test('Key の無い terminal（TPM メンバー・CEO）は止めない', async () => {
+  test('Key の無い terminal（TPM メンバー・HUMAN）は止めない', async () => {
     const { ctx, worktree } = setup({ ROSTER_ROLE: 'tpm' });
     expect(await heavyGuard(ctx, 'cargo test', worktree)).toBeUndefined();
   });

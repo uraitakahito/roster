@@ -4,7 +4,7 @@
 // - guard（outboundGuard）: 字を外へ出す gh の命令（OUT_SENDS）・gh api の書く method・gist・git commit の、命令の字の全部（here-document の本文と引用した引数も）と、
 //   名指した file の中身を送る。役割の無い session（TPM メンバー）の素の git push も、的が出してよい owner の repo でなければ止める（メンバーの素の push は guard.ts が止める）。
 // - roster push（outboundPush・outboundTag）: push する branch の名と、commit の文と、差分の足した行を送る。tag は名と注釈の文。
-// local-issues が応えない時は、外へ出る命令を全て止める（出してよい owner の repo へも。CEO の決め。roster は一覧の控えを持たない）。止める訳に、
+// local-issues が応えない時は、外へ出る命令を全て止める（出してよい owner の repo へも。HUMAN の決め。roster は一覧の控えを持たない）。止める訳に、
 // 応えないことと直し方（roster ask tpm。DevOps が local-issues.box を起こす）を出す。git commit は止めない（手元に書くだけで、外へ出るのは push の時）。
 // 止められない物: 言い替えて写した物・browser や curl で直に書く物・roster のメンバーでない Claude Code。
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -317,10 +317,10 @@ export function chunks(text: string): string[] {
   return out;
 }
 
-// ---- CEO が一覧を変えた時刻（roster task allow-owners が残す。名は残さない） ----
+// ---- HUMAN が一覧を変えた時刻（roster task allow-owners が残す。名は残さない） ----
 
 /**
- * CEO の roster task allow-owners が書けた時刻の file（600）。置き場は組織の状態の folder の親（台帳と同じく、組織に依らない所）: CEO が組織の外の
+ * HUMAN の roster task allow-owners が書けた時刻の file（600）。置き場は組織の状態の folder の親（台帳と同じく、組織に依らない所）: HUMAN が組織の外の
  * folder で打っても、メンバーの roster task が同じ file を読むため（review-32 の提案 6）。session からも書けるので、守りではなく確かめの印。
  */
 export const ALLOW_STAMP = 'allowed-owners-ceo.json';
@@ -328,7 +328,7 @@ export const ALLOW_STAMP = 'allowed-owners-ceo.json';
 /** 時刻の file の path。 */
 const stampPath = (ctx: Pick<Context, 'state'>): string => join(dirname(ctx.state.dir), ALLOW_STAMP);
 
-/** CEO が書けた時刻（local-issues が返した updatedAt）を読む（無い・読めなければ undefined）。 */
+/** HUMAN が書けた時刻（local-issues が返した updatedAt）を読む（無い・読めなければ undefined）。 */
 export function readAllowStamp(ctx: Pick<Context, 'state'>): string | undefined {
   try {
     const parsed = JSON.parse(readFileSync(stampPath(ctx), 'utf8')) as { at?: unknown };
@@ -339,7 +339,7 @@ export function readAllowStamp(ctx: Pick<Context, 'state'>): string | undefined 
   }
 }
 
-/** CEO が書けた時刻を残す（600。tmp に書いて置き換える）。 */
+/** HUMAN が書けた時刻を残す（600。tmp に書いて置き換える）。 */
 export function writeAllowStamp(ctx: Pick<Context, 'state'>, at: string): void {
   const path = stampPath(ctx);
   mkdirSync(dirname(path), { recursive: true });
@@ -355,21 +355,21 @@ const SEED_ACTOR = 'LOCAL_ISSUES_ALLOWED_OWNERS';
 const sameTime = (a: string, b: string): boolean => Date.parse(a) === Date.parse(b);
 
 /**
- * 守りの様子の 1 行（roster task の命令が出す。何も無ければ空）。一覧が空の時と、一覧が CEO の roster task allow-owners でない道で
- * 変わった時に出す: 最後に変えた時刻が CEO の書けた時刻と合わない socket の変えと、CEO が一度書いた後に現れた初めの値の行
+ * 守りの様子の 1 行（roster task の命令が出す。何も無ければ空）。一覧が空の時と、一覧が HUMAN の roster task allow-owners でない道で
+ * 変わった時に出す: 最後に変えた時刻が HUMAN の書けた時刻と合わない socket の変えと、HUMAN が一度書いた後に現れた初めの値の行
  * （初めの値は行が無い時だけ入るので、DB が作り直された時。review-32 の提案 3）。
  */
 export function ownersNotice(ctx: Pick<Context, 'state'>, got: AllowedOwners | undefined): string[] {
   if (got === undefined) return [];
   const lines: string[] = [];
-  if (got.owners.length === 0) lines.push('注意: 出してよい owner の一覧が空で、どの repo へ出す字も当てる（CEO が自分の terminal で roster task allow-owners を打つ）');
+  if (got.owners.length === 0) lines.push('注意: 出してよい owner の一覧が空で、どの repo へ出す字も当てる（HUMAN が自分の terminal で roster task allow-owners を打つ）');
   const at = got.updatedAt;
   const stamp = readAllowStamp(ctx);
   if (at !== undefined && got.updatedBy !== SEED_ACTOR && (stamp === undefined || !sameTime(stamp, at))) {
-    lines.push(`注意: 出してよい owner の一覧が、CEO の roster task allow-owners でない道で ${at} に変わった。TPM メンバーに知らせる`);
+    lines.push(`注意: 出してよい owner の一覧が、HUMAN の roster task allow-owners でない道で ${at} に変わった。TPM メンバーに知らせる`);
   }
   if (at !== undefined && got.updatedBy === SEED_ACTOR && stamp !== undefined) {
-    lines.push(`注意: CEO が一覧を書いた後に、出してよい owner の一覧が起こす時の初めの値（${SEED_ACTOR}）で ${at} に入り直した（DB が作り直された見込み）。TPM メンバーに知らせる`);
+    lines.push(`注意: HUMAN が一覧を書いた後に、出してよい owner の一覧が起こす時の初めの値（${SEED_ACTOR}）で ${at} に入り直した（DB が作り直された見込み）。TPM メンバーに知らせる`);
   }
   return lines;
 }

@@ -3,7 +3,7 @@
 // castlist を設定していない project と、AI の CLI の外（人が terminal で打った時。会話の id が無い）では、控えも書かず送らない。
 // 送れなくても、呼んだ命令は止めない。命令を長く止めないよう、待つのは替えた時から INLINE_MS まで。
 //
-// 字の扱い（CEO の答え A。字ごと入れ、走査で伏せる）: 秘密の決まった形を伏せ、手元の home の path を ~/ に縮め、
+// 字の扱い（HUMAN の答え A。字ごと入れ、走査で伏せる）: 秘密の決まった形を伏せ、手元の home の path を ~/ に縮め、
 // 制御文字を空白にし、Unicode の字の数で 256 字に切る（castlist の Text の決まり）。castlist の台帳は足すだけなので、入れた字は消せない。
 // 走査が見つけるのは鍵の決まった形（commands/file.ts の SECRETS）だけで、人が打った任意のパスワードや形の決まっていない秘密は見つけない。
 //
@@ -25,6 +25,7 @@ import { dropFileLock, takeFileLock, type HeldLock } from './file-lock.ts';
 import { maskSecrets } from './secrets.ts';
 import { currentSessionRef } from './session.ts';
 import { waitKindOfText } from './renamed.ts';
+import { WIRE_HUMAN } from './wire-names.ts';
 
 /** 送る待ちの控え。 */
 export const WAIT_PENDING_FILE = 'wait/pending.jsonc';
@@ -61,9 +62,12 @@ export interface PendingWait {
 
 /**
  * 状態の字の頭（protocol.ts の WAIT）から、待ちの種類を引く。どれでもなければ other（メッセージキューの障害の字など）。
- * 前の名の頭（回答待ち(CEO)）は新しい種類 ceo に読む（t-pdu8）。
+ * 前の版の頭（CEO・PM の待ち）も HUMAN の待ちに読む。HUMAN の待ちは、castlist の内の名（wire-names.ts）で送る（local-78）。
  */
-export const waitKindOf = (text: string): CastlistWaitKind => waitKindOfText(text) ?? 'other';
+export function waitKindOf(text: string): CastlistWaitKind {
+  const kind = waitKindOfText(text) ?? 'other';
+  return kind === 'human' ? WIRE_HUMAN : kind;
+}
 
 /** 手元の home の path（`/Users/名/`・`/home/名/`）を `~/` に縮める。 */
 const shortenHome = (text: string): string => text.replaceAll(/\/(?:Users|home)\/[^/\s]+(?=\/|$|\s)/g, '~');

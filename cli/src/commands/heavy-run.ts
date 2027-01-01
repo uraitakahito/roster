@@ -182,7 +182,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     return code;
   };
   const key = keyOf(ctx.env);
-  if (key === undefined) return refuse(RUN_REFUSED, ['roster heavy run は、名簿の Key を持つメンバーの命令です（TPM メンバー・CEO の terminal は、流した数を Key で数えられない）']);
+  if (key === undefined) return refuse(RUN_REFUSED, ['roster heavy run は、名簿の Key を持つメンバーの命令です（TPM メンバー・HUMAN の terminal は、流した数を Key で数えられない）']);
   if (argv.length === 0) return refuse(RUN_REFUSED, ['流す命令を -- の後ろに書いてください（例: roster heavy run -- cargo test -p x）']);
   const worktree = deps.gitRoot(deps.cwd) ?? deps.cwd;
   // 型の表に当たる命令は、設定を読まずに決める（設定の heavy の欄の誤り 1 つで cargo・vitest まで断らない。review-7 の指摘 1）。

@@ -1,6 +1,6 @@
-// 開いた問いのある相手への送りを、命令が止める（t-b6qd。CEO が案 B を選んだ）。
+// 開いた問いのある相手への送りを、命令が止める（t-b6qd。HUMAN が案 B を選んだ）。
 // 2026-12-26 の 12:53:16 に、TPM メンバーが、答えの問い（【ask-tpm】）を 1 つずつ持つ 4 人へ、同じ決めを --no-reply で送り、
-// 4 つの問いが閉じずに、CEO の画面に「答えを待つ: TPM に相談」が残った。その形を止め、Key をいくつも書ける notify で 1 行に閉じられるようにする。
+// 4 つの問いが閉じずに、HUMAN の画面に「答えを待つ: TPM に相談」が残った。その形を止め、Key をいくつも書ける notify で 1 行に閉じられるようにする。
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';

@@ -1,8 +1,8 @@
 // 外へ出す字の当て（AI-119 の段 8。t-24xf）: shell の命令でない道具（MCP の道具・cloud の session へ字を送る道具）の入力を、ローカルの課題に照らす。
 // 的（どの repo へ書くか）を字で読めないので、gist と同じ「的の分からない送り」として、出してよい owner の一覧に依らず、いつも当てる。
 // 通すのは、GitHub に届かないと確かめた道具（PASS_TOOLS。道具の名で並べる。server まるごとでは通さない）と、設定の mcp 欄で宣言した server
-// （127.0.0.1・localhost だけ。mcp.ts の MCP_URL）の道具。CEO の決め（t-24xf の confirm-1 の項目 2「B. 確かめた道具は名で通す」）。
-// local-issues が応えない時は、当てる道具を止める（今の outboundGuard と同じ。CEO の添え「JiraやGitHubの機能は利用できなくなって問題ないです」）。
+// （127.0.0.1・localhost だけ。mcp.ts の MCP_URL）の道具。HUMAN の決め（t-24xf の confirm-1 の項目 2「B. 確かめた道具は名で通す」）。
+// local-issues が応えない時は、当てる道具を止める（今の outboundGuard と同じ。HUMAN の添え「JiraやGitHubの機能は利用できなくなって問題ないです」）。
 import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
@@ -23,7 +23,7 @@ const ARTIFACTS = 'mcp__claude-artifacts__';
  *   入れない: executeWrite・executeDestructive（discover で見つけた操作を名で呼ぶ。Rovo は GitHub などの外の道具もつなぐ）・addGraphContext・showConfluenceEditor（書く先を確かめていない）。
  * - Claude Docs・claude-artifacts: 書く先が claude.ai の自分の置き場（共有は人が画面で決める）。GitHub へ書く道具が無い。
  * - easel: 手元の画面に図を出すだけ。
- * 入れない（当てる）: Gmail（GitHub の通知のメールへの返信で issue・PR にコメントを付けられる）・Google Calendar・Google Drive・claude-in-chrome（CEO の login した Chrome を操る）・
+ * 入れない（当てる）: Gmail（GitHub の通知のメールへの返信で issue・PR にコメントを付けられる）・Google Calendar・Google Drive・claude-in-chrome（HUMAN の login した Chrome を操る）・
  * 一覧に無い server の道具。
  */
 export const PASS_TOOLS: ReadonlySet<string> = new Set([

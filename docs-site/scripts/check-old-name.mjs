@@ -8,9 +8,11 @@
 // - TPM メンバーを指す値: roster ask tpm・roster wait tpm・--on tpm の 2 語目、引用符で囲んだ 'tpm'（役割の鍵・設定の "guard": "tpm"）
 // TPM メンバーは大文字なので、もとから当たらない。環境変数の古い名（TPM_KEY など。t-6ydg で ROSTER_* に替えた）は OLD_ENV で別に当てる。
 //
-// 利用者の役の前の名 Product Manager（2026-12-25 に CEO に替えた。t-pdu8 の C2）の残りも見る（OLD_CEO）。前の名を説明する 1 行
-// （「前の名は Product Manager」）と、前の値を読む所・その試験（OLD_CEO_FILES）は当てない。記録の値（列 pm_input_at・欄 pmInputAt・
-// 前の人の鍵 tpm.person:product-manager・OpenMetadata の利用者 pm）は小文字なので、もとから当たらない。
+// 利用者の役の前の名 Product Manager（2026-12-25 に CEO に替えた。t-pdu8 の C2）と CEO（2027-01-01 に HUMAN に替えた。local-78 の H2）の
+// 命令・見出し・状態の字の残りも見る（OLD_CEO）。前の名を説明する 1 行（「前の名は CEO」）と、前の値を読む所・その試験（OLD_CEO_FILES）は
+// 当てない。字の CEO の 1 語は、HUMAN の言葉の引用と前の記録の字に残すので当てない（命令・見出し・状態の字だけを当てる）。記録の値
+// （列 pm_input_at・欄 pmInputAt・ceoInputAt・前の人の鍵 tpm.person:product-manager・tpm.person:ceo・OpenMetadata の利用者 pm・ceo）は
+// 小文字なので、もとから当たらない。
 //
 // 見るのは git が追跡する物と add 前の新しい物（check-wording.mjs と同じ数え方）。lockfile と、この file は見ない。
 // cli/gen/ の取った定義（model/）と生成した client（<repo>-client/）も見ない（castlist・artifact-shelf・message-records の release の tag の字で、roster では替えられない。AI-36）。
@@ -35,6 +37,8 @@ const COMMAND_WORDS = [
 
 /** 並べた値の中の tpm を内の名とみなす時に、隣に在るはずの値（役割・待ちの相手・手続き・状態の種類）。 */
 const PEERS = [
+  "human",
+  "human-only",
   "ceo",
   "ceo-only",
   "pm",
@@ -85,7 +89,7 @@ const INNER = [
     `(?<=(?:${PEERS})[ \\t]*[|・][ \\t]*)tpm(?![\\w-])|(?<![\\w-])tpm(?=[ \\t]*[|・][ \\t]*(?:${PEERS})(?![\\w-]))`,
     "g",
   ),
-  /(?<=(?:PM|CEO) の手 |前: #1 |役割は |）は )tpm(?![\w-])/g,
+  /(?<=(?:PM|CEO|HUMAN) の手 |前: #1 |役割は |）は )tpm(?![\w-])/g,
   /(?<=['"\s])tpm(?=: turn=)/g,
   /(?<![\w-])tpm(?=\.[`\s-]|\\\.)/g,
   /(?<=\\\/)tpm(?=\/)/g,
@@ -142,14 +146,16 @@ const OLD = /(?<![A-Za-z0-9_])tpm(?![A-Za-z0-9_])/;
 
 /** 利用者の役の前の名（字・命令・見出し・状態の字）。 */
 const OLD_CEO =
-  /Product Manager|roster[ \t]+(?:ask|wait)[ \t]+pm(?![\w-])|【ask-pm】|回答待ち\(PM\)/;
+  /Product Manager|roster[ \t]+(?:ask|wait)[ \t]+(?:pm|ceo)(?![\w-])|【ask-(?:pm|ceo)】|回答待ち\((?:PM|CEO)\)/;
 /** 前の名を説明する字（当てる前に外す）。protocol.md の前の名の 1 行は、行ごと外す。 */
 const CEO_INNER = [
-  /^CEO の前の名は Product Manager（PM）。.*$/g,
-  /前の名は? ?(?:Product Manager|【ask-pm】)/g,
+  /^(?:HUMAN（人）の前の名は CEO、その前は|CEO の前の名は) Product Manager（PM）。.*$/g,
+  /前の名は? ?(?:Product Manager|【ask-(?:pm|ceo)】|roster (?:ask|wait) (?:pm|ceo)|回答待ち\((?:PM|CEO)\))/g,
 ];
 /** code にだけ掛ける内の名: 前の roster が書いた値を試験が置く字（'回答待ち(PM): …'・'【ask-pm】'）。 */
-const CODE_CEO_INNER = [/(['"`])(?:回答待ち\(PM\)|【ask-pm】)[^'"`\n]*\1/g];
+const CODE_CEO_INNER = [
+  /(['"`])(?:回答待ち\((?:PM|CEO)\)|【ask-(?:pm|ceo)】)[^'"`\n]*\1/g,
+];
 /** 前の名をわざと書く file（前の値・前の名の命令を読む所と、その試験）。 */
 const OLD_CEO_FILES = new Set([
   "cli/src/renamed.ts",
@@ -182,7 +188,7 @@ export function checkOldName(file, text) {
       OLD_CEO.test(ceoRules.reduce((s, re) => s.replace(re, ""), line))
     )
       errors.push(
-        `${file}:${i + 1}: 利用者の役の前の名（Product Manager・roster ask pm など）がある（CEO・roster ask ceo に替える。前の名をわざと書く file なら check-old-name.mjs の OLD_CEO_FILES に足す）: ${line.trim()}`,
+        `${file}:${i + 1}: 利用者の役の前の名（Product Manager・roster ask pm・roster ask ceo・【ask-ceo】・回答待ち(CEO) など）がある（HUMAN・roster ask human に替える。前の名をわざと書く file なら check-old-name.mjs の OLD_CEO_FILES に足す）: ${line.trim()}`,
       );
     if (!OLD_ENV_FILES.has(file) && OLD_ENV.test(line))
       errors.push(
@@ -227,6 +233,10 @@ const MUST_HIT = [
   ["a.md", '`roster wait pm "<何を>"`'],
   ["a.md", "状態が `回答待ち(PM): <何を>` になり"],
   ["a.ts", "expect(text).toBe('Product Manager に聞く')"],
+  ["a.md", "`roster ask ceo --url <URL>`"],
+  ["a.md", "TPM メンバーに【ask-ceo】が行き"],
+  ["a.md", '`roster wait ceo "<何を>"`'],
+  ["a.md", "状態が `回答待ち(CEO): <何を>` になり"],
 ];
 const MUST_PASS = [
   ["a.md", 'roster ask tpm "…"'],
@@ -241,6 +251,15 @@ const MUST_PASS = [
   ],
   ["a.md", "tpm.person:product-manager・tpm.key・tpm.role・tpm.<project>"],
   ["a.md", "CEO の前の名は Product Manager（PM）。"],
+  ["a.md", "HUMAN（人）の前の名は CEO、その前は Product Manager（PM）。"],
+  [
+    "a.md",
+    "前の名 roster ask ceo で打たれました。今の名は roster ask human です",
+  ],
+  ["a.md", "CEO の言葉「Aで」"],
+  ["a.md", "castlist の待ちの種類 ceo・tpm.person:ceo・欄 ceoInputAt"],
+  ["a.ts", "{ kind: 'ceo', text: '回答待ち(CEO): 画面の操作' }"],
+  ["a.ts", "test('前の名【ask-ceo】の行も同じに読む', …)"],
   ["a.md", "前の名 Product Manager の記録"],
   ["a.md", "列 pm_input_at・欄 pmInputAt"],
   ["a.md", "OpenMetadata の利用者 pm"],
@@ -301,6 +320,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `✓ check-old-name: ${files.length} file に道具の古い名 tpm と、利用者の役の前の名 Product Manager は無い`,
+    `✓ check-old-name: ${files.length} file に道具の古い名 tpm と、利用者の役の前の名（Product Manager・CEO の命令と見出し）は無い`,
   );
 }

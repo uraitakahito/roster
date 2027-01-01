@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { answer, askDevops, askCeo, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait, waitHeavy } from '../src/commands/messages.ts';
+import { answer, askDevops, askHuman, askTpm, dismiss, DOC_FIX_REFUSED_TAG, doneKind, notify, reportDependabot, reportDocFix, reportDone, reportEnd, reportMerged, show, wait, waitHeavy } from '../src/commands/messages.ts';
 import { waitKindOf } from '../src/wait-send.ts';
 import { permitsDir } from '../src/heavy.ts';
 import { readAsks } from '../src/heavy-asks.ts';
@@ -82,7 +82,7 @@ describe('1 つの課題の 1 周（課題管理なし）', () => {
     ]);
     expect(await roles(w.tpm)).toEqual(['名簿: メンバーはいない']);
     // 外へ打つ命令は無く（課題管理には何も書かない）、置き場に頼むのは【dismiss】の時に返事待ちのページを、待ちの相手ごとに聞く物だけ。
-    // CEO の分・レビュー待ち・上げた件の順。
+    // HUMAN の分・レビュー待ち・上げた件の順。
     expect(w.calls).toEqual([]);
     expect(w.store.requests.map(r => [r.method, r.path, r.query.reply, r.query.on])).toEqual([['GET', '/api/pages', 'waiting', undefined], ['GET', '/api/pages', 'waiting', 'review'], ['GET', '/api/pages', 'waiting', 'tpm']]);
     // 送ったメッセージは log.jsonl に残る（頭の【brief】は、メンバーを起こす時に渡した依頼書の行。メッセージとしては送っていない）
@@ -108,7 +108,7 @@ describe('課題への記録（GitHub の Issue）', () => {
 
   test('決まりの時に 1 件ずつ書き、【end】で課題を閉じる', async () => {
     const w = await started({ tracker: 'github', ...DOC_FIX }, 'gh-12');
-    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
+    await askHuman(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択', '切り替えの単位'], waitingFor: '案と単位' });
     await answer(w.tpm, 't-x7k2', { text: '(1) 案 A (2) project ごと\n細かい事は依頼書に' });
     await reportDocFix(w.se, { pr: PR, note: 'ひな形の surface を workspace に直した' });
     await reportDone(w.se, { url: OUT, kind: 'proposal', summary: '3 案を比べた', remaining: 'なし', decisions: '案の選択', points: ['お勧めは案 A'] });
@@ -116,7 +116,7 @@ describe('課題への記録（GitHub の Issue）', () => {
     const out = await reportEnd(w.se, { url: OUT, prs: [PR], removed: [], left: 'なし' });
 
     expect(bodies(w)).toEqual([
-      '【確認】Software Engineer: CEO に確かめる（2 項）\n\n確認: https://claude.ai/artifact/c1\n\n案の選択\n\n切り替えの単位',
+      '【確認】Software Engineer: HUMAN に確かめる（2 項）\n\n確認: https://claude.ai/artifact/c1\n\n案の選択\n\n切り替えの単位',
       '【決定】TPM: (1) 案 A (2) project ごと',
       `【文書の修正】Software Engineer: ひな形の surface を workspace に直した\n\nPR（merge 済み）: ${PR}`,
       `【提案】Software Engineer: 3 案を比べた\n\n提案: ${OUT}\n\nお勧めは案 A`,
@@ -128,16 +128,16 @@ describe('課題への記録（GitHub の Issue）', () => {
     expect(tools[0]?.args.slice(0, 2)).toEqual(['issue', 'view']);
     expect(tools.every(c => c.cmd === 'gh' && c.options?.cwd === w.project)).toBe(true);
     expect(out).toContain('課題を閉じた: gh-12');
-    expect(texts(w, 'file:tpm')[0]).toBe('【ask-ceo】https://claude.ai/artifact/c1 項目: (1) 案の選択 (2) 切り替えの単位');
+    expect(texts(w, 'file:tpm')[0]).toBe('【ask-human】https://claude.ai/artifact/c1 項目: (1) 案の選択 (2) 切り替えの単位');
     expect(texts(w, 'file:1')[0]).toBe('【answer】(1) 案 A (2) project ごと\n細かい事は依頼書に');
   });
 
-  test('【ask-ceo】は状態を回答待ち(CEO) にする。確認のページは開かない（CEO は画面のサーバーのページの一覧で見る）', async () => {
+  test('【ask-human】は状態を回答待ち(HUMAN) にする。確認のページは開かない（HUMAN は画面のサーバーのページの一覧で見る）', async () => {
     const w = await started();
-    await askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
+    await askHuman(w.se, { url: 'https://claude.ai/artifact/c1', items: ['案の選択'], waitingFor: '案の選択' });
     expect(w.tpm.state.lines('file-transport/shown.jsonl')).toEqual([]);
-    expect(waitOf(w, 'file:1')).toBe('回答待ち(CEO): 案の選択');
-    await expect(askCeo(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
+    expect(waitOf(w, 'file:1')).toBe('回答待ち(HUMAN): 案の選択');
+    await expect(askHuman(w.se, { url: 'u', items: [], waitingFor: 'x' })).rejects.toThrow(/--item/);
   });
 
   test('メンバーの交代の【dismiss】では、課題を閉じない', async () => {
@@ -216,7 +216,7 @@ describe('ほかのメッセージ', () => {
     const w = await started();
     const lines = await askDevops(w.se, { heavy: 'wasm の release build を 1 回', minutes: 10, why: '画面の写しを撮る', urgent: false });
     expect(texts(w, 'file:tpm')).toEqual(['【ask-devops】何を: CPU負荷が高い試し: wasm の release build を 1 回／長さ: 10 分ほど／待つ間に止まる物: 無し／なぜ: 画面の写しを撮る／急ぎ: いいえ']);
-    const text = '回答待ち(TPM): 割り当て待ち（返事待ち）: wasm の release build を 1 回。CEO の手: 要りません（判じるのは DevOps）';
+    const text = '回答待ち(TPM): 割り当て待ち（返事待ち）: wasm の release build を 1 回。HUMAN の手: 要りません（判じるのは DevOps）';
     expect(waitOf(w, 'file:1')).toBe(text);
     expect(lines.at(-1)).toBe(`状態: ${text}`);
     // 返事待ちは TPM メンバーの答え待ちなので、待ちの種類は TPM の答え待ちのまま。
@@ -252,14 +252,14 @@ describe('ほかのメッセージ', () => {
   test('roster wait heavy は、答えの後の待ちを、回答待ちの頭を付けずに決まった字で出す（種類は other。t-9eh8）', async () => {
     const w = await started();
     const queue = waitHeavy(w.se, 'wasm の release build', { reason: 'queue', until: '2026-11-20T12:30:37Z' });
-    const text = '割り当て待ち（順番待ち）: wasm の release build。2026-11-20T12:30:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）';
+    const text = '割り当て待ち（順番待ち）: wasm の release build。2026-11-20T12:30:37Z の後に頼み直す。HUMAN の手: 要りません（判じるのは DevOps）';
     expect(queue).toEqual([`状態: ${text}`]);
     expect(waitOf(w, 'file:1')).toBe(text);
     expect(waitKindOf(text)).toBe('other');
     waitHeavy(w.se, 'e2e', { reason: 'load', until: '2026-11-20T13:00:00.000Z' });
-    expect(waitOf(w, 'file:1')).toBe('割り当て待ち（環境が混んでいる）: e2e。2026-11-20T13:00:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）');
+    expect(waitOf(w, 'file:1')).toBe('割り当て待ち（環境が混んでいる）: e2e。2026-11-20T13:00:00Z の後に頼み直す。HUMAN の手: 要りません（判じるのは DevOps）');
     // 待ちの種類（WAIT の鍵）は増やさない（castlist の種類の決まりは 7 つ）。
-    expect(Object.keys(WAIT)).toEqual(['work', 'ceo', 'tpm', 'review', 'lead']);
+    expect(Object.keys(WAIT)).toEqual(['work', 'human', 'tpm', 'review', 'lead']);
     expect(() => waitHeavy(w.se, 'e2e', { reason: 'queue', until: '23:40' })).toThrow(/--until に、頼み直してよくなる時刻を/);
     expect(() => waitHeavy(w.se, ' ', { reason: 'queue', until: '2026-11-20T13:00:00Z' })).toThrow(/1 行で/);
     // 打ち違えた日付は断る（今は 2026-11-20T12:00Z。review-5 の提案 2）。
@@ -630,14 +630,14 @@ describe('入口の検査: 同じメッセージの 2 度送り', () => {
     await finish(w, 't-x7k2', 'file:1');
     const comments = (): number => w.calls.filter(c => c.args[1] === 'comment').length;
     for (const send of [
-      () => askCeo(w.se, { url: OUT, items: ['案'], waitingFor: '案' }),
+      () => askHuman(w.se, { url: OUT, items: ['案'], waitingFor: '案' }),
       () => reportDocFix(w.se, { pr: PR, note: '直した' }),
       () => answer(w.tpm, 't-x7k2', { text: '案 A' }),
       async () => (await dismiss(w.tpm, 't-x7k2', { handover: true }), reportEnd(w.se, { prs: [], removed: [], left: 'なし' })),
     ]) {
       await send();
       const before = comments();
-      await expect(async () => await send()).rejects.toThrow(/^同じ【(ask-ceo|doc-fix|answer|dismiss)】を/);
+      await expect(async () => await send()).rejects.toThrow(/^同じ【(ask-human|doc-fix|answer|dismiss)】を/);
       expect(comments()).toBe(before);
     }
     await expect(reportEnd(w.se, { prs: [], removed: [], left: 'なし' })).rejects.toThrow(/^同じ【end】を/);
@@ -675,7 +675,7 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
       `【brief】${B4}`,
       `--- 【done】が返っていない依頼書: brief-4（${B4}）`,
       '--- ここまで',
-      'この依頼書・メッセージをどうするかを CEO に確かめてください。取り消すなら --supersede を付けて打ち直す（本文に「取り消す: …」と載る）。',
+      'この依頼書・メッセージをどうするかを HUMAN に確かめてください。取り消すなら --supersede を付けて打ち直す（本文に「取り消す: …」と載る）。',
     ].join('\n'));
     // 止まった回は送らず、名簿も変えない。gate.jsonl に残す
     expect(texts(w, 'file:1')).toHaveLength(sent);

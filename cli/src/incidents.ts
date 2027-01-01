@@ -25,10 +25,10 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、ceo-hand は CEO に頼んだ手の操作（`roster wait ceo --hand`。C2 より前の件は前の値 pm-hand）、
+ * remaining は【done】の「残り」・【end】の「残っている物」、human-hand は HUMAN に頼んだ手の操作（`roster wait human --hand`。前の版の件は前の値 ceo-hand・pm-hand）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
-export type IncidentSource = 'add' | 'report' | 'remaining' | 'ceo-hand' | 'watch';
+export type IncidentSource = 'add' | 'report' | 'remaining' | 'human-hand' | 'watch';
 
 /** たまに落ちる試験の tag（メンバーが手で書く時も、命令が書く時も、この字。protocol.md の「たまに落ちる試験」）。 */
 export const FLAKY_TAG = 'たまに落ちる試験';
@@ -71,7 +71,7 @@ export interface Incident {
   by: string
   role: string
   source: IncidentSource
-  /** remaining と ceo-hand は種類を書かなくてよい。 */
+  /** remaining と human-hand は種類を書かなくてよい。 */
   type?: IncidentType
   /** 起きた事実。 */
   text: string
@@ -181,7 +181,7 @@ export function requireLedger(ctx: Pick<Context, 'state'>): void {
   if (blocked !== undefined) throw new TpmError(blocked);
 }
 
-/** 件の源と tag の新しい名（ceo-hand）を前の名に寄せる（台帳は project をまたいで 1 つ。t-pdu8）。 */
+/** 件の源と tag の前の名（ceo-hand・pm-hand）を今の名（human-hand）に寄せる（台帳は project をまたいで 1 つ。t-pdu8）。 */
 const currentIncident = (i: Incident): Incident => ({ ...i, source: currentValue(i.source) as IncidentSource, ...(i.tags === undefined ? {} : { tags: i.tags.map(currentValue) }) });
 
 /**
@@ -305,7 +305,7 @@ export function addIncident(ctx: Context, fields: NewIncident): Incident {
 }
 
 /**
- * 未決の件に、同じ中身の続き（【end】の「残っている物」・`roster wait ceo --hand` の打ち直し）を寄せ、新しい件を作らない。
+ * 未決の件に、同じ中身の続き（【end】の「残っている物」・`roster wait human --hand` の打ち直し）を寄せ、新しい件を作らない。
  * 続きの字（body）が件の事実にもう入っていれば、足さない。寄せた後の件を返す。
  */
 export function foldIntoIncident(ctx: Context, incident: Incident, more: string, body: string): Incident {
@@ -316,7 +316,7 @@ export function foldIntoIncident(ctx: Context, incident: Incident, more: string,
 /** 件の 1 行（`#7 [深刻] 効率性 t-8zuk 11-21 09:53「…」tag: 権限`）。寄せない読みの件も、前の値（pm-hand）を今の値に寄せて出す（t-pdu8）。 */
 export function incidentLine(written: Incident, here?: string): string {
   const i = currentIncident(written);
-  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'ceo-hand' ? 'CEO の手' : '残り';
+  const kind = i.type !== undefined ? INCIDENT_TYPES[i.type] : i.source === 'human-hand' ? 'HUMAN の手' : '残り';
   const extra = [
     ...(i.tags.length === 0 ? [] : [`tag: ${i.tags.join('・')}`]),
     ...(i.msg === undefined ? [] : [`msg: ${i.msg}`]),

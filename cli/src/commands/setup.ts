@@ -1,8 +1,8 @@
-// roster setup: 新しい環境で、CEO が 1 度打つ準備の命令（t-85wv の plan-4）。
+// roster setup: 新しい環境で、HUMAN が 1 度打つ準備の命令（t-85wv の plan-4）。
 // container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・画面のサーバー（lightboard。board.ts）・ローカルの課題（local-issues。local-27）の、無い物だけを順に作り、最後に画面のサーバーの入口で名でつながるかを確かめる。
 // 管理者の権限で動く道を狭くする決め（plan-4 の要 #0〜#6）:
 //   #0 打つのは roster start を打つ project の folder（組織があれば組織の folder。config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
-//   #1 打てるのは CEO の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
+//   #1 打てるのは HUMAN の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
 //   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
@@ -171,7 +171,7 @@ export const DNS_CREATE: readonly string[] = ['sudo', 'container', 'system', 'dn
 /** ページの置き場（artifact-shelf）・メッセージの記録（message-records。前の名 pagetray）の口。運用の docs の「起こす」と同じ。画面のサーバーの口は board.ts の BOARD。 */
 const SHELF_PORTS = ['8801', '8800'];
 const MESSAGE_RECORDS_PORT = '8806';
-/** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、CEO が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
+/** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、HUMAN が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
 const ACTION_HEAD = 'y で打つ';
 /** 途中で止まった時の、終わりの 1 行。 */
 const REST_UNDONE = '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）';
@@ -227,7 +227,7 @@ export function stoppedNote(ctx: Pick<Context, 'state'>, name: string): string |
     .filter(l => l.status === 0 && basename(l.words[0] ?? '') === 'container' && LIFECYCLE.has(l.words[1] ?? '') && l.words.slice(2).includes(name))
     .at(-1);
   if (last === undefined || !STOPS.has(last.words[1] ?? '')) return undefined;
-  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} メンバー` : 'CEO か TPM メンバー';
+  const who = last.role !== undefined && Object.hasOwn(ROLES, last.role) ? `${ROLES[last.role as keyof typeof ROLES].label} メンバー` : 'HUMAN か TPM メンバー';
   return `${shortTime(last.at)} に ${who}が止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）`;
 }
 
@@ -340,7 +340,7 @@ interface Service {
   legacy?: string
   volume?: string
   pinned: PinnedName
-  /** infra.jsonl に残す環境の名（castlist は CEO の物なので残さない）。 */
+  /** infra.jsonl に残す環境の名（castlist は HUMAN の物なので残さない）。 */
   env?: string
   /** 作る前に見ること（NATS の設定の在り処）。 */
   precheck?: () => string | undefined
@@ -427,8 +427,8 @@ export function serviceRuns(ctx: Pick<Context, 'root' | 'now' | 'config' | 'proj
     'artifact-shelf': ['container', 'run', '-d', '--name', 'artifact-shelf.box', ...SHELF_PORTS.flatMap(p => ['-p', `127.0.0.1:${p}:8080`]), '-v', 'artifact-shelf-data-v1:/data', '-m', '200M', '-c', '1', '-e', `ARTIFACT_SHELF_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'artifact-shelf')],
     'message-records': ['container', 'run', '-d', '--name', MESSAGE_RECORDS_CONTAINER, '-p', `127.0.0.1:${MESSAGE_RECORDS_PORT}:8080`, '-v', `${MESSAGE_RECORDS_VOLUME}:/data`, '-m', '200M', '-c', '1', '-e', `MESSAGE_RECORDS_CASTLIST_URL=http://${CASTLIST_CONTAINER}:8080`, pinnedImage(ctx.root, 'message-records')],
     [BOARD.name]: boardRun(ctx, BOARD),
-    // ローカルの課題（local-27）。-e LOCAL_ISSUES_ALLOWED_OWNERS は付けない: 一覧の行がまだ無い時に、その名が初めの値として入り、CEO の
-    // roster task allow-owners を通らずに、当てずに出す owner になる（別の機械で見つかった。一覧は CEO が後で allow-owners で入れる。空なら、どの repo へ出す字も当てる）。
+    // ローカルの課題（local-27）。-e LOCAL_ISSUES_ALLOWED_OWNERS は付けない: 一覧の行がまだ無い時に、その名が初めの値として入り、HUMAN の
+    // roster task allow-owners を通らずに、当てずに出す owner になる（別の機械で見つかった。一覧は HUMAN が後で allow-owners で入れる。空なら、どの repo へ出す字も当てる）。
     'local-issues': ['container', 'run', '-d', '--name', LOCAL_ISSUES_CONTAINER, '-p', `127.0.0.1:${LOCAL_ISSUES_PORT}:8080`, '-v', `${LOCAL_ISSUES_VOLUME}:/data`, '-m', '200M', '-c', '1', pinnedImage(ctx.root, 'local-issues')],
   };
 }
@@ -477,7 +477,7 @@ export const MACHINE_METRICS_VIEW_LINK = 'http://127.0.0.1:8824';
 
 /**
  * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。組織の名（設定の欄 org が真の project の folder の名。
- * roster setup は CEO の terminal で打つので、周りの project は組織の project になる。t-wr54）。班の設定から打った時は、その欄 director（組織の名）。
+ * roster setup は HUMAN の terminal で打つので、周りの project は組織の project になる。t-wr54）。班の設定から打った時は、その欄 director（組織の名）。
  * どちらも無ければ undefined（渡さない。lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
  */
 export function directorProject(ctx: Pick<Context, 'config' | 'project'>): string | undefined {
@@ -915,13 +915,13 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const runs = serviceRuns(ctx, url);
   // 前の名で動かしている container（新しい名 → 前の名）。前の名は DNS で引けないので、それに名でつなぐ物を作っても、つながらない（review-5 の指摘 2）。
   const legacy = new Map<string, string>();
-  // 前の名のせいで後の段を作れない（roster が起きない）。版を上げる手順の打つ人を CEO の素の手にする（local-27。ほかの止まりでは立てない）。
+  // 前の名のせいで後の段を作れない（roster が起きない）。版を上げる手順の打つ人を HUMAN の素の手にする（local-27。ほかの止まりでは立てない）。
   let beforeRoster = false;
   const reaches = (...names: string[]) => (): string | undefined => {
     const found = names.find(n => legacy.has(n));
     if (found === undefined) return undefined;
     beforeRoster = true;
-    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「版を上げる手順」で ${legacy.get(found)} を ${found} の名で起こし直してから（roster がまだ起きないので、打つのは CEO。Claude Code の外の terminal で）、もう 1 度 roster setup を打ってください`;
+    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「版を上げる手順」で ${legacy.get(found)} を ${found} の名で起こし直してから（roster がまだ起きないので、打つのは HUMAN。Claude Code の外の terminal で）、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
     { key: 'castlist', title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
@@ -1208,9 +1208,9 @@ const absentNote = (rows: Row[]): string[] => [
 
 /**
  * この回で local-issues を作った時の、終わりの文の 1 行（local-27）。作る 1 行は出してよい owner の一覧を入れないので、一覧は空のまま
- * （どの repo へ出す字も当てる。安全の側）。入れるのは CEO の roster task allow-owners だけ。
+ * （どの repo へ出す字も当てる。安全の側）。入れるのは HUMAN の roster task allow-owners だけ。
  */
-const ownersNote = (rows: Row[]): string[] => rows.some(r => r.title === LOCAL_ISSUES_TITLE && r.state.startsWith('無い')) ? ['local-issues を作りました。出してよい owner の一覧は空です（どの repo へ出す字も、ローカルの課題に照らす。課題の字があれば止まる）。ローカルの課題の字を出してよい個人の repo の owner があれば、CEO が Claude Code の外の terminal で roster task allow-owners <owner> を打ちます（PATH に roster が無ければ <roster の clone>/cli/bin/roster の道で）'] : [];
+const ownersNote = (rows: Row[]): string[] => rows.some(r => r.title === LOCAL_ISSUES_TITLE && r.state.startsWith('無い')) ? ['local-issues を作りました。出してよい owner の一覧は空です（どの repo へ出す字も、ローカルの課題に照らす。課題の字があれば止まる）。ローカルの課題の字を出してよい個人の repo の owner があれば、HUMAN が Claude Code の外の terminal で roster task allow-owners <owner> を打ちます（PATH に roster が無ければ <roster の clone>/cli/bin/roster の道で）'] : [];
 
 /** #0: project の folder か。 */
 function requireProject(ctx: Context): string {
@@ -1260,9 +1260,9 @@ export function schedulerDownNote(ctx: Pick<Context, 'exec' | 'state'>): string[
   ];
 }
 
-/** #1: CEO の端末か。 */
+/** #1: HUMAN の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
-  const tail = '。roster setup は、CEO が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
+  const tail = '。roster setup は、HUMAN が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
   const inside = insideCli(ctx.env);
   if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは打てません（TPM メンバーもメンバーも）${tail}`);
   if (keyOf(ctx.env) !== undefined || hasMemberRole(ctx.env)) throw new TpmError(`メンバーからは打てません${tail}`);

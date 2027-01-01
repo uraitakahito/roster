@@ -18,7 +18,7 @@ describe('roster の設定の mcp.blender', () => {
     expect(blender()?.url).toBeUndefined();
   });
 
-  test('heavy run の外で Blender を起こす *_for_cli と、CEO の Blender で描く道具を消す', () => {
+  test('heavy run の外で Blender を起こす *_for_cli と、HUMAN の Blender で描く道具を消す', () => {
     expect([...(blender()?.deny ?? [])].sort()).toEqual([
       'execute_blender_code_for_cli',
       'get_blendfile_summary_datablocks_for_cli',

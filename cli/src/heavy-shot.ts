@@ -1,6 +1,6 @@
 // 撮りの数え（t-mjns の段 1 の PR 2）: 共有の口（設定の heavy.shared-ports）を開く roster chrome run・start を、手で流す重い命令の短い物の
 // 30 分の数に入れ、撮りの前の load を当てる（自分の Key の始まった枠の内なら LOAD_LIMIT 未満、枠の外なら SHORT_LOAD 未満）。長さの線と本数は当てない。
-// 数えるのは名簿の Key を持つメンバーの撮りだけ（TPM メンバー・CEO の terminal は Key で数えられない）。file:// と一覧に無い口は数えない。
+// 数えるのは名簿の Key を持つメンバーの撮りだけ（TPM メンバー・HUMAN の terminal は Key で数えられない）。file:// と一覧に無い口は数えない。
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { Context } from './context.ts';

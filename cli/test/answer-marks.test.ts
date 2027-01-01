@@ -46,7 +46,7 @@ describe('--reply-to で送った後の残り', () => {
     w.pass(60_000);
     const out = await notify(w.tpm, KEY, { text: 'gen.sh は許す', replyTo: next });
     expect(out[0]).toMatch(/^送った: 【notify】/);
-    expect(out[1]).toBe('まだ応えていない問いが 1 つ残っています（この送りは閉じない。答えたら --reply-to <id> で閉じる。閉じないと CEO の画面に「答えを待つ」が残る）:');
+    expect(out[1]).toBe('まだ応えていない問いが 1 つ残っています（この送りは閉じない。答えたら --reply-to <id> で閉じる。閉じないと HUMAN の画面に「答えを待つ」が残る）:');
     expect(out.some(l => l.includes(`（id ${old}）`))).toBe(true);
     expect(out.some(l => l.includes(`（id ${next}）`))).toBe(false);
     expect(log(w).findLast(l => l.heading === 'notify')?.replyTo).toBe(next);

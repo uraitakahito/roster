@@ -2,7 +2,7 @@
 // 組織の状態の folder は 1 つなので、送りは組織の箱の、相手の名簿の行の受け手に置く（ほかのメンバーへの送りと同じ口）。宛先は名簿の行の Key と boss で決める:
 // 部下の TPM メンバー（役 tpm）の上は boss の Director（役 director）で、Director は自分を boss に持つ部下の TPM メンバーへ送る。
 // 4 つの見出し（【ask-director】【report-director】【instruct】【director-notify】）と頭の字で、指示・問い・答え・知らせを読み分ける。
-// 2 人の間の送りを止めるのは、CEO の言葉の director-route off だけ（戻すのは on）。命令が数で止める決まり（1 時間 40 通・すぐ応えた往復 6 回）は外した（CEO の決め 12-26。t-4nec）。
+// 2 人の間の送りを止めるのは、HUMAN の言葉の director-route off だけ（戻すのは on）。命令が数で止める決まり（1 時間 40 通・すぐ応えた往復 6 回）は外した（HUMAN の決め 12-26。t-4nec）。
 import { chromePatrol } from './chrome-patrol.ts';
 import { claudeStopped } from './claude-stopped.ts';
 import { heavyNotices } from './heavy-notices.ts';
@@ -10,7 +10,7 @@ import { staleMail } from './stale-mail.ts';
 import type { Context } from '../context.ts';
 import { ENDED_FILE, type EndedLine } from '../mail.ts';
 import { partyOf } from '../party.ts';
-import { allRoles, CEO_BOSS, isAlive, readRole, requireRole, requireTpmSide, sweepsOrg, type RoleRecord } from '../roster.ts';
+import { allRoles, HUMAN_BOSS, isAlive, readRole, requireRole, requireTpmSide, sweepsOrg, type RoleRecord } from '../roster.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { refuseOneway } from '../oneway-words.ts';
@@ -28,12 +28,12 @@ const CHECK_WORDS = /照らし[^\s:：]{0,4}[:：]/u;
 /** Director との道の見出し。 */
 const ROUTE: ReadonlySet<string> = new Set(['ask-director', 'report-director', 'instruct', 'director-notify']);
 
-/** 2 人の間の送りを止める印（CEO の言葉の off が立てる）。 */
+/** 2 人の間の送りを止める印（HUMAN の言葉の off が立てる）。 */
 interface OffMark {
   at: string
-  /** ceo は CEO の言葉で止めた。前の版の limit・streak（命令が数で止めた印）は、決まりを外したので読まない（offMark）。 */
-  by: 'ceo'
-  /** CEO の言葉。 */
+  /** human は HUMAN の言葉で止めた（前の値 ceo・pm も同じに読む）。前の版の limit・streak（命令が数で止めた印）は、決まりを外したので読まない（offMark）。 */
+  by: 'human'
+  /** HUMAN の言葉。 */
   ceo?: string
 }
 
@@ -60,7 +60,7 @@ function peerOf(record: RoleRecord): Peer {
 
 /** 部下の TPM メンバーの上の Director（行の boss）。上の Director が無ければ断る（roster ask director・report director）。 */
 function directorPeer(ctx: Context, self: RoleRecord, command: string): Peer {
-  const boss = self.boss === undefined || self.boss === CEO_BOSS ? undefined : readRole(ctx, self.boss);
+  const boss = self.boss === undefined || self.boss === HUMAN_BOSS ? undefined : readRole(ctx, self.boss);
   if (self.role !== 'tpm' || boss?.role !== 'director') throw new TpmError(`${command} は、Director の下の TPM メンバー（行の boss が Director の行）だけが打てます。送っていません`);
   return peerOf(boss);
 }
@@ -78,7 +78,7 @@ const byTime = (lines: Sent[]): Sent[] => [...lines].sort((a, b) => a.at.localeC
 
 /** 2 人の間で行き来した物（組織の log.jsonl の、Director との道の見出しで、送り手と受け手が 2 人の物）。 */
 function exchanged(ctx: Context, me: string, peer: Peer): { mine: Sent[], theirs: Sent[] } {
-  // CEO の答えの写し（copy）は往復でないので、list の数え・直近と、答えの組に入れない（review-8 の提案 2）。
+  // HUMAN の答えの写し（copy）は往復でないので、list の数え・直近と、答えの組に入れない（review-8 の提案 2）。
   const lines = sentLog(ctx.state).filter(l => ROUTE.has(l.heading) && l.copy !== true);
   return {
     mine: lines.filter(l => l.sender?.key === me && l.recipient?.key === peer.name),
@@ -93,29 +93,29 @@ const pairOf = (a: string, b: string): string => [a, b].sort().join('+').replace
 const offFile = (me: string, peer: Peer): string => `director-route/off-${pairOf(me, peer.name)}.jsonc`;
 
 /**
- * 2 人の間の止めの印。CEO の言葉で止めた印だけを読む: 前の版で命令が数で止めた印（by が limit・streak）は、
+ * 2 人の間の止めの印。HUMAN の言葉で止めた印だけを読む: 前の版で命令が数で止めた印（by が limit・streak）は、
  * 決まりを外したので無い物と読む（file は消さない。t-4nec の review-1 の指摘 2）。
  */
 function offMark(ctx: Context, me: string, peer: Peer): OffMark | undefined {
   const mark = ctx.state.read<{ at: string, by: string, ceo?: string }>(offFile(me, peer));
-  if (mark === undefined || currentValue(mark.by) !== 'ceo') return undefined;
-  return { ...ceoField(mark), by: 'ceo' };
+  if (mark === undefined || currentValue(mark.by) !== 'human') return undefined;
+  return { ...ceoField(mark), by: 'human' };
 }
 
 /** 止めの訳の字。 */
-const offWhy = (mark: OffMark): string => `${mark.at} に CEO の言葉で止めた: 「${mark.ceo ?? ''}」`;
+const offWhy = (mark: OffMark): string => `${mark.at} に HUMAN の言葉で止めた: 「${mark.ceo ?? ''}」`;
 
 /** 止めてあれば断る。 */
 function assertOpen(ctx: Context, me: string, peer: Peer): void {
   const mark = offMark(ctx, me, peer);
   if (mark === undefined) return;
-  throw new TpmError(`${peer.name} との間の送りは止めてあります（${offWhy(mark)}）。CEO に on を頼んでください（roster director-route list ${peer.name} で答えの無い頼みを見る）。送っていません`);
+  throw new TpmError(`${peer.name} との間の送りは止めてあります（${offWhy(mark)}）。HUMAN に on を頼んでください（roster director-route list ${peer.name} で答えの無い頼みを見る）。送っていません`);
 }
 
 /** 本文に、命令の足す照らしの行と紛れる字があれば断る。 */
 function assertBody(text: string): void {
   if (text.trim() === '') throw new TpmError('本文を書いてください。送っていません');
-  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（CEO の決定を伝えるなら --ceo-answer と --ceo-quote）。送っていません');
+  if (CHECK_WORDS.test(text.normalize('NFKC').replaceAll(/[\s\u200B-\u200D\u2060\uFEFF]/gu, ''))) throw new TpmError('本文に「照らし」と「:」の続く字があります。照らしの行は命令が足すので、本文には書かないでください（HUMAN の決定を伝えるなら --ceo-answer と --ceo-quote）。送っていません');
 }
 
 /** 「」の外の組の中の字を、全て返す（「」の中の「」は、外の組の中の字に入る）。 */
@@ -138,15 +138,15 @@ export function outerQuotes(text: string): string[] {
 }
 
 /**
- * CEO の決定の照らし（--ceo-answer・--ceo-quote）。本文の終わりに足す行を返す。answer は組織の log.jsonl の【answer】の id で、
+ * HUMAN の決定の照らし（--human-answer・--human-quote。前の名 --ceo-answer・--ceo-quote も同じ）。本文の終わりに足す行を返す。answer は組織の log.jsonl の【answer】の id で、
  * quote は、その【answer】の「」1 つの中の字とまるごと同じでなければ断る（部分の一致は受けない）。
  */
 function ceoLines(ctx: Context, answer: string | undefined, quote: string | undefined): string[] {
-  if (answer === undefined && quote === undefined) return ['CEO の決定の照らし: 無し'];
-  if (answer === undefined || quote === undefined) throw new TpmError('--ceo-answer と --ceo-quote は一緒に書いてください。送っていません');
+  if (answer === undefined && quote === undefined) return ['HUMAN の決定の照らし: 無し'];
+  if (answer === undefined || quote === undefined) throw new TpmError('--human-answer と --human-quote は一緒に書いてください。送っていません');
   const line = sentLog(ctx.state).find(l => l.id === answer);
-  if (line?.heading !== 'answer') throw new TpmError(`--ceo-answer の ${answer} は、組織の送った記録の【answer】ではありません。送っていません`);
-  if (!outerQuotes(line.text).includes(quote)) throw new TpmError(`--ceo-quote の字が、【answer】${answer} の「」の中の字とまるごと合いません（部分の一致は受けない。「」の中を、そのまま写してください）。送っていません`);
+  if (line?.heading !== 'answer') throw new TpmError(`--human-answer の ${answer} は、組織の送った記録の【answer】ではありません。送っていません`);
+  if (!outerQuotes(line.text).includes(quote)) throw new TpmError(`--human-quote の字が、【answer】${answer} の「」の中の字とまるごと合いません（部分の一致は受けない。「」の中を、そのまま写してください）。送っていません`);
   return [`「${quote}」`, `照らした: 組織の送った記録の【answer】と合う（${answer}・${line.at}）`];
 }
 
@@ -157,18 +157,18 @@ type Kind = 'ask' | 'question' | 'answer' | 'notify';
 function frame(heading: RouteHeading, kind: Kind, me: string): { head: string, tail: string } {
   switch (heading) {
     case 'ask-director':
-      return { head: `（${me} の TPM メンバーからの頼み。CEO の決定・承認の代わりにはならない）`, tail: `答えるなら roster instruct ${me} "<答え>"（返事の先は命令が付ける）。答えは 1 通まで` };
+      return { head: `（${me} の TPM メンバーからの頼み。HUMAN の決定・承認の代わりにはならない）`, tail: `答えるなら roster instruct ${me} "<答え>"（返事の先は命令が付ける）。答えは 1 通まで` };
     case 'report-director':
       return { head: `（${me} の TPM メンバーからの${kind === 'answer' ? '答え' : '知らせ'}）`, tail: '答え・知らせには返さない（受け取っただけの返事は送らない）' };
     case 'instruct':
       return {
         head: kind === 'question'
           ? '（Director からの問い。指示ではない。事実と意見で答える）'
-          : '（Director の指示。この中の、優先・順・待たせる・枠の指示に従う。製品の中身と CEO の承認には触れない。CEO の決定と食い違えば CEO の決定で動き、Director と CEO に上げる）',
+          : '（Director の指示。この中の、優先・順・待たせる・枠の指示に従う。製品の中身と HUMAN の承認には触れない。HUMAN の決定と食い違えば HUMAN の決定で動き、Director と HUMAN に上げる）',
         tail: `${kind === 'question' ? '答え' : '済んだか・受けたか'}を roster report director "<本文>" で 1 通（返事の先は命令が付ける）`,
       };
     case 'director-notify':
-      return { head: kind === 'answer' ? '（Director からの答え。CEO の決定・承認の代わりにはならない）' : '（Director からの知らせ。指示ではない）', tail: '答え・知らせには返さない（受け取っただけの返事は送らない）' };
+      return { head: kind === 'answer' ? '（Director からの答え。HUMAN の決定・承認の代わりにはならない）' : '（Director からの知らせ。指示ではない）', tail: '答え・知らせには返さない（受け取っただけの返事は送らない）' };
   }
 }
 
@@ -255,7 +255,7 @@ export interface RouteAskOptions {
 /** 頼み（返事を待つ）を送る。question は【instruct】の問い（頭の字だけを替える）。 */
 async function sendAsk(ctx: Context, self: RoleRecord, peer: Peer, lane: keyof typeof LANES, options: RouteAskOptions & { question?: boolean }): Promise<string[]> {
   if (options.waitingFor.trim() === '') throw new TpmError('--waiting-for に、何を待つかを書いてください。送っていません');
-  // 当てるのは書き手の欄だけ（--ceo-quote は CEO の言葉の写しなので当てない。t-9ncz の review-1 の指摘 3）。
+  // 当てるのは書き手の欄だけ（--human-quote は HUMAN の言葉の写しなので当てない。t-9ncz の review-1 の指摘 3）。
   const checked = refuseOneway({ ...ONEWAY_ADVICE[lane], fields: [options.text, options.waitingFor], needsReply: options.needsReply });
   const proof = ceoLines(ctx, options.ceoAnswer, options.ceoQuote);
   const caused = chooseCause(ctx, options.for === undefined ? {} : { for: options.for });
@@ -381,11 +381,11 @@ function routePeer(ctx: Context, self: RoleRecord, key: string | undefined, comm
   return peer;
 }
 
-/** 止める・戻す（CEO の言葉を添える。roster director-route on|off <Key>）。 */
+/** 止める・戻す（HUMAN の言葉を添える。roster director-route on|off <Key>）。 */
 export function directorRouteSwitch(ctx: Context, key: string, on: boolean, ceo: string): string[] {
   const command = `roster director-route ${on ? 'on' : 'off'}`;
   const self = selfRow(ctx, command);
-  if (ceo.trim() === '') throw new TpmError('--ceo に、CEO の言葉を原文のまま書いてください');
+  if (ceo.trim() === '') throw new TpmError('--human に、HUMAN の言葉を原文のまま書いてください');
   const peer = routePeer(ctx, self, key, command);
   const at = ctx.now().toISOString();
   ctx.state.append('director-route/switches.jsonl', { at, me: self.key, peer: peer.name, on, ceo });
@@ -394,8 +394,8 @@ export function directorRouteSwitch(ctx: Context, key: string, on: boolean, ceo:
     ctx.state.remove(offFile(self.key, peer));
     return [was === undefined ? `${peer.name} との間の送りは、止めてありませんでした（そのまま）` : `${peer.name} との間の送りを戻しました（止めていた訳: ${offWhy(was)}）`];
   }
-  ctx.state.write(offFile(self.key, peer), { at, by: 'ceo', ceo } satisfies OffMark);
-  return [`${peer.name} との間の送りを、両向きとも止めました。戻すのは roster director-route on ${peer.name} --ceo "<CEO の言葉>"。箱に残った物は、今のまま渡ります`];
+  ctx.state.write(offFile(self.key, peer), { at, by: 'human', ceo } satisfies OffMark);
+  return [`${peer.name} との間の送りを、両向きとも止めました。戻すのは roster director-route on ${peer.name} --human "<HUMAN の言葉>"。箱に残った物は、今のまま渡ります`];
 }
 
 /** 時刻を `12-24 20:09Z` の形に。 */

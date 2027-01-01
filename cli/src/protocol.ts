@@ -28,7 +28,7 @@ export const COMMANDS = [
   'wait',
   'show',
   'ask tpm',
-  'ask ceo',
+  'ask human',
   'ask devops',
   'ask review',
   'ask lead',
@@ -322,7 +322,7 @@ export const ROLES = {
   },
   'auditor': {
     label: 'Auditor',
-    /** 起きたら名乗って待つ。監査は CEO がその居場所で `/audit` を呼んで始める。 */
+    /** 起きたら名乗って待つ。監査は HUMAN がその居場所で `/audit` を呼んで始める。 */
     prompt: '/audit hello',
     defaults: { model: 'claude-fable-5-2', effort: 'high', permissionMode: 'bypassPermissions' },
     /** 居場所の題（`Audit`）。Auditor は 1 人だけなので、Key を付けない。 */
@@ -367,7 +367,7 @@ export interface Heading {
 /** 見出しの表。鍵は見出しの名（【ask-tpm】など）で、命令の中での呼び名と同じ。 */
 export const HEADINGS = {
   'ask-tpm': { from: 'role', turn: 'request' },
-  'ask-ceo': { from: 'role', record: '確認', turn: 'request' },
+  'ask-human': { from: 'role', record: '確認', turn: 'request' },
   'ask-devops': { from: 'role', turn: 'request' },
   // 課題のメンバーが、計画や PR のレビューを頼む。Staff Engineer メンバーへじかに届く（居なければ、命令が起こして依頼書で渡す）。
   'ask-review': { from: 'role', peer: true, turn: 'request' },
@@ -381,7 +381,7 @@ export const HEADINGS = {
   'incident': { from: 'role', turn: 'oneway' },
   // メンバーが、返事の要らない知らせを班の TPM メンバーへ送る（roster report note。状態を替えない。t-9ncz）。
   'note': { from: 'role', turn: 'oneway' },
-  // Auditor だけが送る。audit は CEO へじかに出した報告の写し、decided は CEO の決定。
+  // Auditor だけが送る。audit は HUMAN へじかに出した報告の写し、decided は HUMAN の決定。
   'audit': { from: 'role', turn: 'oneway' },
   'decided': { from: 'role', turn: 'oneway' },
   // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
@@ -391,10 +391,10 @@ export const HEADINGS = {
   'merge-request': { from: 'role', turn: 'oneway' },
   'not-yet': { from: 'role', turn: 'oneway' },
   'recreated': { from: 'role', turn: 'oneway' },
-  // メンバーが CEO への確認（【ask-ceo】。組織の上の Director へ届く）を送った時に、自分の班の TPM メンバーへ送る写し（返事は要らない。t-wr54 の review-7 の指摘 6）。
+  // メンバーが HUMAN への確認（【ask-human】。組織の上の Director へ届く）を送った時に、自分の班の TPM メンバーへ送る写し（返事は要らない。t-wr54 の review-7 の指摘 6）。
   'copy': { from: 'role', turn: 'oneway' },
   'brief': { from: 'tpm', turn: 'request' },
-  'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-ceo'] } },
+  'answer': { from: 'tpm', record: '決定', turn: { answers: ['ask-human'] } },
   'notify': { from: 'tpm', turn: { answers: ['ask-tpm', 'ask-devops', 'ask-lead'], optional: true } },
   'dismiss': { from: 'tpm', turn: 'request' },
   // 部下の TPM メンバーと、上の Director の間の道（t-pdu8 の C2-D。t-sgnw の plan-18 の 1。t-wr54 で組織の中の送りにした）。
@@ -416,8 +416,8 @@ export const message = (id: HeadingId, body: string): string => `【${id}】${bo
 export const WAIT = {
   /** 自分が動いている。 */
   work: (what: string) => `作業中: ${what}`,
-  /** CEO の答えを待つ。 */
-  ceo: (what: string) => `回答待ち(CEO): ${what}`,
+  /** HUMAN（利用者）の答えを待つ。 */
+  human: (what: string) => `回答待ち(HUMAN): ${what}`,
   /** TPM メンバーの答えを待つ。 */
   tpm: (what: string) => `回答待ち(TPM): ${what}`,
   /** レビューの相手を待つ（課題のメンバーは判定を、Staff Engineer メンバーは次の頼みを）。 */
@@ -430,8 +430,8 @@ export type WaitKind = keyof typeof WAIT;
 
 /** CPU負荷が高い試し（前の名「重い試し」）の、字の中の名（protocol.md の「roster を動かす環境の負荷」。t-9eh8）。 */
 export const HEAVY_TRIAL = 'CPU負荷が高い試し';
-/** CPU負荷が高い試しの割り当て・待ちの字の、CEO の手の欄。割り当てるかを判じるのは DevOps Engineer メンバーなので、いつもこの字（t-9eh8）。 */
-export const HEAVY_NO_CEO = 'CEO の手: 要りません（判じるのは DevOps）';
+/** CPU負荷が高い試しの割り当て・待ちの字の、HUMAN の手の欄。割り当てるかを判じるのは DevOps Engineer メンバーなので、いつもこの字（t-9eh8）。 */
+export const HEAVY_NO_HUMAN = 'HUMAN の手: 要りません（判じるのは DevOps）';
 /**
  * CPU負荷が高い試しの割り当て待ちの、状態の字の頭（t-9eh8）。返事待ちは TPM メンバーの答え待ちなので `回答待ち(TPM): ` の後に付き、
  * 答えの後の待ち（順番待ち・環境が混んでいる）は誰の答えも待たないので頭に立つ（待ちの種類は other で送られる。castlist の種類は増やさない）。

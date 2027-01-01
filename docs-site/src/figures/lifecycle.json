@@ -10,7 +10,7 @@
     {
       "id": "pm",
       "type": "external",
-      "label": "CEO"
+      "label": "HUMAN"
     },
     {
       "id": "prog",
@@ -67,7 +67,7 @@
     {
       "from": "se",
       "to": "prog",
-      "label": "【ask-tpm】【ask-ceo】",
+      "label": "【ask-tpm】【ask-human】",
       "y": 332
     },
     {

@@ -15,7 +15,7 @@ import type { Display, Runtime } from '../src/transport/types.ts';
 import { selfParty } from '../src/party.ts';
 import { recipientName, recordDelivered, type ProcInfo, type ProcRow, type Procs } from '../src/mail.ts';
 import { isTpmRole } from '../src/protocol.ts';
-import { allRoles, CEO_BOSS, writeRole, type RoleRecord } from '../src/roster.ts';
+import { allRoles, HUMAN_BOSS, writeRole, type RoleRecord } from '../src/roster.ts';
 import { MemoryMailroom, MemoryPostOffice } from '../src/mailroom/memory.ts';
 import type { Stored } from '../src/mailroom/types.ts';
 
@@ -399,7 +399,7 @@ export class FakeStore {
     return { status: 200, body: wire(r) };
   }
 
-  /** ListPages（reply は on の相手の分だけ。on が無ければ CEO の分）。 */
+  /** ListPages（reply は on の相手の分だけ。on が無ければ HUMAN の分）。 */
   private listPages(q: URLSearchParams): NextAnswer {
     const found = [...this.pages.values()].map(p => p.record)
       .filter(r => (['project', 'key', 'kind', 'role', 'workspace'] as const).every(f => !q.has(f) || q.get(f) === r[f]))
@@ -851,7 +851,7 @@ export function staffRoot(): string {
 
 /** TPM 側の行を名簿に書く（名乗った TPM メンバーの代わり。前の tpm.jsonc の代わり。t-wr54）。 */
 export function writeTpmRow(ctx: Pick<Context, 'state' | 'project'>, address: string, more: Partial<RoleRecord> = {}): void {
-  writeRole(ctx, { key: 'tpm', role: 'tpm', title: 'TPM', cwd: ctx.project, team: ctx.project, boss: CEO_BOSS, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address, ...more });
+  writeRole(ctx, { key: 'tpm', role: 'tpm', title: 'TPM', cwd: ctx.project, team: ctx.project, boss: HUMAN_BOSS, addDirs: [], model: 'm', effort: 'e', permissionMode: 'p', address, ...more });
 }
 
 /** 名簿のメンバーの行（TPM 側の行を除く。t-wr54）。 */

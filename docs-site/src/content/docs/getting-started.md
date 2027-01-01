@@ -5,7 +5,7 @@ description: Node と pnpm の入れ方・install と、1 班の形と組織の�
 
 ## 形を選ぶ
 
-roster は 2 つの形で動く。どちらも CEO が `roster start` を打って始める。
+roster は 2 つの形で動く。どちらも HUMAN が `roster start` を打って始める。
 
 | 形 | 向く時 | `roster start` で起きる物 | ほかのメンバーを起こす物 |
 |---|---|---|---|
@@ -63,7 +63,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    roster/cli/bin/roster setup
    ```
 
-   詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。前の版の roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「版を上げる手順」に CEO が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で CEO が打つ時」](/operations/#roster-がまだ起きない機械で-ceo-が打つ時local-27)）。image に latest の tag は無いので、出た行の版と digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
+   詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。前の版の roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「版を上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行の版と digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 6. 下の「起動のしかた」で TPM メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
 
 ## 組織の形にする
@@ -107,7 +107,7 @@ ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster
 
 ## Auditor を起こす
 
-監査（メンバーの仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。CEO が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
+監査（メンバーの仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。HUMAN が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
 
 ```sh
 cd </your/workspace> # 組織か 1 班の project の folder

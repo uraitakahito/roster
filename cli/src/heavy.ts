@@ -46,7 +46,7 @@ export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script',
 /** 種の欄で、型の表の名と読み替えて受ける別の名（Director の指示の字 container は image）。 */
 export const KIND_ALIASES: Readonly<Record<string, (typeof PERMIT_KINDS)[number]>> = { container: 'image' };
 /**
- * 軽い割り当て（local-5。CEO の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。撮りは種に足さず、軽い割り当ての内の撮りとして数える
+ * 軽い割り当て（local-5。HUMAN の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。撮りは種に足さず、軽い割り当ての内の撮りとして数える
  * （Director の答え。前の版の roster が読めない行を作らないため）。
  */
 export const LIGHT_KINDS = ['cargo', 'vitest', 'playwright'] as const;

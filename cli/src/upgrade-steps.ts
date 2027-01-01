@@ -91,7 +91,7 @@ export interface HandRecipe {
   trial?: string
   /**
    * 前の名の container から入れ替える時（volume も替わるので、作り直しの 1 行では上げない。AI-110）。roster が起きる前（setup が前の名のせいで
-   * 後の段を作れない時）は、CEO が素の命令で打つ短い行を出す（local-27）。fromVolume・fromDb は前の volume と中の DB の file の名、toDb は新しい DB の file の名。
+   * 後の段を作れない時）は、HUMAN が素の命令で打つ短い行を出す（local-27）。fromVolume・fromDb は前の volume と中の DB の file の名、toDb は新しい DB の file の名。
    */
   moved?: { from: string, docs: string, why: string, fromVolume: string, fromDb: string, toDb: string }
   /** 作り直す前に、ほかの物の版を見る一言（heptascope の castlist の要る版）。 */
@@ -110,7 +110,7 @@ interface CommandRecipe {
   command: string
   /** 打ち方の一言（下見と移行の承認）。 */
   how: string
-  /** 命令が断る時（前の名・止まっている・image の既定でない -e・作る 1 行に無い mount）の手の手順。打つのは CEO（refusedWhy）。 */
+  /** 命令が断る時（前の名・止まっている・image の既定でない -e・作る 1 行に無い mount）の手の手順。打つのは HUMAN（refusedWhy）。 */
   hand: HandRecipe
 }
 
@@ -118,10 +118,10 @@ type Recipe = HandRecipe | CommandRecipe;
 
 const devops = (env: string): string => `DevOps Engineer メンバー（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM メンバーに頼む）`;
 /**
- * roster が起きる前（setup が前の名のせいで後の段を作れない時）の打つ人（local-27）。roster infra run は役の無い CEO を断り、DevOps Engineer
- * メンバーは roster が起きるまで居ないので、CEO が素の命令で打つ（guard は CEO の terminal に効かない）。素の手は infra.jsonl に残らない。
+ * roster が起きる前（setup が前の名のせいで後の段を作れない時）の打つ人（local-27）。roster infra run は役の無い HUMAN を断り、DevOps Engineer
+ * メンバーは roster が起きるまで居ないので、HUMAN が素の命令で打つ（guard は HUMAN の terminal に効かない）。素の手は infra.jsonl に残らない。
  */
-const CEO_BEFORE_ROSTER = 'CEO（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）';
+const HUMAN_BEFORE_ROSTER = 'HUMAN（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）';
 /** 「版を上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
 export const NO_LATEST = 'image に latest の tag は無い（版の tag だけ）。下の版と digest で取る';
 const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
@@ -141,7 +141,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ',
     hand: {
       docs: `${DOCS}/castlist/run.html の「版を上げる」`,
-      who: 'CEO（自分の端末で打つ。メンバーは打てない）',
+      who: 'HUMAN（自分の端末で打つ。メンバーは打てない）',
       // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
       // 数えるのは表 events（castlist の初めの移行 0001 から、どの版でも同じ名。castlist の手順の頁と同じ数え方）。
       // 名の替わる表（4.x までの actors が 5.0.0 から sessions）を名指すと、写しを取る今の版によっては落ちる（t-4qug）。
@@ -431,7 +431,7 @@ function refusedWhy(t: Target): string | undefined {
 /**
  * 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。
  * dns は、container の名を引く DNS の番地を引く（setup.ts の dnsAddress。「待つ」の行を出す時だけ呼ぶ）。
- * beforeRoster は、setup が前の名のせいで後の段を作れない（roster が起きない）時。手で打つ物の打つ人を CEO の素の手にし、前の名からの入れ替えは
+ * beforeRoster は、setup が前の名のせいで後の段を作れない（roster が起きない）時。手で打つ物の打つ人を HUMAN の素の手にし、前の名からの入れ替えは
  * 短い行を出す（local-27。ほかの止まりでは替えない）。
  */
 export function upgradeSteps(root: string, targets: Target[], dns: () => Read<string>, beforeRoster = false): { order: Target[], lines: string[] } {
@@ -448,7 +448,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
     // roster が起きる前に替えるのは、roster を起こすのに要る前の名からの入れ替えの打つ人だけ。ほかの物は、roster が起きた後に今の打つ人に頼む
     // （local-27 の review-3 の指摘 1。NATS などの作り直しの長い 1 行を、記録の残らない素の手で打たせない）。
-    const who = beforeRoster && moved !== undefined ? CEO_BEFORE_ROSTER : beforeRoster && hand.who.startsWith('DevOps') ? `${hand.who}。roster がまだ起きないので、roster が起きた後に頼む` : hand.who;
+    const who = beforeRoster && moved !== undefined ? HUMAN_BEFORE_ROSTER : beforeRoster && hand.who.startsWith('DevOps') ? `${hand.who}。roster がまだ起きないので、roster が起きた後に頼む` : hand.who;
     lines.push(`  ${i + 1}. ${t.pinned ?? t.declared.label}  ${shownFrom(root, t)} → ${targetVersion(root, t)}`);
     lines.push(`     打つ人: ${who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
@@ -496,10 +496,10 @@ const flagValue = (argv: string[], flag: string): string | undefined => {
 };
 
 /**
- * 前の名からの入れ替えの、CEO が素の命令で打つ短い行（local-27）。メールで送っても折り返されないように、打つ行は出力の字下げ込みで 72 字より短くする
+ * 前の名からの入れ替えの、HUMAN が素の命令で打つ短い行（local-27）。メールで送っても折り返されないように、打つ行は出力の字下げ込みで 72 字より短くする
  * （長い値は短い名に入れて足す。行の終わりのバックスラッシュでの続けは、メールで後ろに空白が付くと崩れるので使わない）。
  * 写しと起こす 1 行は運用の頁の「pagetray.box から入れ替える」の 1〜6 と同じ物で、起こす 1 行の値は setup が作る 1 行（serviceRuns）から取る。
- * 名や volume を変数で渡すので、guard の効くメンバーの道（roster infra run）では止まる。CEO の terminal だけで打つ形。
+ * 名や volume を変数で渡すので、guard の効くメンバーの道（roster infra run）では止まる。HUMAN の terminal だけで打つ形。
  */
 export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, image: string): string[] {
   const at = image.indexOf('@');

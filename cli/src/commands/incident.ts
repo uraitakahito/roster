@@ -1,7 +1,7 @@
 // roster incident …: 台帳（思わぬ出来事の記録）を書く・見直す・扱いを決める・追いかける。
 // 書く（add）のは TPM メンバー（メンバーと Auditor は roster report incident。messages.ts）。見直す・追いかけるのは TPM メンバーと Auditor。
 // 種類のある件（出来事）を「調べない」「済み」にできるのは Auditor だけ（TPM メンバーの誤りの件を、TPM メンバーが自分で決めないため）。
-// 種類の無い件（「残り」と「CEO の手」）は、TPM メンバーも決められる。
+// 種類の無い件（「残り」と「HUMAN の手」）は、TPM メンバーも決められる。
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { actor } from '../evidence.ts';
@@ -11,7 +11,7 @@ import { TPM_TITLE } from '../protocol.ts';
 import { assertKey, isAlive, readRole, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { DEFAULT_MINUTES, incidentTimeline } from './timeline.ts';
-import { sentLog } from '../renamed.ts';
+import { currentValue, formerNameUsed, sentLog } from '../renamed.ts';
 import { keyOf, roleOf } from '../self.ts';
 
 /** 台帳に roster incident add で書くのは TPM メンバーだけ（メンバーと Auditor は【incident】で書く）。 */
@@ -44,7 +44,7 @@ export function incidentAdd(ctx: Context, key: string, options: AddOptions): str
   requireAdder(ctx);
   assertKey(key);
   const incident = addIncident(ctx, { key, source: 'add', text: options.text, type: incidentType(options.type), tags: options.tags, severe: options.severe, ...(options.msg === undefined ? {} : { msg: options.msg }) });
-  return [`台帳に書いた: ${incidentLine(incident)}`, ...tagLines(ctx, incident), ...(incident.severe ? ['深刻な件: すぐ CEO に伝える（CEO の手: 監査を呼ぶか決める。呼ぶなら、Audit の居場所で /audit <番号>）'] : [])];
+  return [`台帳に書いた: ${incidentLine(incident)}`, ...tagLines(ctx, incident), ...(incident.severe ? ['深刻な件: すぐ HUMAN に伝える（HUMAN の手: 監査を呼ぶか決める。呼ぶなら、Audit の居場所で /audit <番号>）'] : [])];
 }
 
 /** `roster incident review` の旗。 */
@@ -56,7 +56,7 @@ export interface ReviewOptions {
   json?: boolean
 }
 
-/** 深刻な物・種類の順（種類の無い「残り」「CEO の手」は後ろ）。 */
+/** 深刻な物・種類の順（種類の無い「残り」「HUMAN の手」は後ろ）。 */
 const TYPE_ORDER = [...Object.keys(INCIDENT_TYPES), undefined];
 const order = (i: Incident): number => (i.severe ? 0 : 10) + TYPE_ORDER.indexOf(i.type);
 
@@ -67,9 +67,12 @@ export function incidentReview(ctx: Context, options: ReviewOptions = {}): strin
   if (blocked !== undefined) return [`台帳: ${blocked}`];
   const every = options.allProjects === true || isAuditor(ctx);
   const all = every ? readIncidents(ctx) : ownIncidents(ctx);
+  // 台帳の tag は読む時に今の値に寄せるので、打った tag の前の値（ceo-hand・pm-hand）も寄せて比べ、前の名として記録する（local-78 の review-2 の指摘 2）。
+  const tag = options.tag === undefined ? undefined : currentValue(options.tag);
+  if (options.tag !== undefined && tag !== options.tag) formerNameUsed(ctx, `--tag ${options.tag}`, `--tag ${tag}`);
   const picked = all
     .filter(i => options.all === true || i.status === 'open')
-    .filter(i => options.tag === undefined || i.tags.includes(options.tag))
+    .filter(i => tag === undefined || i.tags.includes(tag))
     .sort((a, b) => order(a) - order(b) || a.n - b.n);
   if (options.json === true) return [JSON.stringify(picked, null, 2)];
   if (picked.length === 0) return [options.all === true ? '台帳: 件は無い' : '台帳: 未決の件は無い'];
@@ -106,7 +109,7 @@ function decide(ctx: Context, numbers: string[], status: IncidentStatus, fields:
   if ((status === 'dropped' || status === 'closed') && roleOf(ctx.env) !== 'auditor') {
     const typed = incidents.filter(i => i.type !== undefined);
     if (typed.length > 0) {
-      throw new TpmError(`出来事（種類のある件）を「${STATUS_LABEL[status]}」にできるのは Auditor だけです: ${typed.map(i => `#${i.n}`).join('・')}。どれも書き替えていません。「残り」と「CEO の手」（種類の無い件）だけを名指して打ち直してください。出来事は、CEO が Audit の居場所で /audit を呼んだ時に、Auditor が決めます`);
+      throw new TpmError(`出来事（種類のある件）を「${STATUS_LABEL[status]}」にできるのは Auditor だけです: ${typed.map(i => `#${i.n}`).join('・')}。どれも書き替えていません。「残り」と「HUMAN の手」（種類の無い件）だけを名指して打ち直してください。出来事は、HUMAN が Audit の居場所で /audit を呼んだ時に、Auditor が決めます`);
     }
   }
   return incidents.map((incident) => {
@@ -163,7 +166,7 @@ export interface Follow {
   assigned: { incident: Incident, to: string }[]
   /** 済みの後の再発: tag ごとに、済みにした件と、いちばん新しい済みの後に起きた件。 */
   recurred: { tag: string, closed: number[], after: number[] }[]
-  /** 古い残り: 未決の「残り」と「CEO の手」（古い順）。 */
+  /** 古い残り: 未決の「残り」と「HUMAN の手」（古い順）。 */
   remaining: Incident[]
   /** TPM メンバーの決め: TPM メンバーが調べない・済みにした件。 */
   decided: Incident[]
@@ -226,7 +229,7 @@ export function incidentFollow(ctx: Context, options: FollowOptions = {}): strin
   return [
     ...section('振ったまま', f.assigned.map(a => `${incidentLine(a.incident, projectName(ctx))}（${age(a.incident.decidedAt ?? a.incident.at, now)}前に振った。振り先: ${recordsKept(ctx, a.incident.project) ? whereabouts(at(a.incident.project), a.to, logOf(a.incident.project)) : retiredRecords(a.incident.project)}）`)),
     ...section('済みの後の再発（tag）', f.recurred.map(r => `${r.tag}: 済み ${r.closed.length} 件（${r.closed.map(n => `#${n}`).join('・')}）の後に ${r.after.length} 件（${r.after.map(n => `#${n}`).join('・')}）`)),
-    ...section('古い残り（未決の「残り」と「CEO の手」。古い順）', f.remaining.map(i => `${incidentLine(i, projectName(ctx))}（${age(i.at, now)}）`)),
+    ...section('古い残り（未決の「残り」と「HUMAN の手」。古い順）', f.remaining.map(i => `${incidentLine(i, projectName(ctx))}（${age(i.at, now)}）`)),
     ...section(`TPM メンバーの決め（調べない・済み${options.since === undefined ? '' : `。${options.since} より後`}）`, f.decided.map(i => `${incidentLine(i, projectName(ctx))}（決めた: ${stamp(i.decidedAt ?? i.at)}）`)),
   ];
 }
@@ -254,7 +257,7 @@ export function registerIncident(program: Command, print: (lines: string[]) => v
   incident.command('assign <n...>').description('調べを振った（振り先の課題の Key を結ぶ）')
     .option('--to <Key>', '振り先の課題の Key')
     .action((n: string[], options: { to?: string }) => print(incidentAssign(createContext(), n, options)));
-  incident.command('drop <n...>').description('調べないと決めた（出来事は Auditor だけ。「残り」と「CEO の手」は TPM メンバーも）')
+  incident.command('drop <n...>').description('調べないと決めた（出来事は Auditor だけ。「残り」と「HUMAN の手」は TPM メンバーも）')
     .option('--why <訳>', '調べない訳')
     .action((n: string[], options: { why?: string }) => print(incidentDrop(createContext(), n, options)));
   incident.command('close <n...>').description('改善が済んだ（直した PR・教訓・訳のどれかを結ぶ。出来事は Auditor だけ）')
