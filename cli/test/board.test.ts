@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { BOARD, BOARDS, homeNotUp, homeUp, type Board } from '../src/board.ts';
-import { boardNotes, boardRun } from '../src/commands/setup.ts';
+import { boardGiven, boardNotes, boardRun } from '../src/commands/setup.ts';
 import { readRolesConfig, type BoardSettings } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { carryRun, LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS } from '../src/upgrade-steps.ts';
@@ -146,66 +146,102 @@ describe('設定の board の古い欄 four-keys-url（AI-114）', () => {
   });
 });
 
-describe('GitHub の mark の folder（t-c53r）', () => {
-  /** 置き場の folder（`file` なら、中に mark の file も置く）。 */
-  const folder = (file = true): string => {
-    const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-mark-'))), 'lightboard-assets');
+describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
+  /** 置き場の folder の中の .glb（`file` なら、file も置く）。 */
+  const model = (file = true, name = 'sign.glb'): string => {
+    const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-sign-'))), 'out');
     mkdirSync(dir);
-    if (file) writeFileSync(join(dir, 'github-mark.svg'), '<svg/>');
-    return dir;
+    if (file) writeFileSync(join(dir, name), 'glTF');
+    return join(dir, name);
   };
-  const note = (dir: string): string => `設定の board の github-mark-dir の folder（${dir}）か、その中の github-mark.svg が無いので、GitHub の mark を渡さない（現況の紋の看板は描かない）。folder を作って github-mark.svg を置き、画面のサーバーを作り直すと渡す`;
-  const MOUNT = '/etc/lightboard-assets';
+  const note = (file: string): string => `設定の board の sign-model-file の file（${file}）が無いので、看板のモデルを渡さない（現況の図に看板のモデルを描かない）。file を置き、画面のサーバーを作り直すと渡す`;
+  const MOUNT = '/etc/lightboard-sign';
+  const folderOf = (file: string): string => file.slice(0, file.lastIndexOf('/'));
 
-  test('folder と中の github-mark.svg が在れば、読むだけで mount し、中の file の path を渡す（image の前に）', () => {
-    const dir = folder();
-    const argv = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+  test('file が在れば、file の在る folder を読むだけで mount し、中の file の path を渡す（image の前に）', () => {
+    const file = model();
+    const argv = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
     const at = argv.indexOf('-v');
-    expect(argv.slice(at, at + 2)).toEqual(['-v', `${dir}:${MOUNT}:ro`]);
+    expect(argv.slice(at, at + 2)).toEqual(['-v', `${folderOf(file)}:${MOUNT}:ro`]);
     expect(at).toBeLessThan(argv.length - 1);
-    expect(envs(argv).LIGHTBOARD_GITHUB_MARK_FILE).toBe(`${MOUNT}/github-mark.svg`);
-    expect(boardNotes({ board: { githubMarkDir: dir } })).toEqual([]);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/sign.glb`);
+    expect(boardNotes({ board: { signModelFile: file } })).toEqual([]);
   });
 
   test('欄が無ければ、mount も -e も足さず、注も出さない', () => {
     const argv = boardRun(ctxWith({}), BOARDS.lightboard);
     expect(argv).not.toContain('-v');
-    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
+    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_SIGN_MODEL_FILE');
     expect(boardNotes({ board: {} })).toEqual([]);
   });
 
-  test('欄は在るが folder が無い・file を指す・中に github-mark.svg が無い時は、mount と -e を足さず、注を 1 行出す（無い folder の -v で container ごと起きなくしない）', () => {
-    const gone = join(folder(), 'missing');
-    const file = join(folder(), 'github-mark.svg');
-    const empty = folder(false);
-    for (const dir of [gone, file, empty]) {
-      const argv = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+  test('欄は在るが file が無い・folder を指す時は、mount と -e を足さず、注を 1 行出す（無い folder の -v で container ごと起きなくしない）', () => {
+    const gone = model(false);
+    const folder = folderOf(model());
+    for (const file of [gone, folder]) {
+      const argv = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
       expect(argv).not.toContain('-v');
-      expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
-      expect(boardNotes({ board: { githubMarkDir: dir } })).toEqual([note(dir)]);
+      expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_SIGN_MODEL_FILE');
+      expect(boardNotes({ board: { signModelFile: file } })).toEqual([note(file)]);
     }
   });
 
+  test('前の GitHub の mark の folder（github-mark-dir）は、在っても渡さず、古い欄の注を 1 行出す', () => {
+    const dir = folderOf(model(true, 'github-mark.svg'));
+    const argv = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+    expect(argv).not.toContain('-v');
+    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
+    expect(boardNotes({ board: { githubMarkDir: dir } })).toEqual(['設定の board の github-mark-dir は古い欄（lightboard 1.36.0 から渡さない。紋の看板を外し、看板の所には sign-model-file のモデルを出す）。設定から消してよい']);
+  });
+
   test('版上げの作り直しの 1 行にも mount が残る（今の container の同じ行き先の mount は 2 つにしない。local-62）', () => {
-    const dir = folder();
-    const run = boardRun(ctxWith({ githubMarkDir: dir }), BOARDS.lightboard);
+    const file = model();
+    const run = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
     const image = run.at(-1) ?? '';
-    const mounts = [{ destination: MOUNT, value: `/old/marks:${MOUNT}:ro` }];
-    const { argv } = carryRun(run, image, { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z'], imageEnv: [], mounts }, [], LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
-    expect(argv).toContain(`${dir}:${MOUNT}:ro`);
+    const mounts = [{ destination: MOUNT, value: `/old/out:${MOUNT}:ro` }];
+    const { argv } = carryRun(run, image, { name: 'lightboard', reference: 'old', version: 'v1.36.0', env: ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z'], imageEnv: [], mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+    expect(argv).toContain(`${folderOf(file)}:${MOUNT}:ro`);
     expect(argv.filter(w => w === '-v')).toHaveLength(1);
-    expect(envs(argv).LIGHTBOARD_GITHUB_MARK_FILE).toBe(`${MOUNT}/github-mark.svg`);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/sign.glb`);
     expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
   });
 
-  test('渡した後に folder を消して版を上げても、今の container の -e と mount は写らない（mount の無い path を渡さない。review-17 の指摘 1・local-62）', () => {
-    const run = boardRun(ctxWith({ githubMarkDir: join(folder(), 'missing') }), BOARDS.lightboard);
-    const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_GITHUB_MARK_FILE=${MOUNT}/github-mark.svg`];
-    const mounts = [{ destination: MOUNT, value: `/gone/marks:${MOUNT}:ro` }];
-    const { argv, unmounted } = carryRun(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.27.0', env: before, imageEnv: [], mounts }, [], LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+  test('設定の file の名を替えた後の版上げでは、-e も新しい名になる（今の container の前の名に替えない。段 7 の given）', () => {
+    const file = model(true, 'new.glb');
+    const run = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
+    const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SIGN_MODEL_FILE=${MOUNT}/old.glb`];
+    const mounts = [{ destination: MOUNT, value: `/old/out:${MOUNT}:ro` }];
+    const { argv } = carryRun(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.36.0', env: before, imageEnv: [], mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/new.glb`);
+    expect(argv.filter(w => w.startsWith('LIGHTBOARD_SIGN_MODEL_FILE='))).toHaveLength(1);
+    expect(argv).toContain(`${folderOf(file)}:${MOUNT}:ro`);
+  });
+
+  test('渡した後に file を消して版を上げても、今の container の -e と mount は写らない（mount の無い path を渡さない。review-17 の指摘 1・local-62）', () => {
+    const run = boardRun(ctxWith({ signModelFile: model(false) }), BOARDS.lightboard);
+    const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SIGN_MODEL_FILE=${MOUNT}/sign.glb`];
+    const mounts = [{ destination: MOUNT, value: `/gone/out:${MOUNT}:ro` }];
+    const { argv, unmounted } = carryRun(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.36.0', env: before, imageEnv: [], mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
     expect(unmounted).toBe(false);
     expect(argv).not.toContain('-v');
+    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_SIGN_MODEL_FILE');
+  });
+
+  test('1.35.0 までの紋の看板と床の置物の -e と mount は、版上げの 1 行に写らない（今の 8803 と同じ形）', () => {
+    const file = model();
+    const run = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
+    const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', 'LIGHTBOARD_GITHUB_MARK_FILE=/etc/lightboard-assets/github-mark.svg', 'LIGHTBOARD_MODEL_FILE=/etc/lightboard-model/suzanne-animated.glb'];
+    const mounts = [
+      { destination: '/etc/lightboard-assets', value: '/Users/me/.local/state/roster/lightboard-assets:/etc/lightboard-assets:ro' },
+      { destination: '/etc/lightboard-model', value: '/Users/me/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro' },
+    ];
+    const { argv, unmounted } = carryRun(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.35.0', env: before, imageEnv: [], mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+    expect(unmounted).toBe(false);
+    expect(argv.filter(w => w === '-v')).toHaveLength(1);
+    expect(argv).toContain(`${folderOf(file)}:${MOUNT}:ro`);
     expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
+    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_MODEL_FILE');
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/sign.glb`);
   });
 });
 
@@ -222,6 +258,7 @@ describe('設定の board の欄', () => {
     expect(read({ 'exchanges-since': '2026-11-28T08:21:46Z' })().board).toEqual({ exchangesSince: '2026-11-28T08:21:46Z' });
     expect(read({})().board).toEqual({});
     expect(read({ 'github-mark-dir': '/Users/me/.local/state/roster/lightboard-assets' })().board).toEqual({ githubMarkDir: '/Users/me/.local/state/roster/lightboard-assets' });
+    expect(read({ 'sign-model-file': '/Users/me/models/sign.glb' })().board).toEqual({ signModelFile: '/Users/me/models/sign.glb' });
   });
 
   test('暦の端と口の端は通す（閏年の 2 月 29 日・23:59:59・口 1 と 65535）', () => {
@@ -257,6 +294,14 @@ describe('設定の board の欄', () => {
     ['mark の folder が / だけ', { 'github-mark-dir': '/' }, /github-mark-dir/],
     ['mark の folder に .. の段', { 'github-mark-dir': '/Users/me/../other' }, /github-mark-dir/],
     ['mark の folder の後ろに空白', { 'github-mark-dir': '/Users/me/assets ' }, /github-mark-dir/],
+    ['モデルの file が相対', { 'sign-model-file': 'out/sign.glb' }, /sign-model-file は \/ で始まる/],
+    ['モデルの file に ~', { 'sign-model-file': '~/models/sign.glb' }, /sign-model-file/],
+    ['モデルの file に :（-v の区切り）', { 'sign-model-file': '/a:/b/sign.glb' }, /sign-model-file/],
+    ['モデルの file が .glb でない', { 'sign-model-file': '/Users/me/out/sign.gltf' }, /sign-model-file/],
+    ['モデルの file の名に =', { 'sign-model-file': '/Users/me/out/a=b.glb' }, /sign-model-file/],
+    ['モデルの file が / の直下', { 'sign-model-file': '/sign.glb' }, /sign-model-file/],
+    ['モデルの file に .. の段', { 'sign-model-file': '/Users/me/../other/sign.glb' }, /sign-model-file/],
+    ['モデルの file が字でない', { 'sign-model-file': 1 }, /sign-model-file/],
   ])('形が違えば止める（%s）', (_, value, message) => {
     expect(read(value)).toThrow(message);
   });

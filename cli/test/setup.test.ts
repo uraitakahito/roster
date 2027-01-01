@@ -48,7 +48,7 @@ const REFS: Record<string, string> = {
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.3.0',
   'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.1.3',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
-  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.35.0',
+  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.37.0',
   'local-issues.box': 'ghcr.io/uraitakahito/local-issues:v0.3.0',
 };
 
@@ -172,8 +172,8 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.35.0）。下の「版を上げる手順」の 1');
-    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.35.0');
+    expect(w.printed).toContain('    注: 版が違う（今 v0.9.0・roster は v1.37.0）。下の「版を上げる手順」の 1');
+    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.37.0');
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じ版と読む', async () => {
@@ -783,12 +783,12 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(changes(w)).toEqual([]);
     const out = masked(ctx, w.printed);
     expect(out).toContain('    注: 版が違う（今 v2.3.1・roster は v7.4.0）。下の「版を上げる手順」の 2');
-    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.35.0）。下の「版を上げる手順」の 1');
+    expect(out).toContain('    注: 版が違う（今 v0.9.0・roster は v1.37.0）。下の「版を上げる手順」の 1');
     const from = out.indexOf('版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:');
     expect(out.slice(from)).toEqual([
       '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:',
       '  image に latest の tag は無い（版の tag だけ）。下の版と digest で取る',
-      '  1. lightboard  v0.9.0 → v1.35.0',
+      '  1. lightboard  v0.9.0 → v1.37.0',
       '     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
@@ -1025,6 +1025,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   describe('今の container の mount を写す（local-62）', () => {
     /** Apple Container の inspect の bind の mount（読むだけ）。 */
+    const EXTRA = { destination: '/etc/lightboard-extra', options: ['ro'], source: '/Users/me/assets/extra', type: { virtiofs: {} } };
+    /** 1.35.0 までの床の置物のモデル（手で足した mount。1.36.0 で床の置物を外した）。 */
     const MODEL = { destination: '/etc/lightboard-model', options: ['ro'], source: '/Users/me/ai-assets/lightboard/suzanne', type: { virtiofs: {} } };
     const lightboardWith = (mounts: unknown): { w: World, ctx: Context } => {
       const made = screenWorld();
@@ -1034,11 +1036,35 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     const runLine = (out: string[]): string => out.find(l => l.startsWith('       container run -d --name lightboard ')) ?? '';
 
     test('手で足した読むだけの mount（:ro）が、版上げの 1 行に -v で写る', async () => {
-      const { w, ctx } = lightboardWith([MODEL]);
+      const { w, ctx } = lightboardWith([EXTRA]);
       await setup(ctx, { check: true }, fakes());
       const out = masked(ctx, w.printed);
       expect(out).toContain('     作り直す（-e と -v は今の container から写した）:');
-      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/me/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro <lightboard の image>');
+      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/me/assets/extra:/etc/lightboard-extra:ro <lightboard の image>');
+    });
+
+    test('1.35.0 までの床の置物のモデルの mount（/etc/lightboard-model）は、版上げの 1 行に写さない（1.36.0 から読まない）', async () => {
+      const { w, ctx } = lightboardWith([MODEL, EXTRA]);
+      await setup(ctx, { check: true }, fakes());
+      const line = runLine(masked(ctx, w.printed));
+      expect(line).toContain(' -v /Users/me/assets/extra:/etc/lightboard-extra:ro <lightboard の image>');
+      expect(line).not.toContain('/etc/lightboard-model');
+    });
+
+    test('設定の sign-model-file の file の名を替えた後も、版上げの 1 行は設定の名を渡す（段 7 の given。review-5 の提案 3）', async () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-sign-')));
+      writeFileSync(join(dir, 'new.glb'), 'glTF');
+      const made = setupWorld(PRESENT, { config: { castlist: CASTLIST, board: { 'sign-model-file': join(dir, 'new.glb') } } });
+      for (const [name, pin] of PINS) made.w.answers.set(`container inspect ${name}`, box(name, 'running', pinnedImage(made.ctx.root, pin)));
+      const before = [...LIGHTBOARD_ENV, 'LIGHTBOARD_SIGN_MODEL_FILE=/etc/lightboard-sign/old.glb'];
+      const mount = { destination: '/etc/lightboard-sign', options: ['ro'], source: '/Users/me/old-models', type: { virtiofs: {} } };
+      made.w.answers.set('container inspect lightboard', running('lightboard', 'ghcr.io/uraitakahito/lightboard:v0.9.0', before, [mount]));
+      made.w.answers.set('container image inspect ghcr.io/uraitakahito/lightboard:v0.9.0', image('0.9.0', [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080']));
+      await setup(made.ctx, { check: true }, fakes());
+      const line = runLine(masked(made.ctx, made.w.printed));
+      expect(line).toContain(`-v ${dir}:/etc/lightboard-sign:ro -e LIGHTBOARD_SIGN_MODEL_FILE=/etc/lightboard-sign/new.glb`);
+      expect(line).not.toContain('old.glb');
+      expect(line).not.toContain('/Users/me/old-models');
     });
 
     test('mount が無い時は、1 行に -v を足さず、一言も足さない', async () => {
