@@ -820,6 +820,21 @@ describe('Managing Editor を起こす命令', () => {
   });
 });
 
+describe('文言の門を外す・替える命令（AI-141 の段 5）', () => {
+  const HINT = expect.stringContaining('roster wording allow と roster wording gate on・off は、Managing Editor') as string;
+  test('課題のメンバー・TPM メンバー（役割の無い hook）は止め、Managing Editor は通す。gate show と list は誰でも通す', () => {
+    for (const command of ['roster wording allow 3 --note x', 'roster wording gate on --human "入れて"', 'roster wording gate off --note x', 'cd /w && roster wording allow 3 --human x', 'node /r/cli/src/cli.ts wording allow 3 --note x', 'ROSTER_RAW=1 roster wording gate on --note x']) {
+      for (const role of ['software-engineer', 'devops-engineer', 'staff-engineer', undefined] as const) {
+        expect(ask(command, role), `${role ?? 'tpm'}: ${command}`).toEqual({ allow: false, reason: HINT });
+      }
+    }
+    for (const command of ['roster wording allow 3 --note x', 'roster wording gate off --note x']) expect(ask(command, 'managing-editor'), command).toEqual({ allow: true });
+    for (const command of ['roster wording gate show', 'roster wording list --open', 'echo roster wording allow 3']) {
+      expect(ask(command, 'software-engineer').allow, command).toBe(true);
+    }
+  });
+});
+
 describe('Managing Editor は repo を変えない', () => {
   test.each<[string, boolean]>([
     ['gh pr diff 141', true],

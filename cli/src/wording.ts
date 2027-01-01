@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Context } from './context.ts';
 import type { GuardedPaths } from './org-adopt.ts';
 import type { RoleName } from './protocol.ts';
+import { pullKey } from './reviews.ts';
 
 /** 状態の folder の中の、文言の方針の folder（方針の file と、頼みごとの方針の抜き書きを置く）。 */
 export const WORDING_DIR = 'wording';
@@ -106,10 +107,70 @@ export interface WordingAsk {
   inherited?: number
   /** 返る前に PR の head が替わり、新しい頼みに替わった時の、新しい頼みの番号（返していない頼みの一覧に出さない）。 */
   superseded?: number
+  /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない頼み（merge の門は通す。常駐が後で一覧で見る）。 */
+  exempt?: true
+  /** 判定を待たずに通すと決めた記録（roster wording allow。その頼みの head にだけ効く）。 */
+  allowed?: WordingAllowed
 }
 
-/** 返していない頼みか（判定が無く、新しい頼みに替わってもいない）。 */
-export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined;
+/** roster wording allow の記録。 */
+export interface WordingAllowed {
+  /** 決めた者: Managing Editor か、HUMAN（役割の無い session で --human）。 */
+  by: 'managing-editor' | 'human'
+  at: string
+  /** 決めた訳（HUMAN なら、HUMAN の言葉の原文）。 */
+  note: string
+}
+
+/** 文言の門（merge の前に文言の判定を見るか）の記録（状態の folder の wording/gate.jsonc。組織では全ての班で同じ folder なので、全ての班に効く）。無ければ門を見ない。 */
+export interface WordingGate {
+  on: boolean
+  at: string
+  by: 'managing-editor' | 'human'
+  /** 替えた訳（HUMAN の言葉の原文）。 */
+  note: string
+}
+
+const GATE_FILE = `${WORDING_DIR}/gate.jsonc`;
+
+/** 文言の門の記録（無ければ undefined = 門を見ない。既定は切れている。計画の 4 の表）。 */
+export const readGate = (ctx: Pick<Context, 'state'>): WordingGate | undefined => ctx.state.read<WordingGate>(GATE_FILE);
+
+/** 文言の門を替える。 */
+export const writeGate = (ctx: Pick<Context, 'state'>, gate: WordingGate): void => ctx.state.write(GATE_FILE, gate);
+
+/** merge の門の答え。 */
+export type WordingJudge = { ok: true, ask: WordingAsk } | { ok: false, why: string };
+
+/**
+ * 文言の判定で merge を通すか（門が効いている時だけ呼ぶ。pr.ts の prepareMerge）。その PR のいちばん新しい頼みを見る:
+ * 頼みが無い・見た head が今の head と違う・判定がまだ・Not assessed・Needs changes（allow が無い）なら止める。対象外・allow・Approved・Concerns なら通す。
+ */
+export function judgeWording(asks: WordingAsk[], url: string, head: string): WordingJudge {
+  const no = (why: string): WordingJudge => ({ ok: false, why: `${why}。merge していません（文言の門が効いている。AI-141）` });
+  const key = pullKey(url);
+  const latest = key === undefined ? undefined : asks.filter(a => pullKey(a.url) === key).at(-1);
+  if (latest === undefined) return no(`この PR の文言の確かめの頼みがありません。roster ask wording --url ${url} で頼んでください`);
+  if (latest.head !== head) return no(`文言の確かめ #${latest.n} の後に commit が入った（見た ${latest.head.slice(0, 7)}・今 ${head.slice(0, 7)}）。roster ask wording --url ${url} で見直しを頼んでください（字が同じなら前の判定を引き継ぐ）`);
+  if (latest.exempt === true || latest.allowed !== undefined) return { ok: true, ask: latest };
+  switch (latest.verdict) {
+    case undefined:
+      return no(`文言の確かめ #${latest.n} の判定がまだです（判定が【wording】で届いてから打ってください）`);
+    case 'not-assessed':
+      return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS['not-assessed']}」です。もう 1 度頼んでください（roster ask wording --url ${url}）`);
+    case 'reject':
+      return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm で訳と案を上げてください`);
+    case 'approve':
+    case 'concerns':
+      return { ok: true, ask: latest };
+  }
+}
+
+/**
+ * 返していない頼みか（判定が無く、新しい頼みに替わってもおらず、対象外でもない）。allow で通した頼みも、判定が無ければ返していない頼みに残す
+ * （常駐が後で字を見直す。名乗りと --open に出る。review-9 の指摘 3）。
+ */
+export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined && a.exempt !== true;
 
 /** 判定の語（レビューと同じ 4 つ）と、字。 */
 export const WORDING_VERDICTS = {

@@ -6,6 +6,7 @@ import { createContext, type Context } from '../context.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { isHumanDirect, ROLES } from '../protocol.ts';
 import { latestReview, parsePullName, pullKey, readReviews, reviewNote, VERDICTS, type Review } from '../reviews.ts';
+import { judgeWording, readGate, readWordingAsks } from '../wording.ts';
 import { TpmError } from '../skill-sets.ts';
 import { selfOf } from '../self.ts';
 
@@ -106,6 +107,11 @@ export function prepareMerge(ctx: Context, url: string, options: { method?: Merg
   const pr = ghJson<Partial<PrView>>(ctx, ['pr', 'view', pull.url, '--json', 'state,headRefOid,isDraft'], 'PR ');
   const judged = judgeMerge(readReviews(ctx), pull.url, { state: pr.state ?? '', headRefOid: pr.headRefOid ?? '', isDraft: pr.isDraft === true });
   if (!judged.ok) throw new TpmError(judged.why);
+  // 文言の門（AI-141 の段 5）: 門が効いている時だけ、文言の判定と、判定が見た head を見る。roster ship は待つ前と merge の直前の 2 度ここを通る。
+  if (readGate(ctx)?.on === true) {
+    const wording = judgeWording(readWordingAsks(ctx), pull.url, pr.headRefOid ?? '');
+    if (!wording.ok) throw new TpmError(wording.why);
+  }
   const { review } = judged;
   return { url: pull.url, review, head: review.head ?? '', method: options.method ?? repoMethod(ctx, pull.owner, pull.repo), notMine };
 }
