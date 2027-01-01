@@ -151,20 +151,41 @@ describe('roster heavy permit --ask（頼みを名指して割り当てる）', 
   };
   const placed = (seen: NextSeen[]): unknown => seen.find(x => x.method === 'POST' && x.path === '/permits')?.body?.askId;
 
-  test('--ask の id が、その Key の判じを待つ頼みに在れば名指す', async () => {
+  test('--ask の id が、その Key の判じを待つ頼みに在れば名指す（形が合わなくても）', async () => {
     const w = world(service([ask('a-1', 't-x7k2'), ask('a-2', 't-x7k2')]));
-    const r = await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10, ask: 'a-2' }, LOAD);
+    const r = await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10, light: true, kind: ['vitest'], ask: 'a-2' }, LOAD);
     expect(r.code).toBe(0);
     expect(placed(w.seen)).toBe('a-2');
-    expect(r.lines).toContain('頼みを名指した: a-2（置けたら、この頼みは列から外れる）');
+    expect(r.lines).toContain('頼みを名指した: a-2（cargo build --release・30 分）。置けたら、この頼みは列から外れる');
     expect(r.lines[0]).toMatch(/^答え: 割り当てる:/);
   });
 
-  test('--ask が無くても、判じを待つ頼みが 1 つだけなら命令が名指す（ほかの Key の頼み・列で待つ頼みは数えない）', async () => {
+  test('--ask が無くても、判じを待つ頼みが 1 つだけで形が合えば、命令が名指す（ほかの Key の頼み・列で待つ頼みは数えない。割り当ての長さは頼み以下でよい）', async () => {
     const w = world(service([ask('a-1', 't-x7k2'), ask('b-1', 't-9abc'), ask('a-3', 't-x7k2', { keeper: false, hold: 'notHead' })]));
     const r = await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
     expect(placed(w.seen)).toBe('a-1');
-    expect(r.lines.join('\n')).toContain('頼みを名指した: a-1（t-x7k2 の判じを待つ頼みが 1 つだけなので、命令が名指した');
+    expect(r.lines.join('\n')).toContain('頼みを名指した: a-1（cargo build --release・30 分）。t-x7k2 の判じを待つ頼みが 1 つだけで、形（軽い形か・種・長さ）が合うので、命令が名指した');
+  });
+
+  test.each([
+    ['軽い形かが違う', ask('a-1', 't-x7k2', { light: true, kinds: ['vitest'] }), { what: 'build', minutes: 10 }],
+    ['種が違う', ask('a-1', 't-x7k2', { light: true, kinds: ['vitest'] }), { what: 'cargo test', minutes: 10, light: true, kind: ['cargo'] }],
+    ['割り当ての方が長い', ask('a-1', 't-x7k2', { minutes: 5 }), { what: 'build', minutes: 10 }],
+  ])('判じを待つ頼みが 1 つでも、形が合わなければ（%s）名指さずに置いて、頼みを出す', async (_, waiting, options) => {
+    const w = world(service([waiting]));
+    const r = await heavyPermit(w.ctx, 't-x7k2', options, LOAD);
+    expect(r.code).toBe(0);
+    expect(placed(w.seen)).toBeUndefined();
+    expect(r.lines.join('\n')).toMatch(/形（軽い形か・種・長さ）が置く割り当てと合わないので、名指していない（この頼みへの割り当てなら --ask a-1 で置き直す）: a-1（/);
+  });
+
+  test('--no-ask は、列を読まず、名指さずに置く', async () => {
+    const w = world(service([ask('a-1', 't-x7k2')]));
+    const r = await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10, ask: false }, LOAD);
+    expect(r.code).toBe(0);
+    expect(placed(w.seen)).toBeUndefined();
+    expect(w.seen.filter(s => s.path === '/asks')).toEqual([]);
+    expect(r.lines.join('\n')).not.toContain('頼み');
   });
 
   test('判じを待つ頼みが 2 つ以上なら、名指さずに置いて並べる', async () => {
@@ -172,7 +193,7 @@ describe('roster heavy permit --ask（頼みを名指して割り当てる）', 
     const r = await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
     expect(r.code).toBe(0);
     expect(placed(w.seen)).toBeUndefined();
-    expect(r.lines.join('\n')).toContain('t-x7k2 の判じを待つ頼みが 2 つ在るので、名指していない（名指すなら --ask <id>。列は roster heavy asks）: a-1（cargo build --release）・a-2（image の build）');
+    expect(r.lines.join('\n')).toContain('t-x7k2 の判じを待つ頼みが 2 つ在るので、名指していない（名指すなら --ask <id>。列は roster heavy asks）: a-1（cargo build --release・30 分）・a-2（image の build・30 分）');
   });
 
   test('名指した頼みが列に無ければ（長さで外れた・取り下げられた）、名指さずに置いて 1 行出す', async () => {
@@ -181,6 +202,32 @@ describe('roster heavy permit --ask（頼みを名指して割り当てる）', 
     expect(r.code).toBe(0);
     expect(placed(w.seen)).toBeUndefined();
     expect(r.lines).toContain('名指した頼み a-9 は、t-x7k2 の判じを待つ頼みに無い（長さで列から外れたか、取り下げられた）。名指さずに置く');
+  });
+
+  test('列を読んだ後、置く前に頼みが外れて 400 で断られたら、名指さずにもう 1 度置いて 1 行出す', async () => {
+    let reads = 0;
+    const base = service([]);
+    const w = world((s) => {
+      // 1 度目の読みには頼みが在り、置く呼びが断られた後の読みには無い。
+      if (s.method === 'GET' && s.path === '/asks') return { status: 200, body: { asks: (reads++ === 0) ? [ask('a-1', 't-x7k2')] : [], now: NOW } };
+      if (s.method === 'POST' && s.path === '/permits' && s.body?.askId !== undefined) return { status: 400, type: 'ValidationException', body: '頼みが待っていない' };
+      return base(s);
+    });
+    const r = await heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
+    expect(r.code).toBe(0);
+    expect(w.seen.filter(s => s.method === 'POST' && s.path === '/permits').map(s => s.body?.askId)).toEqual(['a-1', undefined]);
+    expect(r.lines).toContain('名指した頼み a-1 は、置く前に列から外れた（長さで外れたか、取り下げられた）。名指さずに置いた');
+    expect(r.lines.join('\n')).not.toContain('頼みを名指した');
+  });
+
+  test('400 で断られても、頼みがまだ列に在れば（別の訳の断り）、置き直さずに断りを返す', async () => {
+    const w = world((s) => {
+      if (s.method === 'GET' && s.path === '/asks') return { status: 200, body: { asks: [ask('a-1', 't-x7k2')], now: NOW } };
+      if (s.method === 'POST' && s.path === '/permits') return { status: 400, type: 'ValidationException', body: '長さが合わない' };
+      return undefined;
+    });
+    await expect(heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).rejects.toThrow(/resource-scheduler が断りました（400/);
+    expect(w.seen.filter(s => s.method === 'POST')).toHaveLength(1);
   });
 
   test('頼みが無ければ、今までどおり（名指さない・足す行も無い）', async () => {

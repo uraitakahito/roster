@@ -118,6 +118,9 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       expect(await keys()).toEqual([A]);
       expect((await heavyPath(s.devops, undefined)).join('\n')).toContain('道: サービスの道');
 
+      // サービスの時計が host より遅れていると（使い捨ての container で 0.3 秒余りを見た）、今しがた host で置いた A の割り当てが、サービスから見て
+      // 「まだ始まっていない」になり、次の回が割り当ての外と判じられる。遅れの分を待つ（1 秒より小さい遅れまで）。
+      await new Promise(resolve => setTimeout(resolve, 1000));
       // 3. サービスの道の回: A は割り当ての内で流れる。流れている間に、A のいつまでの直後に B の割り当てを置ける
       //    （resource-scheduler 0.3.1 から。回が流れているだけで、続けて置く割り当てを断らない）。
       const [held] = (await client.send(new api.ListPermitsCommand({}))).permits ?? [];
@@ -185,7 +188,7 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       expect((await heavyAsks(s.devops)).join('\n')).toMatch(new RegExp(`- ${askE.id} \\| ai \\| ${E} .*DevOps の判じ待ち（自動を止めている）`));
       const named = await heavyPermit(s.devops, E, { what: askE.what, minutes: 5, light: true, kind: ['vitest'], runs: '2' }, () => 3);
       expect(named.code, named.lines.join('\n')).toBe(0);
-      expect(named.lines.join('\n')).toContain(`頼みを名指した: ${askE.id}（${E} の判じを待つ頼みが 1 つだけなので`);
+      expect(named.lines.join('\n')).toContain(`頼みを名指した: ${askE.id}（${askE.what}・5 分・軽い・vitest）。${E} の判じを待つ頼みが 1 つだけで、形（軽い形か・種・長さ）が合うので`);
       expect(await heavyAsks(s.devops)).toEqual(['待っている頼み: 無し']);
       // 置いた後の聞き直しは「置いた」（受け取りの印）。取り下げは、もう待っていないので効かない。
       expect((await queue.ask(askE)).outcome).toBe('placed');

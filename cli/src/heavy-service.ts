@@ -41,6 +41,15 @@ const BY = 'roster';
 /** サービスが長さ（SERVICE_WAIT_MS）の内に応えなかった（答えの届かなかった呼びが、サービスの側で通ったかは分からない）。 */
 export class ServiceSilent extends TpmError {}
 
+/** サービスが呼びを断った（ManualMode・LinesMismatch のほかの 4xx・5xx）。code は HTTP の status。 */
+export class ServiceRefused extends TpmError {
+  readonly code: number;
+  constructor(message: string, code: number) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /** サービスの裏で回を始める時に、呼び手へ渡す口。 */
 export interface ServiceWay {
   /** サービスの URL。 */
@@ -102,7 +111,7 @@ export async function call<O>(url: string, deps: ServiceDeps, what: string, send
     if (!down) {
       if (sent.type === 'ManualMode') throw new TpmError(`${what}をしていません: resource-scheduler が「手の道の間」と答えましたが、host の道の印はサービスの道のままです（切り替えの途中か、印とサービスが食い違っている）。DevOps Engineer メンバーに知らせてください（roster ask devops）`);
       if (sent.type === 'LinesMismatch') throw new TpmError(`${what}をしていません: この roster の線の値の組が、resource-scheduler の覚えた組と違います（roster の版が替わった）。DevOps Engineer メンバーに知らせてください（roster ask devops。覚えた組を替えるのは DevOps）`);
-      throw new TpmError(`${what}をしていません: resource-scheduler が断りました（${sent.code} ${sent.message}）`);
+      throw new ServiceRefused(`${what}をしていません: resource-scheduler が断りました（${sent.code} ${sent.message}）`, sent.code);
     }
     if (deps.clock() - began + SERVICE_RETRY_MS > SERVICE_WAIT_MS) {
       throw new ServiceSilent(`${what}をしていません: resource-scheduler（${url}）が ${SERVICE_WAIT_MS / 1000} 秒応えません。DevOps Engineer メンバーが手の道へ切り替えるのを待ってください（まだ知らせていなければ roster ask devops --urgent で知らせる）。答えの届かなかった呼びが、サービスの側で通ったかは分かりません（応えるようになったら roster heavy list で確かめる）`);

@@ -418,7 +418,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
     .option('--ask <id>', 'サービスの道の間: 判じを待つ頼み（roster heavy asks の id）を名指して割り当てる（置けたら、頼みは列から外れる。書かなくても、その Key の判じを待つ頼みが 1 つだけなら命令が名指す）')
-    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string }) => {
+    .option('--no-ask', 'サービスの道の間: 頼みを名指さずに置く（列の頼みと別の中身の割り当てを、同じ Key に置く時。頼みは列に残る）')
+    .action(async (key: string, options: { what: string, minutes: string, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }) => {
       const r = await heavyPermit(createContext(), key, { ...options, minutes: Number(options.minutes) });
       print(r.lines);
       process.exitCode = r.code;
