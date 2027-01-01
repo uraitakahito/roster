@@ -200,7 +200,7 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     const { w, ctx } = setupWorld({ ...PRESENT, containers: { ...PRESENT.containers, 'castlist.box': 'stopped', 'lightboard': 'stopped' } });
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
-    expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめは通った。止まっている・無い物は、roster setup が起こした後に確かめる');
     expect(w.printed.slice(0, 3)).toEqual([
       `起動する物がある。この folder（${ctx.project}）で次の 1 行を写して実行する。一覧を見せて [y/N] を 1 度聞き、y で順に起動する（下の物を 1 つずつ実行しなくてよい）:`,
       `    ${join(ctx.root, 'cli', 'bin', 'roster')} setup`,
@@ -608,7 +608,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
         '    確かめていない: message-records の /healthz（message-records が止まっている。roster setup が起こした後に確かめる）',
         '    通った: local-issues の /healthz（http://127.0.0.1:8811/healthz・状態 200）',
         '    確かめていない: lightboard の入口（message-records が止まっている。roster setup が起こした後に確かめる）',
-        '動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる',
+        '動いている物の確かめは通った。止まっている・無い物は、roster setup が起こした後に確かめる',
       ],
       status: 10,
     });
@@ -645,7 +645,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
     expect(r.status).toBe(10);
     expect(r.lines[0]).toBe('10. 確かめ（動いている物だけ。止まっている・無い物は、roster setup が起こした後に確かめる）:');
     expect(r.lines).toContain('    確かめていない: lightboard の入口（DNS の domain box が無い。roster setup が起こした後に確かめる）');
-    expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめは通った。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
 });
 
@@ -1448,7 +1448,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    通った: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 200）');
     expect(r.lines).toContain('    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）');
-    expect(r.lines.at(-1)).toBe('動いている物の確かめは通りました。止まっている・無い物は、roster setup が起こした後に確かめる');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめは通った。止まっている・無い物は、roster setup が起こした後に確かめる');
   });
 
   test('--check で起こす物がある時は、無い物のある環境も段 10 に 1 行出す（review-1 の指摘 4）', async () => {

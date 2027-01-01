@@ -1316,7 +1316,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
       const v = await verify(ctx, deps, url, legacy, declared, raised, waiting);
       return {
-        lines: [...v.lines, !v.ok ? '動いている物の確かめが通らない（上の「通らない」）。何も実行していない' : v.checked === 0 ? `動いている物が無い。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false), ...fourKeysNote(ctx)],
+        lines: [...v.lines, !v.ok ? '動いている物の確かめが通らない（上の「通らない」）。何も実行していない' : v.checked === 0 ? `動いている物が無い。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通った' : `動いている物の確かめは通った。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false), ...fourKeysNote(ctx)],
         status: 10,
       };
     }
