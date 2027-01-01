@@ -12,7 +12,7 @@ import { askWording, reportWording, wordingAllow, wordingList } from '../src/com
 import type { Context } from '../src/context.ts';
 import { sentLog } from '../src/renamed.ts';
 import { readWordingAsks } from '../src/wording.ts';
-import { addedLines, addedPrint, pickFiles, splitDiff, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
+import { addedLines, addedPrint, pickFiles, splitDiff, wholePatch, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const PR = 'https://github.com/uraitakahito/roster/pull/12';
@@ -359,7 +359,7 @@ describe('compare の JSON が字を返さない file を diff の形で取り�
   const ng = { status: 1, stdout: '', stderr: 'HTTP 406: diff exceeded the maximum number of lines' };
   const diffCalls = (w: World): number => w.calls.filter(c => c.cmd === 'gh' && c.args.includes('Accept: application/vnd.github.diff')).length;
 
-  test('splitDiff: file ごとに最初の @@ からの patch に分け、消した file・binary は入れず、引用した名と空白の名のタブを解き、hunk の中の +++ は足した行に残す', () => {
+  test('splitDiff: file ごとに最初の @@ からの patch に分け、消した file・binary は入れず、引用した名を解き、空白を含む名の後ろのタブを落とし、hunk の中の +++ は足した行に残す', () => {
     const text = [
       diffOf('新しい段落'),
       'diff --git a/docs/gone.md b/docs/gone.md',
@@ -409,6 +409,17 @@ describe('compare の JSON が字を返さない file を diff の形で取り�
     expect(text).not.toContain('# 見ない file');
     expect(ask!.lines).toBe(2);
     expect(diffCalls(w)).toBe(1);
+  });
+
+  test('途中で切れた patch（行の数が hunk の見出しと合わない）は埋めず、見ない file に残す（review-2 の提案 1）', async () => {
+    expect(wholePatch('@@ -1,2 +1,2 @@\n 前の段落\n-古い段落\n+新しい段落')).toBe(true);
+    expect(wholePatch('@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file')).toBe(true);
+    expect(wholePatch('@@ -1,3 +1,3 @@\n 前の段落\n-古い段落')).toBe(false);
+    const w = await setup();
+    answerPr(w, HEAD1, [BIG]);
+    w.answers.set(diffKey('main', HEAD1), ok(diffOf('新しい段落').replace('@@ -1,2 +1,2 @@', '@@ -1,2 +1,5 @@')));
+    await askWording(w.se, { url: PR });
+    expect(readFileSync(readWordingAsks(w.se)[0]!.diff, 'utf8')).toContain('# 見ない file: docs/big.md');
   });
 
   test('patch の無い file が無い PR では diff の形を取らない', async () => {

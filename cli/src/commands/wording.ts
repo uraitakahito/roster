@@ -59,7 +59,7 @@ function compare(ctx: Context, pull: { owner: string, repo: string }, from: stri
 /**
  * compare の JSON が差分の字（patch）を返さない file が在る時だけ、同じ範囲（from...to）の compare を diff の形（`Accept: application/vnd.github.diff`）で 1 度取り、その file の patch を埋める（local-112）。
  * diff の形は gh pr diff と同じ字で、from と to を名指せるので、読んだ head と字がずれず、見直し（前の head...head）でも同じ範囲の字が取れる。
- * diff の形も落ちた（GitHub の上限を越えた）時は埋めずに返す（その file は見ない file に残り、Managing Editor が Not assessed を返す）。refetched は、取り直しを試みたか（見ない file の訳の字を替える）。
+ * diff の形の取得も失敗した（GitHub の上限を越えた）時と、途中で切れた patch は埋めずに返す（その file は見ない file に残り、Managing Editor が Not assessed を返す）。refetched は、取り直しを試みたか（見ない file の訳の字を替える）。
  */
 function refetch(ctx: Context, pull: { owner: string, repo: string }, from: string, to: string, files: CompareFile[]): { files: CompareFile[], refetched: boolean } {
   if (!files.some(lacksPatch)) return { files, refetched: false };

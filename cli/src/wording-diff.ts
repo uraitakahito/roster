@@ -35,7 +35,7 @@ const removedLines = (patch: string): string[] => patch.split('\n').filter(l => 
 /** 見ない file 1 つ。unseen は、字が在りうるのに見られない（GitHub が差分の字を返さない）物（対象外にしない。review-9 の指摘 1）。 */
 export interface SkippedFile { filename: string, why: string, unseen: boolean }
 
-/** compare が差分の字（patch）を返さず、字が在りうる file（消した file と、型で外す file は除く）。diff の形で取り直す的（local-112）。 */
+/** compare が差分の字（patch）を返さず、字が在りうる file（消した file と、型で外す file は除く）。diff の形で取り直す対象（local-112）。 */
 export const lacksPatch = (f: CompareFile): boolean => f.status !== 'removed' && !SKIP_PATH.test(f.filename) && (f.patch === undefined || f.patch === '');
 
 /** git の引用した path（`"b/\343\201\202.md"`）を解く。引用していなければそのまま。 */
@@ -65,7 +65,7 @@ function unquotePath(raw: string): string {
 
 /**
  * git の diff の形（compare の `Accept: application/vnd.github.diff`。gh pr diff と同じ字）を、file の名ごとの patch（最初の `@@` から file の終わりまで。compare の patch と同じ形）に分ける（local-112）。
- * 名は `+++ b/<path>` の行で読む（git が引用した名を解き、空白を含む名の後ろに git が付けるタブを落とす）。hunk の切り方は JSON の patch と違うことがあるが、足した行・消した行は同じなので、指紋（addedPrint）は替わらない。消した file（`+++ /dev/null`）と hunk の無い file（binary・名の替えだけ）は入れない。
+ * 名は `+++ b/<path>` の行で読む（空白を含む名の後ろに git が付けるタブを落とし、git が引用した名を解く）。hunk の切り方は JSON の patch と違うことがあるが、足した行・消した行は同じなので、指紋（addedPrint）は替わらない。消した file（`+++ /dev/null`）と hunk の無い file（binary・名の替えだけ）は入れない。
  * `+++` の行は最初の `@@` より前（見出し）だけで読む（hunk の中の `+++` で始まる字の行は、足した行）。
  */
 export function splitDiff(text: string): Map<string, string> {
@@ -100,12 +100,40 @@ export function splitDiff(text: string): Map<string, string> {
   return out;
 }
 
-/** compare が patch を返さなかった file に、diff の形の patch を埋める（取れた file の名も返す）。 */
+/** hunk の見出し（`@@ -a,b +c,d @@`）の行の数と、続く行の数が合う patch か（途中で切れた答えを「見た」にしない。review-2 の提案 1）。 */
+export function wholePatch(patch: string): boolean {
+  let old = 0;
+  let neu = 0;
+  let seen = false;
+  const done = (): boolean => old === 0 && neu === 0;
+  for (const line of patch.split('\n')) {
+    const head = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+    if (head !== null) {
+      if (!done()) return false;
+      old = Number(head[1] ?? '1');
+      neu = Number(head[2] ?? '1');
+      seen = true;
+      continue;
+    }
+    if (line.startsWith('\\')) continue;
+    if (line.startsWith('+')) neu -= 1;
+    else if (line.startsWith('-')) old -= 1;
+    else if (line.startsWith(' ')) {
+      old -= 1;
+      neu -= 1;
+    }
+    else if (line !== '') return false;
+    if (old < 0 || neu < 0) return false;
+  }
+  return seen && done();
+}
+
+/** compare が patch を返さなかった file に、diff の形の patch を埋める（取れた file の名も返す）。行の数が hunk の見出しと合わない（途中で切れた）patch は埋めない。 */
 export function fillPatches(files: CompareFile[], patches: Map<string, string>): { files: CompareFile[], filled: string[] } {
   const filled: string[] = [];
   const out = files.map((f) => {
     const patch = lacksPatch(f) ? patches.get(f.filename) : undefined;
-    if (patch === undefined || patch === '') return f;
+    if (patch === undefined || patch === '' || !wholePatch(patch)) return f;
     filled.push(f.filename);
     return { ...f, patch };
   });
