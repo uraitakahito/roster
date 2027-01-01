@@ -25,7 +25,7 @@ function fakeRoot(skill: boolean): string {
   return root;
 }
 
-/** HUMAN が Managing Editor を起こし、Managing Editor が名乗った世界。tpm が false なら、TPM メンバーは起きていない。 */
+/** HUMAN が Managing Editor を起こし、Managing Editor が名乗った世界。引数が false なら、TPM メンバーは起きていない。 */
 async function withEditor(tpm = true): Promise<World & { root: string, human: Context, editor: Context, se: Context }> {
   const w = world();
   if (tpm) await hello(w.tpm, TPM);
