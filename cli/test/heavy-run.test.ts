@@ -894,11 +894,12 @@ describe('軽い割り当ての内の回（local-5）', () => {
     expect(starts(base)[0]).toMatchObject({ light: true, target: join(worktree, 'target'), slot: MINE, mode: 'permit' });
   });
 
-  test('軽い割り当てで受けない形（build・release・並べの数の無い vitest）は 76 で断り、重い割り当ての頼み方を出す', async () => {
+  test('軽い割り当てで受けない形（clippy・release の build・並べの数の無い vitest）は 76 で断り、重い割り当ての頼み方を出す', async () => {
     const { ctx, worktree } = setup();
     await pair(ctx, ['cargo', 'vitest']);
     const f = lightFake(worktree);
-    expect(await heavyRun(ctx, ['cargo', 'build'], f.deps)).toBe(RUN_SPENT);
+    expect(await heavyRun(ctx, ['cargo', 'clippy'], f.deps)).toBe(RUN_SPENT);
+    expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(RUN_SPENT);
     expect(await heavyRun(ctx, ['cargo', 'test', '--release'], f.deps)).toBe(RUN_SPENT);
     expect(await heavyRun(ctx, ['npx', 'vitest', 'run'], f.deps)).toBe(RUN_SPENT);
     expect(f.lines.join('\n')).toContain('軽い割り当てで、この形は流せません');

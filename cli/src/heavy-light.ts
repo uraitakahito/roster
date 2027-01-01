@@ -1,6 +1,6 @@
 // 軽い割り当て（local-5。HUMAN の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線 (1)）の内で流す回の形の判じ。
 // 重ねる 2 つの枠が、それぞれ決めた並べの数と長さの内で流れ、同じ worktree・同じ cargo の出力先を使わないように、流してよい形を狭める:
-// cargo は test と nextest run の debug だけ（出力先を決められる形だけ）、vitest と playwright は直に起こす形で並べの数を書いた物だけ
+// cargo は test・nextest run・check・build の debug だけ（出力先を決められる形だけ。check・build は local-91 の B-1）、vitest と playwright は直に起こす形で並べの数を書いた物だけ
 // （package の script を通す形は、引数が試験の道具に届くかを読めない。Director の答え B）。
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -112,6 +112,25 @@ function directBin(words: string[], bins: Set<string>): string[] | undefined {
 /** cargo の、軽い割り当てで受けない旗（出力先・manifest・設定を替えうる物。review-4 の 1・review-5 の提案 1）。 */
 const CARGO_REFUSED_FLAGS = ['--config', '--manifest-path', '-C', '-Z'];
 
+/** cargo の組み込みの略名のうち、軽い割り当てで受ける物（test・check・build）。 */
+const ALIAS_NAMES: ReadonlySet<string> = new Set(['t', 'c', 'b']);
+
+/** cargo の設定の字が、略名 name を [alias] に書いているか（`[alias]` の下の `name =` か、`alias.name =`）。 */
+function aliasesName(text: string, name: string): boolean {
+  let inAlias = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const table = /^\[([^\]]+)\]/.exec(line);
+    if (table !== null) {
+      inAlias = (table[1] ?? '').trim() === 'alias';
+      continue;
+    }
+    const key = /^([\w.-]+|"[^"]*")\s*=/.exec(line)?.[1]?.replaceAll('"', '');
+    if (key === (inAlias ? name : `alias.${name}`)) return true;
+  }
+  return false;
+}
+
 /** 打った folder から上の、cargo の設定の file（出力先を書きうる）。 */
 function cargoConfigs(cwd: string, fs: LightFs): string[] {
   const files: string[] = [];
@@ -148,7 +167,7 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
   if (changing.length > 0) return { problem: `軽い割り当てでは、前置きで env か process の組を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
   const cmd = words.slice(at);
   if (kind === 'cargo') {
-    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い割り当ての cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い割り当てで）' };
+    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い割り当ての cargo は、cargo を直に起こす cargo test・cargo nextest run・cargo check・cargo build（debug）だけです（wasm-pack・trunk・maturin などの包みは重い割り当てで）' };
     // `--` の後ろは試験の binary の引数なので見ない。
     const all = cmd.slice(1);
     const dashes = all.indexOf('--');
@@ -160,12 +179,21 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
     if (jobs.some(j => j === undefined || !/^[1-9]\d*$/.test(j) || Number(j) > LIGHT_CARGO_JOBS)) return { problem: `軽い割り当ての cargo の並べの数（-j・--jobs）は 1〜${LIGHT_CARGO_JOBS} の整数にしてください（今 ${jobs.join('・')}。書かなければ CARGO_BUILD_JOBS=${LIGHT_CARGO_JOBS}）` };
     const plain = rest.filter(w => !w.startsWith('-'));
     const sub = plain[0];
-    const test = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run');
-    if (!test) return { problem: `軽い割り当ての cargo は cargo test と cargo nextest run だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。build・clippy などは重い割り当てで）` };
-    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い割り当ての cargo は debug の試験だけです（--release・-r は重い割り当てで）' };
+    // 試験（test・nextest run）と、check・debug の build（local-91 の B-1。共通の DevOps の D1・D2: test と同じ重さの組で、形の縛りと線も同じ）。
+    const shaped = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run') || sub === 'check' || sub === 'c' || sub === 'build' || sub === 'b';
+    if (!shaped) return { problem: `軽い割り当ての cargo は cargo test・cargo nextest run・cargo check・cargo build（debug）だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。clippy などは重い割り当てで）` };
+    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い割り当ての cargo は debug だけです（--release・-r は重い割り当てで）' };
     const profiles = flagValues(rest, ['--profile']);
-    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い割り当ての cargo は debug の試験だけです（--profile ${profiles.join('・')} は重い割り当てで）` };
+    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い割り当ての cargo は debug だけです（--profile ${profiles.join('・')} は重い割り当てで）` };
     if (env.CARGO_BUILD_TARGET_DIR !== undefined && env.CARGO_BUILD_TARGET_DIR !== '') return { problem: '軽い割り当ての cargo では CARGO_BUILD_TARGET_DIR を受けません（出力先を照らすため。--target-dir か CARGO_TARGET_DIR で書く）' };
+    // 略名（t・c・b）は cargo の設定の [alias] と CARGO_ALIAS_<名> の環境変数で中身を替えうる（c = "build --release" など）。
+    // どちらかが略名を書いていれば、略名を断る（review-3 の 3・review-5）。
+    if (ALIAS_NAMES.has(sub ?? '')) {
+      const envName = `CARGO_ALIAS_${(sub ?? '').toUpperCase()}`;
+      if (env[envName] !== undefined) return { problem: `${envName} が略名 ${sub ?? ''} の中身を替えうるので、軽い割り当てでは略名を受けません（test・check・build の全ての名で書いてください）` };
+      const aliased = cargoConfigs(cwd, fs).filter(f => aliasesName(fs.read(f) ?? '', sub ?? ''));
+      if (aliased.length > 0) return { problem: `cargo の設定（${aliased.join('・')}）が略名 ${sub ?? ''} を [alias] に書いているので、軽い割り当てでは略名を受けません（test・check・build の全ての名で書いてください）` };
+    }
     const configs = cargoConfigs(cwd, fs).filter(f => /target-dir/.test(fs.read(f) ?? ''));
     if (configs.length > 0) return { problem: `cargo の設定（${configs.join('・')}）が出力先（target-dir）を書いているので、軽い割り当てでは出力先を照らせません。重い割り当てで頼んでください` };
     const dirs = flagValues(rest, ['--target-dir']);
