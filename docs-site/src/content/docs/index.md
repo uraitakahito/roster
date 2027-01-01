@@ -17,11 +17,11 @@ HUMAN が `roster start` で、組織の Director（Director of Engineering）�
 
 ## どこで動くか
 
-メンバーと `roster` の命令は手元の環境で動きます。メッセージ・セッションの台帳・ページ・画面は、同じ環境の container が受け持ちます。
+メンバーと `roster` の命令は手元の環境で動きます。メッセージ・セッションの台帳・ページ・画面・ローカルの課題は、同じ環境の container が受け持ちます。
 
 <figure data-archify="places"></figure>
 
-図: 手元の環境では、メンバー（Claude Code）が `roster` の命令を打ち（hook も同じ命令を呼ぶ）、命令が台帳と記録を state の folder に書く。命令は、container の NATS にメッセージを送り、castlist にセッションを登録し、artifact-shelf にページを置き、message-records に送った記録を写す。届いたメッセージは、hook が NATS から取ってメンバーに渡す。画面の lightboard も container で動き、castlist・artifact-shelf・message-records を読む。GitHub の PR の CI が終わるのを `roster watch` が待ち、結果をメンバーに知らせる。
+図: 手元の環境では、メンバー（Claude Code）が `roster` の命令を打ち（hook も同じ命令を呼ぶ）、命令が台帳と記録を state の folder に書く。命令は、container の NATS にメッセージを送り、castlist にセッションを登録し、artifact-shelf にページを置き、message-records に送った記録を写す。ローカルの課題は container の local-issues（`127.0.0.1:8811`）が持ち、命令が課題を作り・読み書きし（`roster key`・`roster task`）、外へ出す字を番号と題に照らす（[外へ出す字の守り](/local-issues/#外へ出す字の守り)）。届いたメッセージは、hook が NATS から取ってメンバーに渡す。画面の lightboard も container で動き、castlist・artifact-shelf・message-records を読む。GitHub の PR の CI が終わるのを `roster watch` が待ち、結果をメンバーに知らせる。
 
 ## 読む順
 
