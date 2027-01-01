@@ -336,7 +336,7 @@ describe('roster setup: 新しい環境', () => {
     const records = infraLines(ctx);
     expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard', 'local-issues', 'local-issues']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
-    expect(r.lines.at(-2)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
+    expect(r.lines.at(-2)).toBe('準備ができた。roster start で起動できる（組織があれば Director、無ければ TPM メンバー）');
     // 作った時は、一覧が空である事と、HUMAN の roster task allow-owners を言う。
     expect(r.lines.at(-1)).toMatch(/^local-issues を作りました。出してよい owner の一覧は空です.*roster task allow-owners <owner>/);
   });
@@ -802,7 +802,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
       '       container run -d --name lightboard -p 127.0.0.1:8803:8080 -m 200M -c 1 -e LIGHTBOARD_CASTLIST_URL=http://castlist.box:8080 -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://artifact-shelf.box:8080 -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://message-records.box:8080 -e LIGHTBOARD_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820 -e LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821 -e LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822 -e LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823 -e LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL=http://127.0.0.1:8824 -e LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL=http://127.0.0.1:8825 -e LIGHTBOARD_GLOSSARY_VIEW_LINK_URL=http://127.0.0.1:8826 -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z <lightboard の image>',
       '     確かめる:',
       '       roster setup --check',
-      '     確認が通らない時の戻し方: 前のバージョン（ghcr.io/uraitakahito/lightboard:v0.9.0）の image で、同じ 1 行の命令で起動し直す',
+      '     確認が通らない時の戻し方: 前のバージョン（ghcr.io/uraitakahito/lightboard:v0.9.0）の image を使い、同じ 1 行の命令で起動し直す',
       '  2. castlist  v2.3.1 → v7.4.0',
       '     実行する人: DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「セッションの台帳（castlist）」の「castlist のバージョンを上げる」',
@@ -1417,7 +1417,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(changes(w)).toEqual(['container start heptascope']);
     expect(infraLines(ctx)).toEqual([expect.objectContaining({ env: 'heptascope', via: 'setup', command: ['container', 'start', 'heptascope'], status: 0 })]);
     expect(startedOf({ at: '2026-12-09T00:00:00.000Z', env: 'heptascope', command: ['container', 'start', 'heptascope'], status: 0 })).toBeUndefined();
-    expect(r.lines.at(-1)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
+    expect(r.lines.at(-1)).toBe('準備ができた。roster start で起動できる（組織があれば Director、無ければ TPM メンバー）');
   });
 
   test('authzdesk は宣言の順（Postgres → OpenFGA → authzdesk）に、止まっている物だけを起こす', async () => {
@@ -1977,7 +1977,7 @@ describe('roster setup: 段 9 のバージョンを上げる 1 行（t-vrwz）',
       `       container run -d --name four-keys-view -p 127.0.0.1:8821:8821 -m 200M -c 1 -e FOUR_KEYS_VIEW_FOUR_KEYS_URL=http://four-keys.box:8080 -e FOUR_KEYS_VIEW_CASTLIST_URL=http://castlist.box:8080 ${image}`,
       '     確かめる:',
       '       roster setup --check',
-      '     確認が通らない時の戻し方: 前のバージョン（ghcr.io/uraitakahito/four-keys-view:v0.1.0）の image で、同じ 1 行の命令で起動し直す',
+      '     確認が通らない時の戻し方: 前のバージョン（ghcr.io/uraitakahito/four-keys-view:v0.1.0）の image を使い、同じ 1 行の命令で起動し直す',
     ]);
   });
 
@@ -2118,7 +2118,7 @@ describe('roster setup: 段 9 のバージョンを上げる 1 行（t-vrwz）',
       expect(out).toContain('  1. heptascope  v0.40.0 → v0.41.0');
       expect(out).toContain('     実行する人: DevOps Engineer メンバー（container の行の頭に roster infra run heptascope -- を付けて打つ。TPM メンバーに頼む）');
       expect(out).toContain('     手順: https://uraitakahito.github.io/roster/operations/ の「使用量を見る画面（heptascope）」の「バージョンを上げる」');
-      expect(out).toContain('     先に読む: castlist が、上げる先の heptascope に要るバージョンより古くないか（heptascope の CHANGELOG と同じ頁の「バージョンを上げる」。古ければ castlist を先に上げる）');
+      expect(out).toContain('     先に確かめる: castlist が、上げる先の heptascope に要るバージョンより古くないか（heptascope の CHANGELOG と同じ頁の「バージョンを上げる」。古ければ castlist を先に上げる）');
       expect(out).toContain(`       container run -d --name heptascope -p 127.0.0.1:8821:8821 -m 200M -c 1 -e HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals ghcr.io/uraitakahito/heptascope:v0.41.0@${D_NEW}`);
       expect(out.join('\n')).toContain('この repo の .heptascope-version を前のバージョンに戻す PR を先に入れてから');
     });
@@ -2155,7 +2155,7 @@ describe('roster setup: 段 9 のバージョンを上げる 1 行（t-vrwz）',
       expect(out).toContain('  1. glossary-view  v0.1.0 → v0.2.0');
       expect(out).toContain('     実行する人: DevOps Engineer メンバー（container の行の頭に roster infra run glossary-view -- を付けて打つ。TPM メンバーに頼む）');
       expect(out).toContain('     手順: https://uraitakahito.github.io/roster/operations/ の「用語集の画面（glossary-view）」の「バージョンを上げる」');
-      expect(out).toContain('     先に読む: glossary-server が、上げる先の glossary-view に要るバージョンより古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）');
+      expect(out).toContain('     先に確かめる: glossary-server が、上げる先の glossary-view に要るバージョンより古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）');
       expect(out).toContain(`       container run -d --name glossary-view -p 127.0.0.1:8821:8821 -m 200M -c 1 -e GLOSSARY_VIEW_UPSTREAM_URL=http://glossary-server.box:8080 ghcr.io/uraitakahito/glossary-view:v0.2.0@${D_NEW}`);
       expect(out.join('\n')).toContain('この repo の .glossary-view-version を前のバージョンに戻す PR を先に入れてから');
     });

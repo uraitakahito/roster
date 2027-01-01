@@ -124,7 +124,7 @@ const devops = (env: string): string => `DevOps Engineer メンバー（containe
 const HUMAN_BEFORE_ROSTER = 'HUMAN（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）';
 /** 「バージョンを上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
 export const NO_LATEST = 'image に latest の tag は無い（バージョンの tag だけ）。下に書いたバージョンと digest で取る。';
-const rerun = (current: string): string => `前のバージョン（${current}）の image で、同じ 1 行の命令で起動し直す`;
+const rerun = (current: string): string => `前のバージョン（${current}）の image を使い、同じ 1 行の命令で起動し直す`;
 // 置き場の写し（ページ・メッセージの本文が全て入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
 // （castlist の hand.backup と同じ形。各 repo の run.md の「DB の写しを取る」も同じ。t-9z75）。
 const ownBackup = (name: string, url: string): string[] => [
@@ -462,7 +462,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     lines.push(`  ${i + 1}. ${t.pinned ?? t.declared.label}  ${shownFrom(root, t)} → ${targetVersion(root, t)}`);
     lines.push(`     実行する人: ${who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
-    if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に読む: ${hand.first}`);
+    if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に確かめる: ${hand.first}`);
     if (moved !== undefined) {
       lines.push(`     ${moved.why}`);
       // 前の名からの入れ替えも、バージョンの file のバージョンで起こすので、越える戻せない移行を言う（local-27 の review-1 の指摘 2）。

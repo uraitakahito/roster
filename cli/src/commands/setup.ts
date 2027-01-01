@@ -905,7 +905,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const rows: Row[] = declarationRow(ctx);
   const version = exec(ctx, ['--version']);
   if (version.status !== 0) {
-    rows.push({ title: '0. Apple Container', state: '無い', actions: [], notes: [], blocked: 'container の命令がありません。Apple Container を入れてから（https://github.com/apple/container/releases の installer。管理者のパスワードを聞かれる）、もう 1 度 roster setup を実行する' });
+    rows.push({ title: '0. Apple Container', state: '無い', actions: [], notes: [], blocked: 'container の命令がない。Apple Container を入れてから（https://github.com/apple/container/releases の installer。管理者のパスワードを聞かれる）、もう 1 度 roster setup を実行する' });
     return { rows, deferred: false };
   }
   rows.push({ title: '0. Apple Container', state: `在る（${version.stdout.trim()}）`, actions: [], notes: [] });
@@ -1399,7 +1399,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで実行した。「止まる」を直してから、もう 1 度 roster setup を実行する'], status: 1 };
     if (!deferred) {
       const v = await verify(ctx, deps, url, legacy, declared, raised);
-      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通らない。上の「通らない」を見る', ...absentNote(rows), ...ownersNote(rows), ...cloneNote(ctx, rows, true)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '準備ができた。roster start で起動できる（組織があれば Director、無ければ TPM メンバー）' : '確かめが通らない。上の「通らない」を見る', ...absentNote(rows), ...ownersNote(rows), ...cloneNote(ctx, rows, true)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜9 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
   }
