@@ -38,6 +38,7 @@ roster hello
 【ask-wording】が届いたら、**ほかの仕事（HUMAN との話も）より先に**、次の 1〜3 をしてから元の仕事に戻る（起こすのは 1 手で、HUMAN の話を長く止めない）。
 
 1. 依頼の本文の「差分:」の file の、頭の `#` の行と `===` の見出しだけを読む（どの file の字か）。差分の全ては読まない（読むのはサブエージェント）。
+   - compare が字を返さない file は、命令が同じ範囲の差分を diff の形（`gh pr diff` と同じ字）で取り直して載せる（local-112）。取り直せなかった file だけが、頭の `# 見ない file: <file>（GitHub が差分の字を返さない（compare の JSON も diff の形も…）` の行に出る。自分で `gh pr diff` を打って取り直さない。
    - 頭に `# 見ない file: <file>（GitHub が差分の字を返さない…）` の行が在り、その file が文書など字の file なら、サブエージェントはその字を見られない。判定は `not-assessed` にして、一言に「<file> は差分の字が無いので見ていない」と書く（Approved にしない）。lock・画像・バージョンの字だけの file は、見なくてよい。
    - 頭に `# GitHub の compare が返す file の上限…に達した` の行が在れば、同じく `not-assessed` にする。
 2. 方針の file から、その差分に関わる項を写した **抜き書きの file** を、方針の file と同じ folder の `excerpts/<依頼の番号>.md` に Write で書く（方針の全てが短ければ、全てを写してよい）。

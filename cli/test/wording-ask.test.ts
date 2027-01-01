@@ -12,7 +12,7 @@ import { askWording, reportWording, wordingAllow, wordingList } from '../src/com
 import type { Context } from '../src/context.ts';
 import { sentLog } from '../src/renamed.ts';
 import { readWordingAsks } from '../src/wording.ts';
-import { addedLines, addedPrint, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
+import { addedLines, addedPrint, pickFiles, splitDiff, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 const PR = 'https://github.com/uraitakahito/roster/pull/12';
@@ -338,5 +338,114 @@ describe('roster ask wording と roster report wording', () => {
     await expect(askWording(w.editor!, { url: PR })).rejects.toThrow(/Managing Editor は roster ask wording を打ちません/);
     await expect(askWording(w.se, { url: 'https://example.com/x' })).rejects.toThrow(/github.com の PR の URL/);
     expect(existsSync(join(w.se.state.dir, 'wording', 'asks'))).toBe(false);
+  });
+});
+
+describe('compare の JSON が字を返さない file を diff の形で取り直す（local-112）', () => {
+  const BIG: CompareFile = { filename: 'docs/big.md', status: 'modified', sha: 's1' };
+  const diffOf = (line: string): string => [
+    'diff --git a/docs/big.md b/docs/big.md',
+    'index 1111111..2222222 100644',
+    '--- a/docs/big.md',
+    '+++ b/docs/big.md',
+    '@@ -1,2 +1,2 @@',
+    ' 前の段落',
+    '-古い段落',
+    `+${line}`,
+    '',
+  ].join('\n');
+  const diffKey = (from: string, to: string): string => `gh api repos/uraitakahito/roster/compare/${from}...${to} -H Accept: application/vnd.github.diff`;
+  const ok = (stdout: string): { status: number, stdout: string, stderr: string } => ({ status: 0, stdout, stderr: '' });
+  const ng = { status: 1, stdout: '', stderr: 'HTTP 406: diff exceeded the maximum number of lines' };
+  const diffCalls = (w: World): number => w.calls.filter(c => c.cmd === 'gh' && c.args.includes('Accept: application/vnd.github.diff')).length;
+
+  test('splitDiff: file ごとに最初の @@ からの patch に分け、消した file・binary は入れず、引用した名と空白の名のタブを解き、hunk の中の +++ は足した行に残す', () => {
+    const text = [
+      diffOf('新しい段落'),
+      'diff --git a/docs/gone.md b/docs/gone.md',
+      'deleted file mode 100644',
+      '--- a/docs/gone.md',
+      '+++ /dev/null',
+      '@@ -1 +0,0 @@',
+      '-消した',
+      'diff --git a/img/a.png b/img/a.png',
+      'Binary files a/img/a.png and b/img/a.png differ',
+      'diff --git "a/docs/\\346\\226\\207.md" "b/docs/\\346\\226\\207.md"',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ "b/docs/\\346\\226\\207.md"',
+      '@@ -0,0 +1,2 @@',
+      '+++i;',
+      '+文',
+      'diff --git a/docs/a b.md b/docs/a b.md',
+      '--- a/docs/a b.md\t',
+      '+++ b/docs/a b.md\t',
+      '@@ -1 +1 @@',
+      '-前',
+      '+後',
+      '',
+    ].join('\n');
+    const got = splitDiff(text);
+    expect([...got.keys()]).toEqual(['docs/big.md', 'docs/文.md', 'docs/a b.md']);
+    expect(got.get('docs/big.md')).toBe('@@ -1,2 +1,2 @@\n 前の段落\n-古い段落\n+新しい段落');
+    expect(addedLines(got.get('docs/文.md')!)).toEqual(['++i;', '文']);
+    expect(addedLines(got.get('docs/a b.md')!)).toEqual(['後']);
+  });
+
+  test('指紋は hunk の切り方でなく足した行・消した行で決まる（JSON の patch と diff の形の patch で同じ）', () => {
+    const json = { ...doc('x'), patch: '@@ -1,3 +1,3 @@\n 前の行\n-a\n+b\n 間\n-c\n+d' };
+    const split = { ...doc('x'), patch: '@@ -1,2 +1,2 @@\n-a\n+b\n@@ -3,1 +3,1 @@\n-c\n+d' };
+    expect(addedPrint([json])).toBe(addedPrint([split]));
+  });
+
+  test('patch の無い file を、同じ範囲の diff の形で埋めて送り、見ない file に出さない', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字'), BIG]);
+    w.answers.set(diffKey('main', HEAD1), ok(diffOf('新しい段落')));
+    await askWording(w.se, { url: PR });
+    const [ask] = readWordingAsks(w.se);
+    const text = readFileSync(ask!.diff, 'utf8');
+    expect(text).toContain('=== docs/big.md\n@@ -1,2 +1,2 @@\n 前の段落\n-古い段落\n+新しい段落');
+    expect(text).not.toContain('# 見ない file');
+    expect(ask!.lines).toBe(2);
+    expect(diffCalls(w)).toBe(1);
+  });
+
+  test('patch の無い file が無い PR では diff の形を取らない', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    expect(diffCalls(w)).toBe(0);
+  });
+
+  test('diff の形も字を返さない（上限を越えた）時は、見ない file に残して送る', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [BIG]);
+    w.answers.set(diffKey('main', HEAD1), ng);
+    expect((await askWording(w.se, { url: PR })).join('\n')).toContain('【ask-wording】');
+    const text = readFileSync(readWordingAsks(w.se)[0]!.diff, 'utf8');
+    expect(text).toContain('# 見ない file: docs/big.md（GitHub が差分の字を返さない（compare の JSON も diff の形も。binary か大きすぎる））');
+  });
+
+  test('大きな文書の字だけを替えた見直しは引き継がず、前の head からの diff の形を渡す（取り直せない時も sha で替わる）', async () => {
+    for (const refetch of [true, false]) {
+      const w = await setup();
+      answerPr(w, HEAD1, [BIG]);
+      w.answers.set(diffKey('main', HEAD1), refetch ? ok(diffOf('新しい段落')) : ng);
+      await askWording(w.se, { url: PR });
+      await reportWording(w.editor!, { request: 1, verdict: 'approve', url: await put(w), summary: 'よい' });
+      answerPr(w, HEAD2, [{ ...BIG, sha: 's2' }], { from: HEAD1 });
+      answerPr(w, HEAD2, [{ ...BIG, sha: 's2' }]);
+      w.answers.set(diffKey('main', HEAD2), refetch ? ok(diffOf('直した段落')) : ng);
+      w.answers.set(diffKey(HEAD1, HEAD2), refetch ? ok(diffOf('直した段落').replace('-古い段落', '-新しい段落')) : ng);
+      const out = await askWording(w.se, { url: PR });
+      expect(out[0]).not.toMatch(/引き継ぎました/);
+      const second = readWordingAsks(w.se)[1]!;
+      expect(second).toMatchObject({ from: HEAD1, previous: 1 });
+      expect(second.inherited).toBeUndefined();
+      const text = readFileSync(second.diff, 'utf8');
+      if (refetch) expect(text).toContain('-新しい段落\n+直した段落');
+      else expect(text).toContain('# 見ない file: docs/big.md');
+    }
   });
 });
