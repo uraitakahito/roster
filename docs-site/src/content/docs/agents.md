@@ -84,6 +84,13 @@ roster の文書の図を、写しを見て位置だけ直す subagent。
 - skill `ship-read` だけが使う（Haiku。`skill-sets/core/.claude/agents/ship-reader.md`）。`roster ship` が 10・11 で終わった時と、判定を受けて直す前の `roster watch pr --timeout 0` が 10 で終わった時に、メンバーが呼ぶ。
 - 読むだけ。流し直し・merge・知らせはメンバーがする（guard が、読む命令 1 つだけに絞る）。
 
+## wording-checker
+
+PR 1 つの差分の字を、文言の方針の抜き書きと用語集に照らして、指摘を返す subagent。
+
+- skill `wording-check` だけが使う（Sonnet。`skill-sets/core/.claude/agents/wording-checker.md`）。Managing Editor が頼みごとに裏で起こし、同時に 3 つまで並べる（AI-141）。
+- 読むだけ。道具は Read・Grep・Glob と用語集の読む口（`get_term`・`search_terms`）だけで、判定を送るのは Managing Editor がする（guard も、Managing Editor の居場所のサブエージェントの Bash・Monitor・Edit・Write・NotebookEdit を全て止める）。
+
 ## dependabot-scanner
 
 Dependabot の PR を読んで、判定の表を返す subagent。
