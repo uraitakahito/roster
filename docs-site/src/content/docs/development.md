@@ -260,7 +260,7 @@ Dependabot の PR の判定の道具は `cli/src/release-age.ts`（`node cli/src
 - 断片は `docs-site/src/glossary/roster.<name>.md`。**手で直さない**（直すのは glossary-server の提案で、HUMAN の承認の後に glossary の repo が書き出し、バージョンの tag を出す）。頁 `docs-site/src/content/docs/glossary.mdx` は、断片を `import { Content as … } from "../../glossary/roster.<name>.md"` で読んで並べるだけで、見出しを書かない（見出しは断片が持つ）。
 - 断片の見出しは `## メンバー {#member}` の形。`docs-site/src/plugins/hast-heading-id.ts` が終わりの `{#id}` を見出しの id にして字から消す（この repo の markdown は remark でなく Sätteri で読むので、remark-heading-id は使えない）。ほかの repo と正本の説明は、`/roster/glossary/#<id>` で引く。
 - 引く語とバージョンは `docs/glossary.json`。バージョンを上げる時は、`version` を替えて glossary の clone の `bin/pull` をこの repo の root で打ち、`.github/workflows/glossary.yml` の `uses:` の commit の SHA も、そのバージョンの tag の commit に替える。
-- CI の `glossary`（`.github/workflows/glossary.yml`）が、断片がバージョンの物のままか・一覧の語が全て在るかを見る。新しいバージョンがあれば警告を出す（落とさない）。
+- CI の `glossary`（`.github/workflows/glossary.yml`）が、断片が指定のバージョンの物のままか・一覧の語が全て在るかを見る。新しいバージョンがあれば警告を出す（落とさない）。
 - 新しい項を引く時は、`docs/glossary.json` の `terms` に足すだけでなく、`glossary.mdx` にも import して並べる（頁に無い項の `#<id>` を指すと、リンクが黙って届かない）。
 - 頁の URL（`/roster/glossary/`）と見出しの id を替える時は、glossary の repo の `glossaries.txt` と、正本の説明・ほかの repo（castlist の docs など）の中の URL も直す。替えても CI は落ちない。
 
