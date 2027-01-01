@@ -2197,7 +2197,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
     expect(text).toContain(`宣言. 基盤の container の守り（組織の設定）: 無い名を書く（${file(ctx)}）: ${SETUP_INFRA.join('・')}`);
-    expect(text).toContain('作る・起こす物があります');
+    expect(text).toContain('作る・起動する物がある');
     expect(readFileSync(file(ctx), 'utf8')).toBe(before);
     expect(adopted(ctx)).toEqual([]);
   });
