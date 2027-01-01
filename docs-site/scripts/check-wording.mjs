@@ -26,6 +26,8 @@
 // 10. 全てを指す「みな」。「全て」と書く（CEO の答え。AI-133）。別の語は当てない: 「みなす」の形（みなさ・みなし・みなす・
 //    みなせ）と、送り仮名の「み」に続く「な」（済みなので・頼みなら・見込みなど・楽しみな など）と、「かみなり」「みなみ」
 //    「みなぎる」「のみならず」。鉤括弧で囲んだ「みな」（前の字を書く所）だけは当てない
+// 11. version を指す「版」。「バージョン」と書く（HUMAN の答え。local-109）。roster の字の「版」は全て version を指していたので、
+//    語の形で分けずに当てる。鉤括弧で囲んだ「版」（前の字を書く所）だけは当てない
 //
 // 見るのは git が追跡する物と add 前の新しい物（check-refs.mjs と同じ数え方）。lockfile と、この file は見ない。
 import { execFileSync } from "node:child_process";
@@ -79,6 +81,10 @@ const RULES = [
   {
     re: /(?<![済頼込読組積包望悩痛])(?<!楽し|惜し|苦し)(?:(?<!「)みな(?![さしすせりみぎ]|らず)|みな(?![さしすせりみぎ」]|らず))/,
     hint: "全てを指す「みな」がある。「全て」と書く（「みなす」などの別の語は当てない。前の字を書くなら「みな」と鉤括弧で囲む）",
+  },
+  {
+    re: /(?<!「)版|版(?!」)/,
+    hint: "version を指す「版」がある。「バージョン」と書く（「版上げ」は「バージョンを上げる」、「前の版」は「前のバージョン」、「版の留め」は「バージョンの指定」。前の字を書くなら「版」と鉤括弧で囲む）",
   },
 ];
 
@@ -145,6 +151,12 @@ const MUST_HIT = [
   // 鉤括弧が片側だけの字も当てる。
   "「みな通った 2 つ",
   "みな終わった」を見ても",
+  "castlist の版を上げる",
+  "前の版で起こしたメンバー",
+  "版上げ・CHANGELOG",
+  "v<版>@sha256:<digest>",
+  // 鉤括弧が片側だけの字も当てる。
+  "「版を上げる",
 ];
 const MUST_PASS = [
   "macOS の通知",
@@ -195,6 +207,8 @@ const MUST_PASS = [
   "みなみ",
   "のみならず",
   "前の字は「みな」",
+  "前の字は「版」",
+  "前のバージョンで起こしたメンバー",
 ];
 for (const s of MUST_HIT)
   if (checkWording("self", s).length === 0)
@@ -213,6 +227,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .filter((f) => f !== "" && f !== SELF && !f.endsWith("pnpm-lock.yaml"))
     // cli/gen/ の取った定義と生成した client は、castlist・artifact-shelf・message-records の release の tag の字で、roster では替えられない（check-old-name と同じ。AI-36）。
     .filter((f) => !/^cli\/gen\/(model|[^/]+-client)\//.test(f))
+    // 用語の断片は glossary の repo が書き出した物で、roster では替えられない（手で直すと glossary.yml の検査が落とす。local-109）。
+    .filter((f) => !/^docs-site\/src\/glossary\//.test(f))
     .filter((f) => !/\.(png|jpe?g|gif|ico|webp|pdf|woff2?)$/i.test(f));
   const errors = files.flatMap((f) => {
     let text;

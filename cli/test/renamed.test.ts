@@ -1,5 +1,5 @@
 // 利用者の役の名替え（Product Manager → CEO は t-pdu8 の C2、CEO → HUMAN は local-78 の H2）: 書く値は今の名（human）にし、
-// 前の版の記録の前の名の値（ceo と、その前の pm）を、読む入口で今の名の値と同じに読む。
+// 前のバージョンの記録の前の名の値（ceo と、その前の pm）を、読む入口で今の名の値と同じに読む。
 // 見出し・状態の字・返事の相手・設定の手続き・台帳の源・監査の欄・file の名の新旧と、前の名の字を書く所が無いことを見る。
 // サービスの間の値（castlist の待ちの種類・置き場の返事の相手・名簿の上の者の印）は内の名 ceo のまま（wire-names.ts）。
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

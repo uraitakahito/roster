@@ -1,7 +1,7 @@
 // 返事の先（Sent の replyTo）を、返事を送る命令が自分で引いて付ける（t-sf5x 段 1）。
 // 旗（--reply-to）を打った時にだけ付く作りでは、返事の 96% に先が無かった。頼みは送った記録（log.jsonl）と頼みの記録（reviews/）から引く。
 // メンバーを起こす時の頼み（最初の依頼書・Staff Engineer メンバーを起こす時のレビューの頼み）は、メッセージとしては送らず、印（launch）の行で残す（段 2）。
-// legacy は、行を書く前の版で起こしたメンバーの形（行が無い）。読み方（数えを崩さない・id を借りる）は、その形に行を手で足して見る。
+// legacy は、行を書く前のバージョンで起こしたメンバーの形（行が無い）。読み方（数えを崩さない・id を借りる）は、その形に行を手で足して見る。
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,7 +50,7 @@ const rows = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.head
 /** メンバーを起こす時の頼みの行（古い順）。 */
 const launches = (w: World, heading: HeadingId): Sent[] => log(w).filter(l => l.heading === heading && l.launch === true);
 
-/** 行を書く前の版で起こしたメンバーの形: started から、メンバーを起こす時の頼みの行を除いた世界。 */
+/** 行を書く前のバージョンで起こしたメンバーの形: started から、メンバーを起こす時の頼みの行を除いた世界。 */
 async function legacy(): Promise<Started> {
   const w = await started();
   writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).filter(l => l.launch !== true).map(l => `${JSON.stringify(l)}\n`).join(''));
@@ -110,7 +110,7 @@ describe('【done】の返事の先は、済ませる依頼書', () => {
     await assign(w.tpm, KEY, { role: 'software-engineer', brief: B(3), wait: 0, after: true });
     await reportDone(w.se, { ...DONE, summary: '全て', briefs: ['brief-1', 'brief-2', 'brief-3'] });
     expect(last(w, 'done')?.replyTo).toBe(idOf(launches(w, 'brief')[0]));
-    // 前の版で起こしたメンバー（最初の依頼書に行が無い）は、id の分かるいちばん古い物
+    // 前のバージョンで起こしたメンバー（最初の依頼書に行が無い）は、id の分かるいちばん古い物
     const u = await legacy();
     await assign(u.tpm, KEY, { role: 'software-engineer', brief: B(2), wait: 0, after: true });
     await reportDone(u.se, { ...DONE, summary: '1 と 2', briefs: ['brief-1', 'brief-2'] });
@@ -365,12 +365,12 @@ describe('TPM メンバーの返事の先は、相手のまだ応えていない
     expect(last(w, 'notify')?.replyTo).toBe(asked);
   });
 
-  test('先無しで送った物（前の版の返事・知らせ）は、それまでの問いを全て応えた物にする（溜めない）', async () => {
+  test('先無しで送った物（前のバージョンの返事・知らせ）は、それまでの問いを全て応えた物にする（溜めない）', async () => {
     const w = await started();
     await ask(w, '古い問い');
-    // 前の版の TPM メンバーの返事の形: 返事の先も、--no-reply の印も無い行。
+    // 前のバージョンの TPM メンバーの返事の形: 返事の先も、--no-reply の印も無い行。
     tick(w);
-    w.tpm.state.append('log.jsonl', { at: w.tpm.now().toISOString(), key: KEY, heading: 'notify', from: TPM_TITLE, to: 'file:1', text: '【notify】前の版の返事', id: 'old-reply', carrier: 'nats' } satisfies Sent);
+    w.tpm.state.append('log.jsonl', { at: w.tpm.now().toISOString(), key: KEY, heading: 'notify', from: TPM_TITLE, to: 'file:1', text: '【notify】前のバージョンの返事', id: 'old-reply', carrier: 'nats' } satisfies Sent);
     expect(await tell(w, { text: '知らせ' })).toEqual([SENT]);
     expect(last(w, 'notify')?.replyTo).toBeUndefined();
     // その知らせ（先無し）の後の問いは、また数える。

@@ -1,6 +1,6 @@
-// setup の段 9（設定が宣言した container）の、版を上げる 1 行を、今の container の inspect から組む（t-vrwz）。
+// setup の段 9（設定が宣言した container）の、バージョンを上げる 1 行を、今の container の inspect から組む（t-vrwz）。
 // 1 行は画面と log に残るので、写す欄を許す一覧で決める: 1 行が写す下の欄（名・口・mount・resources・env・image）のほかは、
-// 既定の値と同じ時だけ通し、違う欄・知らない欄（Apple Container の版が上がって増えた欄も）が在れば組まずに訳を返す。
+// 既定の値と同じ時だけ通し、違う欄・知らない欄（Apple Container のバージョンが上がって増えた欄も）が在れば組まずに訳を返す。
 // env は、許す名（CARRY_ENV。roster が 1 か所で持ち、足すには roster の PR と Staff のレビューが要る。Director の決め）の物だけを写す。
 // 許す名に無い env が在れば、値を出さずに名だけを訳に書き、組まない（黙って落とすと、作り直しで env が消える）。
 // 秘密らしい物（名の終わり・userinfo の在る URL・query の鍵の名・長い乱数らしい値・token や鍵の頭）は、許す名でも組まない。
@@ -93,7 +93,7 @@ const MIB = 1024 * 1024;
 export type MountFlag = { kind: 'ok', destination: string, value: string } | { kind: 'refused', why: string, destination?: string };
 
 /**
- * inspect の configuration.mounts の 1 つを、`-v` の値にする（段 9 の declaredRun と、段 3〜8 の版上げの 1 行（upgrade-steps.ts の carryRun）が使う。local-62）。
+ * inspect の configuration.mounts の 1 つを、`-v` の値にする（段 9 の declaredRun と、段 3〜8 のバージョンを上げる 1 行（upgrade-steps.ts の carryRun）が使う。local-62）。
  * volume は名、bind（virtiofs）は source。options は ro だけ。volume の format・cache・sync は既定の値の時だけ。
  */
 export function mountFlag(m: unknown): MountFlag {

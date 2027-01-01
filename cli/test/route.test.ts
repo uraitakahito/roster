@@ -78,10 +78,10 @@ describe('既定の道（名指しも選びも無い送り）', () => {
     expect(routeOf(last(w, 'end'))).toEqual({ causeBy: 'outside' });
   });
 
-  test('道の欄の無い前の版の行への返事は、返事の先の道を推さない（道の id を付けない）', async () => {
+  test('道の欄の無い前のバージョンの行への返事は、返事の先の道を推さない（道の id を付けない）', async () => {
     const w = await started();
-    await askTpm(w.se, { text: '前の版の問い', waitingFor: '答え' });
-    // 前の版の行の形（道の欄が無い）に書き戻す。
+    await askTpm(w.se, { text: '前のバージョンの問い', waitingFor: '答え' });
+    // 前のバージョンの行の形（道の欄が無い）に書き戻す。
     const lines = log(w).map(l => l.heading === 'ask-tpm' ? { ...l, routeId: undefined, causeBy: undefined } : l);
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), lines.map(l => `${JSON.stringify(l)}\n`).join(''));
     await notify(w.tpm, KEY, { text: '答え' });
@@ -163,9 +163,9 @@ describe('DevOps Engineer メンバーへの依頼書の元の頼み（使われ
     expect(last(w, 'brief').settle).toBe('none');
   });
 
-  test('古い問いは候補にしない: 道の欄の無い前の版の行・24 時間より前の行・送った後に【dismiss】の出た Key の行', async () => {
+  test('古い問いは候補にしない: 道の欄の無い前のバージョンの行・24 時間より前の行・送った後に【dismiss】の出た Key の行', async () => {
     const w = await started();
-    await askDevops(w.se, { what: '前の版の頼み', why: '古い', urgent: false });
+    await askDevops(w.se, { what: '前のバージョンの頼み', why: '古い', urgent: false });
     const legacy = last(w, 'ask-devops');
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(31_000);
@@ -242,10 +242,10 @@ describe('【ask-human】の伝えた時刻と、【answer】の人の入力の�
     expect(log(w).filter(l => /-pm$/.test(l.heading) || 'pmInputAt' in l).map(l => l.id)).toEqual([asked.id]);
   });
 
-  test('道の欄の無い前の版の【ask-human】は、開いた数に入れない', async () => {
+  test('道の欄の無い前のバージョンの【ask-human】は、開いた数に入れない', async () => {
     const w = await started();
     const old = await w.confirm();
-    await askHuman(w.se, { url: old, items: ['前の版'], waitingFor: '前' });
+    await askHuman(w.se, { url: old, items: ['前のバージョン'], waitingFor: '前' });
     const legacy = last(w, 'ask-human');
     writeFileSync(join(w.tpm.state.dir, 'log.jsonl'), log(w).map(l => l.id === legacy.id ? { ...l, routeId: undefined, causeBy: undefined } : l).map(l => `${JSON.stringify(l)}\n`).join(''));
     w.pass(60_000);

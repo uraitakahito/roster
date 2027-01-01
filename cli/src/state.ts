@@ -71,8 +71,8 @@ function isLink(path: string): boolean {
 }
 
 /**
- * 状態の base の印: project の状態の folder（roles/ を持つ子の folder）か、前の版の TPM メンバーの記録（tpm.jsonc）を持つ子の folder が 1 つでも在る。
- * 道具の名を替える前の在り処を知らせる判じに使う（前の版の在り処には roles/ の無い folder もある。review-5 の指摘 8）。
+ * 状態の base の印: project の状態の folder（roles/ を持つ子の folder）か、前のバージョンの TPM メンバーの記録（tpm.jsonc）を持つ子の folder が 1 つでも在る。
+ * 道具の名を替える前の在り処を知らせる判じに使う（前のバージョンの在り処には roles/ の無い folder もある。review-5 の指摘 8）。
  */
 const hasProjectState = (base: string): boolean => projectStateDirsIn(base).length > 0
   || (existsSync(base) && readdirSync(base, { withFileTypes: true }).some(e => e.isDirectory() && existsSync(join(base, e.name, 'tpm.jsonc'))));
@@ -166,7 +166,7 @@ export class State {
  * 古い名の状態（*.json）を *.jsonc に移す。folder の下まで見る。.jsonl と書きかけ（*.tmp）には触らない。
  * 両方あれば（古いコードの命令が移した後に書いた）新しい方を .jsonc に残す。
  * メンバーが同時に移して先を越された物（ENOENT）は無視する。命令は全て createContext でこれを通る。
- * 古い .json を書く版はもう無いので、使う project のどれでも 1 度 roster を打った後は消してよい。
+ * 古い .json を書くバージョンはもう無いので、使う project のどれでも 1 度 roster を打った後は消してよい。
  */
 export function migrateLegacyJson(dir: string): void {
   if (!existsSync(dir)) return;

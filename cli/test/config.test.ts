@@ -83,7 +83,7 @@ describe('readRolesConfig', () => {
     expect(x?.healthzSeconds).toBe(600);
   });
 
-  test('infra の version（版を比べる container と頁）を読む（t-cqm7）', () => {
+  test('infra の version（バージョンを比べる container と頁）を読む（t-cqm7）', () => {
     const file = config(JSON.stringify({ infra: { x: { guard: 'tpm', match: ['container start x'], start: ['x'], version: { container: 'x', docs: 'https://example.test/run.html' } } } }));
     expect(readRolesConfig(file).infra.x?.version).toEqual({ container: 'x', docs: 'https://example.test/run.html' });
   });
@@ -365,7 +365,7 @@ describe('composeRolesConfig', () => {
     expect(infra.own?.version).toEqual({ container: 'own', docs: 'https://own.test/', repo: project });
   });
 
-  test('手続きの前の名 pm・pm-only は、今の名 human・human-only と同じに読む（前の版の設定も読む。t-pdu8・local-78）', () => {
+  test('手続きの前の名 pm・pm-only は、今の名 human・human-only と同じに読む（前のバージョンの設定も読む。t-pdu8・local-78）', () => {
     const { infra } = composeLayered(tree({
       '': { infra: { a: { guard: 'pm', match: ['container stop a'] }, b: { guard: 'pm-only', match: ['container rm b'] }, castlist: { guard: 'tpm', match: ['container stop castlist'] } } },
       'good': {},

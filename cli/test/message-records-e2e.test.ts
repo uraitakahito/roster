@@ -2,7 +2,7 @@
 // （CI の message-records-e2e.yml。手元では docs-site の開発のページの「artifact-shelf と message-records とのつなぎ」）。
 // 送った記録は $ROSTER_E2E_MESSAGES_URL の message-records に送る（無ければ $ROSTER_E2E_PAGES_URL。1 つの口で両方を持つ pagetray 2.x に向けて流す時）。
 // ほかの試験は偽の置き場（helpers.ts の FakeStore）で流すので、API の形（URL・引数の名・JSON の欄）のずれはここで見つける。
-// 置き場には、いつも生成した client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る。置き場は file・返事・レビューの印・送った記録を全て持つので、版で試験を選ばない。
+// 置き場には、いつも生成した client で新しい API（pagetray 1.0.0 から。送った記録は 1.1.0 から）に送る。置き場は file・返事・レビューの印・送った記録を全て持つので、バージョンで試験を選ばない。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -289,7 +289,7 @@ describe.skipIf(URL === '')('cli と置き場のつなぎ（レビューの印�
 });
 
 describe.skipIf(URL === '')('cli とメッセージの記録のつなぎ（送った記録）', () => {
-  test('送ると、送った記録が waiting で置かれ、ListMessages で読める。前の版の行は carried で、長い本文は切る。同じ id をもう 1 度置いても 1 件のまま', async () => {
+  test('送ると、送った記録が waiting で置かれ、ListMessages で読める。前のバージョンの行は carried で、長い本文は切る。同じ id をもう 1 度置いても 1 件のまま', async () => {
     const s = setup();
     // 名乗りと起こしは偽の置き場で済ませ（状態の folder は同じ）、送る所だけを本物の置き場に向ける。
     await hello(s.w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
@@ -302,7 +302,7 @@ describe.skipIf(URL === '')('cli とメッセージの記録のつなぎ（送�
     await messageRecordsSettled();
     // メンバーを起こす時の頼みの行（launch）は、偽の置き場に写してある（起こしは偽の置き場で済ませた）。ここでは、送った 2 件を見る。
     const log = s.tpm.state.lines<Sent>('log.jsonl').filter(l => l.launch !== true);
-    // 前の版の行（連携の道具が運んだ。carrier が無い）。今の送る命令は、8000 字を超える本文を置かないので、長い本文はこの形で見る。
+    // 前のバージョンの行（連携の道具が運んだ。carrier が無い）。今の送る命令は、8000 字を超える本文を置かないので、長い本文はこの形で見る。
     const old: Sent = { at: log[0]?.at ?? '', key: 'K-40', heading: 'done', from: 'SWE K-40: 計画と実装', to: 'file:tpm', text: `【done】${'長'.repeat(9000)}`, id: 'old-1', sender: { key: 'K-40' }, recipient: { key: TPM_PARTY } };
     copyMessageRecord(s.tpm, old);
     await messageRecordsSettled();

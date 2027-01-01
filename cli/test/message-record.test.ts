@@ -150,7 +150,7 @@ describe('送った記録を置き場に写す', () => {
   });
 
   test('8000 字を超える本文は、頭の 7990 字に「…（長いので切った）」を付ける。log.jsonl の本文は切らない', async () => {
-    // 送る命令は、8000 字（UTF-16）を超える本文を置かない。超える行は、前の版の行と、絵文字の多い本文（符号位置では 8000 字に収まらない事は無い）だけ。
+    // 送る命令は、8000 字（UTF-16）を超える本文を置かない。超える行は、前のバージョンの行と、絵文字の多い本文（符号位置では 8000 字に収まらない事は無い）だけ。
     const w = await started();
     const old = (id: string, text: string): Sent => ({ at: NOW, key: 't-x7k2', heading: 'notify', from: 'Technical Program Manager', to: 'file:1', text, id });
     const body = `${'あ'.repeat(7000)}${'😀'.repeat(2000)}`;
@@ -171,7 +171,7 @@ describe('送った記録を置き場に写す', () => {
 describe('送り手・受け手の名と、返事の先の形', () => {
   const line = (more: Partial<Sent>): Sent => ({ at: NOW, key: 'K-1', heading: 'notify', from: '居場所の題', to: 'file:9', text: '【notify】x', id: 'old-1', ...more });
 
-  test('送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字。200 字（符号位置）を超える名は、頭の 200 字に切る', async () => {
+  test('送り手の組の無い前のバージョンの行は居場所の題、届くメンバーの分からない行は宛先の字。200 字（符号位置）を超える名は、頭の 200 字に切る', async () => {
     const w = await started();
     copyMessageRecord(w.tpm, line({}));
     copyMessageRecord(w.tpm, line({ id: 'old-2', from: `${'題'.repeat(150)}${'😀'.repeat(100)}`, to: 'w'.repeat(201) }));
@@ -244,7 +244,7 @@ describe('写せなくても、送りは止めない', () => {
 
   test.each([
     ['置き場が応えない', (s: FakeStore) => { s.down = true; }, /^置き場が応えない$/],
-    ['message-records が古い版か、先が message-records でなく、操作を持たない（404）', (s: FakeStore) => { s.noMessages = true; }, /^404 メッセージの記録の先が、この roster の呼ぶ操作を持たない（\$ROSTER_MESSAGES_URL が message-records（前の名 pagetray）を指していないか、その版が、この roster の \.message-records-version より古い）/],
+    ['message-records が古いバージョンか、先が message-records でなく、操作を持たない（404）', (s: FakeStore) => { s.noMessages = true; }, /^404 メッセージの記録の先が、この roster の呼ぶ操作を持たない（\$ROSTER_MESSAGES_URL が message-records（前の名 pagetray）を指していないか、そのバージョンが、この roster の \.message-records-version より古い）/],
     ['置き場が castlist に聞けない（503）', (s: FakeStore) => { s.messageError = 503; }, /^503 castlist に送り手を聞けない$/],
     ['置き場が形の誤りで断る（400）', (s: FakeStore) => { s.messageError = 400; }, /^400 /],
   ])('%s: 今までどおり送り、log.jsonl に行があり、写せなかった記録が 1 行残る', async (_name, breakStore, reason) => {
@@ -282,7 +282,7 @@ describe('写せなくても、送りは止めない', () => {
   });
 
   test('id の形が置き場の決まりに合わない時は、字を替えずに、写さない（置き場には頼まない）', async () => {
-    // 今の版が作る id は、いつも UUID。前の版（連携の道具が id を作った頃）の行を写す時の守り。
+    // 今のバージョンが作る id は、いつも UUID。前のバージョン（連携の道具が id を作った頃）の行を写す時の守り。
     const w = await started();
     copyMessageRecord(w.tpm, { at: NOW, key: 't-x7k2', heading: 'notify', from: 'Technical Program Manager', to: 'file:1', text: '【notify】A で進める', id: 'workspace:1/7' });
     await messageRecordsSettled();

@@ -33,7 +33,7 @@ export const codexChoice = (config: CliChoice | undefined): CliChoice => ({
 export function assertCliReady(cli: Cli, role: RoleName, env: NodeJS.ProcessEnv): void {
   if (cli === 'claude') return;
   if (CODEX_SKILL_SWAPS[role] === undefined) {
-    throw new TpmError(`${role} を Codex で起こす設定ですが、この版の roster が Codex で起こせるのは Staff Engineer メンバーだけです。メンバーは起こしていません。設定の ${role}.cli を消してください`);
+    throw new TpmError(`${role} を Codex で起こす設定ですが、このバージョンの roster が Codex で起こせるのは Staff Engineer メンバーだけです。メンバーは起こしていません。設定の ${role}.cli を消してください`);
   }
   const home = env.CODEX_HOME;
   if (home === undefined || home === '') {
@@ -100,7 +100,7 @@ export const CODEX_AGENTS = `# roster のメンバー（Codex CLI）
 | subagent・Skill tool で呼ぶ skill | 使わない（ほかの agent は起こせない） |
 `;
 
-/** roster が動きを確かめた Codex CLI の版。これより新しい版では、起こす時に 1 行の警告を出す（止めない）。 */
+/** roster が動きを確かめた Codex CLI のバージョン。これより新しいバージョンでは、起こす時に 1 行の警告を出す（止めない）。 */
 export const CODEX_TESTED = '0.179.0';
 
 /**
@@ -109,7 +109,7 @@ export const CODEX_TESTED = '0.179.0';
  * unified_exec_tty は、守りのために切る: write_stdin（動いている命令に字を流す道具）は PreToolUse の hook を通らないので、
  * tty を切って、命令の入力を閉じたままにする（0.179.0 では write_stdin が「stdin is closed」で断られる。
  * 切らないと、対話の shell を起こして guard の見ない字を流せる）。unified_exec の旗は 0.179.0 では道具を外さない
- * （exec_command と write_stdin は残る。hook には Bash の名で来る）が、外せる版に備えて書いておく。
+ * （exec_command と write_stdin は残る。hook には Bash の名で来る）が、外せるバージョンに備えて書いておく。
  * ほかは、メンバーに使わせない道具: 画面・ブラウザ・app・plugin・ほかの agent・待つ道具・絵・目標を切る。
  */
 export const CODEX_OFF = [
@@ -218,19 +218,19 @@ export function codexArgs(record: RoleRecord, launch: CodexLaunch): string[] {
   ];
 }
 
-/** 版の字（`codex-cli 0.179.0` など）から、数の 3 つ組を読む。読めなければ undefined。 */
+/** バージョンの字（`codex-cli 0.179.0` など）から、数の 3 つ組を読む。読めなければ undefined。 */
 function versionOf(text: string): [number, number, number] | undefined {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(text);
   return m === null ? undefined : [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-/** codex の版が、確かめた版より新しければ、警告の 1 行。同じか古い・読めない時は undefined。 */
+/** codex のバージョンが、確かめたバージョンより新しければ、警告の 1 行。同じか古い・読めない時は undefined。 */
 export function versionWarning(shown: string): string | undefined {
   const [seen, tested] = [versionOf(shown), versionOf(CODEX_TESTED)];
   if (seen === undefined || tested === undefined) return undefined;
   // 最初に違う桁で大小を決める。
   const at = seen.findIndex((n, i) => n !== tested[i]);
-  return at >= 0 && seen[at]! > tested[at]! ? `roster: 警告: Codex CLI の版（${seen.join('.')}）が、roster が動きを確かめた版（${CODEX_TESTED}）より新しい。hook・囲い・旗の動きが変わっていたら、メンバーが正しく動かないことがある` : undefined;
+  return at >= 0 && seen[at]! > tested[at]! ? `roster: 警告: Codex CLI のバージョン（${seen.join('.')}）が、roster が動きを確かめたバージョン（${CODEX_TESTED}）より新しい。hook・囲い・旗の動きが変わっていたら、メンバーが正しく動かないことがある` : undefined;
 }
 
 /** 置き場の設定に在る MCP の server の名（`codex mcp list --json`）。読めなければ、起こさずに止まる（外せない server を持ったまま起こさない）。 */
@@ -247,7 +247,7 @@ export function codexMcpNames(env: NodeJS.ProcessEnv): string[] {
 
 /**
  * メンバーの hook の束を、自分の場所の .codex/hooks.json に書く（claude の --settings に当たる。Codex は、信頼した folder の .codex/hooks.json を読む）。
- * 起こすたびに書き直す（前の版の物・書き替えられた物を残さない）。Codex の囲いは、場所の .codex を読むだけにするので、起きたメンバーの命令からは書き替えられない（0.179.0 で確かめた）。
+ * 起こすたびに書き直す（前のバージョンの物・書き替えられた物を残さない）。Codex の囲いは、場所の .codex を読むだけにするので、起きたメンバーの命令からは書き替えられない（0.179.0 で確かめた）。
  * 返すのは、場所の本当の path（link を解いた字）。信頼の上書きと起こす cwd も、この字に揃える（Codex は本当の path で信頼を引くので、link の字で信頼すると、hook の束が読まれない）。
  */
 export function writeCodexHooks(cwd: string, tpmBin: string): string {

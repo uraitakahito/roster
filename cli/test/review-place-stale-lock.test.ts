@@ -61,7 +61,7 @@ function holdInChild(reviewDir: string, project: string, inside: string, hold: n
 }
 
 describe('古い lock の取り直し（AI-65）', () => {
-  // 切られた roster が残した lock: 前の版の形（印の名が pid）と、今の形（印の名が <pid>.<uuid>）。
+  // 切られた roster が残した lock: 前のバージョンの形（印の名が pid）と、今の形（印の名が <pid>.<uuid>）。
   test.each(['pid', `${DEAD}.gone`])('2 者が同時に同じ古い lock（印 %s）を「古い」と見ても、先に取り直した者の lock を後の者が消さない', (mark) => {
     const { ctx, reviewDir, place, lock } = setup();
     mkdirSync(lock);

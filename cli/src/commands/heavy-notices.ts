@@ -174,7 +174,7 @@ async function patrol(ctx: Context, door: NoticeDoor, who: { org: boolean, self:
     }
     if (gone.length > 0 && !over()) {
       const cleared = await door.gone(gone.map(({ id, pid, pidStarted }) => ({ id, ...(pid === undefined ? {} : { pid }), ...(pidStarted === undefined ? {} : { pidStarted }) })), NOTICE_BY);
-      // 版の古いサービス（ReportGone を持たない）・応えない時は、片付けずに残す（出さない。版を上げた後の回で片付く）。
+      // バージョンの古いサービス（ReportGone を持たない）・応えない時は、片付けずに残す（出さない。バージョンを上げた後の回で片付く）。
       if (cleared !== 'down' && cleared !== 'old') {
         for (const g of gone) {
           if (!cleared.ended.includes(g.id) && !cleared.cleared.includes(g.id)) continue;

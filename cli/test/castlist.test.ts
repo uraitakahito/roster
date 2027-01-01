@@ -1020,7 +1020,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     expect(readSession(w.tpm, SID)?.workspace).toEqual({ kind: KIND, ...SE_AT });
   });
 
-  test('別の種類の居場所に登録した session は、この口の一覧に載らないので見ない（消えたと推さない）。種類の無い前の版の控え（外した道具の居場所）も見ない', async () => {
+  test('別の種類の居場所に登録した session は、この口の一覧に載らないので見ない（消えたと推さない）。種類の無い前のバージョンの控え（外した道具の居場所）も見ない', async () => {
     const { w, tpmIn } = await world2();
     const record = readSession(w.tpm, SID)!;
     // 別の道具の居場所: 一覧に uuid が無くても、幕引きを送らない。
@@ -1029,7 +1029,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
     expect(inferredCloses(got())).toEqual([]);
     expect(readSession(w.tpm, SID)).toMatchObject({ present: true });
-    // 前の版の控え（種類が無い。外した道具 cmux の居場所）: どの口の一覧にも載らないので、見ない。
+    // 前のバージョンの控え（種類が無い。外した道具 cmux の居場所）: どの口の一覧にも載らないので、見ない。
     w.tpm.state.write(`sessions/${SID}.jsonc`, { ...record, workspace: SE_AT });
     const after = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref }));
@@ -1278,7 +1278,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   });
 });
 
-describe('castlist の版上げの印（t-gbh2）', () => {
+describe('castlist のバージョンを上げる作業の印（t-gbh2）', () => {
   const url = 'http://127.0.0.1:8802';
   const mark = { startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1' };
 
@@ -1288,11 +1288,11 @@ describe('castlist の版上げの印（t-gbh2）', () => {
     expect(downMessage(w.tpm, url, '名乗っていません。')).toContain('castlist を起こすのは HUMAN です');
   });
 
-  test('入れ替えの間は、1 行の代わりに版上げを待つよう言う。見込みを過ぎた印は読まない', () => {
+  test('入れ替えの間は、1 行の代わりにバージョンを上げ終えるのを待つよう言う。見込みを過ぎた印は読まない', () => {
     const w = world();
     w.tpm.state.write('castlist-upgrade.json', mark);
     const text = downMessage(w.tpm, url, '名乗っていません。', ['この 1 行を HUMAN に渡し、起きたら打ち直してください。']);
-    expect(text).toBe(`castlist（${url}）が応えません。名乗っていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください`);
+    expect(text).toBe(`castlist（${url}）が応えません。名乗っていません。DevOps Engineer メンバーが castlist のバージョンを上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください`);
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:59:59.000Z' });
     expect(upgradeNotice(w.tpm)).toBeUndefined();
     expect(downMessage(w.tpm, url, '')).toContain('castlist を起こすのは HUMAN です');
@@ -1314,7 +1314,7 @@ describe('castlist の版上げの印（t-gbh2）', () => {
   test('命令の pid がある印は、生きている間は見込みを過ぎても読み、居なければ見込みの内でも読まない（review-5 の指摘 4）', () => {
     const w = world();
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T11:00:00.000Z', pid: process.pid });
-    expect(upgradeNotice(w.tpm)).toContain('castlist の版を上げています');
+    expect(upgradeNotice(w.tpm)).toContain('castlist のバージョンを上げています');
     const gone = spawnSync('true').pid;
     w.tpm.state.write('castlist-upgrade.json', { ...mark, until: '2026-11-20T23:00:00.000Z', pid: gone });
     expect(upgradeNotice(w.tpm)).toBeUndefined();
@@ -1328,7 +1328,7 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
   const ENV = ['CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:8808', `CASTLIST_FRAME_LINKS=${JSON.stringify(links)}`, 'CASTLIST_FRAME_AGENT_DOCS_URL=https://example.com/agents.json'] as const;
   const head = ['container', 'run', '-d', '--name', 'castlist.box', '-p', '127.0.0.1:8802:8080', '-v', 'castlist-data-v1:/data', '-m', '200M', '-c', '1'];
 
-  test('image は .castlist-version の版と digest、volume は CASTLIST_VOLUME（t-85wv。版を上げる時は、ここの版も替える）', () => {
+  test('image は .castlist-version のバージョンと digest、volume は CASTLIST_VOLUME（t-85wv。バージョンを上げる時は、ここのバージョンも替える）', () => {
     const w = world({ castlist: url });
     const pinned = readPinned(join(import.meta.dirname, '..', '..'), 'castlist');
     expect(pinned.version).toBe('v7.4.0');
@@ -1357,7 +1357,7 @@ describe('castlist を起こす 1 行に、設定の castlist-frame を -e で�
     expect(castlistRunArgs(one.tpm, url)).toEqual([...head, '-e', ENV[2], pinnedImage(one.tpm.root, 'castlist')]);
   });
 
-  test('over.env は、設定の -e を差し替える（版上げの戻しが、前の container の値で作り直す）', () => {
+  test('over.env は、設定の -e を差し替える（バージョンを上げた後の戻しが、前の container の値で作り直す）', () => {
     const w = world({ 'castlist': url, 'castlist-frame': FRAME });
     expect(castlistRunArgs(w.tpm, url, { image: 'x', env: ['CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1'] })).toEqual([...head, '-e', 'CASTLIST_FRAME_GLOSSARY_URL=http://127.0.0.1:1', 'x']);
     expect(castlistRunArgs(w.tpm, url, { image: 'x', env: [] })).toEqual([...head, 'x']);
@@ -1471,7 +1471,7 @@ describe('roster start の w（警告の後に待ち、書いてから起こす�
 
 describe('TPM 側の行の名の接頭辞（t-wr54）', () => {
   test('組織の中の Director と部下の TPM は、班の名と役で名を作り、重ならない。名簿の Key も印に残し、名簿の行の boss も持つ（t-rjfm）', () => {
-    // 名簿の行（boss の無い前の版の行は、boss を持たない）。
+    // 名簿の行（boss の無い前のバージョンの行は、boss を持たない）。
     const rows: Record<string, { boss?: string }> = { 'roles/director.jsonc': { boss: 'ceo' }, 'roles/tpm_ai.jsonc': { boss: 'director' }, 'roles/tpm_web-capture.jsonc': {} };
     const state = { read: (file: string) => rows[file] };
     const of = (env: NodeJS.ProcessEnv, project: string) => memberOf({ env, project, state } as unknown as Context);

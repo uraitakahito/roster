@@ -359,7 +359,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         break;
       default:
     }
-    // 始めてよい答えなのに読めない形（版のずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
+    // 始めてよい答えなのに読めない形（バージョンのずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
     if (out.outcome === 'go') way.giveUp(id, ctx.now());
     throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(r?.reason)}）を読めません。撮りを始めていません`);
   };

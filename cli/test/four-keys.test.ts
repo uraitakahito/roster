@@ -152,7 +152,7 @@ describe('送る・溜める・送り直す', () => {
 });
 
 describe('名指した環境だけを送る（local-27 の段 B）', () => {
-  test('環境の名は env の欄、無ければ id の終わりから読む（前の版の溜め）', () => {
+  test('環境の名は env の欄、無ければ id の終わりから読む（前のバージョンの溜め）', () => {
     expect(startedEnv({ id: 'roster:2026-12-01T00:00:00.000Z:lightboard', env: 'heptascope' })).toBe('heptascope');
     expect(startedEnv({ id: 'roster:2026-12-01T00:00:00.000Z:lightboard' })).toBe('lightboard');
   });
@@ -181,11 +181,11 @@ describe('名指した環境だけを送る（local-27 の段 B）', () => {
     expect(f.seen).toEqual([]);
   });
 
-  test('名指していない環境の溜め（前の版の形も）は送らずに外し、名指した物は送る', async () => {
+  test('名指していない環境の溜め（前のバージョンの形も）は送らずに外し、名指した物は送る', async () => {
     const c = ctx(await deadUrl(), ['callboard', 'heptascope']);
     await sendStarted(c, started(1));
     await sendStarted(c, { ...started(2), id: 'roster:2026-12-02T00:00:00.000Z:heptascope', env: 'heptascope' });
-    // 前の版の溜め（env の欄が無い）の lightboard。
+    // 前のバージョンの溜め（env の欄が無い）の lightboard。
     c.state.create(`${OUTBOX}/old.jsonc`, { id: 'roster:2026-12-03T00:00:00.000Z:lightboard', imageRef: IMAGE, startedAt: '2026-12-03T00:00:00.000Z' });
     expect(c.state.list(OUTBOX)).toHaveLength(3);
     const f = await fake();

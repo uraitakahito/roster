@@ -64,7 +64,7 @@ describe('repo の lock（AI-64）', () => {
     expect(fs.existsSync(lock)).toBe(false);
   });
 
-  test('前の版の lock（印の名が pid）も、持ち主が居なければ取り直す', () => {
+  test('前のバージョンの lock（印の名が pid）も、持ち主が居なければ取り直す', () => {
     const { ctx, lock } = setup();
     fs.mkdirSync(lock);
     fs.writeFileSync(join(lock, 'pid'), '1073741823');

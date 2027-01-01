@@ -45,7 +45,7 @@ describe('届いた時刻（NATS で運んだ行）', () => {
     expect(w.tpm.state.lines<{ when: string }>('delivered.jsonl').map(l => l.when)).toEqual(['output', 'wake']);
   });
 
-  test('古い行（carrier の無い行。前の版で cmux が運んだ物）は、渡した記録を見ない', async () => {
+  test('古い行（carrier の無い行。前のバージョンで cmux が運んだ物）は、渡した記録を見ない', async () => {
     const w = await natsWorld();
     const old = { id: 'old-1', at: '2026-11-19T09:00:00.000Z', to: 'file:1' };
     recordDelivered(w.se, old.id, 't-x7k2', 'wake');

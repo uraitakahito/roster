@@ -39,10 +39,10 @@ export const CHROME_NAMES: ReadonlySet<string> = new Set([
 
 /** puppeteer が Chrome for Testing を置く所（`for-testing` で選ぶ）。 */
 const PUPPETEER_CHROME = ['.cache', 'puppeteer', 'chrome'];
-/** Chrome for Testing の実行の file の、版の folder からの path（macOS）。 */
+/** Chrome for Testing の実行の file の、バージョンの folder からの path（macOS）。 */
 const FOR_TESTING_EXE = ['Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'];
 
-/** 版の字（156.0.8078.47）を、数の並びとして比べる。 */
+/** バージョンの字（156.0.8078.47）を、数の並びとして比べる。 */
 function compareVersions(a: string, b: string): number {
   const x = a.split('.').map(Number);
   const y = b.split('.').map(Number);
@@ -56,7 +56,7 @@ function compareVersions(a: string, b: string): number {
 /**
  * `--bin` の字を、起こす実行の file の path にする。
  * 無ければ $ROSTER_CHROME、それも無ければ DEFAULT_CHROME。`.app` は中の実行の file に読み替える。
- * `for-testing`（`for-testing@156` で版の頭を絞る）は、puppeteer が置いた Chrome for Testing のいちばん新しい版。
+ * `for-testing`（`for-testing@156` でバージョンの頭を絞る）は、puppeteer が置いた Chrome for Testing のいちばん新しいバージョン。
  * 名が Chrome の仲間でなければ断る（roster chrome で別の道具を起こさせない）。
  */
 export function resolveChrome(spec: string | undefined, env: NodeJS.ProcessEnv, home = homedir()): string {
@@ -72,7 +72,7 @@ export function resolveChrome(spec: string | undefined, env: NodeJS.ProcessEnv, 
   return exe;
 }
 
-/** puppeteer の置いた Chrome for Testing のうち、版の頭が prefix の、いちばん新しい物の実行の file。 */
+/** puppeteer の置いた Chrome for Testing のうち、バージョンの頭が prefix の、いちばん新しい物の実行の file。 */
 function forTesting(home: string, prefix: string | undefined): string {
   const root = join(home, ...PUPPETEER_CHROME);
   const found: { version: string, exe: string }[] = [];
@@ -86,7 +86,7 @@ function forTesting(home: string, prefix: string | undefined): string {
     }
   }
   const best = found.sort((a, b) => compareVersions(b.version, a.version))[0];
-  if (best === undefined) throw new TpmError(`Chrome for Testing${prefix === undefined ? '' : ` ${prefix}`} が ${root} にありません（npx @puppeteer/browsers install chrome@<版> で置く）`);
+  if (best === undefined) throw new TpmError(`Chrome for Testing${prefix === undefined ? '' : ` ${prefix}`} が ${root} にありません（npx @puppeteer/browsers install chrome@<バージョン> で置く）`);
   return best.exe;
 }
 

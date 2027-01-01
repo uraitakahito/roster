@@ -161,8 +161,8 @@ export function castlistClient(url: string, requestHandler?: HttpHandler): Castl
   return askingJapanese(withoutAwsMiddleware(new CastlistClient(clientConfig(url, REQUEST_TIMEOUT * 1000, requestHandler))));
 }
 
-/** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない castlist（定義より古い版）が答えた物。 */
-const OUTDATED = 'castlist が、この roster の呼ぶ操作を持たない（castlist の版が、この roster の .castlist-version より古い。castlist の版を上げる。HUMAN に伝える）';
+/** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない castlist（定義より古いバージョン）が答えた物。 */
+const OUTDATED = 'castlist が、この roster の呼ぶ操作を持たない（castlist のバージョンが、この roster の .castlist-version より古い。castlist のバージョンを上げる。HUMAN に伝える）';
 
 /** castlist に送る要求の周り（状態の folder の issuer・時計・生成した client）。 */
 export type Sender = Pick<Context, 'state' | 'now' | 'clients'>;
@@ -170,7 +170,7 @@ export type Sender = Pick<Context, 'state' | 'now' | 'clients'>;
 /**
  * 生成した client で 1 つ送り（clients.ts の sendOnce）、答えを Reply の形にする。本文は shape で前の API の本文の形に合わせ、text はその JSON。
  * code は、答えの status（書く物）か、HTTP の状態の数（読む物）。wait は送る 1 回の全部の上限の秒（/healthz は HEALTH_TIMEOUT）。
- * 答えの無い物と読めない 2xx は down、503（Unavailable）は busy、ほかの誤りは refused（訳は本文の message。型の無い 404 は版が合わないと言う）。
+ * 答えの無い物と読めない 2xx は down、503（Unavailable）は busy、ほかの誤りは refused（訳は本文の message。型の無い 404 はバージョンが合わないと言う）。
  * shape が unreadable を投げた 2xx（要る欄が無い・空）も、読めない 2xx として down にする。
  */
 export async function viaNext<O extends { $metadata: { httpStatusCode?: number } }>(ctx: Pick<Context, 'clients'>, url: string, send: (client: Castlist.CastlistClient, api: typeof Castlist, options: { abortSignal: AbortSignal }) => Promise<O>, shape: (out: O) => unknown, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
@@ -295,7 +295,7 @@ export interface UsageInput {
   /** 区間で最大の total input tokens（castlist 3.0.0 から要る欄。前の名は maxContext）。 */
   peakTotalInputTokens: number
   buckets: { bucket: number, apiRequestCount: number, costMicroUsd: number }[]
-  /** 長い入力の割増の数・余分の額・境（castlist 6.4.0 から。値段の表に無い model の行と、前の版の roster が控えた行には無い）。 */
+  /** 長い入力の割増の数・余分の額・境（castlist 6.4.0 から。値段の表に無い model の行と、前のバージョンの roster が控えた行には無い）。 */
   longRequestCount?: number
   longExtraCostMicroUsd?: number
   longThresholdTokens?: number
@@ -304,7 +304,7 @@ export interface UsageInput {
 /**
  * トークンの使用量を 1 行足す（PutUsage。PUT /api/usage/<id>。castlist 2.1.0 から）。
  * 送り手の時刻は、呼ぶ側が渡す（castlist は本文の写しに送り手の時刻も入れるので、送り直す時は、控えた時刻で同じ本文にする）。
- * 同じ id で本文が違えば 409（refused）。数の口を持たない版の castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
+ * 同じ id で本文が違えば 409（refused）。数の口を持たないバージョンの castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
  */
 export async function putUsage(ctx: Sender, url: string, id: string, body: UsageInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
   const issuer = issuerOf(ctx);
@@ -332,7 +332,7 @@ export interface WorkInput {
 /**
  * 仕事の出来事を 1 行足す（PutWork。PUT /api/work/<id>。castlist 3.1.0 から）。
  * 送り手の時刻は、呼ぶ側が渡す（putUsage と同じく、送り直す時は控えた時刻で同じ本文にする）。
- * 同じ id で本文が違えば 409（refused）。仕事の口を持たない版の castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
+ * 同じ id で本文が違えば 409（refused）。仕事の口を持たないバージョンの castlist は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
  */
 export async function putWork(ctx: Sender, url: string, id: string, body: WorkInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
   const issuer = issuerOf(ctx);
@@ -388,7 +388,7 @@ export interface RequestIntervalInput {
 /**
  * リクエストの間隔と cache の行を 1 行足す（PutRequestInterval。PUT /api/request-intervals/<id>。castlist 4.0.0 から。3.2.0〜3.3 は PutCacheGap）。
  * 送り手の時刻は、呼ぶ側が渡す（putUsage と同じく、送り直す時は控えた時刻で同じ本文にする）。
- * 同じ id で本文が違えば 409（refused）。この口を持たない版の castlist（3.3 までと 3.2.0 より前）は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
+ * 同じ id で本文が違えば 409（refused）。この口を持たないバージョンの castlist（3.3 までと 3.2.0 より前）は 404（refused）。wait は待つ秒（REQUEST_TIMEOUT まで）。
  */
 export async function putRequestInterval(ctx: Sender, url: string, id: string, body: RequestIntervalInput, sentAt: Date, wait: number = REQUEST_TIMEOUT): Promise<Reply> {
   const issuer = issuerOf(ctx);
@@ -462,9 +462,9 @@ export const CASTLIST_CONTAINER = 'castlist.box';
 /** 0.1.0 の docs の container の名。この名で動かしている間は、この名で起こし直す。 */
 export const LEGACY_CASTLIST_CONTAINER = 'castlist';
 
-/** castlistRunArgs で替えられる所（版上げの戻し・試しと、手元の通しの試しだけが使う。CLI の旗からは渡さない）。 */
+/** castlistRunArgs で替えられる所（バージョンを上げた後の戻し・試しと、手元の通しの試しだけが使う。CLI の旗からは渡さない）。 */
 export interface RunOverrides {
-  /** image の参照（既定は `.castlist-version` の版と digest）。 */
+  /** image の参照（既定は `.castlist-version` のバージョンと digest）。 */
   image?: string
   /** container の名（既定は castlist.box）。 */
   name?: string
@@ -472,7 +472,7 @@ export interface RunOverrides {
   volume?: string
   /** host の口（既定は設定の castlist の URL の port）。 */
   port?: number | string
-  /** -e で渡す環境変数（`K=V`）。在れば、設定の castlist-frame の -e をこれに替える（版上げの戻しが、前の container の値で作り直す。`[]` なら -e 無し）。 */
+  /** -e で渡す環境変数（`K=V`）。在れば、設定の castlist-frame の -e をこれに替える（バージョンを上げた後の戻しが、前の container の値で作り直す。`[]` なら -e 無し）。 */
   env?: string[]
 }
 
@@ -492,9 +492,9 @@ export const envName = (e: string): string => e.split('=')[0] ?? e;
 
 /**
  * castlist の container を作って起こす命令の語（起こし方の在り処はここ 1 つ。roster setup・roster castlist upgrade が使う）。
- * image は `.castlist-version` の版と digest で名指す（images.ts）。port は設定の castlist の URL の port。
+ * image は `.castlist-version` のバージョンと digest で名指す（images.ts）。port は設定の castlist の URL の port。
  * -e は、設定の castlist-frame に書いた欄だけを、image の前に付ける（書かなければ付けない）。
- * over は版上げの戻し（前の image と、前の container の -e）と試し（別の名・folder・口）だけが使う。
+ * over はバージョンを上げた後の戻し（前の image と、前の container の -e）と試し（別の名・folder・口）だけが使う。
  */
 export function castlistRunArgs(ctx: Pick<Context, 'root' | 'config'>, url: string, over: RunOverrides = {}): string[] {
   const port = over.port === undefined ? portOf(url) : String(over.port);
@@ -512,10 +512,10 @@ export function pmStartLines(ctx: Pick<Context, 'root' | 'project'>): string[] {
   return [`cd ${shellQuote(ctx.project)} && ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`];
 }
 
-/** 版上げの印の file（roster castlist upgrade が state に書く。commands/castlist-upgrade.ts）。 */
+/** バージョンを上げる作業の印の file（roster castlist upgrade が state に書く。commands/castlist-upgrade.ts）。 */
 export const UPGRADE_MARK = 'castlist-upgrade.json';
 
-/** 版上げの印の中身。 */
+/** バージョンを上げる作業の印の中身。 */
 export interface UpgradeMark {
   /** 入れ替えを始めた時刻。 */
   startedAt: string
@@ -532,7 +532,7 @@ export interface UpgradeMark {
 /** リストアの手順（castlist の docs）。 */
 export const RESTORE_DOCS = `${CASTLIST_DOCS}run.html の「バックアップからリストアする」`;
 
-/** 版上げの印を読む（無い・読めなければ undefined）。 */
+/** バージョンを上げる作業の印を読む（無い・読めなければ undefined）。 */
 export function readUpgradeMark(ctx: Pick<Context, 'state'>): UpgradeMark | undefined {
   try {
     return ctx.state.read<UpgradeMark>(UPGRADE_MARK);
@@ -543,14 +543,14 @@ export function readUpgradeMark(ctx: Pick<Context, 'state'>): UpgradeMark | unde
 }
 
 /**
- * 版上げの印から、castlist が止まっている時に出す文（印が無い・見込みを過ぎた印なら undefined）。
+ * バージョンを上げる作業の印から、castlist が止まっている時に出す文（印が無い・見込みを過ぎた印なら undefined）。
  * 入れ替えの間は「待って打ち直す」、戻せない時は HUMAN がリストアする文（container start の 1 行は出さない）。
  */
 export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | undefined {
   const mark = readUpgradeMark(ctx);
   if (mark === undefined) return undefined;
   if (mark.stuck !== undefined) {
-    return `castlist の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。HUMAN が写し（${mark.stuck.backup}）からリストアします（${RESTORE_DOCS}）。リストアの後に DevOps Engineer メンバーが roster castlist upgrade --clear で印を消します。それまで待ってください`;
+    return `castlist のバージョンを上げる作業（${mark.from} → ${mark.to}）が戻せずに止まっています。HUMAN が写し（${mark.stuck.backup}）からリストアします（${RESTORE_DOCS}）。リストアの後に DevOps Engineer メンバーが roster castlist upgrade --clear で印を消します。それまで待ってください`;
   }
   if (mark.pid !== undefined) {
     if (!alive(mark.pid)) return undefined;
@@ -559,12 +559,12 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
     const until = Date.parse(mark.until);
     if (Number.isNaN(until) || ctx.now().getTime() >= until) return undefined;
   }
-  return `DevOps Engineer メンバーが castlist の版を上げています（${mark.from} → ${mark.to}。見込み ${mark.until}）。待って打ち直してください`;
+  return `DevOps Engineer メンバーが castlist のバージョンを上げています（${mark.from} → ${mark.to}。見込み ${mark.until}）。待って打ち直してください`;
 }
 
 /**
  * castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。
- * 版上げの印がある間は、HUMAN の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
+ * バージョンを上げる作業の印がある間は、HUMAN の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
  */
 export function downMessage(ctx: Pick<Context, 'root' | 'project' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
   const notice = upgradeNotice(ctx);
@@ -627,7 +627,7 @@ export interface Member {
   key?: string
   /** 親の課題の Key（Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーだけ）。 */
   subject?: string
-  /** 名簿の行の boss（じかの上の行の Key か ceo。t-wr54）。行が無い・boss の無い前の版の行は無い。画面（lightboard）が組織の上下を描くのに使う（t-rjfm）。 */
+  /** 名簿の行の boss（じかの上の行の Key か ceo。t-wr54）。行が無い・boss の無い前のバージョンの行は無い。画面（lightboard）が組織の上下を描くのに使う（t-rjfm）。 */
   boss?: string
   /** 外へ書く名（名簿の行の物。Staff Engineer メンバーと repo のメンバーは親の課題の行の物。無ければ無い。t-ga44）。 */
   externalKey?: string

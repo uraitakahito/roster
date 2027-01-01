@@ -192,7 +192,7 @@ figcaption{color:var(--mute);font-size:13px}
 
 ### 初めに 1 度
 
-`roster figure setup`（roster を動かす環境に Archify を置く。置いてあれば何もしない）。初めてと、Archify の版が上がった後（命令が「roster figure setup を打ってから」と言って止まった時）に打つ。
+`roster figure setup`（roster を動かす環境に Archify を置く。置いてあれば何もしない）。初めてと、Archify のバージョンが上がった後（命令が「roster figure setup を打ってから」と言って止まった時）に打つ。
 
 ### 手順
 

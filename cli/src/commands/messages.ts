@@ -69,26 +69,26 @@ export interface Sent {
   to: string
   text: string
   id: string
-  /** 前の版の行だけ: 送った後 2 秒の内に届いたのを見たか。今の版は書かない（見た時刻は seen.ts の口が引き、前の行のこの欄も読む）。 */
+  /** 前のバージョンの行だけ: 送った後 2 秒の内に届いたのを見たか。今のバージョンは書かない（見た時刻は seen.ts の口が引き、前の行のこの欄も読む）。 */
   delivered?: boolean
   /** 返事の先のメッセージの id。返事を送る命令が、頼みの行から自分で引く（返事の先の節）。【notify】などは旗（--reply-to）でも受ける。 */
   replyTo?: string
   /**
    * 【brief】の行だけ: 送った時に、済んでいない前の依頼書をどう扱ったか（none は扱う物が無かった）。
-   * 前の版が書いた行には無いので、本文の「取り消す: 」で読む（openBriefs）。
+   * 前のバージョンが書いた行には無いので、本文の「取り消す: 」で読む（openBriefs）。
    */
   settle?: SettleChoice | 'none'
-  /** メンバーからメンバーへじかに送った行（レビューの頼みと判定）。前の版が TPM メンバーへ送った【ask-review】【review】の行には無い。 */
+  /** メンバーからメンバーへじかに送った行（レビューの頼みと判定）。前のバージョンが TPM メンバーへ送った【ask-review】【review】の行には無い。 */
   peer?: true
-  /** 送ったメンバー。前の版の行には無い。 */
+  /** 送ったメンバー。前のバージョンの行には無い。 */
   sender?: Party
   /**
-   * 届くメンバー。前の版の行には無い。前の版の、返事の形（--reply-to）の行では、元の行の送り手（cmux が、返事を元のメッセージの送り手の居場所へ届けた）。
+   * 届くメンバー。前のバージョンの行には無い。前のバージョンの、返事の形（--reply-to）の行では、元の行の送り手（cmux が、返事を元のメッセージの送り手の居場所へ届けた）。
    */
   recipient?: Party
   /**
    * 運んだ道。配りの口で送った行は nats。launch は、メンバーを起こす時の依頼書で渡した頼みの行（配りの口には置いていない）。
-   * 無い行は、前の版で連携の道具（cmux）が運んだ古い行。
+   * 無い行は、前のバージョンで連携の道具（cmux）が運んだ古い行。
    */
   carrier?: 'nats' | 'launch'
   /**
@@ -111,13 +111,13 @@ export interface Sent {
   /** HUMAN の答えの写し（Director の answer が班の TPM へ送る【director-notify】。t-wr54）。往復でないので、director-route list の数え・直近と、答えの組に入れない（director-route.ts の exchanged）。 */
   copy?: true
   /**
-   * 道の id（t-2wz9。道を開いた頼みの id）。送る命令が書き、置き場の routeId に写す（pagetray 4.2.0 から。前の版の置き場は読み捨てる）。
-   * 前の版の行と、道の欄の無い前の行への返事には無い。
+   * 道の id（t-2wz9。道を開いた頼みの id）。送る命令が書き、置き場の routeId に写す（pagetray 4.2.0 から。前のバージョンの置き場は読み捨てる）。
+   * 前のバージョンの行と、道の欄の無い前の行への返事には無い。
    */
   routeId?: string
   /** 元の頼みの id（この送りを出す元になった頼み。名指した・命令が選んだ時だけ）。置き場の causeId。 */
   causeId?: string
-  /** 道への入り方（route.ts の CauseBy）。置き場の causeBy。前の版の行には無い。 */
+  /** 道への入り方（route.ts の CauseBy）。置き場の causeBy。前のバージョンの行には無い。 */
   causeBy?: CauseBy
   /** 【answer】の行だけ: answer の前の、TPM メンバーの居場所への最後の人の入力の時刻（ISO。input-time.ts）。置き場の ceoInputAt。合う時刻が無ければ無い。 */
   ceoInputAt?: string
@@ -869,13 +869,13 @@ export interface OpenBrief {
  * - メンバーが --briefs で名指した【done】は、名指した依頼書を全て済ませる（見た時刻は問わない。名指したことが見た証し。1 通で依頼書いくつかを済ませた時。台帳 #110）。
  * 見た時刻は、見た時刻の口（seen.ts の seenTimes）が決める: hook が渡した時刻と、roster inbox・送る前の検査が見せた時刻の早い方。
  * メンバーは hook が渡す前に roster inbox で読んで済ませることがあるので、届いた時刻だけでは【done】が依頼書より前に見える（台帳 #36）。
- * 前の版が時刻を書かずに覚えた物（shown/ の id だけの項目）は、送った時刻に見せた物とする。見せたのは確かで、メンバーの送る命令は未読をすべて見せてからでないと送れないので、
+ * 前のバージョンが時刻を書かずに覚えた物（shown/ の id だけの項目）は、送った時刻に見せた物とする。見せたのは確かで、メンバーの送る命令は未読をすべて見せてからでないと送れないので、
  * その後の【done】は見た後に出た物（時刻を使わないと、画面に届くのが【done】より後なら済まないまま残る。台帳 #58）。
  */
 function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: SeenAt): OpenBrief[] {
   const seen = (l: Sent): string | undefined => seenAt(l)?.at;
   const assigned = fromAssigner(role);
-  // 前の版で起こしたメンバー（名簿に firstBrief の欄が無い）の最初の依頼書は数えない（止めすぎるより、見逃す側に倒す）。
+  // 前のバージョンで起こしたメンバー（名簿に firstBrief の欄が無い）の最初の依頼書は数えない（止めすぎるより、見逃す側に倒す）。
   const first = role.firstBrief;
   // 起こす時の頼みの行（launch）が在れば、その id を最初の依頼書に借りる（【done】の返事の先になる）。行そのものは、下で積まない（2 つに数えない）。
   // 宛先も見る（メンバーの交代で、同じ依頼書の URL のまま起こし直した時に、前のメンバーの行から借りない）。
@@ -921,8 +921,8 @@ function openBriefs(role: RoleRecord, address: string, log: Sent[], seenAt: Seen
 
 /**
  * 記録の行が、名簿の行の今のメンバー（今の起こし）の送った物か。行と名簿の両方に起こしの id（launch）があれば、それが同じかで見る。
- * どちらかに無ければ（castlist の無い project・前の版の行）、名乗った時刻（helloAt）より後に送った物とする。
- * 時刻だけで見ると、同じメンバーが roster hello を打ち直した時（前の版は helloAt を上書きした）に、それより前の【done】を前のメンバーの物と読み、
+ * どちらかに無ければ（castlist の無い project・前のバージョンの行）、名乗った時刻（helloAt）より後に送った物とする。
+ * 時刻だけで見ると、同じメンバーが roster hello を打ち直した時（前のバージョンは helloAt を上書きした）に、それより前の【done】を前のメンバーの物と読み、
  * 済んだ依頼書が済んでいない物に積もる（2026-12-26 の DevOps。146 の依頼書が済まずに、続きの【brief】が止まった。t-dpmf）。
  */
 const sentByThisMember = (role: RoleRecord, l: Sent): boolean => role.launch !== undefined && l.sender?.launch !== undefined
@@ -1966,7 +1966,7 @@ const ASKS: Record<Answerer, HeadingId[]> = { tpm: ['ask-tpm', 'ask-devops'], le
 
 /**
  * そのメンバー（今の居場所）が送り、まだ応えていない問い（古い順）: 返事の先に指されておらず、応える者が「広く応えうる送り」をそのメンバーへ最後に送った時より後の物。
- * 広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（前の版の、旗を打たなかった返事も、ここに入る）。
+ * 広く応えうる送りは、返事の先を持たない【notify】【brief】【dismiss】【answer】（前のバージョンの、旗を打たなかった返事も、ここに入る）。
  * 返事の先を名指した送りは、指した問いだけを閉じる（ほかの問いは残る）。--no-reply の知らせ（行の印 noReply）は、問いへの返事でないので、どの問いも閉じない。
  * 返事の先を付ける前の問いや、先無しで応え済みの問いを、溜めない。
  */

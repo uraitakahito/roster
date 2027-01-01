@@ -10,7 +10,7 @@
 // 控え（状態の folder）:
 // - wait/pending.jsonc: 送る前に書く、セッションごとに最後の 1 つの待ち（id・番号・本文・送り手の時刻）。同じセッションの新しい待ちが
 //   前の物を置き換える（現況に要るのは今の待ち。移りは手元の waits.jsonl に残る）。消すのは、同じ id の答えを受けた時だけ。
-//   残すのは、castlist が応えない・混んでいる・中の失敗（5xx）・待ちの口を持たない版（404）・by のセッションを引けない時。
+//   残すのは、castlist が応えない・混んでいる・中の失敗（5xx）・待ちの口を持たないバージョン（404）・by のセッションを引けない時。
 //   TPM メンバーの側の片付け（usage.ts の tidyUsage）が、同じ id と同じ本文で送り直し、替えてから MAX_AGE_MS を過ぎた物は送らずに消す。
 // - wait/seq/<会話の id>.jsonc: セッションごとの、最後に採った番号（n）。控えを消した後も残す（別の process が同じ n を採ると、
 //   castlist の unique(session_id, n) に当たり、新しい待ちが 409 で捨てられるため）。
@@ -62,7 +62,7 @@ export interface PendingWait {
 
 /**
  * 状態の字の頭（protocol.ts の WAIT）から、待ちの種類を引く。どれでもなければ other（メッセージキューの障害の字など）。
- * 前の版の頭（CEO・PM の待ち）も HUMAN の待ちに読む。HUMAN の待ちは、castlist の内の名（wire-names.ts）で送る（local-78）。
+ * 前のバージョンの頭（CEO・PM の待ち）も HUMAN の待ちに読む。HUMAN の待ちは、castlist の内の名（wire-names.ts）で送る（local-78）。
  */
 export function waitKindOf(text: string): CastlistWaitKind {
   const kind = waitKindOfText(text) ?? 'other';
@@ -184,7 +184,7 @@ type Outcome = { kind: 'sent' } | { kind: 'kept' } | { kind: 'refused', code: nu
 /** castlist が断った訳が、by のセッションを引けない（ref-not-found）か（commands/work.ts と同じ見方）。 */
 const refNotFound = (error: string): boolean => error.includes('鍵の付随する id に無い') || error.includes('is not among the key bindings');
 
-/** 答えを結果にする。応えない・混んでいる・待ちの口を持たない版（404。6.1.x まで）・中の失敗（5xx）・by を引けない 400 は残す。 */
+/** 答えを結果にする。応えない・混んでいる・待ちの口を持たないバージョン（404。6.1.x まで）・中の失敗（5xx）・by を引けない 400 は残す。 */
 function outcomeOf(reply: Reply): Outcome {
   if (reply.kind === 'ok') return { kind: 'sent' };
   if (reply.kind === 'down' || reply.kind === 'busy') return { kind: 'kept' };

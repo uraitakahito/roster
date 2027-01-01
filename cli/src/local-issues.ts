@@ -56,7 +56,7 @@ export async function callLocalIssues<O>(ctx: LocalIssuesCtx, what: string, send
   const sent = await sendOnce(() => ctx.clients.localIssues(url), (client, options) => send(client, localIssuesApi(), options), {
     server: 'local-issues',
     wait: LOCAL_ISSUES_TIMEOUT_MS,
-    outdated: `local-issues が ${what} を持たない（local-issues の版が古い）`,
+    outdated: `local-issues が ${what} を持たない（local-issues のバージョンが古い）`,
   });
   if (sent.kind === 'ok') return sent.out;
   if (sent.kind === 'down') throw new TpmError(`local-issues（${url}）が応えません。container local-issues.box が動いているかを見て、止まっていれば roster ask tpm（DevOps の手）${downHint === undefined ? '' : `。${downHint}`}`);
@@ -81,7 +81,7 @@ export async function checkOutbound(ctx: Pick<Context, 'env' | 'clients'>, input
   const sent = await sendOnce(
     () => ctx.clients.localIssues(url),
     (client, options) => client.send(new (localIssuesApi().CheckOutboundCommand)(input), options),
-    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が CheckOutbound を持たない（local-issues の版が古い）' },
+    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が CheckOutbound を持たない（local-issues のバージョンが古い）' },
   );
   if (sent.kind === 'ok') {
     return { kind: 'checked', checked: sent.out.checked ?? false, allowedSet: sent.out.allowedSet ?? false, matches: (sent.out.matches ?? []).map(m => ({ key: m.key ?? '', by: m.by ?? '' })) };
@@ -102,7 +102,7 @@ export async function allowedOwners(ctx: Pick<Context, 'env' | 'clients'>): Prom
   const sent = await sendOnce(
     () => ctx.clients.localIssues(url),
     (client, options) => client.send(new (localIssuesApi().GetAllowedOwnersCommand)({}), options),
-    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が GetAllowedOwners を持たない（local-issues の版が 0.2.0 より古い）' },
+    { server: 'local-issues', wait: LOCAL_ISSUES_TIMEOUT_MS, outdated: 'local-issues が GetAllowedOwners を持たない（local-issues のバージョンが 0.2.0 より古い）' },
   );
   if (sent.kind !== 'ok') return undefined;
   return {
@@ -139,6 +139,6 @@ export function setAllowedOwners(ctx: Pick<Context, 'exec'>, owners: string[]): 
     return { kind: 'ok', before, owners: now, updatedAt: got.updatedAt };
   }
   catch {
-    return { kind: 'failed', reason: '書いた答えを読めない（local-issues の版が 0.2.0 か確かめる。書けたかは roster task owners で見る）' };
+    return { kind: 'failed', reason: '書いた答えを読めない（local-issues のバージョンが 0.2.0 か確かめる。書けたかは roster task owners で見る）' };
   }
 }

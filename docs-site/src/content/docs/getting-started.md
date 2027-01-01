@@ -24,7 +24,7 @@ Node の version は repo の一番上の `.node-version` で決める。nodenv 
 cd </foo/bar/roster> # rosterの置き場所
 nodenv install       # .node-version の version を入れる（入っていれば何もしない）
 npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す（Node 25 から corepack は Node に入っていない）
-(cd cli && pnpm -v) # cli/package.json の packageManager の版が出る
+(cd cli && pnpm -v) # cli/package.json の packageManager のバージョンが出る
 ```
 
 ## 新しい環境での準備
@@ -40,7 +40,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    git clone https://github.com/uraitakahito/roster.git
    ```
 
-   castlist・artifact-shelf・message-records・lightboard は clone しない（container は、5 の `roster setup` が公開の image から作る）。それらの container を守る宣言（`guard`・`match`）も、5 の `roster setup` が project の folder の設定に書く（roster の repo が持つ写しから。[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)）。roster は直下の folder（clone）の設定から守りの宣言を読まないので、ほかの repo を clone しても守りは増えない（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)。repo の宣言を足す道は[設定の「組織の守り」](/configuration/#組織の守り)）。版の比べは、宣言の `version.repo` の GitHub の repo の tag を読む。
+   castlist・artifact-shelf・message-records・lightboard は clone しない（container は、5 の `roster setup` が公開の image から作る）。それらの container を守る宣言（`guard`・`match`）も、5 の `roster setup` が project の folder の設定に書く（roster の repo が持つ写しから。[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)）。roster は直下の folder（clone）の設定から守りの宣言を読まないので、ほかの repo を clone しても守りは増えない（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)。repo の宣言を足す道は[設定の「組織の守り」](/configuration/#組織の守り)）。バージョンの比べは、宣言の `version.repo` の GitHub の repo の tag を読む。
 3. 同じ folder に、roster の設定の file を作る。書くのは、セッションの台帳（castlist）の URL。これが無いと、5 の `roster setup` は何も作らずに断る。
 
    ```sh
@@ -63,7 +63,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    roster/cli/bin/roster setup
    ```
 
-   詳しくは、[運用の「新しい環境の準備（roster setup）」](/operations/#新しい環境の準備roster-setup)にある。前の版の roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「版を上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行の版と digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
+   詳しくは、[運用の「新しい環境の準備（roster setup）」](/operations/#新しい環境の準備roster-setup)にある。前のバージョンの roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「バージョンを上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行のバージョンと digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 6. 下の「起動のしかた」で TPM メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
 
 ## 組織の形にする

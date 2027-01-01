@@ -23,7 +23,7 @@ export interface Started {
   imageRef: string
   /** 動き始めた時（infra.jsonl に書いた at と同じ）。 */
   startedAt: string
-  /** 環境の名（送るかを、設定の four-keys の envs で決める。前の版の溜めの file には無いので、id から読む。local-27 の段 B）。 */
+  /** 環境の名（送るかを、設定の four-keys の envs で決める。前のバージョンの溜めの file には無いので、id から読む。local-27 の段 B）。 */
   env?: string
 }
 
@@ -85,7 +85,7 @@ async function sendOne(ctx: Pick<Context, 'clients'>, url: string, s: Started): 
   const sent = await sendOnce(
     () => ctx.clients.fourKeys(url),
     (client, options) => client.send(new (fourKeysApi().PutDeploymentCommand)({ id: s.id, imageRef: s.imageRef, startedAt: new Date(s.startedAt), source: 'roster' }), options),
-    { server: 'four-keys', wait: FOUR_KEYS_TIMEOUT_MS, outdated: 'four-keys が PutDeployment を持たない（four-keys の版が古い）' },
+    { server: 'four-keys', wait: FOUR_KEYS_TIMEOUT_MS, outdated: 'four-keys が PutDeployment を持たない（four-keys のバージョンが古い）' },
   );
   if (sent.kind === 'ok') return 'sent';
   if (sent.kind === 'down' || sent.code === 503) return 'down';
@@ -139,7 +139,7 @@ async function deliver(ctx: Pick<Context, 'env' | 'config' | 'state' | 'clients'
       continue;
     }
     if (item === undefined) continue;
-    // 形の合わない file（手で書いた・前の版の形）も、その 1 件だけを外す（送る時に毎回落ちないように。review-18 の提案）。
+    // 形の合わない file（手で書いた・前のバージョンの形）も、その 1 件だけを外す（送る時に毎回落ちないように。review-18 の提案）。
     if (typeof item.id !== 'string' || typeof item.imageRef !== 'string' || typeof item.startedAt !== 'string') {
       refuse({ id: base }, '溜めの file の形が違う（id・imageRef・startedAt の字が要る）');
       ctx.state.remove(name);
@@ -185,7 +185,7 @@ export function startedOf(entry: { at: string, env: string, command: readonly st
   return imageRef === undefined ? undefined : { id: deploymentId(entry.at, entry.env), imageRef, startedAt: entry.at, env: entry.env };
 }
 
-/** infra.jsonl の 1 行（infra run と setup が書く）。command は前の版で字のこともある。 */
+/** infra.jsonl の 1 行（infra run と setup が書く）。command は前のバージョンで字のこともある。 */
 interface InfraLine {
   at: string
   env: string

@@ -1,5 +1,5 @@
 // 設定の heavy の欄（t-mjns の段 1 の PR 2）: 手で流す重い命令の型に足す script と、撮りを数える共有の口。
-// どちらも持ち主は DevOps Engineer メンバー（線の一覧の持ち主）。前の版の roster は top の知らない欄を読み飛ばすので、欄を足しても壊れない。
+// どちらも持ち主は DevOps Engineer メンバー（線の一覧の持ち主）。前のバージョンの roster は top の知らない欄を読み飛ばすので、欄を足しても壊れない。
 //   - scripts: その repo の重い script の path（worktree の根からの相対）。repo の .claude/roles/config.jsonc に書く（打った repo の物を読む）。
 //   - shared-ports: 撮りを数える共有の口（画面のサーバー・ページの置き場など、環境に 1 つの物）。組織の project（Director の folder）の設定に書く。
 import { existsSync, readFileSync } from 'node:fs';

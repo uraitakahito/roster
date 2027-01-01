@@ -48,7 +48,7 @@ test('2 つの process が同じ残った鍵を見ても、片方が外して取
   const ctx = (): { state: InstanceType<typeof State>, now: () => Date } => ({ state: new State(dir ?? ''), now: () => new Date() });
   const lock = join(dir, usage.lockFile(SID));
   mkdirSync(dirname(lock), { recursive: true });
-  // 鍵を取ったまま落ちた process が残し、10 分より古くなった鍵（前の版の形）。
+  // 鍵を取ったまま落ちた process が残し、10 分より古くなった鍵（前のバージョンの形）。
   writeFileSync(lock, `${JSON.stringify({ at: new Date(Date.now() - 11 * 60 * 1000).toISOString(), pid: 1 }, null, 2)}\n`);
   let aTook: unknown;
   hook.file = lock;

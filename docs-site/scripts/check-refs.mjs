@@ -16,7 +16,7 @@
 // 11. skill が書いた見出し（【done】など）が cli/src/protocol.ts の HEADINGS に在り、HEADINGS の見出しがどれかの skill に在る
 // 12. 本文の [x](/page/#見出し)・[x](#見出し) の見出しが、build した先のページ（dist/）に在る
 // 13. docs の図（Archify）: 原稿の印 <figure data-archify="<名>"></figure> ごとに src/figures/<名>.svg が在り、
-//     SVG の注の hash が元の file の今の hash と同じで、注の Archify の版が .archify-version と同じで、印のすぐ下に
+//     SVG の注の hash が元の file の今の hash と同じで、注の Archify のバージョンが .archify-version と同じで、印のすぐ下に
 //     「図: 」の段落（画面に出さない <p class="sr-only">図: …</p> も可）があり、build したページの図の数が印の数と同じ。印の無い SVG と、原稿の Mermaid の塊も止める
 // 14. 用語の頁: docs/glossary.json の項ごとに断片（<dir>/<項>.md）が在り、glossary.mdx が import し、断片の見出しの
 //     {#id} が build した /glossary/ に id として在り、頁の字に {# が残っていない。glossary.mdx は見出しを書かない
@@ -470,7 +470,7 @@ for (const p of all) {
       );
     if (version !== archifyTag)
       errors.push(
-        `${relative(REPO, svgPath)}: Archify の版（${version ?? "無し"}）が .archify-version（${archifyTag}）と違う（roster figure svg で描き直す）`,
+        `${relative(REPO, svgPath)}: Archify のバージョン（${version ?? "無し"}）が .archify-version（${archifyTag}）と違う（roster figure svg で描き直す）`,
       );
   }
   if (existsSync(DIST)) {

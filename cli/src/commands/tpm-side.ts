@@ -272,8 +272,8 @@ export async function newKey(ctx: Context, options: KeyOptions): Promise<NewKey>
   if (readRole(ctx, key) !== undefined || existsSync(pageFolder(ctx, key))) {
     throw new TpmError(`${key} を作りましたが、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${key} では振らずに roster task status ${key} done で閉じ、HUMAN に知らせてください`);
   }
-  // local-issues の版が古い（0.3.0 より前）と、親の欄を黙って捨てる。
-  const notes = parent !== undefined && out.issue?.parent !== parent ? [`親を付けられなかった: ${key}（local-issues の答えに親 ${parent} が無い。local-issues の版が 0.3.0 より古いかを roster task show ${key} で見る）`] : [];
+  // local-issues のバージョンが古い（0.3.0 より前）と、親の欄を黙って捨てる。
+  const notes = parent !== undefined && out.issue?.parent !== parent ? [`親を付けられなかった: ${key}（local-issues の答えに親 ${parent} が無い。local-issues のバージョンが 0.3.0 より古いかを roster task show ${key} で見る）`] : [];
   return { key, notes };
 }
 

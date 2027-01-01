@@ -48,7 +48,7 @@ export function tryTakeLock(lock: string, owner: string, text: string): boolean 
   }
 }
 
-/** lock の持ち主の印の名と、その中身（前の版の lock は、印の名が `pid`・`note.json`）。lock が今消えた・空なら undefined。 */
+/** lock の持ち主の印の名と、その中身（前のバージョンの lock は、印の名が `pid`・`note.json`）。lock が今消えた・空なら undefined。 */
 export function lockHolder(lock: string): { owner: string, text: string } | undefined {
   try {
     const owner = readdirSync(lock)[0];

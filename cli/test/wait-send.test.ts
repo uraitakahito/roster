@@ -271,7 +271,7 @@ describe('答えの分け方と控え', () => {
     expect(refused.every(r => Object.keys(r).sort().join(',') === 'at,code,id,n')).toBe(true);
     expect(JSON.stringify(refused)).not.toContain('断られる');
   });
-  test('404（待ちの口を持たない版）・503（混んでいる）・by のセッションを引けない 400 は控えに残す', async () => {
+  test('404（待ちの口を持たないバージョン）・503（混んでいる）・by のセッションを引けない 400 は控えに残す', async () => {
     const { se } = await launched();
     for (const answer of [
       { status: 404, type: 'UnknownOperationException', body: '知らない道' },

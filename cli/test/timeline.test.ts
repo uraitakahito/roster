@@ -63,7 +63,7 @@ describe('時系列を集める', () => {
     expect(collect(v.tpm, 't-x7k2').find(e => e.what.includes(`（id ${v.note}）`))?.notes.at(-1)).toBe('行き違い: これを見る前に、相手が 1 件送った（【merged】12:02:00）');
   });
 
-  test('前の版の行（送った時に delivered を書いた）は、今までの字で出す。届け違いで返した物は「返した」と出す', async () => {
+  test('前のバージョンの行（送った時に delivered を書いた）は、今までの字で出す。届け違いで返した物は「返した」と出す', async () => {
     const w = await crossed();
     const old = { at: '2026-11-20T12:03:00.000Z', key: 't-x7k2', heading: 'notify', from: 'Technical Program Manager', to: 'file:1' };
     w.tpm.state.append('log.jsonl', { ...old, text: '【notify】a', id: 'old-yes', delivered: true });

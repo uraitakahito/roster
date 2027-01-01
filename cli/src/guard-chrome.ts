@@ -121,7 +121,7 @@ function assignedTexts(command: string): Map<string, string> {
 /** 字に命令の置き換えがあるか。 */
 const substituted = (text: string): boolean => text.includes('$(') || text.includes('`');
 
-/** 版を見るだけの起こし（窓も profile も使わない）。 */
+/** バージョンを見るだけの起こし（窓も profile も使わない）。 */
 const versionOnly = (args: string[]): boolean => args.length === 1 && args[0] === '--version';
 
 /** バイナリの在り処を見るだけの命令（`command -v chromium`）。書いたままの語で見る（splitCommands も command を頭に残す。local-68）。 */
@@ -218,7 +218,7 @@ function quoteWord(word: string): string {
 
 /**
  * 案内の `--bin`（打ってそのまま通る字。review-5 の指摘 2）。無ければ undefined（既定の Chrome）。
- * - puppeteer の置いた Chrome for Testing の path・path の分からない Chrome for Testing は `for-testing@<版の頭>`・`for-testing`。
+ * - puppeteer の置いた Chrome for Testing の path・path の分からない Chrome for Testing は `for-testing@<バージョンの頭>`・`for-testing`。
  * - 絶対の path・`~/`・`$` で始まる path は、そのまま（引用して）。
  * - PATH で引く名（`chromium`）は `"$(command -v chromium)"`。
  */

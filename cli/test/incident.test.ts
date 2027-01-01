@@ -90,14 +90,14 @@ describe('台帳に書く', () => {
     const done = (remaining: string): Promise<string[]> => reportDone(w.se, { kind: 'result', summary: 's', remaining, decisions: 'なし', points: [] });
     add(w, 't-x7k2', 'merge の前に main が動いた');
     await done('古い image が 1 つ残っている');
-    await done('proposal-3 は古い版');
+    await done('proposal-3 は古いバージョン');
     await dismiss(w.tpm, 't-x7k2', { handover: false });
     // 中身が【done】の「残り」と同じなら、足さない
-    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古い版' })).toContain('台帳の #3（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
+    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古いバージョン' })).toContain('台帳の #3（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
     expect(readIncidents(w.tpm).map(i => i.text)).toEqual([
       'merge の前に main が動いた',
       '【done】の残り: 古い image が 1 つ残っている',
-      '【done】の残り: proposal-3 は古い版',
+      '【done】の残り: proposal-3 は古いバージョン',
     ]);
   });
 
@@ -106,13 +106,13 @@ describe('台帳に書く', () => {
     const done = (remaining: string): Promise<string[]> => reportDone(w.se, { kind: 'result', summary: 's', remaining, decisions: 'なし', points: [] });
     await done('古い image が 1 つ残っている');
     incidentDrop(w.tpm, ['1'], { why: '次の release で消える' });
-    await done('proposal-3 は古い版');
+    await done('proposal-3 は古いバージョン');
     addIncident(w.tpm, { key: 't-other', source: 'remaining', text: '【done】の残り: ほかの課題の残り' });
     await dismiss(w.tpm, 't-x7k2', { handover: false });
-    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古い版。置いたままのページ: brief-2' })).toContain('台帳の #2（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
+    expect(await reportEnd(w.se, { prs: [], removed: [], left: 'proposal-3 は古いバージョン。置いたままのページ: brief-2' })).toContain('台帳の #2（【done】の残り）に寄せた（TPM メンバーが、振るか捨てるかを決める）');
     expect(readIncidents(w.tpm).map(i => [i.n, i.status, i.text])).toEqual([
       [1, 'dropped', '【done】の残り: 古い image が 1 つ残っている'],
-      [2, 'open', '【done】の残り: proposal-3 は古い版 ／ 【end】の残り: proposal-3 は古い版。置いたままのページ: brief-2'],
+      [2, 'open', '【done】の残り: proposal-3 は古いバージョン ／ 【end】の残り: proposal-3 は古いバージョン。置いたままのページ: brief-2'],
       [3, 'open', '【done】の残り: ほかの課題の残り'],
     ]);
   });
@@ -366,7 +366,7 @@ describe('移しで記録を退けた前の project の件（t-wr54）', () => {
     await hello(w.tpm);
     const added = addIncident(w.tpm, { key: 't-old1', source: 'add', type: 'reliability', text: '前の件' });
     incidentAssign(w.tpm, [String(added.n)], { to: 't-k4wd' });
-    // 前の版の件（班の欄が無い）で、件の project の状態の folder は移しで退けた。
+    // 前のバージョンの件（班の欄が無い）で、件の project の状態の folder は移しで退けた。
     const old: Incident = { ...readIncidents(w.tpm).find(i => i.n === added.n) ?? added, project: 'retired-project' };
     delete old.team;
     writeIncident(w.tpm, old);

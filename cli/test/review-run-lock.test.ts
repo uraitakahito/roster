@@ -72,7 +72,7 @@ function runInChild(reviewDir: string, project: string, inside: string, hold: nu
 }
 
 describe('run の lock の古い lock の取り直し（AI-65）', () => {
-  // 切られた roster が残した lock: 前の版の形（印の名が note.json）と、今の形（印の名が <pid>.<uuid>）。
+  // 切られた roster が残した lock: 前のバージョンの形（印の名が note.json）と、今の形（印の名が <pid>.<uuid>）。
   test.each(['note.json', `${DEAD}.gone`])('2 者が同時に同じ古い lock（印 %s）を「古い」と見ても、先に取り直した者の run が流れている間は流さない', (mark) => {
     let overlapped: boolean | undefined;
     const { ctx, reviewDir, place, lock } = setup((args) => {

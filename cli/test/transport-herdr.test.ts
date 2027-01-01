@@ -84,7 +84,7 @@ describe('herdr の名と環境', () => {
       CLAUDECODE: '1',
       CLAUDE_PID: '1',
       CLAUDE_EFFORT: 'high',
-      // 残す物に挙げていない変数は、名を知らなくても渡さない（端末・版を決める道具の変数）。
+      // 残す物に挙げていない変数は、名を知らなくても渡さない（端末・バージョンを決める道具の変数）。
       GHOSTTY_SURFACE_ID: 'g',
       TERM_PROGRAM: 'ghostty',
       TERMINFO: '/Applications/Ghostty.app/Contents/Resources/terminfo',

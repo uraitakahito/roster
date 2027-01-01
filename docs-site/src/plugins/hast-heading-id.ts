@@ -1,6 +1,6 @@
 // 見出しの終わりの {#id} を、その見出しの id にして字から消す Sätteri の HAST プラグイン。
 //
-// 用語の頁（src/content/docs/glossary.mdx）が並べる断片（src/glossary/*.md。glossary の版から bin/pull で引く）は、
+// 用語の頁（src/content/docs/glossary.mdx）が並べる断片（src/glossary/*.md。glossary のバージョンから bin/pull で引く）は、
 // 見出しを「## メンバー {#member}」の形で書き、ほかの repo と頁から /roster/glossary/#member で引かれる。
 // この repo の markdown は remark でなく Sätteri で読むので、remark-heading-id は使えない。ここで同じ事をする。
 // 付けた id は、後で動く Astro の heading-ids がそのまま使う（id が在る見出しには slug を付けない）。

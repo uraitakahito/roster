@@ -243,7 +243,7 @@ describe('roster page put の送り手（sessionIssuer・sessionRef）', () => {
     expect(s.store.posts).toHaveLength(1);
   });
 
-  test('castlist の版上げの印がある間の 503 は、打ち直しの代わりに版上げを待つよう言う（t-gbh2）', async () => {
+  test('castlist のバージョンを上げる作業の印がある間の 503 は、打ち直しの代わりにバージョンを上げ終えるのを待つよう言う（t-gbh2）', async () => {
     const s = setup();
     s.store.sender = 'unreachable';
     const ctx = withSession(s.role);
@@ -255,7 +255,7 @@ describe('roster page put の送り手（sessionIssuer・sessionRef）', () => {
     catch (e) {
       message = (e as Error).message;
     }
-    expect(message).toContain('（503）。ページは置けていません。DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください');
+    expect(message).toContain('（503）。ページは置けていません。DevOps Engineer メンバーが castlist のバージョンを上げています（v4.1.0 → v4.1.1。見込み 2026-11-20T12:05:00.000Z）。待って打ち直してください');
     expect(message).not.toContain('roster report incident');
   });
 

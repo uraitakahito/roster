@@ -136,7 +136,7 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
   ask.command('review').description('【ask-review】計画・提案のページか PR のレビューを頼む（Staff Engineer メンバーへじかに届く。居なければ起こす。レビューは助言）')
     .requiredOption('--url <URL>', '見る物（置き場のページか PR の URL）。PR なら繰り返せる（PR ごとに頼み 1 件。依頼書と【ask-review】は 1 つ）', collect, [] as string[])
     .option('--focus <見てほしい所>', '特に見てほしい所')
-    .option('--light', '軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）', false)
+    .option('--light', '軽い見方でよい（バージョンを上げる変更・CHANGELOG・文書・lock だけの差分）', false)
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、開いていない PR は止める）')
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
     .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string, needsReply: boolean }) => print(await askReview(createContext(), options)));

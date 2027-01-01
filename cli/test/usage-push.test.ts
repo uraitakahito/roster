@@ -231,7 +231,7 @@ describe('CLI の名と effort（castlist 6.1.0。AI-82）', () => {
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
     fake.intercept = undefined;
     expect(first().map(r => r.status)).toEqual([201]);
-    // 控えを、前の版の roster が書いた形（effort が無い）に書き替える。1 行目は前の版が送った本文（effort なし）で castlist に在る形にするため、別の id にする。
+    // 控えを、前のバージョンの roster が書いた形（effort が無い）に書き替える。1 行目は前のバージョンが送った本文（effort なし）で castlist に在る形にするため、別の id にする。
     const state = readUsageState(se, SID);
     const pending = state.pending!;
     const old = pending.rows.map((r, i) => {
@@ -291,7 +291,7 @@ describe('長い入力の割増（castlist 6.4.0。t-6pqc）', () => {
     fake.intercept = seen => seen.path.startsWith('/api/usage/') && (n += 1) === 2 ? 'drop' : undefined;
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
     fake.intercept = undefined;
-    // 控えを、前の版の roster が書いた形（割増の欄が無い）に書き替え、1 行目は前の版が送った本文で castlist に在る形にする（別の id で送っておく）。
+    // 控えを、前のバージョンの roster が書いた形（割増の欄が無い）に書き替え、1 行目は前のバージョンが送った本文で castlist に在る形にする（別の id で送っておく）。
     const state = readUsageState(se, SID);
     const pending = state.pending!;
     expect(pending.rows.every(r => 'longRequestCount' in r.row)).toBe(true);
@@ -360,7 +360,7 @@ describe('送りの途中で落ちた時', () => {
     fake.intercept = seen => seen.path.startsWith('/api/usage/') && (n += 1) === 2 ? 'drop' : undefined;
     expect(await pushUsage(se, fake.url, SID)).toEqual({ kind: 'down' });
     fake.intercept = undefined;
-    // 控えを、前の版の roster が書いた形（前の名だけ）に書き替える。
+    // 控えを、前のバージョンの roster が書いた形（前の名だけ）に書き替える。
     const state = readUsageState(se, SID);
     const old = (row: Record<string, unknown>): Record<string, unknown> => {
       const { apiRequestCount, peakTotalInputTokens, buckets, ...rest } = row;
@@ -383,7 +383,7 @@ describe('送りの途中で落ちた時', () => {
     expect(await usageCheck({ ...tpm, now: () => new Date('2026-11-20T13:00:00.000Z') }, {})).toContain('合った: どのセッションも、API リクエストの数と額が一致');
   });
 
-  test('数の口を持たない版の castlist（404）には、控えを残さず、上がった後に初めから送る', async () => {
+  test('数の口を持たないバージョンの castlist（404）には、控えを残さず、上がった後に初めから送る', async () => {
     const { se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));
@@ -568,7 +568,7 @@ describe('中の失敗（5xx。t-smmy）', () => {
     expect(readUsageState(se, SID).retry?.map(r => r.attempts)).toEqual([2, 2, 2]);
   });
 
-  test('確かめの間の行が口を持たない版（404）なら、pending の残りの行で確かめて続ける', async () => {
+  test('確かめの間の行が口を持たないバージョン（404）なら、pending の残りの行で確かめて続ける', async () => {
     const { se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, transcript));
     writeFileSync(transcript, line('s11a', hour(1)) + line('s11b', hour(2)) + line('s11c', hour(3)) + line('s11d', hour(4)));
@@ -583,7 +583,7 @@ describe('中の失敗（5xx。t-smmy）', () => {
     const state = readUsageState(se, SID);
     expect(state.pending).toBeUndefined();
     expect(state.retry?.map(r => [numOf(r.id), r.attempts])).toEqual([[1, 1], [2, 1], [3, 1]]);
-    // 間の行は、口の無い版の間は数えずに残す。
+    // 間の行は、口の無いバージョンの間は数えずに残す。
     expect(state.gapPending?.map(g => g.attempts)).toEqual([undefined, undefined, undefined]);
   });
 
@@ -737,7 +737,7 @@ describe('メンバーを閉じる命令（roster close）', () => {
 describe('TPM メンバーの側の片付け', () => {
   test('メンバーの session では何もしない。TPM メンバーの session で、hook を持たないセッション（控えに写しの path が無いセッション）も、置き場から探して取り込む', async () => {
     const { tpm, se, w, transcript } = await launched();
-    // 写しの path を知らせない（前の版で始まったセッション）。
+    // 写しの path を知らせない（前のバージョンで始まったセッション）。
     await sessionStart(se, startInput('startup', SID, '/nonexistent/transcript.jsonl'));
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));
     w.tpm.state.remove('usage/checked.jsonc');
@@ -861,7 +861,7 @@ describe('TPM メンバーの側の片付け', () => {
 });
 
 describe('写しの path', () => {
-  test('guard は、写しの path をセッションの控えに書く（前の版で始まったセッション）', async () => {
+  test('guard は、写しの path をセッションの控えに書く（前のバージョンで始まったセッション）', async () => {
     const { se, transcript } = await launched();
     await sessionStart(se, startInput('startup', SID, '/nonexistent/transcript.jsonl'));
     writeFileSync(transcript, line('m1', '2026-11-20T10:05:00.000Z'));

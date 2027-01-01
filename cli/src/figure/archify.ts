@@ -1,4 +1,4 @@
-// Archify（図を JSON から描く道具。https://github.com/tt-a1i/archify）を、版を固定して取って置き、呼ぶ。
+// Archify（図を JSON から描く道具。https://github.com/tt-a1i/archify）を、バージョンを固定して取って置き、呼ぶ。
 // 取るのは roster figure setup だけ。ほかの命令は取りに行かず、置いていなければ止まる（Haiku の skill の中からネットに出ないように）。
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -10,7 +10,7 @@ import { TpmError } from '../skill-sets.ts';
 /** Archify の repo。 */
 export const ARCHIFY_REPO = 'https://github.com/tt-a1i/archify.git';
 
-/** 版の印（repo の .archify-version の `<tag>@<commit>`）。 */
+/** バージョンの印（repo の .archify-version の `<tag>@<commit>`）。 */
 export interface ArchifyVersion {
   tag: string
   commit: string
@@ -35,7 +35,7 @@ export function archifyBin(env: NodeJS.ProcessEnv, version: ArchifyVersion): str
 }
 
 /**
- * 版を固定して Archify を取って置く（roster figure setup）。tag を浅く取り、`archify/` だけを取り出し、
+ * バージョンを固定して Archify を取って置く（roster figure setup）。tag を浅く取り、`archify/` だけを取り出し、
  * 取った HEAD が .archify-version の commit と同じかを git で見てから、一時の folder から rename で置く
  * （いくつものメンバーが同時に取っても、置いた物は壊れない）。置いてあれば何もしない。
  */
@@ -162,7 +162,7 @@ export function archifyChrome(ctx: Context, home: string): string | undefined {
   return shim;
 }
 
-/** Archify の CLI を打つ（版を見に行く外への問い合わせは止める・Chrome は起こし役で旗つきにする）。置いていなければ、roster figure setup を打つよう言って止まる。 */
+/** Archify の CLI を打つ（バージョンを見に行く外への問い合わせは止める・Chrome は起こし役で旗つきにする）。置いていなければ、roster figure setup を打つよう言って止まる。 */
 export function runArchify(ctx: Context, args: string[]): { status: number, stdout: string, stderr: string } {
   const version = archifyVersion(ctx.root);
   const bin = archifyBin(ctx.env, version);

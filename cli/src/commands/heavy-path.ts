@@ -56,7 +56,7 @@ export interface HeavyPathDeps {
 
 /** サービスを 1 度呼ぶ。通らなければ、何をしていた時かを添えて投げる（down は、応えない）。 */
 async function once<O>(make: (url: string) => ResourceScheduler.ResourceSchedulerClient, url: string, what: string, send: (client: ResourceScheduler.ResourceSchedulerClient, options: { abortSignal: AbortSignal }) => Promise<O>, wait = RESOURCE_SCHEDULER_TIMEOUT_MS): Promise<O> {
-  const sent = await sendOnce(() => make(url), send, { server: 'resource-scheduler', wait, outdated: `resource-scheduler がこの操作（${what}）を持たない（版が古い）` });
+  const sent = await sendOnce(() => make(url), send, { server: 'resource-scheduler', wait, outdated: `resource-scheduler がこの操作（${what}）を持たない（バージョンが古い）` });
   if (sent.kind === 'ok') return sent.out;
   if (sent.kind === 'down') throw new TpmError(`${what}ができません: resource-scheduler（${url}）が応えません`);
   throw new TpmError(`${what}ができません: resource-scheduler が断りました（${String(sent.code)} ${sent.message}）`);
@@ -267,7 +267,7 @@ function toManualStopped(ctx: Context, dir: string, records: string | undefined)
   if (seen.kind === 'ok' && seen.value.running) throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} が動いている（--stopped は、止まった container の DB から記録を出す形）。応えるなら --stopped を外して roster heavy path manual、応えないなら先に container を止める（共有の環境の手続きで。止めずに進めると、遅いだけのサービスが後から割り当てを書きうる）`);
   if (seen.kind === 'ok' && seen.value.state !== 'stopped') throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} が止まりきっていない（今の状態: ${seen.value.state}）。stopped になってから打ち直す`);
   if (records === undefined) {
-    if (seen.kind === 'missing') throw new TpmError(`打つ行を出せません: container ${RESOURCE_SCHEDULER_CONTAINER} が無いので、image と volume を読めない（何も替えていない）。volume が残っていれば、同じ版の image の使い捨ての container（roster infra run ${RESOURCE_SCHEDULER_ENV} -- container run --rm -v <volume>:${DATA_DIR} <image> …）で manual on と export を打ち、出した file を --records で渡す（その前に container を作り直して起こさない: 起こすと、この命令は断る）`);
+    if (seen.kind === 'missing') throw new TpmError(`打つ行を出せません: container ${RESOURCE_SCHEDULER_CONTAINER} が無いので、image と volume を読めない（何も替えていない）。volume が残っていれば、同じバージョンの image の使い捨ての container（roster infra run ${RESOURCE_SCHEDULER_ENV} -- container run --rm -v <volume>:${DATA_DIR} <image> …）で manual on と export を打ち、出した file を --records で渡す（その前に container を作り直して起こさない: 起こすと、この命令は断る）`);
     const data = (seen.value.mounts ?? []).find(m => m.destination === DATA_DIR)?.value;
     const db = seen.value.env.find(e => e.startsWith('RESOURCE_SCHEDULER_DB='));
     if (data === undefined || seen.value.reference === '') throw new TpmError(`切り替えていません: ${RESOURCE_SCHEDULER_CONTAINER} の inspect から、image か ${DATA_DIR} の volume を読めない`);

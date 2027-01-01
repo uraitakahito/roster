@@ -64,7 +64,7 @@ name_in() { echo "$1" | sed -n "s/^- ${KEY} .*herdr:\([a-z0-9_-]*\).*/\1/p" | he
 
 # 使い捨ての core。session の名と、状態・実行時の folder を分ける（設定の folder は読むだけなので分けない。
 # 分けると、$XDG_CONFIG_HOME から決まる Claude Code の設定の在り処も替わり、起こしたメンバーが login していない）。
-# data の folder（$XDG_DATA_HOME）も分けない: core の変数は terminal に渡り、起こした claude が、自分の版の置き場をその下と読んで、
+# data の folder（$XDG_DATA_HOME）も分けない: core の変数は terminal に渡り、起こした claude が、自分のバージョンの置き場をその下と読んで、
 # 入口の link（~/.local/bin/claude）を使い捨ての folder へ張り替える。片付けの後は link が切れ、新しい claude がどこからも起きなくなる（台帳 #1668）。
 # 分けないので、使い捨ての core は、動いている core と同じ本体の置き場（$XDG_DATA_HOME/herdr-core）を読む。置き場を書き換えるのは hc update だけで、この script は打たない。
 # 状態の folder（$XDG_STATE_HOME）は分けたまま terminal に渡り、起こした claude は更新の鍵をほかの session と分け合わない。
@@ -103,7 +103,7 @@ finish() {
   rm -rf "${HC_RUN}"
   rm -rf "${BASE}" "${PROJECT}" "${PROJECT2}"
   # claude の入口の link が試しの間に替わっていたら知らせる。戻すのは、今の先が無い時だけ（上で消した使い捨ての folder を指している。
-  # そのままだと、新しい claude が起きなくなる。台帳 #1668）。先が在る替わりは、ほかの session の更新かもしれないので戻さない（古い版へ戻すと、その版が後で消える）。
+  # そのままだと、新しい claude が起きなくなる。台帳 #1668）。先が在る替わりは、ほかの session の更新かもしれないので戻さない（古いバージョンへ戻すと、そのバージョンが後で消える）。
   link_now=$(readlink "${CLAUDE_LINK}" 2>/dev/null || true)
   if [ -n "${CLAUDE_LINK_WAS}" ] && [ "${link_now}" != "${CLAUDE_LINK_WAS}" ]; then
     if [ -e "${CLAUDE_LINK}" ]; then

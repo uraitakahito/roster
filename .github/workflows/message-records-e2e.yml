@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   e2e:
-    # castlist は .castlist-version の、artifact-shelf は .artifact-shelf-version の、message-records は .message-records-version の版（運用で起こす版。動いている版と違う間は、docs-site の operations.md の「起こす」に書く）の image に向けて流す。
+    # castlist は .castlist-version の、artifact-shelf は .artifact-shelf-version の、message-records は .message-records-version のバージョン（運用で起こすバージョン。動いているバージョンと違う間は、docs-site の operations.md の「起こす」に書く）の image に向けて流す。
     # artifact-shelf と message-records は、それぞれ ARTIFACT_SHELF_CASTLIST_URL・MESSAGE_RECORDS_CASTLIST_URL で同じ docker の network の castlist に送り手を聞く（castlist の container の名でつなぐ）。
     # roster（castlist にも artifact-shelf にも message-records にも生成した client で送る）で、message-records-e2e の試験と castlist-e2e の試験を流す。
     # image は arm64 だけなので、arm64 の runner で流す。
@@ -29,7 +29,7 @@ jobs:
             "ghcr.io/uraitakahito/message-records@$(cut -d@ -f2 .message-records-version)"
       - name: 取った image を起こす（castlist は 127.0.0.1:8812、artifact-shelf は 127.0.0.1:8811、message-records は 127.0.0.1:8813）
         run: |
-          pin() { pinned=$(cat "$1"); echo "${pinned%%@*} ${pinned#*@}"; }   # v<版> sha256:<digest>
+          pin() { pinned=$(cat "$1"); echo "${pinned%%@*} ${pinned#*@}"; }   # v<バージョン> sha256:<digest>
           read -r castlist_version castlist_digest < <(pin .castlist-version)
           read -r shelf_version shelf_digest < <(pin .artifact-shelf-version)
           read -r messages_version messages_digest < <(pin .message-records-version)
@@ -41,7 +41,7 @@ jobs:
             -e ARTIFACT_SHELF_CASTLIST_URL=http://e2e-castlist:8080 "ghcr.io/uraitakahito/artifact-shelf@$shelf_digest"
           docker run -d --pull=never --name=e2e-messages --network=e2e-next -p 127.0.0.1:8813:8080 \
             -e MESSAGE_RECORDS_CASTLIST_URL=http://e2e-castlist:8080 "ghcr.io/uraitakahito/message-records@$messages_digest"
-          # 起きた物の版が、書いた版と同じか（版は /healthz の version。字のまま比べる: grep -F。版の . を正規表現にしない）。
+          # 起きた物のバージョンが、書いたバージョンと同じか（バージョンは /healthz の version。字のまま比べる: grep -F。バージョンの . を正規表現にしない）。
           for port in 8812 8811 8813; do
             for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:$port/healthz" > "healthz-$port.json" && break; sleep 0.5; done
             cat "healthz-$port.json"; echo

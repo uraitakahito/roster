@@ -1,6 +1,6 @@
 // リクエストの間隔と cache（request interval）の送り足し（`roster castlist interval-backfill`。AI-75 の計画 plan-3 の 6 章）。生きた数え（commands/usage.ts）を始める前の
 // API リクエストの間隔と cache を、roster のメンバーの写しから数え、生きた送りと同じ id（`g-<応答の id>`）と同じ本文の作りで castlist の PutRequestInterval へ 1 度だけ送る。
-// 命令の前の名 `roster castlist cache-backfill` は、1 つの版の間、help に出さない別名で通す（program.ts。t-wbzy）。
+// 命令の前の名 `roster castlist cache-backfill` は、1 つのバージョンの間、help に出さない別名で通す（program.ts。t-wbzy）。
 // この file と控えの名（cache-gaps/backfill.jsonc）は、castlist 4.0.0 の改名の前の名のまま残す（控えの名と揃える。t-wbzy の plan-4 の 4.）。
 //
 // 境は時刻でなく、写しの file ごとの gapFrom（生きた数えがその file を初めて読んだ所。usage/<session>.jsonc）。送り足しは、各 file の gapFrom より前のバイトだけを読む。
@@ -16,7 +16,7 @@
 // 控え（状態の folder）:
 // - cache-gaps/backfill.jsonc: 送った行の送り手の時刻と行（id ごと）。castlist は本文の写しに送り手の時刻も入れるので、打ち直す時は同じ時刻で、
 //   控えた行を送る（行の額は、その時の値段の表から決まるので、打ち直すまでに表が替わると、作り直した本文は違い 409 になる。同じ本文なら 200）。
-//   行の無い控え（前の版が書いた物）は、作り直した行を送り、控えに足す。
+//   行の無い控え（前のバージョンが書いた物）は、作り直した行を送り、控えに足す。
 import type { Context } from '../context.ts';
 import { castlistUrl, putRequestInterval, type Reply } from '../castlist.ts';
 import { readGaps, type GapRow } from '../cache-gaps.ts';
@@ -33,7 +33,7 @@ export const CACHE_BACKFILL_DAYS = 30;
 
 /** 控え（cache-gaps/backfill.jsonc）の形。 */
 interface BackfillStore {
-  /** row は送った行（前の版の控えには無い）。 */
+  /** row は送った行（前のバージョンの控えには無い）。 */
   items?: Record<string, { sentAt: string, row?: GapRow }>
 }
 
@@ -57,7 +57,7 @@ export interface CacheBackfillSent {
   notSent: number
 }
 
-/** 送り足しの結果。status は 0（済んだ）か 1（castlist が応えない・混んでいる・リクエストの間隔と cache の口を持たない版で止めた）か 2（--yes が無いので送らなかった）。 */
+/** 送り足しの結果。status は 0（済んだ）か 1（castlist が応えない・混んでいる・リクエストの間隔と cache の口を持たないバージョンで止めた）か 2（--yes が無いので送らなかった）。 */
 export interface CacheBackfillResult {
   lines: string[]
   status: number
@@ -79,7 +79,7 @@ const downLine = (url: string, r: Exclude<Reply, { kind: 'ok' }>): string =>
     : r.kind === 'busy'
       ? `castlist（${url}）が混んでいる（503）`
       : r.code === 404
-        ? `castlist（${url}）が、リクエストの間隔と cache の口を持たない版（404。castlist 4.0.0 から）`
+        ? `castlist（${url}）が、リクエストの間隔と cache の口を持たないバージョン（404。castlist 4.0.0 から）`
         : `castlist（${url}）が断った（${r.code} ${r.error}）`;
 
 /**
@@ -113,7 +113,7 @@ function borders(ctx: Context, record: UsageSessionRecord, paths: string[], writ
 /**
  * roster のメンバーの写しから、各 file の gapFrom より前のリクエストの間隔と cache の行を作り、castlist へ送る。dryRun は数を出すだけ（送らず、gapFrom も控えも書かない）。
  * yes が無ければ（dryRun でもなければ）、dryRun と同じ数を出し、--yes を言って status 2 で止める。
- * castlist が応えない・混んでいる・リクエストの間隔と cache の口を持たない版なら、そこで止めて status 1（送った物は同じ id と送り手の時刻で残るので、打ち直せばよい）。
+ * castlist が応えない・混んでいる・リクエストの間隔と cache の口を持たないバージョンなら、そこで止めて status 1（送った物は同じ id と送り手の時刻で残るので、打ち直せばよい）。
  */
 export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, yes?: boolean } = {}): Promise<CacheBackfillResult> {
   const url = castlistUrl(ctx);
@@ -203,7 +203,7 @@ export async function cacheBackfill(ctx: Context, options: { dryRun?: boolean, y
       else sent.same += 1;
       continue;
     }
-    // 応えない・混んでいる・リクエストの間隔と cache の口を持たない版（404）: 続けても通らない。
+    // 応えない・混んでいる・リクエストの間隔と cache の口を持たないバージョン（404）: 続けても通らない。
     if (reply.kind !== 'refused' || reply.code === 404) {
       return { lines: [...head, sentLine(), `${downLine(url, reply)}。${total} 件のうち ${sent.created + sent.same} 件を送った所で止めた。castlist を確かめてから打ち直す（送った物は同じ id と送り手の時刻で 1 行のまま）`], status: 1, counts, sent };
     }

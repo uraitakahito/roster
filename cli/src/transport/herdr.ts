@@ -22,7 +22,7 @@ const HASH_LENGTH = 8;
 const DEFAULT_SESSION = 'default';
 /**
  * core に渡す環境変数（ほかは渡さない）: 利用者と shell・言葉・一時の folder・ssh の鍵の口、hc と Herdr.app の変数、Claude Code の設定の在り処と Codex の置き場。
- * 残す物を挙げるのは、打った居場所の印（端末の変数・roster の受け持ち・Claude Code の session・版を決める道具の変数）が、
+ * 残す物を挙げるのは、打った居場所の印（端末の変数・roster の受け持ち・Claude Code の session・バージョンを決める道具の変数）が、
  * 道具が変数を足すたびに漏れないようにするため。terminal の中は login の shell が設定を読むので、足りない物は shell が足す。
  */
 const CORE_ENV = /^(?:HOME|USER|LOGNAME|SHELL|LANG|LC_.+|TMPDIR|SSH_AUTH_SOCK|PATH|HC_.+|XDG_.+|HERDR_.+|CLAUDE_CONFIG_DIR|CODEX_HOME)$/;

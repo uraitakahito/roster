@@ -605,7 +605,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .action(async (urls: string[], options: { yes?: boolean }) => print(await fileDelete(createContext(), urls, options)));
 
   const figure = program.command('figure').description('文書の図を Archify で描いて整える（手順は _shared/figures.md の「Archify で描く」）');
-  figure.command('setup').description('Archify を、.archify-version の版に固定して取って置く（置いてあれば何もしない）')
+  figure.command('setup').description('Archify を、.archify-version のバージョンに固定して取って置く（置いてあれば何もしない）')
     .action(() => print(figureSetup(createContext())));
   figure.command('guide <scenario>').description('Archify の guide を打つ（場面を一言で渡すと、勧める図の種類・入れる物・書き方の手がかりを英語で返す）')
     .action((scenario: string) => print(figureGuide(createContext(), scenario)));
@@ -718,10 +718,10 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.stderr.write(`roster guard: ${verdict.reason}\n`);
       process.exit(2);
     });
-  const returned = program.command('returned').description('届け違い（前の版の記録）: 返った物の全文を読む（show）。check は、前の版が起こしたメンバーの hook が呼ぶ（何もしない）');
-  // 前の版が起こしたメンバーの settings に、この hook が書いてある。命令を消すと、そのメンバーの session の始まりで hook が誤りを出すので、残す（何もせず・何も出さず、0 で終わる）。
-  returned.command('check').description('前の版が起こしたメンバーの hook が呼ぶ。何もしない').action(() => undefined);
-  returned.command('show').description('返った物（前の版の【returned】の id）の宛先と全文を、送った記録から出す（TPM メンバー。読むだけ）').argument('<id>', 'メッセージの id（頭の数字だけでもよい）')
+  const returned = program.command('returned').description('届け違い（前のバージョンの記録）: 返った物の全文を読む（show）。check は、前のバージョンが起こしたメンバーの hook が呼ぶ（何もしない）');
+  // 前のバージョンが起こしたメンバーの settings に、この hook が書いてある。命令を消すと、そのメンバーの session の始まりで hook が誤りを出すので、残す（何もせず・何も出さず、0 で終わる）。
+  returned.command('check').description('前のバージョンが起こしたメンバーの hook が呼ぶ。何もしない').action(() => undefined);
+  returned.command('show').description('返った物（前のバージョンの【returned】の id）の宛先と全文を、送った記録から出す（TPM メンバー。読むだけ）').argument('<id>', 'メッセージの id（頭の数字だけでもよい）')
     .action((id: string) => print(showReturned(createContext(), id)));
   // 返事の言葉を数える hook の命令（TPM メンバーの Stop にだけ付く。guard.ts の guardSettings）。どの誤りでも何も返さずに 0 で終わる。
   const replyLanguage = program.command('reply-language').description('TPM メンバーの返事の言葉を数える hook の命令（Claude Code の hook が呼ぶ。人は打たない）');
@@ -889,10 +889,10 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
         process.stderr.write(`roster castlist compacted: ${(e as Error).message}\n`);
       }
     });
-  castlist.command('upgrade').description('castlist の版を .castlist-version の版に上げる（DevOps Engineer メンバー。写しを取り、写しで試してから作り直す。終了コード 0 = 上げた・上げる版が無い／1 = 断った／10 = 戻した／11 = 戻せない／12 = 名が引けない／20 = 移行があるのに --migrate が無い・環境 castlist-migrate の手続きを満たさない）')
+  castlist.command('upgrade').description('castlist のバージョンを .castlist-version のバージョンに上げる（DevOps Engineer メンバー。写しを取り、写しで試してから作り直す。終了コード 0 = 上げた・上げるバージョンが無い／1 = 断った／10 = 戻した／11 = 戻せない／12 = 名が引けない／20 = 移行があるのに --migrate が無い・環境 castlist-migrate の手続きを満たさない）')
     .option('--dry-run', '写しで試すまでで止める（移行が無ければ 0、あれば 20）')
-    .option('--migrate', '移行のある版上げを、環境 castlist-migrate の手続きで通す')
-    .option('--clear', '戻せずに止まった版上げの印を、リストアの後に消す（/healthz が 200 の時だけ）')
+    .option('--migrate', '移行を伴ってバージョンを上げるのを、環境 castlist-migrate の手続きで通す')
+    .option('--clear', '戻せずに止まったバージョンを上げる作業の印を、リストアの後に消す（/healthz が 200 の時だけ）')
     .action(async (options: { dryRun?: boolean, migrate?: boolean, clear?: boolean }) => {
       if (options.clear === true && (options.dryRun === true || options.migrate === true)) throw new TpmError('--clear は --dry-run・--migrate と一緒に打てません');
       const ctx = createContext();
@@ -928,7 +928,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const swept = await sweepUsage(ctx, url, Number.POSITIVE_INFINITY);
       const work = await flushWork(ctx, url, Number.POSITIVE_INFINITY);
       print([
-        `castlist へ送った行: ${swept.sent}${swept.stopped === undefined ? '' : `（途中でやめた: ${swept.stopped === 'old' ? 'castlist が、数の口を持たない版' : 'castlist が応えない'}）`}`,
+        `castlist へ送った行: ${swept.sent}${swept.stopped === undefined ? '' : `（途中でやめた: ${swept.stopped === 'old' ? 'castlist が、数の口を持たないバージョン' : 'castlist が応えない'}）`}`,
         `仕事の出来事: 送り直して通った ${work.sent}・断られた ${work.refused}・残り ${work.kept}（うち、頼んだメンバーの session を引けないレビュー ${work.unresolved}）`,
       ]);
     });
@@ -952,7 +952,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exitCode = r.status;
     });
   intervalBackfill('interval-backfill', false);
-  // 前の名（castlist 4.0.0 の改名の前）。1 つの版の間だけ、help に出さない別名で通し、新しい名を 1 行出す（t-wbzy）。次の版で外す。
+  // 前の名（castlist 4.0.0 の改名の前）。1 つのバージョンの間だけ、help に出さない別名で通し、新しい名を 1 行出す（t-wbzy）。次のバージョンで外す。
   intervalBackfill('cache-backfill', true);
   castlist.command('usage-check').description('トークンの使用量の突き合わせ: session の記録から直に数えた値と、castlist の行の合計を、セッションごとに並べる（読むだけ）')
     .option('--from <時刻>', '窓の始め（API リクエストの時刻。既定は --to の 31 日前）')

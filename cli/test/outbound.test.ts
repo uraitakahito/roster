@@ -254,7 +254,7 @@ describe('guard の外へ出す字の分', () => {
     expect(stopped.allow).toBe(false);
     expect(!stopped.allow && stopped.reason).toMatch(/local-issues（127\.0\.0\.1:\d+）が応えないので止めた/);
     expect(!stopped.allow && stopped.reason).toMatch(/roster ask tpm/);
-    expect(!stopped.allow && stopped.reason).toMatch(/前の版の image/);
+    expect(!stopped.allow && stopped.reason).toMatch(/前のバージョンの image/);
     expect((await outboundGuard(c, 'gh pr create -R example-org/r --body x', tmp('w'), 'software-engineer')).allow).toBe(false);
     expect((await outboundGuard(c, 'gh gist create -', tmp('w'), 'software-engineer')).allow).toBe(false);
     expect((await outboundGuard(c, 'gh api -X POST repos/example-user/r/issues -f title=x', tmp('w'), 'software-engineer')).allow).toBe(false);

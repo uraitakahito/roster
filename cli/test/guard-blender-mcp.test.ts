@@ -171,7 +171,7 @@ describe('judgeBlenderMcp', () => {
     expect(judgeBlenderMcp(read, { ok: true }, '/p', 't-vd12')).toEqual({ allow: true });
   });
 
-  test('照らしていない道具は、待ち受けが在っても断る（*_for_cli・render_*_to_path・版上げで増えた物。review-11 の指摘 4）', () => {
+  test('照らしていない道具は、待ち受けが在っても断る（*_for_cli・render_*_to_path・バージョンを上げて増えた物。review-11 の指摘 4）', () => {
     for (const tool of ['execute_blender_code_for_cli', 'get_blendfile_summary_path_info_for_cli', 'render_viewport_to_path', 'render_thumbnail_to_path', 'new_tool_in_next_version']) {
       expect(judgeBlenderMcp(blenderMcpCall(call(tool))!, { ok: true }, '/p', 't-vd12'), tool).toMatchObject({ allow: false, reason: expect.stringContaining(`道具 ${tool} は、guard が照らしていないので止めます`) as string });
     }

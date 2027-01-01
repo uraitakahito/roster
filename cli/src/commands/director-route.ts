@@ -31,7 +31,7 @@ const ROUTE: ReadonlySet<string> = new Set(['ask-director', 'report-director', '
 /** 2 人の間の送りを止める印（HUMAN の言葉の off が立てる）。 */
 interface OffMark {
   at: string
-  /** human は HUMAN の言葉で止めた（前の値 ceo・pm も同じに読む）。前の版の limit・streak（命令が数で止めた印）は、決まりを外したので読まない（offMark）。 */
+  /** human は HUMAN の言葉で止めた（前の値 ceo・pm も同じに読む）。前のバージョンの limit・streak（命令が数で止めた印）は、決まりを外したので読まない（offMark）。 */
   by: 'human'
   /** HUMAN の言葉。 */
   ceo?: string
@@ -93,7 +93,7 @@ const pairOf = (a: string, b: string): string => [a, b].sort().join('+').replace
 const offFile = (me: string, peer: Peer): string => `director-route/off-${pairOf(me, peer.name)}.jsonc`;
 
 /**
- * 2 人の間の止めの印。HUMAN の言葉で止めた印だけを読む: 前の版で命令が数で止めた印（by が limit・streak）は、
+ * 2 人の間の止めの印。HUMAN の言葉で止めた印だけを読む: 前のバージョンで命令が数で止めた印（by が limit・streak）は、
  * 決まりを外したので無い物と読む（file は消さない。t-4nec の review-1 の指摘 2）。
  */
 function offMark(ctx: Context, me: string, peer: Peer): OffMark | undefined {

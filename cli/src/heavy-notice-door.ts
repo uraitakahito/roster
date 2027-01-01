@@ -21,7 +21,7 @@ export interface NoticeDoor {
   list(): Promise<ResourceScheduler.Notice[] | 'down'>
   /** 知らせを受け取った事にする（サービスが受けたか。もう受け取ってあった物も真）。 */
   take(id: number, by: string): Promise<boolean>
-  /** host が「居ない」と確かめた回を片付ける。old は、この操作を持たない古い版のサービス。 */
+  /** host が「居ない」と確かめた回を片付ける。old は、この操作を持たない古いバージョンのサービス。 */
   gone(runs: ResourceScheduler.GoneRun[], by: string): Promise<GoneCleared | 'down' | 'old'>
 }
 
@@ -32,7 +32,7 @@ export function noticesOf(dir: string, make: (url: string) => ResourceScheduler.
   const { url } = mark;
   const api = resourceSchedulerApi();
   const send = <O>(what: string, run: (client: ResourceScheduler.ResourceSchedulerClient, options: { abortSignal: AbortSignal }) => Promise<O>): Promise<Sent<O>> =>
-    sendOnce(() => make(url), run, { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: `resource-scheduler がこの操作（${what}）を持たない（resource-scheduler の版が古い）` });
+    sendOnce(() => make(url), run, { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: `resource-scheduler がこの操作（${what}）を持たない（resource-scheduler のバージョンが古い）` });
   return {
     url,
     health: async () => {

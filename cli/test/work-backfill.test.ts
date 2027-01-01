@@ -69,7 +69,7 @@ function member(w: World, sid: string): Context {
   return { ...base, root: staffRoot(), env: { ...env, CLAUDE_CODE_SESSION_ID: sid } };
 }
 
-/** 送った記録の行（log.jsonl）を足す。sender が無ければ前の版の行。 */
+/** 送った記録の行（log.jsonl）を足す。sender が無ければ前のバージョンの行。 */
 function logLine(ctx: Context, id: string, heading: string, when: string, text: string, sender?: { key: string, launch?: string }): void {
   ctx.state.append('log.jsonl', { at: when, key: 't-x7k2', heading, from: '計画と実装', to: 'tpm', text, id, ...(sender === undefined ? {} : { sender }) });
 }

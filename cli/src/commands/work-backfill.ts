@@ -6,7 +6,7 @@
 // 1. 起こしの id が分かる物は、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたセッションを聞く。
 //    レビューは生きた送りと同じ resolveAsker（頼みを名指すいちばん古い【ask-review】の行の送り手の起こしと、その行の時刻）、
 //    done・merged は自分のメッセージの送り手の起こしと、その行の時刻。
-// 2. 起こしの id が無い物（前の版の記録と、台帳の件）だけ、課題の Key と役割のラベルで、その時刻に稼働していたセッションを聞く。ちょうど 1 人でなければ送らない。
+// 2. 起こしの id が無い物（前のバージョンの記録と、台帳の件）だけ、課題の Key と役割のラベルで、その時刻に稼働していたセッションを聞く。ちょうど 1 人でなければ送らない。
 //
 // 生きた送りが諦めた行（work-refused.jsonl の reason が unresolved か expired）も、同じ id で送り直す（境の後に起きた物も）。
 // castlist が断った行（work-refused.jsonl の、ほかの行。送り足しが書いた物も）は送らない（送り直しても通らず、断りの行が重なるだけ）。
@@ -42,7 +42,7 @@ export interface BackfillSent {
   notSent: number
 }
 
-/** 送り足しの結果。status は 0（済んだ）か 1（castlist が応えない・混んでいる・仕事の口を持たない版で止めた）か 2（--yes が無いので送らなかった）。 */
+/** 送り足しの結果。status は 0（済んだ）か 1（castlist が応えない・混んでいる・仕事の口を持たないバージョンで止めた）か 2（--yes が無いので送らなかった）。 */
 export interface BackfillResult {
   lines: string[]
   status: number
@@ -195,7 +195,7 @@ function cutoffOf(ctx: Context, options: { dryRun?: boolean, until?: string }): 
  * 記録から、境より前の仕事の出来事を castlist へ送る。dryRun は、by を引くまで（castlist は GET だけ）で数を出し、送らず、控えも書かない。
  * yes が無ければ（dryRun でもなければ）、dryRun と同じ数を出し、--yes を言って status 2 で止める。
  * 控え（work/pending.jsonc）に在る id（生きた送りの行）と、生きた送りで castlist に在る id（work/backfill.jsonc に無い物）は送らない。
- * castlist が応えない・混んでいる・仕事の口を持たない版なら、そこで止めて status 1（送った物は同じ id と送り手の時刻と本文で残るので、打ち直せばよい）。
+ * castlist が応えない・混んでいる・仕事の口を持たないバージョンなら、そこで止めて status 1（送った物は同じ id と送り手の時刻と本文で残るので、打ち直せばよい）。
  * 前に castlist が断った行（work-refused.jsonl の、諦めた行でない物）は送らない。
  */
 export async function workBackfill(ctx: Context, options: { dryRun?: boolean, until?: string, yes?: boolean } = {}): Promise<BackfillResult> {
@@ -271,7 +271,7 @@ export async function workBackfill(ctx: Context, options: { dryRun?: boolean, un
       if (reply.code === 201) sent.created += 1;
       else sent.same += 1;
     }
-    // 応えない・混んでいる・仕事の口を持たない版（型の無い 404）: 続けても通らない。
+    // 応えない・混んでいる・仕事の口を持たないバージョン（型の無い 404）: 続けても通らない。
     else if (reply.kind !== 'refused' || reply.code === 404) {
       return { ...stop(reply, `${items.length} 件のうち ${sent.created + sent.same} 件を送った所で`, [...kindLines, sentLine()]), sent };
     }

@@ -65,7 +65,7 @@ async function put(w: World & { editor?: Context }): Promise<string> {
 }
 
 describe('差分の選び', () => {
-  test('lock・画像と、足した行が版の字だけの file は外す。CHANGELOG と字の file は残す', () => {
+  test('lock・画像と、足した行がバージョンの字だけの file は外す。CHANGELOG と字の file は残す', () => {
     const { kept, skipped } = pickFiles([
       { filename: 'pnpm-lock.yaml', status: 'modified', patch: '+x' },
       { filename: 'img/a.png', status: 'added' },

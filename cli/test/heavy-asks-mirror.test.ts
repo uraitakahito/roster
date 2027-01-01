@@ -167,7 +167,7 @@ describe('頼みと答えの写しを送る', () => {
     expect(await flushAsks(base, s.send)).toMatchObject({ state: 'done', sent: 1 });
   });
 
-  test('生成した client は、POST /records/asks に、時刻と置いた割り当ての形を載せて送る。版の古いサービスの 404 は残す', async () => {
+  test('生成した client は、POST /records/asks に、時刻と置いた割り当ての形を載せて送る。バージョンの古いサービスの 404 は残す', async () => {
     const base = setup();
     ask(base, '77b5d3c6-8308-4fee-bd25-9294ef7ca429');
     recordAnswer(base, { key: 't-x7k2', project: 'engineering', what: 'cargo test を 2 回', how: 'busy', load1: 9, minutes: 30, retry: '2026-12-27T13:00:00Z', holding: 1 }, at(1));

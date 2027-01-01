@@ -84,7 +84,7 @@ describe('旗の組み（src/chrome.ts）', () => {
 });
 
 describe('バイナリの選び（resolveChrome）', () => {
-  /** puppeteer の置き場を真似た home（版ごとに Chrome for Testing を置く）。 */
+  /** puppeteer の置き場を真似た home（バージョンごとに Chrome for Testing を置く）。 */
   function puppeteerHome(versions: string[]): string {
     const home = temp('pp');
     for (const v of versions) {
@@ -101,7 +101,7 @@ describe('バイナリの選び（resolveChrome）', () => {
     expect(resolveChrome('/Applications/Chromium.app/', {})).toBe('/Applications/Chromium.app/Contents/MacOS/Chromium');
   });
 
-  test('for-testing は、いちばん新しい版。@ で版の頭を絞る', () => {
+  test('for-testing は、いちばん新しいバージョン。@ でバージョンの頭を絞る', () => {
     const home = puppeteerHome(['155.0.7000.1', '156.0.8078.47', '99.0.1.1']);
     expect(resolveChrome('for-testing', {}, home)).toContain('mac_arm-156.0.8078.47');
     expect(resolveChrome('for-testing@155', {}, home)).toContain('mac_arm-155.0.7000.1');
@@ -262,13 +262,13 @@ describe('roster chrome start・list・stop', () => {
     expect(ops.timerStops).toEqual([`7001 chrome expire 5001 ${started.at}`]);
   });
 
-  test('前の版の start の行（until・timer が無い）も list に出し、「時限無し」と書く。stop も止める（review-3 の提案 5）', async () => {
+  test('前のバージョンの start の行（until・timer が無い）も list に出し、「時限無し」と書く。stop も止める（review-3 の提案 5）', async () => {
     const ctx = member();
     const ops = fakeOps();
     const profile = temp('old');
     ops.procs.set(5201, `/x/chromium --user-data-dir=${profile}`);
     ctx.state.append(CHROME_RECORD, { event: 'start', at: ctx.now().toISOString(), pid: 5201, key: 't-x', exe: '/x/chromium', profile, ownProfile: false, log: `${profile}.log`, port: 9 } satisfies ChromeRecord);
-    expect(chromeList(ctx, ops)[0]).toContain('（時限無し。前の版で起こした物）');
+    expect(chromeList(ctx, ops)[0]).toContain('（時限無し。前のバージョンで起こした物）');
     expect((await chromeStop(ctx, [5201], ops))[0]).toContain('止めた: pid 5201');
     expect(ops.timerStops).toEqual([]);
   });

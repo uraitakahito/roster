@@ -88,7 +88,7 @@ async function reviewing(): Promise<{ w: World, tpm: Context, se: Context, staff
   return { w, tpm, se, staff, page };
 }
 
-/** 頼みの記録から欄を消す（前の版の頼みに見立てる）。 */
+/** 頼みの記録から欄を消す（前のバージョンの頼みに見立てる）。 */
 function strip(ctx: Context, n: number, ...names: (keyof Review)[]): void {
   const r = readReviews(ctx).find(x => x.n === n);
   if (r !== undefined) ctx.state.write(`reviews/${n}.jsonc`, Object.fromEntries(Object.entries(r).filter(([k]) => !(names as string[]).includes(k))));
@@ -118,7 +118,7 @@ describe('roster report review', () => {
     expect(puts().map(r => r.body)).toEqual([expect.objectContaining({ verdict: 'approve', round: 2 })]);
   });
 
-  test('前の版の頼み（session の無い記録）は、頼みのメッセージの送り手の起こしから castlist に聞いて by を決める', async () => {
+  test('前のバージョンの頼み（session の無い記録）は、頼みのメッセージの送り手の起こしから castlist に聞いて by を決める', async () => {
     const { w, se, staff, page } = await reviewing();
     strip(w.tpm, 1, 'askerSession');
     const puts = mark();

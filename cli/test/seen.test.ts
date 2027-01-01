@@ -6,9 +6,9 @@ import { world } from './helpers.ts';
 const T = (hhmmss: string): string => `2026-11-20T${hhmmss}.000Z`;
 const sent = (id: string, at: string, extra: { delivered?: boolean } = {}) => ({ id, at: T(at), to: 'file:1', ...extra });
 
-// 古い行（carrier の無い行）は、前の版で連携の道具（cmux）が運んだ物。deliveries.jsonl・shown/・returned.jsonl は、もう増えない古い記録（読むだけ）。
+// 古い行（carrier の無い行）は、前のバージョンで連携の道具（cmux）が運んだ物。deliveries.jsonl・shown/・returned.jsonl は、もう増えない古い記録（読むだけ）。
 describe('見た時刻の口（古い行）', () => {
-  test('配った時刻・見せた時刻・前の版の delivered のうち、いちばん早い物を出どころと返す', () => {
+  test('配った時刻・見せた時刻・前のバージョンの delivered のうち、いちばん早い物を出どころと返す', () => {
     const w = world();
     w.tpm.state.append('deliveries.jsonl', { id: 'a', deliveredAt: T('12:05:00') } satisfies MessageTrace);
     w.tpm.state.append('deliveries.jsonl', { id: 'b', deliveredAt: T('12:01:00') } satisfies MessageTrace);
@@ -18,11 +18,11 @@ describe('見た時刻の口（古い行）', () => {
     expect(seen(sent('a', '12:00:00'))).toEqual({ at: T('12:02:00'), by: 'shown' });
     // b: 見せる前に配った
     expect(seen(sent('b', '12:00:00'))).toEqual({ at: T('12:01:00'), by: 'delivered' });
-    // c: 前の版が時刻を書かずに覚えた見せた物は、送った時刻に見せた物とする
+    // c: 前のバージョンが時刻を書かずに覚えた見せた物は、送った時刻に見せた物とする
     expect(seen(sent('c', '12:00:30'))).toEqual({ at: T('12:00:30'), by: 'shown' });
     // 記録用（時系列）では、時刻の無い項目は作った時刻になるので使わない
     expect(seenTimes(w.tpm, { live: false })(sent('c', '12:00:30'))).toBeUndefined();
-    // d: 前の版が送った時に「届いた」と書いた行
+    // d: 前のバージョンが送った時に「届いた」と書いた行
     expect(seen(sent('d', '12:00:40', { delivered: true }))).toEqual({ at: T('12:00:40'), by: 'legacy' });
   });
 

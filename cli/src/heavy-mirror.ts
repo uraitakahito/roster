@@ -32,7 +32,7 @@ export const BEAT_MS = 60_000;
 const BY = 'roster';
 
 /**
- * 1 件を送った結果。down は応えない・混んでいる、held は「手の道の間」でない、kept はそのほかの誤りの答え（版が古い 404・設定の誤り 401・403・一時の誤り 429・5xx）。
+ * 1 件を送った結果。down は応えない・混んでいる、held は「手の道の間」でない、kept はそのほかの誤りの答え（バージョンが古い 404・設定の誤り 401・403・一時の誤り 429・5xx）。
  * この 3 つは控えを残す。refused は形で断られた（400・422。送り直しても通らないので、控えから外す）。
  */
 export type Sent = 'sent' | 'down' | 'held' | { kept: string } | { refused: string };
@@ -67,13 +67,13 @@ export const mirrorSend = (make: (url: string) => ResourceScheduler.ResourceSche
     ? await sendOnce(
         () => make(url),
         (client, options) => client.send(new api.ImportRecordsCommand({ by: BY, permits: (entry.permits ?? []).map(permitInput), runs: (entry.runs ?? []).map(runInput) }), options),
-        { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が ImportRecords を持たない（resource-scheduler の版が古い）' },
+        { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が ImportRecords を持たない（resource-scheduler のバージョンが古い）' },
       )
     // 回の終わり: サービスが始まりを記した回を終える（知らない id・もう終わった回にも 200 で答えるので、送り直しても 2 度は記さない）。
     : await sendOnce(
         () => make(url),
         (client, options) => client.send(new api.EndRunCommand({ ...end, ended: date(end.ended), by: BY }), options),
-        { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が EndRun を持たない（resource-scheduler の版が古い）' },
+        { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が EndRun を持たない（resource-scheduler のバージョンが古い）' },
       );
   if (sent.kind === 'ok') return 'sent';
   if (sent.kind === 'down' || sent.code === 503) return 'down';
@@ -245,7 +245,7 @@ export const beatSend = (make: (url: string) => ResourceScheduler.ResourceSchedu
     await sendOnce(
       () => make(url),
       (client, options) => client.send(new (resourceSchedulerApi().BeatRunCommand)({ id, ...(idle ? { idle: true } : {}), ...(load1 === undefined ? {} : { load1: Number(load1.toFixed(2)) }) }), options),
-      { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が BeatRun を持たない（resource-scheduler の版が古い）' },
+      { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が BeatRun を持たない（resource-scheduler のバージョンが古い）' },
     );
   }
   catch {

@@ -432,7 +432,7 @@ export const HEADINGS = {
   'edit-request': { from: 'role', peer: true, turn: 'oneway' },
   // Managing Editor だけが送る。【ask-editor】への答え。相談した上の TPM 側の行へじかに届く（AI-141 の段 6）。
   'editor-answer': { from: 'role', peer: true, turn: { answers: ['ask-editor'] } },
-  // 前の版で、session の始まりの hook（roster returned check）が、前の session 宛てに届いたメッセージを TPM メンバーへ返した見出し。今は送らない（古い行を読む・見せるために残す）。
+  // 前のバージョンで、session の始まりの hook（roster returned check）が、前の session 宛てに届いたメッセージを TPM メンバーへ返した見出し。今は送らない（古い行を読む・見せるために残す）。
   'returned': { from: 'role', turn: 'oneway' },
   'merge-request': { from: 'role', turn: 'oneway' },
   'not-yet': { from: 'role', turn: 'oneway' },

@@ -78,7 +78,7 @@ const DETAIL = {
   asOf: AS_OF,
 };
 
-/** 前の版の castlist（4.1）が新しい欄と並べて載せた、前の名の欄（model に無い欄で、roster は読まない。値は新しい欄と違えて、読んでいないことを見る）。 */
+/** 前のバージョンの castlist（4.1）が新しい欄と並べて載せた、前の名の欄（model に無い欄で、roster は読まない。値は新しい欄と違えて、読んでいないことを見る）。 */
 const OLD_NAMES = { actorId: A2, actorName: 'old-name.1' };
 
 /** 道ごとの、決まりの形の答え（試験が替えない時）。 */
@@ -320,7 +320,7 @@ describe('答えに要る新しい欄が無い・空', () => {
   });
 });
 
-describe('起きているか（GetHealth）と版', () => {
+describe('起きているか（GetHealth）とバージョン', () => {
   test('/healthz を GetHealth で聞き、時計の差は今と同じに見る', async () => {
     const { ctx, seen } = nextWorld();
     expect(await requireUp(ctx, '何もしていません。')).toEqual([]);
@@ -420,7 +420,7 @@ describe('前の castlist と同じに断る・答える（review-35）', () => 
     expect((JSON.parse(text) as { settings: Record<string, unknown>[] }).settings[0]).toHaveProperty('id', null);
   });
 
-  test('NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない castlist）は、セッションが無いでなく、版が合わないと言う', async () => {
+  test('NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない castlist）は、セッションが無いでなく、バージョンが合わないと言う', async () => {
     for (const answer of [{ status: 404, type: 'UnknownOperationException', body: '知らない道' }, { status: 404, raw: '' }]) {
       const { ctx } = nextWorld(() => answer);
       expect(await thrown(() => castlistFind(ctx, { label: ['a:b'] }))).toMatch(/castlist が、この roster の呼ぶ操作を持たない/);

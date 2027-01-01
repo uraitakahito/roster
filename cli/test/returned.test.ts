@@ -72,14 +72,14 @@ describe('送りの記録に、送り手と届くメンバーを書く', () => {
     expect(w.posted('t-4q2b_2estaff__S1')).toEqual([]);
   });
 
-  test('元の行が記録に無い返事（人が送った物・前の版の行への返事）でも、名指したメンバーへ届ける', async () => {
+  test('元の行が記録に無い返事（人が送った物・前のバージョンの行への返事）でも、名指したメンバーへ届ける', async () => {
     const w = await morning();
     await notify(w.tpm, 't-8b6j', { text: '受け取った', replyTo: 'not-in-log' });
     expect(log(w).at(-1)).toMatchObject({ recipient: { key: 't-8b6j', launch: 'L1' }, box: 't-8b6j__L1', replyTo: 'not-in-log' });
   });
 });
 
-describe('届け違いの hook の命令（前の版が起こしたメンバーのために残す）と、返った物を読む命令', () => {
+describe('届け違いの hook の命令（前のバージョンが起こしたメンバーのために残す）と、返った物を読む命令', () => {
   test('roster returned check は、何もせず・何も出さずに 0 で終わる（設定が誤っていても・状態の folder も作らない）', () => {
     for (const config of [{ transport: 'file' }, { transport: 'file', messages: 'cmux' }]) {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-returned-cli-')));

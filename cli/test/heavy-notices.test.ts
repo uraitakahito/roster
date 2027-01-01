@@ -201,7 +201,7 @@ describe('心拍の切れた回', () => {
     expect(f.gone).toEqual([]);
   });
 
-  test('片付ける操作を持たない古い版のサービスでは、片付けず・受け取らず・出さない', async () => {
+  test('片付ける操作を持たない古いバージョンのサービスでは、片付けず・受け取らず・出さない', async () => {
     const s = await stage();
     const f = fakeDoor([unknown(1, 'run-a', 700)]);
     f.state.old = true;
@@ -349,7 +349,7 @@ describe('サービスの知らせの口（生成した client に偽の HTTP �
     expect(f.seen.find(s => s.path === '/notices/3/take')?.body).toEqual({ by: 'roster-patrol' });
   });
 
-  test('応えない時は投げずに down、片付ける操作を持たない版（404 の UnknownOperationException）は old', async () => {
+  test('応えない時は投げずに down、片付ける操作を持たないバージョン（404 の UnknownOperationException）は old', async () => {
     const silent = (await doorOf(() => ({ throws: new Error('ECONNREFUSED') }))).door as NoticeDoor;
     expect(await silent.health()).toBe('down');
     expect(await silent.list()).toBe('down');
@@ -357,7 +357,7 @@ describe('サービスの知らせの口（生成した client に偽の HTTP �
     expect(await silent.gone([{ id: 'run-a' }], 'x')).toBe('down');
     const old = (await doorOf(() => undefined)).door as NoticeDoor;
     expect(await old.gone([{ id: 'run-a' }], 'x')).toBe('old');
-    // 手の道の間の断り（409）は、古い版とは読まない。
+    // 手の道の間の断り（409）は、古いバージョンとは読まない。
     const manual = (await doorOf(() => ({ status: 409, type: 'ManualMode', body: '手の道の間' }))).door as NoticeDoor;
     expect(await manual.gone([{ id: 'run-a' }], 'x')).toBe('down');
   });

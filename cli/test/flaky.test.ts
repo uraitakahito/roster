@@ -417,7 +417,7 @@ describe('roster push の揺れ（findPushFlaky）', () => {
     expect(await findPushFlaky(w.se, pushed(1))).toEqual(['たまに落ちる試験: 台帳の #1 を、TPM メンバーに送り直した']);
   });
 
-  test('読むだけのメンバー・git に入っていない試験の file を記録していない前の版の記録では探さない', async () => {
+  test('読むだけのメンバー・git に入っていない試験の file を記録していない前のバージョンの記録では探さない', async () => {
     const w = await started();
     const staff = { ...w.se, env: { ...w.se.env, ROSTER_ROLE: 'staff-engineer' } };
     w.se.state.append(PUSH_LOG, failed(1, {}));

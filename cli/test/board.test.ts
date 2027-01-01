@@ -12,7 +12,7 @@ import { carryRun, LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS } from '../src/
 
 const repo = join(import.meta.dirname, '..', '..');
 
-/** 版の file だけを写した root。 */
+/** バージョンの file だけを写した root。 */
 function fakeRoot(): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-root-')));
   copyFileSync(join(repo, '.lightboard-version'), join(root, '.lightboard-version'));
@@ -198,7 +198,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     expect(boardNotes({ board: { githubMarkDir: dir } })).toEqual(['設定の board の github-mark-dir は古い欄（lightboard 1.36.0 から渡さない。紋の看板を外し、看板の所には sign-model-file のモデルを出す）。設定から消してよい']);
   });
 
-  test('版上げの作り直しの 1 行にも mount が残る（今の container の同じ行き先の mount は 2 つにしない。local-62）', () => {
+  test('バージョンを上げる時の作り直しの 1 行にも mount が残る（今の container の同じ行き先の mount は 2 つにしない。local-62）', () => {
     const file = model();
     const run = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
     const image = run.at(-1) ?? '';
@@ -210,7 +210,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
   });
 
-  test('設定の file の名を替えた後の版上げでは、-e も新しい名になる（今の container の前の名に替えない。段 7 の given）', () => {
+  test('設定の file の名を替えた後のバージョンを上げる時は、-e も新しい名になる（今の container の前の名に替えない。段 7 の given）', () => {
     const file = model(true, 'new.glb');
     const run = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
     const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SIGN_MODEL_FILE=${MOUNT}/old.glb`];
@@ -221,7 +221,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     expect(argv).toContain(`${folderOf(file)}:${MOUNT}:ro`);
   });
 
-  test('渡した後に file を消して版を上げても、今の container の -e と mount は写らない（mount の無い path を渡さない。review-17 の指摘 1・local-62）', () => {
+  test('渡した後に file を消してバージョンを上げても、今の container の -e と mount は写らない（mount の無い path を渡さない。review-17 の指摘 1・local-62）', () => {
     const run = boardRun(ctxWith({ signModelFile: model(false) }), BOARDS.lightboard);
     const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SIGN_MODEL_FILE=${MOUNT}/sign.glb`];
     const mounts = [{ destination: MOUNT, value: `/gone/out:${MOUNT}:ro` }];
@@ -231,7 +231,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_SIGN_MODEL_FILE');
   });
 
-  test('1.35.0 までの紋の看板と床の置物の -e と mount は、版上げの 1 行に写らない（今の 8803 と同じ形）', () => {
+  test('1.35.0 までの紋の看板と床の置物の -e と mount は、バージョンを上げる 1 行に写らない（今の 8803 と同じ形）', () => {
     const file = model();
     const run = boardRun(ctxWith({ signModelFile: file }), BOARDS.lightboard);
     const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', 'LIGHTBOARD_GITHUB_MARK_FILE=/etc/lightboard-assets/github-mark.svg', 'LIGHTBOARD_MODEL_FILE=/etc/lightboard-model/suzanne-animated.glb'];
@@ -281,7 +281,7 @@ describe('スキンの folder（lightboard 1.36.0 から）', () => {
     }
   });
 
-  test('版上げの作り直しの 1 行は、設定の folder を渡す（今の container の前の folder の mount を写さず、2 つにしない）', () => {
+  test('バージョンを上げる時の作り直しの 1 行は、設定の folder を渡す（今の container の前の folder の mount を写さず、2 つにしない）', () => {
     const dir = skins();
     const run = boardRun(ctxWith({ skinsDir: dir }), BOARDS.lightboard);
     const env = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SKINS_DIR=${MOUNT}`];
@@ -293,7 +293,7 @@ describe('スキンの folder（lightboard 1.36.0 から）', () => {
     expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
   });
 
-  test('渡した後に folder を消して版を上げても、今の container の -e と mount は写らない', () => {
+  test('渡した後に folder を消してバージョンを上げても、今の container の -e と mount は写らない', () => {
     const run = boardRun(ctxWith({ skinsDir: skins(false) }), BOARDS.lightboard);
     const env = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SKINS_DIR=${MOUNT}`];
     const mounts = [{ destination: MOUNT, value: `/gone/skins:${MOUNT}:ro` }];

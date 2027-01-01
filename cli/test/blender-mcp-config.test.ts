@@ -39,7 +39,7 @@ describe('roster の設定の mcp.blender', () => {
 });
 
 describe('scripts/blender-mcp', () => {
-  /** UV_TOOL_DIR に作り物の blender-mcp を置く（python は版を出し、blender-mcp は受けた env と引数を出す）。 */
+  /** UV_TOOL_DIR に作り物の blender-mcp を置く（python はバージョンを出し、blender-mcp は受けた env と引数を出す）。 */
   const tools = (version: string | undefined): string => {
     const dir = mkdtempSync(join(tmpdir(), 'blender-mcp-'));
     if (version === undefined) return dir;
@@ -63,10 +63,10 @@ describe('scripts/blender-mcp', () => {
     expect(r.stdout).toBe('');
   });
 
-  test('版が 1.0.2 でなければ、訳を出して 1 で終わる', () => {
+  test('バージョンが 1.0.2 でなければ、訳を出して 1 で終わる', () => {
     const r = run(tools('1.0.3'));
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('版が 1.0.3 です（1.0.2 が要る');
+    expect(r.stderr).toContain('バージョンが 1.0.3 です（1.0.2 が要る');
     expect(r.stdout).toBe('');
   });
 

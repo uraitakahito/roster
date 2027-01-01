@@ -323,10 +323,10 @@ describe('送った記録の抜け（置いた直後に、送る命令が落ち�
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).resolves.toEqual([expect.stringMatching(/^送った: 【dismiss】/) as string]);
   });
 
-  test('送った記録にある物・行を持たない物（前の版が置いた物）は、足さない', async () => {
+  test('送った記録にある物・行を持たない物（前のバージョンが置いた物）は、足さない', async () => {
     const w = await natsWorld();
     await notify(w.tpm, 't-x7k2', { text: '記録のある物' });
-    await (await w.tpm.mailroom()).put({ id: 'old-1', from: 'Technical Program Manager', to: 't-x7k2', text: '【notify】前の版が置いた物', labels: { key: 't-x7k2', heading: 'notify' } });
+    await (await w.tpm.mailroom()).put({ id: 'old-1', from: 'Technical Program Manager', to: 't-x7k2', text: '【notify】前のバージョンが置いた物', labels: { key: 't-x7k2', heading: 'notify' } });
     await (await w.tpm.mailroom()).put({ id: 'bad-1', from: 'Technical Program Manager', to: 't-x7k2', text: '【notify】行が読めない物', labels: { sent: '{' } });
     const before = w.tpm.state.lines<Sent>('log.jsonl').length;
     w.pass(61_000);

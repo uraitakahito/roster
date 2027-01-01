@@ -1,7 +1,7 @@
 // roster start が、その端末で TPM 側の行（組織なら Director、無ければ TPM メンバー）を起こす（t-59ea）。
 // 起こすのは node でなく cli/bin/roster（sh）: node は起こす 1 行（--print と同じ字）を、sh が開いた fd（$ROSTER_START_FD）に書いて終わり、
 // sh が、手を入れる前の PATH（打った shell の環境）のまま、その 1 行を exec sh -c で動かす。
-// node の環境（nodenv の NODENV_*・PATH の頭の版の bin など）を claude に渡さず、claude の上に node も残らない（review-1 の指摘 1・3）。
+// node の環境（nodenv の NODENV_*・PATH の頭のバージョンの bin など）を claude に渡さず、claude の上に node も残らない（review-1 の指摘 1・3）。
 import { writeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { envOf } from './env.ts';

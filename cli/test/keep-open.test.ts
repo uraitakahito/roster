@@ -224,7 +224,7 @@ describe('【brief】（roster assign の続きの依頼書）', () => {
     expect(rows(w, 'brief').at(-1)?.replyTo).toBe(id);
   });
 
-  test('--supersede でも、取り消す依頼書に id が無ければ（前の版で起こしたメンバー）、問い 1 つを結んで送る（止めない）', async () => {
+  test('--supersede でも、取り消す依頼書に id が無ければ（前のバージョンで起こしたメンバー）、問い 1 つを結んで送る（止めない）', async () => {
     const w = await team();
     // 起こす時の頼みの行（id の元）を除く: 最初の依頼書は id を持たない。
     const file = join(w.tpm.state.dir, 'log.jsonl');

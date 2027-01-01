@@ -24,7 +24,7 @@ import { detachChild, reserveCompaction, type Detach } from './compacted.ts';
 /** 控えた session 1 つ（`sessions/<session の id>.jsonc`）。 */
 export interface SessionRecord {
   session: string
-  /** この会話を動かす AI の CLI（登録した時に控える。無い控えは、Claude Code だけだった版の物で、Claude Code）。 */
+  /** この会話を動かす AI の CLI（登録した時に控える。無い控えは、Claude Code だけだったバージョンの物で、Claude Code）。 */
   cli?: Cli
   /** castlist の本当の id と名。 */
   id: string
@@ -40,7 +40,7 @@ export interface SessionRecord {
   modelUnreadable?: boolean
   /** Codex CLI: 会話の記録の最後の turn の初めの行が、hook の入力の turn と違った時の、hook の入力の turn の id（同じ turn でもう 1 度違えば、model 不明を送る）。 */
   staleTurn?: string
-  /** 登録した時の居場所（口の identity。ref は道具の起こし直しで替わり、uuid は復元で残る）。kind の無い控えは、外した道具（cmux）の口だけだった版の物で、突き合わせでは見ない。 */
+  /** 登録した時の居場所（口の identity。ref は道具の起こし直しで替わり、uuid は復元で残る）。kind の無い控えは、外した道具（cmux）の口だけだったバージョンの物で、突き合わせでは見ない。 */
   workspace?: { kind?: string, ref?: string, uuid?: string }
   /** 推しの幕引き（roster が、落ちたと推して送った幕引き）で居ないにした。guard が、その session の Bash で再登場を送る印。 */
   endedBy?: 'inferred'
@@ -156,7 +156,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
   // 自動の圧縮の窓（Claude Code の $CLAUDE_CODE_AUTO_COMPACT_WINDOW）。在る時だけ、ラベルに残す（圧縮の出来事を読む時の、窓の大きさ）。
   const compactWindow = text(ctx.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
   // Code Mode（$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE。roster assign --code-mode のメンバーにだけ roster run-role が 1 を渡す）。いつも on か off を残す
-  // （heptascope で Code Mode のメンバーとほかのメンバーを比べる時、印の無い（無し）は、この版より前に起こしたセッションだけになる。AI-60）。
+  // （heptascope で Code Mode のメンバーとほかのメンバーを比べる時、印の無い（無し）は、このバージョンより前に起こしたセッションだけになる。AI-60）。
   const codeMode = ctx.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE === '1' ? 'on' : 'off';
   const had = readSession(ctx, sid);
   const cli = named ?? cliOf(ctx, sid, had);
@@ -172,7 +172,7 @@ async function enter(ctx: Context, url: string, sid: string, source: Source, rev
       // Staff Engineer メンバーと、Tech Lead メンバーが起こした repo のメンバーは、親の課題の Key でも引けるようにする（tpm.key はメンバーを 1 人に決める名簿の Key）。
       ...(member.subject === undefined ? {} : { 'tpm.subject': member.subject }),
       'tpm.role': member.role,
-      // 名簿の行の boss（送りの上。画面の lightboard が、組織の上下を描くのに使う。t-rjfm）。行が無い・boss の無い前の版の行には付けない。
+      // 名簿の行の boss（送りの上。画面の lightboard が、組織の上下を描くのに使う。t-rjfm）。行が無い・boss の無い前のバージョンの行には付けない。
       ...(member.boss === undefined ? {} : { 'tpm.boss': member.boss }),
       ...(compactWindow === undefined ? {} : { 'tpm.compact-window': compactWindow }),
       'tpm.code-mode': codeMode,
@@ -322,7 +322,7 @@ export async function castlistGuard(ctx: Context, stdin: string, cli?: Cli): Pro
   }
   const record = readSession(ctx, sid);
   if (record === undefined) return { allow: true };
-  // 写しの path を控える（前の版で始まったセッションは、SessionStart で控えていない。TPM メンバーの側の取り込みが読む）。Codex CLI では、会話の記録（rollout）の path。
+  // 写しの path を控える（前のバージョンで始まったセッションは、SessionStart で控えていない。TPM メンバーの側の取り込みが読む）。Codex CLI では、会話の記録（rollout）の path。
   const codex = (cli ?? record.cli) === 'codex';
   const transcript = codex ? rolloutOf(ctx.env, input, record.transcript) : text(input.transcript_path);
   if (transcript !== undefined && record.transcript !== transcript) {

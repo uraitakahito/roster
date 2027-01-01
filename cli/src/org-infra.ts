@@ -91,7 +91,7 @@ export const GOOD_LABEL = '組織の控え';
 export const ORG_LABEL = '組織の設定';
 
 /**
- * 運びの欄（起こす名・起きたかの見方・版）。段 1 では控えで固めず、今の組織の設定（無ければ集めた設定）の値を効かせる
+ * 運びの欄（起こす名・起きたかの見方・バージョン）。段 1 では控えで固めず、今の組織の設定（無ければ集めた設定）の値を効かせる
  * （控えを替える adopt は段 2 なので、固めると port などを直す道が無い。local-13 の review-6 の指摘 2）。控えには守りの欄（match・guard・owner）だけを効かせる。
  */
 const RUN_FIELDS = ['start', 'healthz', 'healthzSeconds', 'ready', 'version'] as const;

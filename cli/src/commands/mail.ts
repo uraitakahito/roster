@@ -747,7 +747,7 @@ export function toolUseLine(path: string | undefined, toolUseId: string): number
  *   hook が渡した記録（行の数で比べる。同じ session の物だけ）があれば、「渡した物を読んでから打ち直す」と止める。同じ渡した記録では、2 度止めない。
  *   会話の記録にその行が見つからない時は、止めずに、見送った事を GUARD_SKIPS_FILE に残す。
  *   Claude Code 2.1.332 では、PreToolUse の時に、その返答の行がまだ会話の記録に書かれていないので、この守りは働かない（いつも見送る）。
- *   並べた送りは、送る前の検査が時刻で止める（commands/messages.ts の assertNotFresh）。行が先に書かれる版になれば、ここも効く。
+ *   並べた送りは、送る前の検査が時刻で止める（commands/messages.ts の assertNotFresh）。行が先に書かれるバージョンになれば、ここも効く。
  */
 export function mailGuard(ctx: Context, stdin: string, command: string): Verdict {
   if (!sendsMessage(command)) return { allow: true };
@@ -812,7 +812,7 @@ interface RecopyMark {
   checked: string
 }
 
-/** 写しの記録の file（前の版の名の file も）。 */
+/** 写しの記録の file（前のバージョンの名の file も）。 */
 const FAILURE_FILES = [OLD_MESSAGE_RECORD_FAILURES_FILE, MESSAGE_RECORD_FAILURES_FILE];
 
 /**
@@ -838,7 +838,7 @@ interface Recopy {
 }
 
 /**
- * 置き場に写せなかった物（写しの記録の行。前の版の名の file も）のうち、seen より後の行の物を、手元の記録（送った記録・渡した記録・届かずに終わった記録）から作り直す（t-w6aq）。
+ * 置き場に写せなかった物（写しの記録の行。前のバージョンの名の file も）のうち、seen より後の行の物を、手元の記録（送った記録・渡した記録・届かずに終わった記録）から作り直す（t-w6aq）。
  * 送り手を付けずに置けた行（placed）と、送った記録に無い id（ほかの project の TPM メンバーが送った物など）は除く。読むだけ。
  */
 function recopies(ctx: Context, seen: Record<string, number>): { plan: Recopy[], lines: Record<string, number> } {
@@ -911,7 +911,7 @@ export const UNLOGGED_AFTER_MS = 60_000;
 
 /**
  * 配りの口の 1 通から、送った記録の行を作り直す（置く時に持たせた行。messages.ts の deliver の SENT_LABEL）。
- * 行を持たない物（前の版が置いた物）・読めない物は undefined（足さない）。
+ * 行を持たない物（前のバージョンが置いた物）・読めない物は undefined（足さない）。
  */
 function unlogged(m: Stored): Sent | undefined {
   const raw = m.labels?.[SENT_LABEL];
