@@ -63,7 +63,7 @@ export function observe(lines: unknown[]): Observed[] {
         out.push({ kind: 'nested', at, uuid, path: str(a.path), content: isObj(a.content) ? str(a.content.content) : '' });
       }
       else if (a.type === 'invoked_skills' && Array.isArray(a.skills)) {
-        // 圧縮の後の skill の path は `projectSettings:tpm` の形（file の path でない）なので、名（`:` と `/` の後ろ）で持つ。
+        // 圧縮の後の skill の path は `projectSettings:<skill の名>` の形（file の path でない）なので、名（`:` と `/` の後ろ）で持つ。
         out.push({ kind: 'invoked-skills', at, uuid, names: a.skills.filter(isObj).map(s => (str(s.name) || str(s.path)).split(/[:/]/).at(-1) ?? '').filter(n => n !== '') });
       }
       continue;
