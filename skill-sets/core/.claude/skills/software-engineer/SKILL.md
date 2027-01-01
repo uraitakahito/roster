@@ -63,7 +63,7 @@ roster hello
 - `git add -A`・`git add .` は使わない。ファイルを名指して add する。
 - 止める process は、`pgrep -fl '<型>'` で pid と command line を見て、当たった数を確かめてから、その数字を `kill <pid>` に書く（`pkill`・`killall` と pid を名指さない `kill` は guard が止める。台帳 #89）。
 - 動くことを示してから「できた」と言う。試験を流し、要るなら実際に起こして見る。
-- CPU負荷が高い試し（負荷をかける試し・同じ試験や e2e を 3 回より多く回す・並べの数を上げた流し・CPU負荷が高い build）は、流す前に `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で割り当てを取る（「待つ」の答えなら `roster wait heavy "<何を>" --queue|--load --until <答えの時刻>` を打ち、その後に頼み直す。protocol.md の「roster を動かす環境の負荷」。ふつうの `roster push` と試験一式の 1 回と、節の「短い物は外す」に当たる物（流す前に 1 分の load を見て、20 以上なら頼む）は頼まない）。
+- CPU負荷が高い試し（負荷をかける試し・同じ試験や e2e を 3 回より多く回す・並べの数を上げた流し・CPU負荷が高い build）は、流す前に `roster ask devops --heavy "<何を>" --minutes <分> --why "<なぜ>"` で割り当てを取る。頼みに `--run "<流す命令の字>"`（`roster heavy run --` の後ろに書く字 1 つ。例 `--run "npx vitest run --maxWorkers=4 test/x.test.ts"`）と回数（`--runs`）を添える: 命令がそこから種と軽い割り当てで流せる形かを読み、答えが早くなる（protocol.md の「roster を動かす環境の負荷」の「流す前に頼む」の項）（「待つ」の答えなら `roster wait heavy "<何を>" --queue|--load --until <答えの時刻>` を打ち、その後に頼み直す。protocol.md の「roster を動かす環境の負荷」。ふつうの `roster push` と試験一式の 1 回と、節の「短い物は外す」に当たる物（流す前に 1 分の load を見て、20 以上なら頼む）は頼まない）。
 - **手で流す cargo・vitest・Playwright・image の build などは `roster heavy run -- <命令>` で打つ**（命令がCPU の割り当て・短い物の線・load・ほかの同じ種の本数を見てから流し、流した数を残す。素で打つと guard が止める。75・77 で断られたら出た行のとおり。1 分を越えうる時は `run_in_background`。protocol.md の「roster を動かす環境の負荷」の「手で流す重い命令」の項）。
 - 環境（container・サーバーなど）を変える前に、protocol.md の「共有の環境」を見る。自分が変えてよくない環境は、自分では変えず `roster ask devops`。
 - 思わぬ出来事（うその知らせ・行き違い・session の権限で断られた命令・計画と違う公開や削除・自分の誤り）に気づいたら、その場で `roster report incident` で台帳に 1 行書いて続ける（protocol.md の「思わぬ出来事」）。原因は調べなくてよい（調べるのは Auditor。protocol.md の「監査」）。CI・試験・`roster push` の確かめがたまに落ちて流し直した時も、必ず書く（protocol.md の「たまに落ちる試験」。tag は `たまに落ちる試験`）。
