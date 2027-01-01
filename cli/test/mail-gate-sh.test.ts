@@ -64,7 +64,7 @@ describe('roster mail gate の sh の入口', () => {
     expect(r.calls[0]).toMatch(/src\/cli\.ts mail gate$/);
   });
 
-  test('$ROSTER_STATE の folder が無ければ、node に渡す（node が誤りを記録する）', () => {
+  test('$ROSTER_STATE の folder が無ければ、node に渡す（node が誤りを stderr に出す）', () => {
     const r = run(['mail', 'gate'], { state: 'missing' });
     expect(r.calls).toHaveLength(1);
   });

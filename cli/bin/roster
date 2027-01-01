@@ -38,7 +38,7 @@ fi
 # Bash の後の hook（roster mail gate）は、送る前の検査が止めた印（$ROSTER_STATE/mail/gate/ の file）が 1 つも無ければ、node を起こさずに終える
 # （Bash のたびに動くので。AI-142）。印の名は node が決めるので、ここでは folder が空かだけを glob で見る（書きかけの *.tmp も当たり、node に渡る）。
 # 標準入力（hook の入力。Bash の出力が入り大きくなりうる）は cat で読み捨てる（sh の read は 1 バイトずつ読むので遅い。cat は node よりずっと軽い）。
-# $ROSTER_STATE が無い・その folder が無い（node が誤りを記録する）・印が 1 つでも在る時は、今までどおり node が見る。
+# $ROSTER_STATE が無い・その folder が無い（node が誤りを stderr に出す。今までと同じ）・印が 1 つでも在る時は、今までどおり node が見る。
 # 取り置ける物が無いと印は残る（mail.ts の mailGate）ので、印が残っている間は、その状態の folder の全てのメンバーの gate が node に渡る。
 if [ "$#" -eq 2 ] && [ "$1" = mail ] && [ "$2" = gate ] && [ -n "${ROSTER_STATE:-}" ] && [ -d "$ROSTER_STATE" ]; then
   set -- "$ROSTER_STATE"/mail/gate/*
