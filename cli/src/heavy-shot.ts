@@ -108,9 +108,9 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   const id = randomUUID();
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
-  // process の照会（ps）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7）。
-  const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: ShotDeps['procs']): Promise<Answer> => recordsOf(dir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service }).begin<Answer>(ctx.now, (runs) => {
+  // process の照会（ps）と GPU の使用率の読み（ioreg）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7・review-8 の 1）。
+  const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]), gpuField(deps));
+  const decideWith = (procs: ShotDeps['procs'], gpu: { gpu?: number }): Promise<Answer> => recordsOf(dir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service }).begin<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const retry = `${new Date(now.getTime() + RETRY_MINUTES * 60_000).toISOString().slice(0, 19)}Z`;
@@ -191,13 +191,13 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
       ...(slot?.light === true ? { light: true as const } : {}),
-      ...gpuField(deps),
+      ...gpu,
     };
     return { rows: [start], answer: { slot } };
-  }, way => viaService(way, procs));
+  }, way => viaService(way, procs, gpu));
   // サービスの道の頼み方（AI-130 の段 9b）: host で読んだ load と居なくなった回を BeginShot に渡し、答えを手の道と同じ形（断り・待ち・通す）に直す。
   // 始めてよいと答えた撮りの始めの行は、host の控えに書く。
-  const viaService = async (way: ServiceWay, procs: ShotDeps['procs']): Promise<Answer> => {
+  const viaService = async (way: ServiceWay, procs: ShotDeps['procs'], gpu: { gpu?: number }): Promise<Answer> => {
     const now = ctx.now();
     const load = deps.load();
     const host = recordsOf(dir).host;
@@ -250,7 +250,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         mode: inPermit ? 'permit' : 'short',
         ...(inPermit ? { slot: slot.from } : {}),
         ...(out.run.light === true ? { light: true as const } : {}),
-        ...gpuField(deps),
+        ...gpu,
       };
       if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
         try {

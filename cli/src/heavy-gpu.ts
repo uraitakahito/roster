@@ -8,11 +8,11 @@ export function gpuOf(text: string): number | undefined {
   return values.length === 0 ? undefined : Math.max(...values);
 }
 
-/** 今の GPU の使用率（%）。macOS で ioreg が読めた時だけ（ほかは undefined。測れないだけで、撮りは止めない）。 */
+/** 今の GPU の使用率（%）。macOS で ioreg が 1 秒の内に読めた時だけ（ほかは undefined。測れないだけで、撮りは止めない。記録の鍵の外で読む）。 */
 export function readGpu(): number | undefined {
   if (process.platform !== 'darwin') return undefined;
   try {
-    return gpuOf(execFileSync('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }));
+    return gpuOf(execFileSync('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 1000 }));
   }
   catch {
     return undefined;
