@@ -22,10 +22,10 @@ export async function editorStart(ctx: Context, options: StartOptions): Promise<
   return lines;
 }
 
-/** 返していない文言の確かめの頼み（名乗りで渡す）。無ければ空。 */
+/** 返していない文言の確認の依頼（名乗りで渡す）。無ければ空。 */
 function openAsks(ctx: Context): string[] {
   const open = readWordingAsks(ctx).filter(isOpenAsk);
-  return open.length === 0 ? [] : [`返していない文言の確かめの頼み（${open.length} 件。まだ渡していない物も）:`, ...open.map(a => `  ${askLine(a)}`)];
+  return open.length === 0 ? [] : [`返していない文言の確認の依頼（${open.length} 件。まだ渡していない物も）:`, ...open.map(a => `  ${askLine(a)}`)];
 }
 
 /**
@@ -37,7 +37,7 @@ export function editorHello(ctx: Context, record: RoleRecord): string[] {
   record.address = ctx.ports.here(ctx.env).runtime.self();
   record.helloAt = ctx.now().toISOString();
   const painted = presentLines(ctx, record.address, { title: record.title, color: ROLES[record.role].color, mark: ROLES[record.role].mark, model: modelStatus(record.model, record.effort) });
-  putWait(ctx, record.address, WAIT.human('文言の方針・確かめの頼み'));
+  putWait(ctx, record.address, WAIT.human('文言の方針・確認の依頼'));
   writeRole(ctx, record);
   const top = topTpm(ctx);
   const { policy } = wordingFiles(ctx.state);
@@ -58,18 +58,18 @@ export function editorHello(ctx: Context, record: RoleRecord): string[] {
 /** `roster editor` の命令を命令の木に足す。 */
 export function registerEditor(program: Command, print: (lines: string[]) => void): void {
   const editor = program.command('editor').description('Managing Editor（HUMAN が起こす。文言の方針を持ち、文言を確かめる）');
-  const wording = program.command('wording').description('文言の確かめの頼み（Managing Editor が受け、課題のメンバーが roster ask wording で頼む）と、文言の門');
-  wording.command('list').description('文言の確かめの頼みの一覧（番号・判定・PR・頼んだメンバー・差分の file）')
+  const wording = program.command('wording').description('文言の確認の依頼（Managing Editor が受け、課題のメンバーが roster ask wording で頼む）と、文言の merge 条件');
+  wording.command('list').description('文言の確認の依頼の一覧（番号・判定・PR・頼んだメンバー・差分の file）')
     .option('--open', '返していない頼みだけ', false)
     .action((options: { open: boolean }) => print(wordingList(createContext(), options)));
-  wording.command('allow <番号>').description('その PR だけ、文言の判定を待たずに merge の門を通す（Managing Editor は --note、HUMAN は自分の terminal で --human）')
+  wording.command('allow <番号>').description('その PR だけ、文言の判定を待たずに merge 条件を満たしたとして通す（Managing Editor は --note、HUMAN は自分の terminal で --human）')
     .option('--human <HUMAN の言葉>', 'HUMAN の言葉の原文（HUMAN の terminal だけ）')
     .option('--note <訳>', '通す訳（Managing Editor だけ）')
     .action((n: string, options: { human?: string, note?: string }) => {
-      if (!/^[1-9]\d*$/.test(n)) throw new TpmError('番号は、文言の確かめの頼みの番号（1 以上の数）にしてください');
+      if (!/^[1-9]\d*$/.test(n)) throw new TpmError('番号は、文言の確認の依頼の番号（1 以上の数）にしてください');
       print(wordingAllow(createContext(), Number(n), options));
     });
-  wording.command('gate <on|off|show>').description('文言の門（merge の前に文言の判定を見るか）を入れる・切る・見る。既定は切れている（Managing Editor は --note、HUMAN は自分の terminal で --human）')
+  wording.command('gate <on|off|show>').description('文言の merge 条件（merge の前に文言の判定を見るか）を入れる・切る・見る。既定は切れている（Managing Editor は --note、HUMAN は自分の terminal で --human）')
     .option('--human <HUMAN の言葉>', 'HUMAN の言葉の原文（HUMAN の terminal だけ）')
     .option('--note <訳>', '替える訳（Managing Editor だけ）')
     .action((state: string, options: { human?: string, note?: string }) => print(wordingGate(createContext(), state, options)));

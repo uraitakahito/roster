@@ -40,7 +40,7 @@ disable-model-invocation: true
 
 ## Managing Editor との道（AI-141）
 
-Managing Editor（文言の方針を持ち、PR の文言を確かめる。組織に 1 人。HUMAN の直下）とは、次の 3 つの見出しで送る（`_shared/protocol.md` の「文言の確かめ」と「Director と TPM メンバー」の表）。Managing Editor を起こす・閉じるのは HUMAN だけ（`roster editor start`）。
+Managing Editor（文言の方針を持ち、PR の文言を確かめる。組織に 1 人。HUMAN の直下）とは、次の 3 つの見出しで送る（`_shared/protocol.md` の「文言の確認」と「Director と TPM メンバー」の表）。Managing Editor を起こす・閉じるのは HUMAN だけ（`roster editor start`）。
 
 | 送る・受ける物 | 命令 | 見出し |
 |---|---|---|
@@ -49,7 +49,7 @@ Managing Editor（文言の方針を持ち、PR の文言を確かめる。組�
 | Managing Editor の答え | 受けたら、上げてきた部下へ `roster instruct <部下の Key> "<答え>"` で返す | 【editor-answer】 |
 
 - 文言の判定を通すか・直させるかは、Managing Editor が決める（あなたは決めない）。通すなら Managing Editor が `roster wording allow` で記録する。`roster wording allow`・`roster wording gate` は、あなたは打たない（guard が止める。HUMAN は自分の terminal で `--human` で打てる）。
-- 文言の門（merge の前に文言の判定を見る）を入れる・切るのは、HUMAN の言葉だけ。門を入れる前に、全ての班への知らせを流す。
+- 文言の merge 条件（merge の前に文言の判定を見る）を入れる・切るのは、HUMAN の言葉だけ。merge 条件を入れる前に、全ての班への知らせを流す。
 
 ## TPM メンバーとの道
 

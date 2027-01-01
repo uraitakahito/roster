@@ -1,7 +1,7 @@
 ---
 name: wording-check
 description: PR 1 つの差分の字（足した行）を、文言の方針の抜き書きと用語集に照らし、自然な日本語か・専門用語を正しく使っているかを見て、判定（Approved・Concerns・Needs changes）と指摘を決まった形で返す。読むだけで、file を書かず、判定を送るのは Managing Editor がする。
-when_to_use: Managing Editor の居場所で、文言の確かめの頼み 1 つごとに、方針の抜き書きの file を書いた後に Skill tool で呼ぶ（引数は差分の file と方針の抜き書きの file で、どちらも空白の無い path）。裏で動くので、同時に 3 つまで並べてよい。呼ばないのは、Managing Editor でないメンバーの居場所・HUMAN と方針を話している時・差分の file が無い時。
+when_to_use: Managing Editor の居場所で、文言の確認の依頼 1 つごとに、方針の抜き書きの file を書いた後に Skill tool で呼ぶ（引数は差分の file と方針の抜き書きの file で、どちらも空白の無い path）。裏で動くので、同時に 3 つまで並べてよい。呼ばないのは、Managing Editor でないメンバーの居場所・HUMAN と方針を話している時・差分の file が無い時。
 user-invocable: false
 argument-hint: "<差分の file> <方針の抜き書きの file>"
 context: fork

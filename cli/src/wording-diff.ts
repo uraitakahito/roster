@@ -1,4 +1,4 @@
-// 文言の確かめに渡す差分（AI-141 の段 4）。GitHub の compare の答えの file ごとの patch から、見る file を選び、差分の file の字と、足した行の数と指紋を作る。
+// 文言の確認に渡す差分（AI-141 の段 4）。GitHub の compare の答えの file ごとの patch から、見る file を選び、差分の file の字と、足した行の数と指紋を作る。
 // 対象外は足した行で決める: lock・画像などの型と、足した行が版の字だけの file（版上げ）を外す。CHANGELOG は字なので対象に残す（計画 plan-2 の 4 の表）。
 import { createHash } from 'node:crypto';
 
@@ -60,11 +60,11 @@ export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch:
   return { kept, skipped };
 }
 
-/** 差分の file の字と、足した行の数。PR の本文は、頭に足した行として載せる（確かめる物に入れるが、merge の門では見ない）。 */
+/** 差分の file の字と、足した行の数。PR の本文は、頭に足した行として載せる（確かめる物に入れるが、merge 条件では見ない）。 */
 export function diffText(options: { url: string, head: string, from: string, files: (CompareFile & { patch: string })[], skipped: { filename: string, why: string }[], body?: string, truncated: boolean }): { text: string, lines: number } {
   const bodyLines = (options.body ?? '').split('\n').filter(l => l.trim() !== '');
   const out = [
-    `# 文言の確かめの差分: ${options.url}`,
+    `# 文言の確認の差分: ${options.url}`,
     `# 見る head: ${options.head}（元: ${options.from}）`,
     '# 見るのは、頭に + の付いた行の字だけ。',
     ...options.skipped.map(s => `# 見ない file: ${s.filename}（${s.why}）`),
@@ -79,7 +79,7 @@ export function diffText(options: { url: string, head: string, from: string, fil
 
 /**
  * 字の指紋（rebase だけで字が前と同じなら、同じ指紋になる）。見る file は、名と足した行と消した行の字。外した file（lock・画像・patch の無い file・版の字だけ）は、名と中身の hash（sha）。
- * 外した file も入れるのは、GitHub が patch を返さない大きな文書の字を替えた時に、前の判定を引き継がないため（review-7 の指摘 2）。PR の本文は入れない（門で見ない）。
+ * 外した file も入れるのは、GitHub が patch を返さない大きな文書の字を替えた時に、前の判定を引き継がないため（review-7 の指摘 2）。PR の本文は入れない（merge 条件で見ない）。
  */
 export function addedPrint(files: CompareFile[]): string {
   const hash = createHash('sha256');

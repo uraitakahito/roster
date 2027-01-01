@@ -1,4 +1,4 @@
-// 文言の merge の門・roster wording allow・roster wording gate（AI-141 の段 5）。
+// 文言の merge 条件・roster wording allow・roster wording gate（AI-141 の段 5）。
 import { describe, expect, test } from 'vitest';
 import { wordingAllow, wordingGate } from '../src/commands/wording.ts';
 import { addWordingAsk, judgeWording, readGate, readWordingAsks, type WordingAsk } from '../src/wording.ts';
@@ -10,7 +10,7 @@ const base: WordingAsk = { n: 1, key: 't-x7k2', url: PR, by: 'SWE', askedAt: '20
 
 describe('judgeWording', () => {
   test.each<[string, Partial<WordingAsk> | undefined, boolean, RegExp?]>([
-    ['頼みが無い', undefined, false, /文言の確かめの頼みがありません。roster ask wording --url/],
+    ['頼みが無い', undefined, false, /文言の確認の依頼がありません。roster ask wording --url/],
     ['判定がまだ', {}, false, /#1 の判定がまだです/],
     ['Not assessed', { verdict: 'not-assessed' }, false, /Not assessed/],
     ['Needs changes', { verdict: 'reject' }, false, /Needs changes.*roster ask tpm/],
@@ -39,16 +39,16 @@ describe('roster wording allow と roster wording gate', () => {
   const editor = (w: ReturnType<typeof world>) => ({ ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 'managing-editor', ROSTER_ROLE: 'managing-editor' } });
   const member = (w: ReturnType<typeof world>) => ({ ...w.tpm, env: { ...w.tpm.env, ROSTER_KEY: 't-x7k2', ROSTER_ROLE: 'software-engineer' } });
 
-  test('門は既定で切れている。HUMAN の terminal（--human）か Managing Editor（--note）だけが替えられる', () => {
+  test('merge 条件は既定で切れている。HUMAN の terminal（--human）か Managing Editor（--note）だけが替えられる', () => {
     const w = world();
     expect(readGate(w.tpm)).toBeUndefined();
-    expect(wordingGate(w.tpm, 'show', {})).toEqual(['文言の門: 切れている（記録が無い。既定）']);
+    expect(wordingGate(w.tpm, 'show', {})).toEqual(['文言の merge 条件: 切れている（記録が無い。既定）']);
     expect(() => wordingGate(member(w), 'on', { note: 'x' })).toThrow(/--note は、Managing Editor が打ちます/);
     expect(() => wordingGate(w.tpm, 'on', { human: '入れて' })).toThrow(/--human は、HUMAN が自分の terminal で打ちます/);
     expect(() => wordingGate(editor(w), 'on', {})).toThrow(/どちらか 1 つ/);
     expect(() => wordingGate(editor(w), 'on', { note: 'x', human: 'y' })).toThrow(/どちらか 1 つ/);
-    wordingGate(human(w), 'on', { human: '文言の門を入れてください' });
-    expect(readGate(w.tpm)).toMatchObject({ on: true, by: 'human', note: '文言の門を入れてください' });
+    wordingGate(human(w), 'on', { human: '文言の merge 条件を入れてください' });
+    expect(readGate(w.tpm)).toMatchObject({ on: true, by: 'human', note: '文言の merge 条件を入れてください' });
     wordingGate(editor(w), 'off', { note: 'HUMAN の言葉「一旦切って」' });
     expect(readGate(w.tpm)).toMatchObject({ on: false, by: 'managing-editor' });
     expect(() => wordingGate(editor(w), 'maybe', { note: 'x' })).toThrow(/on・off・show/);

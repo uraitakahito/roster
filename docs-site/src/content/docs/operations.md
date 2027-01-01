@@ -284,9 +284,9 @@ cd <組織か 1 班の project の folder>
 - Auditor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。TPM メンバーは閉じられない。閉じても、監査のページ・台帳・監査線の記録（状態の folder の `audits.jsonl`）は残る。
 - 閉じた・消えた後は、上の `roster audit start` で起こし直す。
 
-## 文言の確かめ（Managing Editor）
+## 文言の確認（Managing Editor）
 
-PR の文言（自然な日本語か・専門用語を正しく使っているか）は、Managing Editor が確かめる（AI-141）。HUMAN は、Managing Editor を起こし、文言の方針をその居場所でじかに伝え、文言の門を入れるか決める。決まりは `protocol.md` の「文言の確かめ」、命令は[メンバーのあいだの決まり](/protocol/#managing-editor)。
+PR の文言（自然な日本語か・専門用語を正しく使っているか）は、Managing Editor が確かめる（AI-141）。HUMAN は、Managing Editor を起こし、文言の方針をその居場所でじかに伝え、文言の merge 条件を入れるか決める。決まりは `protocol.md` の「文言の確認」、命令は[メンバーのあいだの決まり](/protocol/#managing-editor)。
 
 ### Managing Editor を起こす（初めと、host を起こし直した後）
 
@@ -305,9 +305,9 @@ cd <組織か 1 班の project の folder>
 
 `Managing Editor` の居場所に、文言の方針（揃える字・避ける言い方など）を書く。Managing Editor が状態の folder の `wording/policy.md` に書き、確かめに使う。語の定義は用語集（glossary-server）のまま。2 度目からは、先に `/clear` を打ってから `/managing-editor` を呼ぶ。
 
-### 文言の門を入れる・切る
+### 文言の merge 条件を入れる・切る
 
-門が効いている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（門の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、門が効かない）。
+merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が効かない）。
 
 ```sh
 cd <組織か 1 班の project の folder>
@@ -317,11 +317,11 @@ cd <組織か 1 班の project の folder>
 ```
 
 - 急ぎで 1 つの PR だけを判定を待たずに通すなら、同じ folder で `roster wording allow <頼みの番号> --human "<言葉>"`（頼みの番号は `roster wording list --open`。番号は状態の folder ごと）。その頼みの head にだけ効く。
-- すぐ戻す時は `gate off`（merge の門だけを外す。頼みと Managing Editor は残る）。
+- すぐ戻す時は `gate off`（merge 条件だけを切る。頼みと Managing Editor は残る）。
 
 ### Managing Editor を閉じる・起こし直す
 
-- Managing Editor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。閉じても、方針の file・頼みの記録・判定のページは残る。閉じている間の頼みは残り、起こした時の名乗りで渡る（門が効いていれば、その間の PR は merge されない）。
+- Managing Editor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。閉じても、方針の file・頼みの記録・判定のページは残る。閉じている間の頼みは残り、起こした時の名乗りで渡る（merge 条件が入っていれば、その間の PR は merge されない）。
 - 閉じた・消えた後は、上の `roster editor start` で起こし直す。
 
 ## 新しい環境の準備（roster setup）

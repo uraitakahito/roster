@@ -107,14 +107,14 @@ describe('prMerge（gh を打つ）', () => {
     expect(merges(many)).toEqual([]);
   });
 
-  test('文言の門（AI-141 の段 5）: 門が効いていれば、文言の判定が無い・見た head が違う PR を断る。切れていれば見ない', () => {
+  test('文言の merge 条件（AI-141 の段 5）: merge 条件が入っていれば、文言の判定が無い・見た head が違う PR を断る。切れていれば見ない', () => {
     const w = ready();
     expect(prMerge(w.tpm, PR, { method: 'merge' })[0]).toBe(`merge した: ${PR}（--merge・1a2b3c4）`);
     const gated = ready();
     writeGate(gated.tpm, { on: true, at: '2027-01-02T00:00:00.000Z', by: 'human', note: '入れて' });
-    expect(() => prMerge(gated.tpm, PR, { method: 'merge' })).toThrow(/^この PR の文言の確かめの頼みがありません。.*merge していません（文言の門が効いている。AI-141）$/);
+    expect(() => prMerge(gated.tpm, PR, { method: 'merge' })).toThrow(/^この PR の文言の確認の依頼がありません。.*merge していません（文言の merge 条件が入っている。AI-141）$/);
     addWordingAsk(gated.tpm, () => ({ key: 'AI-8', url: PR, by: 'SWE AI-8', head: H2, from: 'main', diff: '/d/1.patch', lines: 1, print: 'p', verdict: 'approve' }));
-    expect(() => prMerge(gated.tpm, PR, { method: 'merge' })).toThrow(/文言の確かめ #1 の後に commit が入った（見た 5d6e7f8・今 1a2b3c4）/);
+    expect(() => prMerge(gated.tpm, PR, { method: 'merge' })).toThrow(/文言の確認 #1 の後に commit が入った（見た 5d6e7f8・今 1a2b3c4）/);
     addWordingAsk(gated.tpm, () => ({ key: 'AI-8', url: PR, by: 'SWE AI-8', head: H1, from: H2, diff: '/d/2.patch', lines: 1, print: 'q', verdict: 'concerns' }));
     expect(prMerge(gated.tpm, PR, { method: 'merge' })[0]).toBe(`merge した: ${PR}（--merge・1a2b3c4）`);
     expect(merges(gated)).toHaveLength(1);

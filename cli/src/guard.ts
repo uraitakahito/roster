@@ -292,7 +292,7 @@ function mergesDirect(words: string[], command: string): string[] | undefined {
 const allowsReview = (words: string[]): boolean =>
   !TEXT_TOOLS.has(words[0] ?? '') && words.some((w, i) => rosterScript(w) && words[i + 1] === 'review' && words[i + 2] === 'allow');
 
-/** 単純な命令の中の roster が、文言の門を外す・替える命令（`roster wording allow`・`roster wording gate on|off`）か（AI-141 の段 5）。`gate show` は読むだけなので当てない。 */
+/** 単純な命令の中の roster が、文言の merge 条件を外す・替える命令（`roster wording allow`・`roster wording gate on|off`）か（AI-141 の段 5）。`gate show` は読むだけなので当てない。 */
 const bypassesWording = (words: string[]): boolean =>
   !TEXT_TOOLS.has(words[0] ?? '') && words.some((w, i) => rosterScript(w) && words[i + 1] === 'wording' && (words[i + 2] === 'allow' || (words[i + 2] === 'gate' && words[i + 3] !== 'show')));
 
@@ -1480,7 +1480,7 @@ export function judge(asked: Asked): Verdict {
   if (asked.role !== undefined && commands.some(allowsReview)) {
     return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・HUMAN の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
-  // (10) の続き: 文言の門を外す・替える命令は、Managing Editor のほか（課題のメンバー・TPM メンバー・Director）を止める。HUMAN の terminal（hook が無い）は止めない（AI-141 の段 5）。
+  // (10) の続き: 文言の merge 条件を外す・替える命令は、Managing Editor のほか（課題のメンバー・TPM メンバー・Director）を止める。HUMAN の terminal（hook が無い）は止めない（AI-141 の段 5）。
   if (asked.role !== 'managing-editor' && commands.some(bypassesWording)) {
     return { allow: false, reason: 'roster wording allow と roster wording gate on・off は、Managing Editor（--note）か、HUMAN が自分の terminal で（--human）打ちます。文言の判定を受けない時は、roster ask tpm で訳と案を上げてください（TPM メンバー・Director から Managing Editor へ伝わる）。' };
   }
