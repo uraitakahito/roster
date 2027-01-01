@@ -3,10 +3,10 @@
 // 【ask-editor】: 上の TPM 側の行 → Managing Editor（相談。判定を受けない課題のメンバーの訳と案も、この道で届く。計画の上げ先 Y）。答えは【editor-answer】。
 import type { Context } from '../context.ts';
 import { isTpmRole } from '../protocol.ts';
-import { isAlive, readRole, topTpm, type RoleRecord } from '../roster.ts';
+import { isAlive, readRole, requireRole, topTpm, type RoleRecord } from '../roster.ts';
 import { rowKeyOf, selfOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
-import { sender, toPeer } from './messages.ts';
+import { assertRead, sender, toPeer } from './messages.ts';
 import { EDITOR_KEY } from './wording.ts';
 
 /** 相談の記録の folder（状態の folder の wording/desk の、番号の名の jsonc。組織では全ての班で同じ folder）。 */
@@ -84,9 +84,10 @@ export async function askEditor(ctx: Context, text: string): Promise<string[]> {
     throw new TpmError(`${command} は、組織の上の TPM 側の行（組織では Director、組織でない project では TPM メンバー）が打ちます。課題のメンバーは roster ask tpm、部下の TPM メンバーは roster ask director で上げてください`);
   }
   const body = bodyOf(text, command);
-  // ほかの送りと同じ、送る前の確かめ（読んでいないメッセージ・相手に届くか。review-11 の提案 3）。
-  const self = await sender(ctx);
+  const self = requireRole(ctx, me);
   const editor = liveEditor(ctx);
+  // TPM 側の行の送り（director-route.ts の prepare）と同じ、送る前の検査: Managing Editor から来て、まだ渡っていない物で止まる（review-11 の提案 3）。
+  await assertRead(ctx, editor.key, editor.title);
   // 番号を先に取り、送りが落ちたら消す（送った後に記録が落ちて、Managing Editor が答えられない形を作らない。review-11 の指摘 2）。
   const ask = addEditorAsk(ctx, () => ({ from: me, at: ctx.now().toISOString(), text: body }));
   let sent: { note: string, id: string };
