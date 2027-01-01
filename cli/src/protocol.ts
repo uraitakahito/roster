@@ -331,6 +331,18 @@ export const ROLES = {
     mark: '🧾',
     endsWithoutDismiss: false,
   },
+  'managing-editor': {
+    label: 'Managing Editor',
+    /** 起きたら名乗って待つ。文言の方針は HUMAN がその居場所でじかに伝え、確かめの頼みは【ask-wording】で届く（AI-141）。 */
+    prompt: '/managing-editor hello',
+    /** 確かめは読むだけのサブエージェントがし、常駐は方針と判定をまとめる（AI-141 の計画 plan-2 の 7）。Codex CLI では起こさない（3-2）。 */
+    defaults: { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' },
+    /** 居場所の題（`Managing Editor`）。組織に 1 人だけなので、Key を付けない。 */
+    title: () => 'Managing Editor',
+    color: 'Yellow',
+    mark: '✒️',
+    endsWithoutDismiss: false,
+  },
 } as const satisfies Record<string, RoleDef>;
 
 /** メンバーの種類の名前（`--role` に書く字）。 */
@@ -344,6 +356,22 @@ export const TPM_ROLES = ['tpm', 'director'] as const;
 export type TpmRole = typeof TPM_ROLES[number];
 /** TPM 側の役か。 */
 export const isTpmRole = (role: string | undefined): role is TpmRole => (TPM_ROLES as readonly string[]).includes(role ?? '');
+/**
+ * HUMAN の直下の役（AI-141）。HUMAN が自分の手で起こし（start の命令）、HUMAN が閉じる。組織に 1 人で、名簿の Key は固定。
+ * TPM メンバー・Director は起こさない（roster assign）・閉じない（roster close・roster dismiss）。merge もしない（PR を出さない）。
+ */
+export const HUMAN_DIRECT = {
+  'auditor': { key: AUDIT_KEY, start: 'roster audit start' },
+  'managing-editor': { key: 'managing-editor', start: 'roster editor start' },
+} as const satisfies Partial<Record<RoleName, { key: string, start: string }>>;
+/** HUMAN の直下の役の名前。 */
+export type HumanDirectRole = keyof typeof HUMAN_DIRECT;
+/** HUMAN の直下の役か。 */
+export const isHumanDirect = (role: string | undefined): role is HumanDirectRole => Object.hasOwn(HUMAN_DIRECT, role ?? '');
+/** 名簿の Key が、HUMAN の直下の役の固定の Key なら、その役。 */
+export const humanDirectOfKey = (key: string): HumanDirectRole | undefined =>
+  (Object.keys(HUMAN_DIRECT) as HumanDirectRole[]).find(role => HUMAN_DIRECT[role].key === key);
+
 /** roster assign --role に書ける役（director は roster start が起こす。tpm は Director だけが起こせる。t-wr54）。 */
 export const ASSIGNABLE_ROLES = ROLE_NAMES.filter(r => r !== 'director');
 

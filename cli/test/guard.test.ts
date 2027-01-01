@@ -810,6 +810,44 @@ describe('hook の入力と settings', () => {
   });
 });
 
+describe('Managing Editor を起こす命令', () => {
+  test('TPM メンバーとメンバーが道具として打つ roster editor start は止める（ROSTER_RAW=1 も効かない）', () => {
+    for (const role of [undefined, 'software-engineer', 'devops-engineer', 'managing-editor', 'auditor'] as const) {
+      expect(ask('roster editor start', role), String(role)).toEqual({ allow: false, reason: expect.stringContaining('Managing Editor を起こすのは HUMAN です') as string });
+    }
+    for (const command of ['cd /w && /r/cli/bin/roster editor start --model claude-opus-5-5', 'ROSTER_RAW=1 roster editor start', 'sh -c "roster editor start"']) expect(ask(command).allow, command).toBe(false);
+    for (const command of ['echo "roster editor start"', 'grep -rn "roster editor start" docs-site', 'roster roles']) expect(ask(command).allow, command).toBe(true);
+  });
+});
+
+describe('Managing Editor は repo を変えない', () => {
+  test.each<[string, boolean]>([
+    ['gh pr diff 141', true],
+    ['roster page put /tmp/wording.html --kind result', true],
+    ['git commit -m x', false],
+    ['git push origin ai-8/impl', false],
+    ['gh pr comment 141 --body x', false],
+    ['gh pr merge 141 --squash', false],
+  ])('%s', (command, allow) => {
+    expect(ask(command, 'managing-editor').allow).toBe(allow);
+  });
+
+  test('project の folder の下への書き込みを止め、止めた訳に判定のページの指摘に書くよう言う', () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'roster-editor-')));
+    mkdirSync(join(base, 'project'), { recursive: true });
+    const roots = [{ name: 'project の folder', dir: join(base, 'project') }];
+    const write = (path: string) => judgeWrite({ tool: 'Edit', paths: [path], cwd: base }, 'managing-editor', roots);
+    expect(write(join(base, 'project', 'README.md'))).toEqual({ allow: false, reason: expect.stringMatching(/^Managing Editor は、project の folder の下を書き替えません.*判定のページの file は一時の folder/) as string });
+    expect(write(join(base, 'scratch', 'wording.html')).allow).toBe(true);
+  });
+
+  test('settings は、file を書き替える道具の前にも roster guard を呼ぶ。audit fresh は付けない', () => {
+    const settings = JSON.parse(guardSettings('/r/cli/bin/roster', 'managing-editor')) as { hooks: { PreToolUse: { matcher: string }[], SessionStart: { hooks: { command: string }[] }[] } };
+    expect(settings.hooks.PreToolUse[0]?.matcher).toBe('Bash|Monitor|Edit|Write|NotebookEdit|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext');
+    expect(settings.hooks.SessionStart[0]?.hooks.map(h => h.command)).toEqual(['/r/cli/bin/roster castlist session-start', '/r/cli/bin/roster mail claim', '/r/cli/bin/roster mail wait']);
+  });
+});
+
 describe('Auditor を起こす命令', () => {
   test('TPM メンバーとメンバーが道具として打つ roster audit start は止める（ROSTER_RAW=1 も効かない）。ほかの roster audit は通す', () => {
     for (const role of [undefined, 'software-engineer', 'devops-engineer', 'auditor'] as const) {

@@ -125,8 +125,8 @@ describe('prMerge（gh を打つ）', () => {
     expect(() => prMerge(ready().tpm, 'cli/src/pr.ts', {})).toThrow(/PR の URL/);
   });
 
-  test('Staff Engineer メンバーと Auditor からは打てない（見る者が自分で merge しない）', () => {
-    for (const role of ['staff-engineer', 'auditor']) {
+  test('Staff Engineer メンバーと HUMAN の直下の役（Auditor・Managing Editor）からは打てない（見る者が自分で merge しない）', () => {
+    for (const role of ['staff-engineer', 'auditor', 'managing-editor']) {
       const w = ready();
       const ctx = { ...w.tpm, env: { ...w.tpm.env, ROSTER_ROLE: role } };
       expect(() => prMerge(ctx, PR, { method: 'squash' }), role).toThrow(/は roster pr merge を打ちません/);

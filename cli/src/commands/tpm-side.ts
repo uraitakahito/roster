@@ -9,7 +9,7 @@ import { composeSkillSets, describeTrackers, OWN_LABEL, readConfigSources, readR
 import { orgWarnings } from '../org-infra.ts';
 import type { Context } from '../context.ts';
 import { envOf, legacyEnvNotice } from '../env.ts';
-import { AUDIT_KEY, DIRECTOR_TITLE, isTpmRole, modelStatus, TPM_ROLES, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName, type TpmRole } from '../protocol.ts';
+import { DIRECTOR_TITLE, HUMAN_DIRECT, humanDirectOfKey, isHumanDirect, isTpmRole, modelStatus, TPM_ROLES, ROLES, TPM_COLOR, TPM_MARK, TPM_TITLE, WAIT, type RoleName, type TpmRole } from '../protocol.ts';
 import { lastAuditLine } from '../audits.ts';
 import { assertCliReady, cliFor } from '../codex.ts';
 import { openLine } from '../incidents.ts';
@@ -217,8 +217,8 @@ export async function roles(ctx: Context): Promise<string[]> {
     const alive = r.address !== undefined && listed.has(r.address);
     const unknown = alive ? undefined : down.get(tool);
     const wait = alive && r.address !== undefined ? shownWait(ctx, r.address) : undefined;
-    const gone = r.role === 'auditor'
-      ? '消えた（居場所が無い。起こし直すのは HUMAN: roster audit start）'
+    const gone = isHumanDirect(r.role)
+      ? `消えた（居場所が無い。起こし直すのは HUMAN: ${HUMAN_DIRECT[r.role].start}）`
       : isTpmRole(r.role)
         ? (r.boss === undefined || r.boss === HUMAN_BOSS ? '消えた（居場所が無い。起こし直すのは HUMAN: roster start）' : `消えた（居場所が無い。起こし直すのは Director: ${subordinateAssign(r)}）`)
         : isRepoMember(r)
@@ -512,8 +512,9 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   requireTpmSide(ctx, 'roster assign');
   assertKey(subjectKey);
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
-  // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
-  if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、HUMAN が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
+  // HUMAN の直下の役（Auditor・Managing Editor）は、TPM メンバーの手では起こさない・依頼書も送らない（Auditor は TPM メンバーの回し方も見る。AI-141）。
+  const direct = isHumanDirect(options.role) ? options.role : humanDirectOfKey(subjectKey);
+  if (direct !== undefined) throw new TpmError(`${ROLES[direct].label}（Key ${HUMAN_DIRECT[direct].key}）は、HUMAN が ${HUMAN_DIRECT[direct].start} で起こします。roster assign では起こせません・依頼書も送れません`);
   // Visual Designer メンバーは Director の班の共通のメンバーで、Director だけが作品ごとの課題に振る（local-33）。部下の TPM メンバーが打つと、その班の行になるため。
   if (options.role === 'visual-designer' && tpmRoleOf(ctx.env) !== 'director') throw new TpmError('Visual Designer メンバー（--role visual-designer）を振れるのは Director だけです（Director の居る組織の役）。部下の TPM メンバーは、作品が要る時に roster ask director で Director に頼んでください');
   // TPM 側の行の Key（名簿の tpm・director と、行が TPM 側の役の Key）は、居場所が死んでいても上書きしない（review-5 の指摘 2）。
@@ -745,7 +746,7 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
   // 部下の TPM メンバーを閉じる前に、その班の課題を閉じる（メンバーの上が居なくなり、送りの宛先が組織の上へ落ちないように。review-7 の指摘 4）。
   const under = isTpmRole(record.role) ? allRoles(ctx).filter(r => r.boss === record.key) : [];
   if (under.length > 0) throw new TpmError(`${key} の下に、まだメンバーが居ます（${under.map(r => r.key).join('・')}）。先にその課題を閉じてから（${key} が roster dismiss と roster close で片付ける）、${key} を閉じてください`);
-  if (record.role === 'auditor') throw new TpmError('Auditor は、HUMAN が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、HUMAN が roster audit start で起こし直す）');
+  if (isHumanDirect(record.role)) throw new TpmError(`${ROLES[record.role].label} は、HUMAN が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、HUMAN が ${HUMAN_DIRECT[record.role].start} で起こし直す）`);
   const out = await closeWithChildren(ctx, record);
   // 課題管理の課題（Jira・GitHub）に対が在れば、今の外の状態を写す（人が Jira・GitHub で閉じた時の済みも、ここで対へ。t-ga44）。
   const pair = record.issue === undefined || isRepoMember(record) || isStaffKey(record.key) ? [] : await syncPairOf(ctx, record.issue);

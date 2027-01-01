@@ -12,7 +12,7 @@ import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { MAX_MINUTES, permitsDir, retryTime } from '../heavy.ts';
 import { recordAsk } from '../heavy-asks.ts';
-import { AUDIT_KEY, HEAVY_NO_HUMAN, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
+import { AUDIT_KEY, HEAVY_NO_HUMAN, isHumanDirect, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
@@ -2212,7 +2212,8 @@ export async function notifyMember(ctx: Context, lead: RoleRecord, member: RoleR
 /** この課題に続きは無い、と知らせる。handover はメンバーの交代（課題は続くので、メンバーは課題を閉じない）。 */
 export async function dismiss(ctx: Context, key: string, options: { handover: boolean, supersede?: boolean }): Promise<string[]> {
   requireTpmSide(ctx, 'roster dismiss');
-  if (readRole(ctx, key)?.role === 'auditor') throw new TpmError('Auditor に【dismiss】は送れません（Auditor は、HUMAN が起こし、閉じる）');
+  const direct = readRole(ctx, key)?.role;
+  if (isHumanDirect(direct)) throw new TpmError(`${ROLES[direct].label} に【dismiss】は送れません（${ROLES[direct].label} は、HUMAN が起こし、閉じる）`);
   if (isTpmRole(readRole(ctx, key)?.role)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）です。【dismiss】は送れません（部下の TPM メンバーへの指示は roster instruct、閉じるのは roster close）`);
   assertOwnTeam(ctx, readRole(ctx, key), 'roster dismiss');
   // Staff Engineer メンバーは worktree も PR も持たないので、片付けのやりとり（【dismiss】と【end】）は要らない。

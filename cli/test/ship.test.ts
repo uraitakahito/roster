@@ -323,8 +323,8 @@ describe('roster ship', () => {
     expect(only.merges()).toEqual([['pr', 'merge', PR, '--match-head-commit', H1, '--rebase']]);
   });
 
-  test('Staff Engineer メンバーと Auditor が打つと断る（merge しない）', async () => {
-    for (const role of ['staff-engineer', 'auditor']) {
+  test('Staff Engineer メンバーと HUMAN の直下の役（Auditor・Managing Editor）が打つと断る（merge しない）', async () => {
+    for (const role of ['staff-engineer', 'auditor', 'managing-editor']) {
       const s = member({}, {}, { ROSTER_ROLE: role });
       await expect(go(s)).rejects.toThrow(/は roster ship を打ちません/);
       expect(s.merges()).toEqual([]);

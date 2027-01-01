@@ -7,6 +7,7 @@ import { castlistUrl, emphasize } from './castlist.ts';
 import { startRole, startTpm, tpmSideName } from './command.ts';
 import { afterCompact } from './commands/after-compact.ts';
 import { registerAudit } from './commands/audit.ts';
+import { registerEditor } from './commands/editor.ts';
 import { sessionEnd, sessionStart } from './commands/castlist.ts';
 import { sendCompacted } from './commands/compacted.ts';
 import { castlistUpgrade, castlistUpgradeClear } from './commands/castlist-upgrade.ts';
@@ -276,7 +277,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   const notMine: [string, string] = ['--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて見張る（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、状態の合わない PR は、見張らずに 1 で終わる）'];
   const timeout = (kind: keyof typeof WATCH_MINUTES): [string, string] => ['--timeout <分>', `見張る長さ（単位は分。秒ではない。既定は ${WATCH_MINUTES[kind]}、上限は ${MAX_MINUTES}。0 なら、今の様子を 1 回見て、待たずに終わる）`];
   watching.command('pr <url>').description('PR の今の head の commit の check が、全て終わるまで見張る（数では待たない。落ちた check が 1 つ分かれば、そこで終わる）')
-    .option(timeout('pr')[0], `${timeout('pr')[1].slice(0, -1)}。読むだけのメンバー（Staff Engineer メンバー・Auditor）は、書かなければ 0）`)
+    .option(timeout('pr')[0], `${timeout('pr')[1].slice(0, -1)}。読むだけのメンバー（Staff Engineer メンバー・Auditor・Managing Editor）は、書かなければ 0）`)
     .option(...notMine)
     .action(async (url: string, options: { timeout?: string, notMine?: string }) => watched(await watchPr(createContext(), url, { ...(options.timeout === undefined ? {} : { timeout: Number(options.timeout) }), ...(options.notMine === undefined ? {} : { notMine: options.notMine }) })));
   watching.command('main <url>').description('merge した PR の、merge の commit で main に動いた workflow が、全て終わるまで見張る（workflow ごとに、いちばん新しい回で判じる。落ちた物が分かっても、全て終わるまで待つ）')
@@ -394,6 +395,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     });
   registerIncident(program, print);
   registerAudit(program, print, readStdin);
+  registerEditor(program, print);
   program.command('setup').description('新しい環境で、HUMAN が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 全て在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
     .action(async (o: { check?: boolean }) => {

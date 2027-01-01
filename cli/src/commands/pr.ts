@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { assertOwnPr } from '../own-pr.ts';
+import { isHumanDirect, ROLES } from '../protocol.ts';
 import { latestReview, parsePullName, pullKey, readReviews, reviewNote, VERDICTS, type Review } from '../reviews.ts';
 import { TpmError } from '../skill-sets.ts';
 import { selfOf } from '../self.ts';
@@ -95,9 +96,9 @@ export interface MergePlan {
  * gh pr view で読んだ PR を judgeMerge で判じる・merge の方法。通らなければ TpmError。roster pr merge と roster ship が使う。
  */
 export function prepareMerge(ctx: Context, url: string, options: { method?: MergeMethod, notMine?: string }, command = 'roster pr merge'): MergePlan {
-  // 見る者（Staff Engineer メンバー）と Auditor は merge しない（自分で「Approved」を返して merge できないように）。
+  // 見る者（Staff Engineer メンバー）と HUMAN の直下の役（Auditor・Managing Editor）は merge しない（自分で「Approved」を返して merge できないように。AI-141）。
   const role = selfOf(ctx.env).roleText;
-  if (role === 'staff-engineer' || role === 'auditor') throw new TpmError(`${role === 'auditor' ? 'Auditor' : 'Staff Engineer メンバー'}は ${command} を打ちません（merge は PR を出したメンバーがする）`);
+  if (role === 'staff-engineer' || isHumanDirect(role)) throw new TpmError(`${isHumanDirect(role) ? `${ROLES[role].label} ` : 'Staff Engineer メンバー'}は ${command} を打ちません（merge は PR を出したメンバーがする）`);
   const pull = parsePullName(url);
   if (pull === undefined) throw new TpmError(`github.com の PR の URL（https://github.com/<owner>/<repo>/pull/<番号>）か <owner>/<repo>#<番号> にしてください: ${url}`);
   // 名指した PR が、自分の課題の物かを確かめる（番号の書き違いで、別の課題の PR を merge しない。own-pr.ts）。

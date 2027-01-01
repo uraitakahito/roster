@@ -13,7 +13,7 @@ import type * as Castlist from '../gen/castlist-client/dist-types/index.js';
 import { askingJapanese, castlistApi, clientConfig, sendOnce, withoutAwsMiddleware } from './clients.ts';
 import type { RolesConfig } from './config.ts';
 import type { Context } from './context.ts';
-import { type Cli, type RoleName } from './protocol.ts';
+import { isHumanDirect, type Cli, type RoleName } from './protocol.ts';
 import { outNameOf } from './out-name.ts';
 import { isRepoMember, readRole } from './roster.ts';
 import { TpmError } from './skill-sets.ts';
@@ -58,6 +58,7 @@ const ROLE_ABBREV = {
   'staff-engineer': 'staff',
   'visual-designer': 'design',
   'auditor': 'audit',
+  'managing-editor': 'editor',
 } as const satisfies Record<RoleName, string>;
 
 /** castlist の URL が受ける形（roster と同じ host の中だけ）。 */
@@ -141,10 +142,10 @@ export function memberPrefix(key: string, role: RoleName): string {
 }
 
 /**
- * 班に 1 人のメンバー（TPM メンバー・Director・Auditor）の名の接頭辞（`<班の folder の名>-tpm`・`engineering-director` など）。
+ * 班に 1 人のメンバー（TPM メンバー・Director・Auditor・Managing Editor）の名の接頭辞（`<班の folder の名>-tpm`・`engineering-director` など）。
  * TPM 側の行の Key（`tpm/<班の folder の名>`）は組織の中で重ならないので、班の名と役から作る接頭辞も重ならない（t-wr54）。
  */
-export function projectPrefix(project: string, member: 'tpm' | 'director' | 'audit'): string {
+export function projectPrefix(project: string, member: 'tpm' | 'director' | 'audit' | 'editor'): string {
   return fit(slug(basename(project)) || 'project', `-${member}`, PREFIX_LIMIT);
 }
 
@@ -633,7 +634,7 @@ export interface Member {
 }
 
 /**
- * 今の周りのメンバー。$ROSTER_KEY があれば名簿の行（無ければ $ROSTER_ROLE）の役割のメンバー、Auditor は project に 1 人のメンバー。
+ * 今の周りのメンバー。$ROSTER_KEY があれば名簿の行（無ければ $ROSTER_ROLE）の役割のメンバー、HUMAN の直下の役（Auditor・Managing Editor）は project に 1 人のメンバー。
  * Staff Engineer メンバーは、名の接頭辞を課題の Key から作り（`ai-33-staff`）、見ている課題の Key を subject に持つ。
  * Tech Lead メンバーが起こした repo のメンバーは、名の接頭辞を名簿の Key から作り（`ai-36-pagetray-swe`）、Tech Lead メンバーの課題の Key を subject に持つ。
  * $ROSTER_KEY が無ければ TPM メンバー（castlist の hook と guard は、roster が起こした session にしか付かない）。
@@ -644,7 +645,7 @@ export function memberOf(ctx: Context): Member {
   const record = key === undefined ? undefined : readRole(ctx, key);
   const role = key === undefined ? undefined : record?.role ?? fromEnv;
   const boss = record?.boss;
-  if (role === 'auditor') return { prefix: projectPrefix(ctx.project, 'audit'), role, ...(key === undefined ? {} : { key }), ...(boss === undefined ? {} : { boss }) };
+  if (isHumanDirect(role)) return { prefix: projectPrefix(ctx.project, ROLE_ABBREV[role]), role, ...(key === undefined ? {} : { key }), ...(boss === undefined ? {} : { boss }) };
   if (key !== undefined && role !== undefined) {
     const subject = record?.subject;
     // repo のメンバーは、名簿の Key（<課題の Key>.<名>）から作る（課題の Key から作ると、同じ課題の repo のメンバーが全て同じ名になる）。
