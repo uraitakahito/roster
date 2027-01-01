@@ -252,7 +252,10 @@ const MUST_PASS = [
   ["a.md", "tpm.person:product-manager・tpm.key・tpm.role・tpm.<project>"],
   ["a.md", "CEO の前の名は Product Manager（PM）。"],
   ["a.md", "HUMAN（人）の前の名は CEO、その前は Product Manager（PM）。"],
-  ["a.md", "前の名 roster ask ceo で打たれました。今の名は roster ask human です"],
+  [
+    "a.md",
+    "前の名 roster ask ceo で打たれました。今の名は roster ask human です",
+  ],
   ["a.md", "CEO の言葉「Aで」"],
   ["a.md", "castlist の待ちの種類 ceo・tpm.person:ceo・欄 ceoInputAt"],
   ["a.ts", "{ kind: 'ceo', text: '回答待ち(CEO): 画面の操作' }"],
