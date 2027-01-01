@@ -25,8 +25,9 @@ import { askDevops, type AskDevopsOptions, heavyFields, waitHeavy } from './mess
 export const ASK_NOT_PLACED = 20;
 /** 聞き直す間隔（サービスは、範囲の pollSeconds（初めの値 30 秒）の内に聞きに来ない頼みを列から外す）。 */
 export const ASK_POLL_MS = 10_000;
-/** 列で待つ長さの既定と上限（分）。 */
+/** 列で待つ長さの既定（分）。 */
 export const ASK_WAIT_MINUTES = 30;
+/** 列で待つ長さの上限（分）。 */
 export const ASK_WAIT_MAX = 60;
 
 /** `roster ask devops --heavy` の旗のうち、列に通すための物。 */
@@ -41,12 +42,17 @@ export interface HeavyAskOptions extends AskDevopsOptions {
 
 /** 命令が使う物（試験で替える）。 */
 export interface HeavyAskDeps {
+  /** 1 行出す。 */
   print: (line: string) => void
+  /** 聞き直す前に待つ。 */
   sleep: (ms: number) => Promise<void>
+  /** 打った folder（軽い形の読みに使う）。 */
   cwd: string
+  /** 今の env（軽い形の読みに使う）。 */
   env: NodeJS.ProcessEnv
   /** 止められた時（SIGTERM・SIGINT）に呼ぶ物を置く。返す関数で外す。 */
   onStop: (stop: () => Promise<void>) => () => void
+  /** 頼みの id を作る（既定は UUID）。 */
   newId?: () => string
   /** 聞き直す間隔（既定 ASK_POLL_MS）。 */
   pollMs?: number
