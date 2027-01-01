@@ -59,6 +59,9 @@ export const COMMANDS = [
   'wording list',
   'wording allow',
   'wording gate',
+  'ask editor',
+  'report edit-request',
+  'report editor-answer',
   'review checkout',
   'review git',
   'review clean',
@@ -425,6 +428,10 @@ export const HEADINGS = {
   'ask-wording': { from: 'role', peer: true, turn: 'request' },
   // Managing Editor だけが送る。判定のページと判定。頼んだ課題のメンバーへじかに届く（AI-141）。
   'wording': { from: 'role', peer: true, turn: { answers: ['ask-wording'] } },
+  // Managing Editor だけが送る。文言の直しの頼み。組織の上の TPM 側の行（組織では Director、ほかでは TPM メンバー。topTpm）へじかに届く。返事は要らない（AI-141 の段 6）。
+  'edit-request': { from: 'role', peer: true, turn: 'oneway' },
+  // Managing Editor だけが送る。【ask-editor】への答え。相談した上の TPM 側の行へじかに届く（AI-141 の段 6）。
+  'editor-answer': { from: 'role', peer: true, turn: { answers: ['ask-editor'] } },
   // 前の版で、session の始まりの hook（roster returned check）が、前の session 宛てに届いたメッセージを TPM メンバーへ返した見出し。今は送らない（古い行を読む・見せるために残す）。
   'returned': { from: 'role', turn: 'oneway' },
   'merge-request': { from: 'role', turn: 'oneway' },
@@ -443,6 +450,8 @@ export const HEADINGS = {
   'report-director': { from: 'tpm', turn: { answers: ['instruct'], optional: true } },
   'instruct': { from: 'tpm', turn: 'request' },
   'director-notify': { from: 'tpm', turn: { answers: ['ask-director'], optional: true } },
+  // 組織の上の TPM 側の行だけが送る。Managing Editor への相談（判定を受けない課題のメンバーの訳と案も、TPM メンバー → Director を通ってここへ。答えは editor-answer。AI-141 の段 6）。
+  'ask-editor': { from: 'tpm', peer: true, turn: 'request' },
 } as const satisfies Record<string, Heading>;
 
 /** 見出しの名（`ask-tpm` など）。 */

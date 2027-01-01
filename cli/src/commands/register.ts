@@ -10,6 +10,7 @@ import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDi
 import { askHeavy, ASK_WAIT_MAX, ASK_WAIT_MINUTES, type HeavyAskOptions, realHeavyAskDeps } from './heavy-ask.ts';
 import { answer, askDevops, askHuman, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
+import { askEditor, editorAnswer, editRequest } from './editor-desk.ts';
 import { askWording, reportWording } from './wording.ts';
 import { WORDING_VERDICTS } from '../wording.ts';
 import { currentWaitKind, formerNameUsed, formerOptions, renamedOption } from '../renamed.ts';
@@ -137,6 +138,9 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、開いていない PR は止める）')
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
     .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string, needsReply: boolean }) => print(await askReview(createContext(), options)));
+  ask.command('editor').description('【ask-editor】（組織の上の TPM 側の行）Managing Editor に相談する。判定を受けない課題のメンバーの訳と案も、この道で渡す。答えは【editor-answer】で届く')
+    .argument('<本文>')
+    .action(async (text: string) => print(await askEditor(createContext(), text)));
   ask.command('wording').description('【ask-wording】PR の文言の確かめを Managing Editor に頼む（じかに届く。命令が PR の head を読み、その head の差分を file に書いて渡す。見直しは前の head からの差分だけ）')
     .requiredOption('--url <URL>', '確かめる PR の URL')
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す')
@@ -217,6 +221,16 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .action(async (options: { request: string, verdict: string, url: string, summary: string }) => {
       if (!/^[1-9]\d*$/.test(options.request)) throw new TpmError('--request は、文言の確かめの頼みの番号（1 以上の数）にしてください');
       print(await reportWording(createContext(), { ...options, request: Number(options.request) }));
+    });
+  report.command('edit-request').description('【edit-request】（Managing Editor）文言の直しを、組織の上の TPM 側の行（組織では Director、ほかでは TPM メンバー）に頼む（返事は要らない。いつもの課題として班に振られる）')
+    .argument('<本文>')
+    .action(async (text: string) => print(await editRequest(createContext(), text)));
+  report.command('editor-answer').description('【editor-answer】（Managing Editor）相談（【ask-editor】）に答える。相談した上の TPM 側の行へじかに届く')
+    .argument('<本文>')
+    .option('--request <番号>', '答える相談の番号（答えていない相談が 1 つなら要らない）')
+    .action(async (text: string, options: { request?: string }) => {
+      if (options.request !== undefined && !/^[1-9]\d*$/.test(options.request)) throw new TpmError('--request は、相談の番号（1 以上の数）にしてください');
+      print(await editorAnswer(createContext(), text, options.request === undefined ? undefined : Number(options.request)));
     });
   report.command('review').description('【review】（Staff Engineer メンバー。repo のメンバーの頼みは Tech Lead メンバー）レビューのページと判定を、頼んだメンバーへじかに返す（課題に「レビュー」の記録も書く）')
     .requiredOption('--url <URL>', 'レビューのページ（roster page put --kind review で置いた URL）')
