@@ -1162,7 +1162,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     expect(out).toContain('     先に試すこと: ');
     expect(out).toContain('       注意（元に戻せない）: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。');
     expect(out).not.toMatch(/0008|3\.0\.0 は/);
-    expect(w.printed.filter(l => l.includes('直後に: '))).toEqual([AFTER_7_0_0]);
+    expect(w.printed.filter(l => l.includes('確認が通ったらすぐに: '))).toEqual([AFTER_7_0_0]);
   });
 
   test('4.0.0 からの上げは、4.1.0 の直後の替え（hexascope v0.30.0）と 5.0.0 の先の上げ・戻せない移行を言い、4.0.0 の戻せない移行・直後の替えを言わない（t-8m4z・t-2gjz）', async () => {
@@ -1185,14 +1185,14 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     expect(out).toContain('  1. castlist  v5.2.0 → v7.4.0');
     expect(out.filter(l => l.startsWith('     先に済ませること: '))).toEqual(['     先に済ませること: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）']);
     expect(out).toContain('       heptascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る');
-    expect(out.filter(l => l.includes('戻せない: '))).toEqual([
+    expect(out.filter(l => l.includes('注意（元に戻せない）: '))).toEqual([
       '       注意（元に戻せない）: 6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
       '       注意（元に戻せない）: 6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
       '       注意（元に戻せない）: 6.4.0 は起きる時に移行 0012（使用量に長い入力の割増の列 3 つを足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
       '       注意（元に戻せない）: 6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
       '       注意（元に戻せない）: 7.3.0 は起きる時に移行 0014（セッションに外へ書く名の列 external_key を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
     ]);
-    expect(out.filter(l => l.includes('直後に: '))).toEqual([AFTER_7_0_0]);
+    expect(out.filter(l => l.includes('確認が通ったらすぐに: '))).toEqual([AFTER_7_0_0]);
   });
 
   test('バージョンをいくつも越えても、読む側のバージョンの見方は 1 度だけ出す', async () => {
