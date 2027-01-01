@@ -37,7 +37,8 @@ const PORT_WAIT_MS = 10_000;
 export const SHOT_PROFILE = 'roster-shot-';
 
 /** roster chrome shot の求め。 */
-export interface ShotOptions extends Pick<ChromeOptions, 'bin' | 'headed' | 'profile'> {
+// --profile は受けない（撮りだけの命令で profile を残す用が無く、渡すと profile の名が roster-shot- にならず見回りの外になる）。
+export interface ShotOptions extends Pick<ChromeOptions, 'bin' | 'headed'> {
   /** 開いてからの待ち（秒）。 */
   wait?: number
   /** 大きさ（`<幅>x<高さ>`）。 */
@@ -143,9 +144,10 @@ export async function chromeShot(ctx: Context, args: string[], options: ShotOpti
 async function shoot(ctx: Context, ask: ReturnType<typeof checkAsk>, options: ShotOptions, ops: ChromeOps, id: string, peak: Peak, light?: { slot: Permit, dir: string }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck?: { pid: number, started?: string, group?: true }[] }> {
   if (ops.runWatched === undefined) throw new TpmError('roster chrome shot は、process group で起こす口が要ります');
   const key = (keyOf(ctx.env) ?? 'x').replaceAll(/[^A-Za-z0-9.-]/g, '-');
-  const { exe, profile, own, full } = prepare(ctx, ask.flags, options, ops, 0, `${SHOT_PROFILE}${key}-${id}-`);
+  // 写しの folder は、profile を作る前に作る（落ちた時に空の profile を残さない）。
   const out = options.out === undefined ? mkdtempSync(join(tmpdir(), 'roster-shot-out-')) : resolve(options.out);
   mkdirSync(out, { recursive: true });
+  const { exe, profile, own, full } = prepare(ctx, ask.flags, options, ops, 0, `${SHOT_PROFILE}${key}-${id}-`);
   const done = new AbortController();
   let stopLoad: { load: number, partner: { key: string, from: string } } | undefined;
   const since = ctx.now().getTime();
@@ -219,7 +221,11 @@ async function capture(ctx: Context, ask: ReturnType<typeof checkAsk>, ops: Chro
       for (const [s, size] of ask.sizes.entries()) {
         if (ended()) throw new Error('Chrome が先に終わった');
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, session);
-        if (s === 0) await cdp.send('Page.navigate', { url }, session);
+        if (s === 0) {
+          // 繋げない頁（ERR_CONNECTION_REFUSED・名の引けない host など）は、CDP の誤りでなく答えの errorText で返る（誤りの頁を撮って 0 で終えない）。
+          const went = await cdp.send('Page.navigate', { url }, session);
+          if (typeof went.errorText === 'string' && went.errorText !== '') throw new Error(`${url} を開けなかった（${went.errorText}）`);
+        }
         const wait = s === 0 ? ask.wait : RESIZE_WAIT_SECONDS;
         await pause(wait);
         if (ended()) throw new Error('Chrome が先に終わった');

@@ -662,14 +662,14 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exitCode = r.status;
     });
   chrome.command('shot <args...>').description(`頁を開いて待ってから撮る（描き続ける画面・WebGPU の図。roster chrome shot [--wait <秒>] [--size <幅>x<高さ>]… -- <Chrome の旗>… <URL>…）。1 回 ${SHOT_MAX} 枚・${LIGHT_RUN_SECONDS / 60} 分まで。軽い割り当て（--kind shot ほか）・名指しの割り当ての内で通り、割り当ての外は口に依らず短い物の撮りに数える。写しの path を 1 枚 1 行で出す。2 分を越えうる撮りは run_in_background で`)
-    .option(...bin).option(...headed).option(...profile)
+    .option(...bin).option(...headed)
     .option('--wait <秒>', `開いてから撮るまでの待ち（1〜${SHOT_WAIT_MAX} 秒。既定は ${SHOT_WAIT_DEFAULT}。大きさを替えた後は ${RESIZE_WAIT_SECONDS} 秒）`)
     .option('--size <幅>x<高さ>', `撮る大きさ（繰り返せる。既定は ${SHOT_SIZE_DEFAULT}）`, (value: string, list: string[] = []) => [...list, value])
     .option('--out <folder>', '写しを置く folder（既定は一時の folder）')
     .option('--timeout <秒>', `1 回の上限（秒。${LIGHT_RUN_SECONDS} より短くだけできる）`)
-    .action(async (args: string[], o: { bin?: string, headed?: boolean, profile?: string, wait?: string, size?: string[], out?: string, timeout?: string }) => {
+    .action(async (args: string[], o: { bin?: string, headed?: boolean, wait?: string, size?: string[], out?: string, timeout?: string }) => {
       const r = await chromeShot(createContext(), args, {
-        ...chromeOptions({ ...(o.bin === undefined ? {} : { bin: o.bin }), ...(o.headed === true ? { headed: true } : {}), ...(o.profile === undefined ? {} : { profile: o.profile }) }),
+        ...chromeOptions({ ...(o.bin === undefined ? {} : { bin: o.bin }), ...(o.headed === true ? { headed: true } : {}) }),
         ...(o.wait === undefined ? {} : { wait: integer('--wait', o.wait, 1, SHOT_WAIT_MAX) }),
         ...(o.size === undefined ? {} : { sizes: o.size }),
         ...(o.out === undefined ? {} : { out: o.out }),

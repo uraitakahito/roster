@@ -15,7 +15,7 @@ const URL = 'http://127.0.0.1:8803/board';
 const temp = (name: string): string => realpathSync(mkdtempSync(join(tmpdir(), `roster-shot-test-${name}-`)));
 
 /** 偽の CDP（送った要求を残す）。 */
-function fakeCdp(options: { noPage?: boolean, failOn?: string } = {}) {
+function fakeCdp(options: { noPage?: boolean, failOn?: string, navError?: string } = {}) {
   const sent: { method: string, params: Record<string, unknown>, session?: string }[] = [];
   let closed = false;
   const cdp: Cdp = {
@@ -25,6 +25,7 @@ function fakeCdp(options: { noPage?: boolean, failOn?: string } = {}) {
       if (method === 'Target.getTargets') return Promise.resolve({ targetInfos: options.noPage === true ? [{ targetId: 'b', type: 'browser' }] : [{ targetId: 't1', type: 'page' }] });
       if (method === 'Target.createTarget') return Promise.resolve({ targetId: 't2' });
       if (method === 'Target.attachToTarget') return Promise.resolve({ sessionId: 's1' });
+      if (method === 'Page.navigate' && options.navError !== undefined) return Promise.resolve({ frameId: 'f', errorText: options.navError });
       if (method === 'Page.captureScreenshot') return Promise.resolve({ data: Buffer.from('png!').toString('base64') });
       return Promise.resolve({});
     },
@@ -199,6 +200,18 @@ describe('roster chrome shot（local-102）', () => {
     expect(r.stderr).toContain('撮れなかった（Page.captureScreenshot が落ちた）');
     expect(runsOf(ctx)[1]).toMatchObject({ status: 1 });
     expect(runsOf(ctx)[1]?.stopped).toBeUndefined();
+  });
+
+  test('開けなかった頁（navigate の errorText）は撮らずに 1 で終える', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const f = shotOps({ cdp: fakeCdp({ navError: 'net::ERR_CONNECTION_REFUSED' }) });
+    const q = quiet();
+    const r = await chromeShot(ctx, [URL], { bin: '/x/chromium', out: temp('out') }, f.ops);
+    q.done();
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toContain(`${URL} を開けなかった（net::ERR_CONNECTION_REFUSED）`);
+    expect(f.cdp.sent.some(s => s.method === 'Page.captureScreenshot')).toBe(false);
   });
 
   test('Chrome が CDP の口を書かなければ、待って断る', async () => {
