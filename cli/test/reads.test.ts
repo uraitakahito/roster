@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { diskFile, projectClaudes, userClaude } from '../src/commands/reads.ts';
 import { bashRead, importsOf, judge, observe, publicReads, type Expected, type JudgeInput } from '../src/reads.ts';
 
-const home = '/Users/someone';
+const home = '/Users/me';
 const tmp = mkdtempSync(join(tmpdir(), 'roster-reads-'));
 const file = (rel: string, text: string, mtime?: Date): string => {
   const path = join(tmp, rel);
@@ -26,8 +26,8 @@ const skillMd = file('skills/software-engineer/SKILL.md', '---\nname: x\n---\n�
 const protocol = file('skills/_shared/protocol.md', Array.from({ length: 100 }, (_, i) => `行 ${i + 1}`).join('\n'), old);
 const briefFile = file('pages/p/k/brief-1.html', '<p>依頼</p>', old);
 const BRIEF_URL = 'http://127.0.0.1:8801/p/k/brief-1.html';
-const tpmMemory = `${home}/.config/claude/projects/-Users-someone-projects-ai/memory/MEMORY.md`;
-const ownMemory = `${home}/.config/claude/projects/-Users-someone--cache-review/memory/MEMORY.md`;
+const tpmMemory = `${home}/.config/claude/projects/-Users-me-projects-ai/memory/MEMORY.md`;
+const ownMemory = `${home}/.config/claude/projects/-Users-me--cache-review/memory/MEMORY.md`;
 
 const expected: Expected[] = [
   { kind: 'user', path: userMd },
@@ -177,7 +177,7 @@ describe('読むはずの物の外', () => {
       instructions(0, [{ path: tpmMemory, type: 'AutoMem', content: 'TPM の決まり' }, { path: ownMemory, type: 'AutoMem', content: '自分の物' }]),
       { type: 'attachment', timestamp: at(3), uuid: id(), attachment: { type: 'nested_memory', path: '/repo/CLAUDE.md', content: { path: '/repo/CLAUDE.md', type: 'Project', content: 'repo の決まり' } } },
     ]);
-    expect(r.rows.find(x => x.path === '~/.config/claude/projects/-Users-someone-projects-ai/memory/MEMORY.md')?.mark).toBe('extra');
+    expect(r.rows.find(x => x.path === '~/.config/claude/projects/-Users-me-projects-ai/memory/MEMORY.md')?.mark).toBe('extra');
     expect(r.rows.find(x => x.path.includes('cache-review'))?.mark).toBe('other');
     expect(r.rows.find(x => x.path === '/repo/CLAUDE.md')?.mark).toBe('repo');
   });
@@ -185,7 +185,7 @@ describe('読むはずの物の外', () => {
   test('path は家の folder を ~ に縮め、出す JSON に読んだ中身は入れない', () => {
     const r = run([...startup(), instructions(0, [{ path: tpmMemory, type: 'AutoMem', content: '中身' }])]);
     const out = JSON.stringify(publicReads(r));
-    expect(out).not.toContain('/Users/someone');
+    expect(out).not.toContain('/Users/me');
     expect(out).not.toContain('中身');
   });
 
@@ -197,7 +197,7 @@ describe('読むはずの物の外', () => {
 
 describe('読むはずの物の組み方', () => {
   test('利用者の CLAUDE.md は会話の記録の path から設定の folder を引く', () => {
-    expect(userClaude({}, '/Users/someone/.config/claude/projects/-x/s.jsonl')).toBe('/Users/someone/.config/claude/CLAUDE.md');
+    expect(userClaude({}, '/Users/me/.config/claude/projects/-x/s.jsonl')).toBe('/Users/me/.config/claude/CLAUDE.md');
   });
 
   test('cwd から上の CLAUDE.md を上から並べ、家の .claude/CLAUDE.md は除く', () => {
