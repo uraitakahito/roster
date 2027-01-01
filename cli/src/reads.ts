@@ -1,7 +1,7 @@
 // 起動時に読んだ物の照らし（local-114）: メンバーの会話の記録（Claude Code の jsonl）から読み込んだ指示の file と、Read・Bash で読んだ決まりの file を抜き、
-// 役ごとの読むはずの物と照らす。ここは純な関数だけ（file を読む・置き場に送るのは commands/reads.ts）。
+// 役ごとの読むはずの物と照らす。ここは純粋な関数だけ（file を読む・置き場に送るのは commands/reads.ts）。
 // 読む行は型で決めた物だけ（attachment の instructions・nested_memory・invoked_skills、system の compact_boundary、isMeta の skill の頭、Read・Bash の呼びと結果）。
-// 利用者の email が入る session_context の行は読まない。
+// HUMAN の email が入る session_context の行は読まない。
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { shortenHome } from './home.ts';
 
@@ -35,7 +35,7 @@ function userText(message: unknown): string {
   return content.map(part => isObj(part) && part.type === 'text' ? str(part.text) : '').join('');
 }
 
-/** tool_result の字（persisted-output に逃げたかを見るため）。 */
+/** tool_result の字（出力が persisted-output に保存されたかを見るため）。 */
 function resultText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
@@ -174,7 +174,7 @@ const expandHome = (word: string, home: string): string => word.replace(/^~(?=\/
 /**
  * Bash の命令 1 つが、名指した file（絶対の path）をどう読んだかを見る。読んでいなければ undefined。
  * - 命令の中の `cd <dir>` と、同じ命令の中の単純な代入（`P=<path>`）を解いてから比べる（解けない変数は比べられないので、その語は見ない）。
- * - `cat <file>` と -n の無い `sed`（出力を head・tail・wc に渡さない・出力が persisted-output に逃げていない）は全部、`sed -n '<a>,<b>p' <file>` はその行、persisted-output に逃げた物は一部（行は分からない）。
+ * - `cat <file>` と -n の無い `sed`（出力を head・tail・wc に渡さない・出力が persisted-output に保存されていない）は全部、`sed -n '<a>,<b>p' <file>` はその行、出力が persisted-output に保存された物は一部（行は分からない）。
  * - ほかの命令（grep・wc・head・tail など）で file を名指したのは「触れた」。
  * - `$(roster page path <URL>)` の語と、それを入れた変数は、pageFile(URL) の path として読む（依頼書を cat で読む形）。
  */
@@ -273,7 +273,7 @@ export interface ReadRow {
   kind: Expected['kind'] | 'memory' | 'nested' | 'instructions'
   path: string
   url?: string
-  /** 読んだ行（protocol.md を一部だけ読んだ時）。seen が分からない時（persisted-output に逃げた cat）は 0。 */
+  /** 読んだ行（protocol.md を一部だけ読んだ時）。seen が分からない時（出力が persisted-output に保存された cat）は 0。 */
   lines?: { seen: number, total: number }
   why?: { file: string, line: number }
   /** missing の訳: 'no-file'（file が無い）・'after-compact'（圧縮の前に読んだが、後に読み直していない）。 */
@@ -326,7 +326,7 @@ const ORDER: Mark[] = ['missing', 'partial', 'stale', 'extra', 'repo', 'ok', 'ot
 /**
  * 読んだ物を読むはずの物と照らす。
  * - いちばん後の圧縮の境より前の出来事は、境が残した行（preserved）でなければ数えない。境より前だけに読んだ読むはずの物は missing（after-compact）。
- * - 輪の read は ok の数（一部・古いは数えない）、expected は読むはずの物の数。
+ * - 読んだ数（ring）の read は ok の数（一部・古いは数えない）、expected は読むはずの物の数。
  */
 export function judge(input: JudgeInput): Reads {
   const { observed, expected, home, disk } = input;

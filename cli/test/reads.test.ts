@@ -69,13 +69,13 @@ const run = (lines: object[], extra: Partial<JudgeInput> = {}): ReturnType<typeo
 const markOf = (r: ReturnType<typeof judge>, kind: string): string | undefined => r.rows.find(x => x.kind === kind)?.mark;
 
 describe('読むはずの物の印', () => {
-  test('起動時の指示と skill・Read で全部読んだ protocol.md・cat で読んだ依頼書は ✓ で、輪は 4 / 4', () => {
+  test('起動時の指示と skill・Read で全部読んだ protocol.md・cat で読んだ依頼書は ✓ で、読んだ数は 4 / 4', () => {
     const r = run([...startup(), ...read(1, protocol, 1, 100, 100), ...bash(2, `cat "$(roster page path ${BRIEF_URL})"`)]);
     expect(r.rows.map(x => [x.kind, x.mark])).toEqual(expect.arrayContaining([['user', 'ok'], ['skill', 'ok'], ['protocol', 'ok'], ['brief', 'ok']]));
     expect(r.ring).toEqual({ read: 4, expected: 4 });
   });
 
-  test('offset の無い Read でも、返した行が一部なら ◔（n / m 行）で、輪に数えない', () => {
+  test('offset の無い Read でも、返した行が一部なら ◔（n / m 行）で、読んだ数に数えない', () => {
     const r = run([...startup(), ...read(1, protocol, 1, 60, 100)]);
     expect(r.rows.find(x => x.kind === 'protocol')).toMatchObject({ mark: 'partial', lines: { seen: 60, total: 100 } });
     expect(r.ring.read).toBe(2);
@@ -108,7 +108,7 @@ describe('読むはずの物の印', () => {
     expect(markOf(r, 'protocol')).toBe('missing');
   });
 
-  test('persisted-output に逃げた cat は、全部でなく一部（行は分からない）', () => {
+  test('出力が persisted-output に保存された cat は、全部でなく一部（行は分からない）', () => {
     const r = run([...startup(), ...bash(1, `cat ${protocol}`, '<persisted-output>\nOutput too large')]);
     expect(r.rows.find(x => x.kind === 'protocol')).toMatchObject({ mark: 'partial', lines: { seen: 0, total: 100 } });
   });
@@ -150,7 +150,7 @@ describe('圧縮の境', () => {
     expect(markOf(again, 'protocol')).toBe('ok');
   });
 
-  test('境の後に指示が付き直さなければ、利用者の CLAUDE.md も ✗（圧縮の後に読み直していない）', () => {
+  test('境の後に指示が付き直さなければ、HUMAN の CLAUDE.md も ✗（圧縮の後に読み直していない）', () => {
     const r = run([...startup(), compact(10)]);
     expect(r.rows.find(x => x.kind === 'user')).toMatchObject({ mark: 'missing', reason: 'after-compact' });
   });
@@ -189,14 +189,14 @@ describe('読むはずの物の外', () => {
     expect(out).not.toContain('中身');
   });
 
-  test('利用者の email が入る session_context の行は読まない', () => {
+  test('HUMAN の email が入る session_context の行は読まない', () => {
     const lines = [...startup(), { type: 'attachment', timestamp: at(0), uuid: id(), attachment: { type: 'session_context', context: 'user@example.com' } }];
     expect(JSON.stringify(observe(lines))).not.toContain('example.com');
   });
 });
 
 describe('読むはずの物の組み方', () => {
-  test('利用者の CLAUDE.md は会話の記録の path から設定の folder を引く', () => {
+  test('HUMAN の CLAUDE.md は会話の記録の path から設定の folder を引く', () => {
     expect(userClaude({}, '/Users/me/.config/claude/projects/-x/s.jsonl')).toBe('/Users/me/.config/claude/CLAUDE.md');
   });
 

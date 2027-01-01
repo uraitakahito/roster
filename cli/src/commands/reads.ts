@@ -11,7 +11,7 @@ import { protocolPath, skillPaths } from '../skill-paths.ts';
 import { lastSessionOf } from './castlist.ts';
 import { inStore, pagesDir } from './store.ts';
 
-/** disk の file（無い・読めない・file でなければ undefined）。 */
+/** disk の file（無い時・読めない時・file でない時は undefined）。 */
 export function diskFile(path: string): DiskFile | undefined {
   try {
     if (!existsSync(path) || !statSync(path).isFile()) return undefined;
@@ -35,7 +35,7 @@ export function pageFileOf(env: NodeJS.ProcessEnv, url: string): string | undefi
 }
 
 /**
- * 利用者の CLAUDE.md（Claude Code の設定の folder の物）。設定の folder は、会話の記録の path（`<設定の folder>/projects/<folder の名>/<session>.jsonl`）から引く
+ * HUMAN の CLAUDE.md（Claude Code の設定の folder の物）。設定の folder は、会話の記録の path（`<設定の folder>/projects/<folder の名>/<session>.jsonl`）から引く
  * （hook・命令の環境に CLAUDE_CONFIG_DIR が渡らないことがあるため）。引けなければ CLAUDE_CONFIG_DIR、それも無ければ ~/.claude。
  */
 export function userClaude(env: NodeJS.ProcessEnv, transcript?: string): string {
@@ -44,7 +44,7 @@ export function userClaude(env: NodeJS.ProcessEnv, transcript?: string): string 
   return join(config, 'CLAUDE.md');
 }
 
-/** cwd から上の folder へたどって在る CLAUDE.md（Claude Code が起動時に読む物。上の物から順に）。家の folder の .claude/CLAUDE.md は利用者の物の既定の場所なので除く。 */
+/** cwd から上の folder へたどって在る CLAUDE.md（Claude Code が起動時に読む物。上の物から順に）。家の folder の .claude/CLAUDE.md は HUMAN の物の既定の場所なので除く。 */
 export function projectClaudes(cwd: string, home = homedir()): string[] {
   const out: string[] = [];
   for (let dir = normalize(cwd); ; dir = dirname(dir)) {
