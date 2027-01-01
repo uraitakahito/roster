@@ -1,5 +1,5 @@
 // 文言の確認の依頼と判定（AI-141 の段 4）。
-// 課題のメンバーが roster ask wording で PR を名指して頼む（状態は レビュー待ちの種類で「文言 roster#12」。castlist の待ちの種類は替えない）。命令は先に PR の head を読み、差分はその head を名指して GitHub の compare で取り、差分の file を書いて、
+// 課題のメンバーが roster ask wording で PR を名指して頼む（状態は レビュー待ちの種類で「文言 roster#12」。castlist の待ちの種類は替えない）。命令は先に PR の head を読み、差分はその head を名指して GitHub の compare で取り（JSON が字を返さない file は、同じ範囲を diff の形で取り直す。local-112）、差分の file を書いて、
 // 【ask-wording】を Managing Editor へじかに届ける。Managing Editor は、方針の抜き書きを書いて skill wording-check を呼び、判定のページを置いて
 // roster report wording で返す（【wording】は頼んだメンバーへじかに届く）。見直しは前の head からの差分だけを渡し、字が前と同じなら前の判定を引き継ぐ。
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { isAlive, readRole, type RoleRecord } from '../roster.ts';
 import { selfOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { addWordingAsk, diffFile, isOpenAsk, patchWordingAsk, readGate, readWordingAsks, writeGate, removeWordingAsk, WORDING_VERDICTS, type WordingAsk, type WordingVerdict } from '../wording.ts';
-import { addedPrint, bodyOf, COMPARE_FILE_LIMIT, diffText, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../wording-diff.ts';
+import { addedPrint, bodyOf, COMPARE_FILE_LIMIT, diffText, fillPatches, lacksPatch, pickFiles, splitDiff, WORDING_COMPARE_JQ, type CompareFile } from '../wording-diff.ts';
 import { notAuditor, reportNote, sender, showWait, toPeer, wait } from './messages.ts';
 import { isPageUrl } from './store.ts';
 
@@ -47,12 +47,25 @@ function compare(ctx: Context, pull: { owner: string, repo: string }, from: stri
     const got = JSON.parse(r.stdout) as { status?: unknown, files?: unknown };
     if (typeof got.status !== 'string' || !Array.isArray(got.files)) return undefined;
     const files = (got.files as Partial<CompareFile>[]).filter((f): f is CompareFile => typeof f.filename === 'string' && typeof f.status === 'string')
-      .map(f => ({ filename: f.filename, status: f.status, ...(typeof f.patch === 'string' ? { patch: f.patch } : {}) }));
+      // sha も写す（patch の無い file の指紋は sha で作る。落とすと、大きな文書の字だけを替えた見直しで前の判定を引き継ぐ。local-112）。
+      .map(f => ({ filename: f.filename, status: f.status, ...(typeof f.sha === 'string' ? { sha: f.sha } : {}), ...(typeof f.patch === 'string' ? { patch: f.patch } : {}) }));
     return { status: got.status, files };
   }
   catch {
     return undefined;
   }
+}
+
+/**
+ * compare の JSON が差分の字（patch）を返さない file が在る時だけ、同じ範囲（from...to）の compare を diff の形（`Accept: application/vnd.github.diff`）で 1 度取り、その file の patch を埋める（local-112）。
+ * diff の形は gh pr diff と同じ字で、from と to を名指せるので、読んだ head と字がずれず、見直し（前の head...head）でも同じ範囲の字が取れる。
+ * diff の形の取得も失敗した（GitHub の上限を越えた）時と、途中で切れた patch は埋めずに返す（その file は見ない file に残り、Managing Editor が Not assessed を返す）。refetched は、取り直しを試みたか（見ない file の訳の字を替える）。
+ */
+function refetch(ctx: Context, pull: { owner: string, repo: string }, from: string, to: string, files: CompareFile[]): { files: CompareFile[], refetched: boolean } {
+  if (!files.some(lacksPatch)) return { files, refetched: false };
+  const r = ctx.exec('gh', ['api', `repos/${pull.owner}/${pull.repo}/compare/${from}...${to}`, '-H', 'Accept: application/vnd.github.diff']);
+  if (r.status !== 0) return { files, refetched: true };
+  return { files: fillPatches(files, splitDiff(r.stdout)).files, refetched: true };
 }
 
 /** roster ask wording の旗。 */
@@ -80,9 +93,12 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   // 返っていない依頼が同じ head なら断る。head が替わっていれば、古い依頼を「替わった」と記録して、新しい依頼を出す（古い head の判定は merge 条件で使えない。review-7 の指摘 5）。
   const open = mine.find(isOpenAsk);
   if (open !== undefined && open.head === pr.head) throw new TpmError(`同じ PR の文言の確認を、もう頼んであります（#${open.n}。${open.askedAt} に頼んだ・同じ head）。2 度目は送っていません。判定は Managing Editor から【wording】で届きます`);
-  const full = compare(ctx, pull, pr.base, pr.head);
-  if (full === undefined) throw new TpmError(`PR の差分を読めません（GitHub の compare ${pr.base}...${pr.head.slice(0, 12)}）。頼んでいません。打ち直してください`);
-  const picked = pickFiles(full.files);
+  const compared = compare(ctx, pull, pr.base, pr.head);
+  if (compared === undefined) throw new TpmError(`PR の差分を読めません（GitHub の compare ${pr.base}...${pr.head.slice(0, 12)}）。頼んでいません。打ち直してください`);
+  // compare が差分の字を返さない file（1 行が長い大きな文書など）は、同じ範囲の diff の形で取り直して埋める。diff の形も返さない file だけが見ない file に残る（local-112）。
+  const filled = refetch(ctx, pull, pr.base, pr.head, compared.files);
+  const full = { ...compared, files: filled.files };
+  const picked = pickFiles(full.files, { refetched: filled.refetched });
   const truncated = full.files.length >= COMPARE_FILE_LIMIT;
   const print = addedPrint(full.files, pr.body);
   // 見る足した行が無い（lock・画像・バージョンの字だけ）PR は「対象外」と記録して、判定を待たない（常駐は後で roster wording list で見る。計画の 4 の表）。
@@ -104,14 +120,17 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   // （その間に base を branch に merge していると、base から入ったほかの PR の字が混ざるため。review-7 の提案 6。同じ file の中に混ざった行は残る）。
   const since = previous === undefined ? undefined : compare(ctx, pull, previous.head, pr.head);
   const inPr = new Set(full.files.map(f => f.filename));
-  const part = since !== undefined && (since.status === 'ahead' || since.status === 'identical') ? { from: previous!.head, files: since.files.filter(f => inPr.has(f.filename)) } : { from: pr.base, files: full.files };
+  // 前の head からの差分でも字を返さない file は、同じ範囲（前の head...head）の diff の形で取り直す（local-112）。
+  const sinceOk = since !== undefined && (since.status === 'ahead' || since.status === 'identical');
+  const sinceFilled = sinceOk ? refetch(ctx, pull, previous!.head, pr.head, since.files.filter(f => inPr.has(f.filename))) : undefined;
+  const part = sinceFilled !== undefined ? { from: previous!.head, files: sinceFilled.files } : { from: pr.base, files: full.files };
   // 前の head からの file の差分が無く、本文も空（本文を消した・file の直しを取り消した）なら、見る字が無い。Approved・Concerns は前の判定を引き継ぐ（新しい字が無いので崩れない。review-17 の提案 1・review-18 の提案）。
   // Needs changes は引き継がない。指摘の字を消して直した回なので、消した字で前の指摘が直ったかを Managing Editor が見る（引き継ぐと、直したのに毎回止まる。review-19 の提案）。
   const nothing = previous !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0 && !truncated;
   if (nothing && previous.verdict !== undefined && previous.verdict !== 'reject') return carry({ ...previous, verdict: previous.verdict }, `前の依頼 #${previous.n} の後に見る字が無い（file の差分が無く、PR の本文が空）ので`);
   const withdrawn = nothing ? (since?.files ?? []).map(f => f.filename).filter(name => !inPr.has(name)) : [];
   const notes = nothing ? [`# 前の依頼 #${previous.n}（Needs changes）の後に足した字は無い。消した字で、前の指摘が直ったかを見る。`, ...withdrawn.map(name => `# 変更を取り消した file: ${name}`), '# PR の本文は空'] : [];
-  const shown = part.files === full.files ? picked : pickFiles(part.files);
+  const shown = part.files === full.files ? picked : pickFiles(part.files, { refetched: sinceFilled?.refetched === true });
   const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT, notes });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));
   // 古い依頼の「替わった」は、新しい依頼が残ると決まってから書く（書き出しか送りが落ちて新しい依頼を消した時に、無い番号を指さない。review-8 の提案 1）。

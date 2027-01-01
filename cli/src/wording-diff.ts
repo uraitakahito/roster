@@ -1,4 +1,4 @@
-// 文言の確認に渡す差分（AI-141 の段 4）。GitHub の compare の答えの file ごとの patch から、見る file を選び、差分の file の字と、足した行の数と指紋を作る。
+// 文言の確認に渡す差分（AI-141 の段 4）。GitHub の compare の答えの file ごとの patch（JSON が字を返さない file は、同じ範囲の diff の形を分けた patch。local-112）から、見る file を選び、差分の file の字と、足した行の数と指紋を作る。
 // 対象外は足した行で決める: lock・画像などの型と、足した行がバージョンの字だけの file（バージョンを上げる変更）を外す。CHANGELOG は字なので対象に残す（計画 plan-2 の 4 の表）。
 import { createHash } from 'node:crypto';
 
@@ -35,8 +35,113 @@ const removedLines = (patch: string): string[] => patch.split('\n').filter(l => 
 /** 見ない file 1 つ。unseen は、字が在りうるのに見られない（GitHub が差分の字を返さない）物（対象外にしない。review-9 の指摘 1）。 */
 export interface SkippedFile { filename: string, why: string, unseen: boolean }
 
-/** 見る file と、外した file（訳つき）に分ける。 */
-export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch: string })[], skipped: SkippedFile[] } {
+/** compare が差分の字（patch）を返さず、字が在りうる file（消した file と、型で外す file は除く）。diff の形で取り直す対象（local-112）。 */
+export const lacksPatch = (f: CompareFile): boolean => f.status !== 'removed' && !SKIP_PATH.test(f.filename) && (f.patch === undefined || f.patch === '');
+
+/** git の引用した path（`"b/\343\201\202.md"`）を解く。引用していなければそのまま。 */
+function unquotePath(raw: string): string {
+  if (!raw.startsWith('"') || !raw.endsWith('"') || raw.length < 2) return raw;
+  const bytes: number[] = [];
+  const body = raw.slice(1, -1);
+  const escapes: Record<string, number> = { 'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92 };
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!;
+    if (c !== '\\') {
+      bytes.push(...Buffer.from(c, 'utf8'));
+      continue;
+    }
+    const octal = /^[0-7]{3}/.exec(body.slice(i + 1));
+    if (octal !== null) {
+      bytes.push(Number.parseInt(octal[0], 8));
+      i += 3;
+      continue;
+    }
+    const next = body[i + 1] ?? '';
+    bytes.push(escapes[next] ?? next.charCodeAt(0));
+    i += 1;
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/**
+ * git の diff の形（compare の `Accept: application/vnd.github.diff`。gh pr diff と同じ字）を、file の名ごとの patch（最初の `@@` から file の終わりまで。compare の patch と同じ形）に分ける（local-112）。
+ * 名は `+++ b/<path>` の行で読む（空白を含む名の後ろに git が付けるタブを落とし、git が引用した名を解く）。hunk の切り方は JSON の patch と違うことがあるが、足した行・消した行は同じなので、指紋（addedPrint）は替わらない。消した file（`+++ /dev/null`）と hunk の無い file（binary・名の替えだけ）は入れない。
+ * `+++` の行は最初の `@@` より前（見出し）だけで読む（hunk の中の `+++` で始まる字の行は、足した行）。
+ */
+export function splitDiff(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let name: string | undefined;
+  let hunk: string[] | undefined;
+  const flush = (): void => {
+    if (name !== undefined && hunk !== undefined) {
+      while (hunk.length > 0 && hunk.at(-1) === '') hunk.pop();
+      out.set(name, hunk.join('\n'));
+    }
+    name = undefined;
+    hunk = undefined;
+  };
+  for (const line of text.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      flush();
+      continue;
+    }
+    if (hunk !== undefined) {
+      hunk.push(line);
+      continue;
+    }
+    if (line.startsWith('+++ ')) {
+      const path = unquotePath(line.slice(4).replace(/\t$/, ''));
+      name = path.startsWith('b/') ? path.slice(2) : undefined;
+      continue;
+    }
+    if (line.startsWith('@@')) hunk = [line];
+  }
+  flush();
+  return out;
+}
+
+/** hunk の見出し（`@@ -a,b +c,d @@`）の行の数と、続く行の数が合う patch か（途中で切れた答えを「見た」にしない。review-2 の提案 1）。 */
+export function wholePatch(patch: string): boolean {
+  let old = 0;
+  let neu = 0;
+  let seen = false;
+  const done = (): boolean => old === 0 && neu === 0;
+  for (const line of patch.split('\n')) {
+    const head = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+    if (head !== null) {
+      if (!done()) return false;
+      old = Number(head[1] ?? '1');
+      neu = Number(head[2] ?? '1');
+      seen = true;
+      continue;
+    }
+    if (line.startsWith('\\')) continue;
+    if (line.startsWith('+')) neu -= 1;
+    else if (line.startsWith('-')) old -= 1;
+    else if (line.startsWith(' ')) {
+      old -= 1;
+      neu -= 1;
+    }
+    else if (line !== '') return false;
+    if (old < 0 || neu < 0) return false;
+  }
+  return seen && done();
+}
+
+/** compare が patch を返さなかった file に、diff の形の patch を埋める（取れた file の名も返す）。行の数が hunk の見出しと合わない（途中で切れた）patch は埋めない。 */
+export function fillPatches(files: CompareFile[], patches: Map<string, string>): { files: CompareFile[], filled: string[] } {
+  const filled: string[] = [];
+  const out = files.map((f) => {
+    const patch = lacksPatch(f) ? patches.get(f.filename) : undefined;
+    if (patch === undefined || patch === '' || !wholePatch(patch)) return f;
+    filled.push(f.filename);
+    return { ...f, patch };
+  });
+  return { files: out, filled };
+}
+
+/** 見る file と、外した file（訳つき）に分ける。refetched は、patch の無い file を diff の形でも取れなかった時（訳の字を替える）。 */
+export function pickFiles(files: CompareFile[], options: { refetched?: boolean } = {}): { kept: (CompareFile & { patch: string })[], skipped: SkippedFile[] } {
   const kept: (CompareFile & { patch: string })[] = [];
   const skipped: SkippedFile[] = [];
   for (const f of files) {
@@ -46,7 +151,7 @@ export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch:
       continue;
     }
     if (f.patch === undefined || f.patch === '') {
-      skipped.push({ filename: f.filename, why: 'GitHub が差分の字を返さない（binary か大きすぎる）', unseen: true });
+      skipped.push({ filename: f.filename, why: options.refetched === true ? 'GitHub が差分の字を返さない（compare の JSON も diff の形も。binary か大きすぎる）' : 'GitHub が差分の字を返さない（binary か大きすぎる）', unseen: true });
       continue;
     }
     const added = addedLines(f.patch).filter(l => l.trim() !== '');

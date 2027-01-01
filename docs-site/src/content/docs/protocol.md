@@ -606,7 +606,7 @@ Managing Editor（役割 `managing-editor`。題は `Managing Editor`、名簿�
 |---|---|---|
 | `roster editor start` | HUMAN | 名簿に Managing Editor の行を書き、居場所を作って、名乗るまで待つ。組織に 1 人で、居場所が消えていれば起こし直す |
 | `roster hello` | Managing Editor | 方針の file の在り処・知らせの先（組織の上の TPM 側の行）・返していない依頼・答えていない相談を返す |
-| `roster ask wording --url <PR>` | 課題のメンバー | PR の head を読み、その head の差分を `wording/diffs/<番号>.patch` に書いて、【ask-wording】を送る。見直し・対象外・引き継ぎは `protocol.md` の「文言の確認」 |
+| `roster ask wording --url <PR>` | 課題のメンバー | PR の head を読み、その head の差分（GitHub の compare。compare の JSON が字を返さない file は、同じ範囲の compare を diff の形（`Accept: application/vnd.github.diff`。`gh pr diff` と同じ字）で取り直す）を `wording/diffs/<番号>.patch` に書いて、【ask-wording】を送る。見直し・対象外・引き継ぎは `protocol.md` の「文言の確認」 |
 | `roster report wording --request <番号> --verdict <判定> --url <ページ> --summary <一言>` | Managing Editor | 判定と見た head を記録してから、【wording】を頼んだメンバーへ返す（送れなくても記録は残る） |
 | `roster wording list [--open]` | 誰でも | 依頼の一覧 |
 | `roster wording allow <番号> --note <訳>`／`--human <言葉>` | Managing Editor／HUMAN | その依頼の head にだけ、判定を待たずに文言の merge 条件を満たしたとして通す |
