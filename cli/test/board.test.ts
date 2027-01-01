@@ -148,7 +148,7 @@ describe('設定の board の古い欄 four-keys-url（AI-114）', () => {
 
 describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
   /** 置き場の folder の中の .glb（`file` なら、file も置く）。 */
-  const model = (file = true, name = 'wanekko-sit.glb'): string => {
+  const model = (file = true, name = 'sign.glb'): string => {
     const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-sign-'))), 'out');
     mkdirSync(dir);
     if (file) writeFileSync(join(dir, name), 'glTF');
@@ -164,7 +164,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     const at = argv.indexOf('-v');
     expect(argv.slice(at, at + 2)).toEqual(['-v', `${folderOf(file)}:${MOUNT}:ro`]);
     expect(at).toBeLessThan(argv.length - 1);
-    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/wanekko-sit.glb`);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/sign.glb`);
     expect(boardNotes({ board: { signModelFile: file } })).toEqual([]);
   });
 
@@ -202,7 +202,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     const { argv } = carryRun(run, image, { name: 'lightboard', reference: 'old', version: 'v1.36.0', env: ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z'], imageEnv: [], mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
     expect(argv).toContain(`${folderOf(file)}:${MOUNT}:ro`);
     expect(argv.filter(w => w === '-v')).toHaveLength(1);
-    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/wanekko-sit.glb`);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/sign.glb`);
     expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
   });
 
@@ -219,7 +219,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
 
   test('渡した後に file を消して版を上げても、今の container の -e と mount は写らない（mount の無い path を渡さない。review-17 の指摘 1・local-62）', () => {
     const run = boardRun(ctxWith({ signModelFile: model(false) }), BOARDS.lightboard);
-    const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SIGN_MODEL_FILE=${MOUNT}/wanekko-sit.glb`];
+    const before = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SIGN_MODEL_FILE=${MOUNT}/sign.glb`];
     const mounts = [{ destination: MOUNT, value: `/gone/out:${MOUNT}:ro` }];
     const { argv, unmounted } = carryRun(run, run.at(-1) ?? '', { name: 'lightboard', reference: 'old', version: 'v1.36.0', env: before, imageEnv: [], mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
     expect(unmounted).toBe(false);
@@ -241,7 +241,7 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
     expect(argv).toContain(`${folderOf(file)}:${MOUNT}:ro`);
     expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_GITHUB_MARK_FILE');
     expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_MODEL_FILE');
-    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/wanekko-sit.glb`);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe(`${MOUNT}/sign.glb`);
   });
 });
 
@@ -258,7 +258,7 @@ describe('設定の board の欄', () => {
     expect(read({ 'exchanges-since': '2026-11-28T08:21:46Z' })().board).toEqual({ exchangesSince: '2026-11-28T08:21:46Z' });
     expect(read({})().board).toEqual({});
     expect(read({ 'github-mark-dir': '/Users/me/.local/state/roster/lightboard-assets' })().board).toEqual({ githubMarkDir: '/Users/me/.local/state/roster/lightboard-assets' });
-    expect(read({ 'sign-model-file': '/Users/me/ai-assets/marks/wanekko/out/wanekko-sit.glb' })().board).toEqual({ signModelFile: '/Users/me/ai-assets/marks/wanekko/out/wanekko-sit.glb' });
+    expect(read({ 'sign-model-file': '/Users/me/models/sign.glb' })().board).toEqual({ signModelFile: '/Users/me/models/sign.glb' });
   });
 
   test('暦の端と口の端は通す（閏年の 2 月 29 日・23:59:59・口 1 と 65535）', () => {
@@ -294,13 +294,13 @@ describe('設定の board の欄', () => {
     ['mark の folder が / だけ', { 'github-mark-dir': '/' }, /github-mark-dir/],
     ['mark の folder に .. の段', { 'github-mark-dir': '/Users/me/../other' }, /github-mark-dir/],
     ['mark の folder の後ろに空白', { 'github-mark-dir': '/Users/me/assets ' }, /github-mark-dir/],
-    ['モデルの file が相対', { 'sign-model-file': 'out/wanekko-sit.glb' }, /sign-model-file は \/ で始まる/],
-    ['モデルの file に ~', { 'sign-model-file': '~/ai-assets/wanekko-sit.glb' }, /sign-model-file/],
-    ['モデルの file に :（-v の区切り）', { 'sign-model-file': '/a:/b/wanekko-sit.glb' }, /sign-model-file/],
-    ['モデルの file が .glb でない', { 'sign-model-file': '/Users/me/out/wanekko-sit.gltf' }, /sign-model-file/],
+    ['モデルの file が相対', { 'sign-model-file': 'out/sign.glb' }, /sign-model-file は \/ で始まる/],
+    ['モデルの file に ~', { 'sign-model-file': '~/models/sign.glb' }, /sign-model-file/],
+    ['モデルの file に :（-v の区切り）', { 'sign-model-file': '/a:/b/sign.glb' }, /sign-model-file/],
+    ['モデルの file が .glb でない', { 'sign-model-file': '/Users/me/out/sign.gltf' }, /sign-model-file/],
     ['モデルの file の名に =', { 'sign-model-file': '/Users/me/out/a=b.glb' }, /sign-model-file/],
-    ['モデルの file が / の直下', { 'sign-model-file': '/wanekko-sit.glb' }, /sign-model-file/],
-    ['モデルの file に .. の段', { 'sign-model-file': '/Users/me/../other/wanekko-sit.glb' }, /sign-model-file/],
+    ['モデルの file が / の直下', { 'sign-model-file': '/sign.glb' }, /sign-model-file/],
+    ['モデルの file に .. の段', { 'sign-model-file': '/Users/me/../other/sign.glb' }, /sign-model-file/],
     ['モデルの file が字でない', { 'sign-model-file': 1 }, /sign-model-file/],
   ])('形が違えば止める（%s）', (_, value, message) => {
     expect(read(value)).toThrow(message);

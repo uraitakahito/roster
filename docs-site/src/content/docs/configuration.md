@@ -473,7 +473,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
   "board": {
     "exchanges-since": "2026-11-28T08:21:46Z",
     "actions-stopwatch-url": "http://actions-stopwatch.box:8809",
-    "sign-model-file": "/Users/<名>/projects/ai/ai-assets/marks/wanekko/out/wanekko-sit.glb",
+    "sign-model-file": "/Users/<名>/models/sign.glb",
   },
 }
 ```

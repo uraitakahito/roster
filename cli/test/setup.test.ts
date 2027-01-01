@@ -1051,6 +1051,22 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       expect(line).not.toContain('/etc/lightboard-model');
     });
 
+    test('設定の sign-model-file の file の名を替えた後も、版上げの 1 行は設定の名を渡す（段 7 の given。review-5 の提案 3）', async () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'roster-setup-sign-')));
+      writeFileSync(join(dir, 'new.glb'), 'glTF');
+      const made = setupWorld(PRESENT, { config: { castlist: CASTLIST, board: { 'sign-model-file': join(dir, 'new.glb') } } });
+      for (const [name, pin] of PINS) made.w.answers.set(`container inspect ${name}`, box(name, 'running', pinnedImage(made.ctx.root, pin)));
+      const before = [...LIGHTBOARD_ENV, 'LIGHTBOARD_SIGN_MODEL_FILE=/etc/lightboard-sign/old.glb'];
+      const mount = { destination: '/etc/lightboard-sign', options: ['ro'], source: '/Users/me/old-models', type: { virtiofs: {} } };
+      made.w.answers.set('container inspect lightboard', running('lightboard', 'ghcr.io/uraitakahito/lightboard:v0.9.0', before, [mount]));
+      made.w.answers.set('container image inspect ghcr.io/uraitakahito/lightboard:v0.9.0', image('0.9.0', [PATH, 'LIGHTBOARD_LISTEN=0.0.0.0:8080']));
+      await setup(made.ctx, { check: true }, fakes());
+      const line = runLine(masked(made.ctx, made.w.printed));
+      expect(line).toContain(`-v ${dir}:/etc/lightboard-sign:ro -e LIGHTBOARD_SIGN_MODEL_FILE=/etc/lightboard-sign/new.glb`);
+      expect(line).not.toContain('old.glb');
+      expect(line).not.toContain('/Users/me/old-models');
+    });
+
     test('mount が無い時は、1 行に -v を足さず、一言も足さない', async () => {
       const { w, ctx } = lightboardWith([]);
       await setup(ctx, { check: true }, fakes());
