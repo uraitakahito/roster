@@ -340,7 +340,7 @@ cd </your/workspace>                       # roster start を打つ project の 
 - **clone の守りの宣言**（local-27）: 集めた folder（clone）の設定の守りの宣言のうち、組織の守り（控えと今の組織の設定。1 班の形なら project の folder の設定）に足りない物（`roster infra diff` と同じ照らし方。上の基盤の名で書く物は除く）があれば、一覧の頭に「⚠ 守りが効いていない宣言: <N> 件」の行を出し、clone と環境ごとに足りない数を注に出す（環境は足す `match` の数と、組織より厳しい手続き。`mcp` は足す `deny`・`protect` の数）。y で、**守りの欄だけ**（`match`・手続き・持ち主と、`mcp` の `deny`・`protect`）を足す（手続きは厳しい方。運びの欄 `start`・`healthz`・`healthzSeconds`・`ready`・`version` は、組織に無い環境でも書かない）。書く道は `roster infra adopt` と同じで、clone ごとに記録の行と書く前の控えが残る。
   - 書くのは、clean な clone の物だけ: origin の既定の branch（`origin/HEAD` の印）に居て、commit していない変更が無く、HEAD が origin の既定の branch と同じかその祖先（fetch はしない）。そうでない clone（既定の branch を読めない時も）は書かず、注に訳を出す。直してから `roster setup` を打ち直すか、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。
   - N・`--check`・書けない clone の時は、終わりの文にも「⚠ 守りが効いていない宣言: <N> 件」を出す。書く物が clean でない clone の物だけなら、`--check` は 10 にしない（setup の手で直せないため）。
-  - clone が `start` を書いた環境で、組織の宣言に `start` が無い物は、終わりの文に「運びの欄を取り込んでいない環境: <名>」を出す（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。
+  - clone が `start` を書いた環境で、組織の宣言に `start` が無い物は、終わりの文に「起動の設定（start・healthz・ready・version）をまだ取り込んでいない環境: <名>」を出す（段 9 では起動しない。roster が起きた後に、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。
 - **前の形（clone を並べた）から上げる時**（local-13 の段 5）: 前の「はじめる」は、roster の横に castlist・artifact-shelf・message-records・lightboard も clone し、その設定から守りの宣言を読ませていた。段 5 から roster は clone の `infra` を守りに読まないので、上げた後は、project の folder の設定に無い守りが効かない（`roster hello`・`roster start`・`roster infra list` の頭に、clone にだけ在って効いていない項の数の ⚠ が出る。組織の形の班でも、組織の設定に取り込み漏れた項があれば出る）。Claude Code の外の terminal で、次の順に打つ:
   1. `roster setup`（基盤の環境の守りの宣言と、clean な clone の守りの欄を、project の folder の設定に書く。上の 2 項）。
   2. `roster infra diff`（clone にだけ在る守りの宣言が残っていないかを見る）。
@@ -362,11 +362,11 @@ cd </your/workspace>                       # roster start を打つ project の 
 castlist などの 6 つのほかに、project の設定の `infra` の宣言（組織の守りと project の folder 自身の設定。local-13 の段 5 から、直下の folder の宣言は読まない）のうち `start` を書いた環境（heptascope・authzdesk・four-keys など。宣言の元は各 repo の `.claude/roles/config.jsonc` で、持ち主の DevOps Engineer メンバーが `roster infra adopt` で組織の設定に取り込む。書き方は [設定](/configuration/) の `infra`）も、同じ一覧に「9. 設定が宣言した container（<環境>）」の行で出す（t-cqm7）。
 
 - **起こすだけ**: 止まっている物を、`start` に書いた順に `container start <名>` で起こす（authzdesk は Postgres → OpenFGA → authzdesk）。作らない・消さない・バージョンを上げない。バージョンを上げるのは、今までどおり DevOps Engineer メンバー（この頁のそれぞれの節）。
-- **待つのは、`ready` を書いた物だけ**: 宣言の `ready` に見方を書いた物は、受け付けるまで待ってから、`start` で後ろの物を起こす（t-gc23）。host に口を出さない container も、host から container の番地へはつながるので、番地を `container inspect` で読み、宣言した port につながるか（`path` があれば、GET が 200 を返すか）を 1 秒おきに見る。もう動いている前の物も待つ。「y で打つ」の行の間に「待つ: …」と出し、待つ間は「待っています: …」と出す。`seconds`（既定 60 秒）の内に受け付けないか、待つ物が止まっていたら、「受け付けない: <名>: <訳>」と出して 1 で終わり、後の手は打たない。直してから、もう 1 度 `roster setup` を打てば、済んだ物を飛ばして続きから起こす。
+- **待つのは、`ready` を書いた物だけ**: 宣言の `ready` に見方を書いた物は、受け付けるまで待ってから、`start` で後ろの物を起こす（t-gc23）。host に口を出さない container も、host から container の番地へはつながるので、番地を `container inspect` で読み、宣言した port につながるか（`path` があれば、GET が 200 を返すか）を 1 秒おきに見る。もう動いている前の物も待つ。「y で打つ」の行の間に「待つ: …」と出し、待つ間は「待っている: …」と出す。`seconds`（既定 60 秒）の内に受け付けないか、待つ物が止まっていたら、「受け付けない: <名>: <訳>」と出して 1 で終わり、後の手は打たない。直してから、もう 1 度 `roster setup` を打てば、済んだ物を飛ばして続きから起こす。
 - **`ready` を書かない物は待たない**: 続けて起こす。前の物より先に起きて落ちたら、段 10 が「動いていない」で知らせるので、少し待って、もう 1 度 `roster setup` を打てば起きる。
 - **守りの内の名だけ**: `container start <名>` が guard でその環境に当たる名だけを起こす（当て方は [設定](/configuration/) の `infra`）。当たらない名が 1 つでもある環境は、無い物がある環境と同じく、その環境を全て起こさず確かめもしない（欠けたまま起こさない）。行に守りの外の名の注を出し、終わりの文に「守りの外の名がある環境は、起こしていません」を添える。
 - **2 度起こさない**: 段 3〜8 の名（`castlist.box`・`roster-nats`・`lightboard` など）と、環境の名の順で前の環境に書かれた名は、段 9 では起こさず、行に注を出す。
-- **バージョンの注と、バージョンを上げる 1 行**: `version` を書いた環境は、その container のバージョン（image の tag か label）と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べる（clone が無いか tag を読めなければ、`version.repo` の GitHub の repo の tag。[設定](/configuration/) の `version`）。動いているバージョンの方が新しければ、repo の checkout が古いと出す（GitHub の tag で比べた時は、`version.repo` の repo の名を確かめるよう出す）。古ければ、次のように出す（t-vrwz）。どれも打つ手と終了コードは変えない（バージョンを上げるのは、手順の「打つ人」の DevOps Engineer メンバー）。
+- **バージョンの注と、バージョンを上げる 1 行**: `version` を書いた環境は、その container のバージョン（image の tag か label）と、宣言した repo の本体の `vX.Y.Z` の tag の最も新しい物を比べる（clone が無いか tag を読めなければ、`version.repo` の GitHub の repo の tag。[設定](/configuration/) の `version`）。動いているバージョンの方が新しければ、repo の checkout が古いと出す（GitHub の tag で比べた時は、`version.repo` の repo の名を確かめるよう出す）。古ければ、次のように出す（t-vrwz）。どれも打つ手と終了コードは変えない（バージョンを上げるのは、手順の「実行する人」の DevOps Engineer メンバー）。
   - **`start` の名が 1 つの環境**: 段 3〜8 と同じ形の「バージョンを上げる手順」（取る・写し・作り直す・待つ・確かめる）を、一覧の後に出す。作り直す 1 行は、今の container の `container inspect` から写す（口・volume と bind の mount・`-m`・`-c`・env）。image は `<image>:<新しい tag>@sha256:…` で、digest は registry から読む（`roster image digest` と同じ匿名の docker。バージョンの注が出た時だけ読むので、ふだんの `--check` は registry に行かない）。volume を持つ環境は、写しを宣言の頁の手順で取るよう指す。名が `.box` で終わる物は、ほかの container から名で引けるまで待つ行も出す。
   - **バージョンを留めた file を持つ環境（heptascope・glossary-view）**: 上げる先のバージョンと digest は、この repo の `.heptascope-version`（下の「[使用量を見る画面（heptascope）](#使用量を見る画面heptascope)」）・`.glossary-view-version`（下の「[用語集の画面（glossary-view）](#用語集の画面glossary-view)」）に書いた物。registry は読まない。その file と同じバージョンで動いていて、repo の tag が file より新しい時は、file を先に上げる注だけ（file より古いバージョンで動いていれば、file に書いたバージョンへ上げる 1 行も出す）。動いているバージョンが file より新しい時も、下げる 1 行を出さず注だけ。
   - **1 行を出さない時**: 次のどれかなら、1 行を出さず、訳（値は書かない）と頁の注だけを出す。env に、写してよい名の一覧（`cli/src/declared-run.ts` の `CARRY_ENV`。image ごとに roster が 1 か所で持ち、足すには roster の PR とレビューが要る）に無い名がある。写してよい名でも、値が秘密らしい（名の終わりが `PASSWORD`・`TOKEN`・`KEY` など、userinfo の在る URL・query か fragment の鍵の名・区切りの無い英字と数字の長い続き・token や鍵の頭）。1 行が写さない欄（`useInit`・`labels`・既定でない network・起こす引数が image の既定と違う・口の幅・知らない欄など）が既定の値でない。registry の digest が読めない（release の前・index）。
@@ -389,8 +389,8 @@ cd </your/workspace>
 
 - 行に「注: <月-日 時:分> に DevOps Engineer メンバーが止めた」が付いた物は、手入れの途中かもしれない。y は、注の付いた物も含めて止まっている物を全て起こす（選んで残す道は無い）。注があれば、TPM メンバーに聞いてから打つ。
 - 起こすだけの時は、y 1 つで済む。container system を起こした後に、作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度 `[y/N]` を聞く。
-- 一覧の後に「バージョンを上げる手順」が出ていても、`roster setup` はバージョンを上げない（手順の「打つ人」が打つ）。
-- 打つ人（DevOps Engineer メンバー）は、「バージョンを上げる手順」を、`roster setup --check` の出力のその項の頭から次の項の頭まで（いちばん下の項は出力の終わりまで）、切らずに読む。`grep | head`・`tail` で切らない（項の終わりの方に、取る・作り直す 1 行が出る。頭の数行だけを読んで 1 行を見落とした。台帳 #2644・t-f3pz）。
+- 一覧の後に「バージョンを上げる手順」が出ていても、`roster setup` はバージョンを上げない（手順の「実行する人」が実行する）。
+- 実行する人（DevOps Engineer メンバー）は、「バージョンを上げる手順」を、`roster setup --check` の出力のその項の頭から次の項の頭まで（いちばん下の項は出力の終わりまで）、切らずに読む。`grep | head`・`tail` で切らない（項の終わりの方に、取る・作り直す 1 行が出る。頭の数行だけを読んで 1 行を見落とした。台帳 #2644・t-f3pz）。
 - castlist が止まっていると、メンバーは名乗れず、guard が castlist に送る物（初めての登録・model と effort の変わり）のある shell の命令を止める（登録済みの session は止まらない）。先に起こす。
 
 ## セッションの台帳（castlist）
@@ -677,14 +677,14 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 
 初めて起こす機械で、message-records が前の名 `pagetray.box` で動いていると、`roster setup` は段 7（lightboard）を作れずに止まる（lightboard は `message-records.box` の名でつなぐ）。roster が起きないので、DevOps Engineer メンバーに頼む道が無い。`roster infra run` は打った者の役を見て判じ（`cli/src/guard.ts` の `judgeEnv`）、役の無い HUMAN の terminal を断る。guard は Claude Code のメンバーの命令だけに効き、HUMAN が自分で開いた terminal の素の命令には効かないので、この時は HUMAN が素の命令で打つ（2026-12-31 に、初めて起こす機械で setup が止まった。Director の解説 finding-3〜5）。
 
-- 打つ行は、`roster setup --check`（か `roster setup`）の「バージョンを上げる手順」の message-records の項に出る。打つ人が HUMAN になり、行の頭に `roster infra run` が付かず、`.message-records-version` のバージョンと digest まで入った短い行（出力の字下げ込みで、どれも 72 字より短い。出力を写してメールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<バージョン>` の読み替えが要り、行が長い）。
+- 打つ行は、`roster setup --check`（か `roster setup`）の「バージョンを上げる手順」の message-records の項に出る。実行する人が HUMAN になり、行の頭に `roster infra run` が付かず、`.message-records-version` のバージョンと digest まで入った短い行（出力の字下げ込みで、どれも 72 字より短い。出力を写してメールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<バージョン>` の読み替えが要り、行が長い）。
 - 打つ所は Claude Code の外の terminal で、project の folder（`roster start` を打つ folder。ふつうは roster の clone の親）。PATH に `roster` が無い時は、`realpath "$(command -v roster)"` で出た `…/cli/bin/roster` の絶対の道で打つ（例 `roster/cli/bin/roster setup --check`）。
 - 短い行は、名・volume・image を短い名（`IMG`・`N`・`P`・`V` など）に入れて渡す。digest は `IMG=` の 3 行に分けて足す（`echo "$IMG"` の字が 1 行で、途中で切れていないかを見てから進む）。4 の写す script も `C=` の行に分けて足し、`sh -c "$C"` で渡す。行の終わりの `\` での続けは使わない（メールで後ろに空白が付くと崩れる）。名を変数で渡すので、メンバーの道（`roster infra run`）では guard が止める。HUMAN の terminal だけで打つ形。
 - 起こす 1 行の `-e` は、setup が作る 1 行と同じ（`MESSAGE_RECORDS_CASTLIST_URL` だけ）。`MESSAGE_RECORDS_DB`・`MESSAGE_RECORDS_LISTEN` は image の既定と同じなので渡さない。
 - 先に見ること（上の 3 つ）は要らない（lightboard はまだ無い。切り替えの PR は merge 済み。素の手は four-keys に送られないので、four-keys の断りも無い）。
 - **記録**: HUMAN の素の手は、打った記録（`infra.jsonl`）に残らず、four-keys にも送られない（`roster four-keys backfill` も `infra.jsonl` から送るので拾わない）。短い行の 3（止める前）と 5（起こした後）に `date -u` の行があるので、出た時刻を控え、roster が起きた後に TPM メンバーに伝える。
 - 戻すのは、出た行の終わりの「戻す」（前の volume へ写し戻さず、前の container を起こす。上の「戻す」と同じ訳）。
-- 済んだら `roster setup` を打ち直す。lightboard が作られて通れば、`roster start` で起こす。castlist のバージョンを上げる作業などほかの「バージョンを上げる手順」は、打つ人が今のまま出る（DevOps Engineer メンバーの物は「roster が起きた後に頼む」と添えて出る）ので、roster が起きた後に TPM メンバーから頼む。
+- 済んだら `roster setup` を打ち直す。lightboard が作られて通れば、`roster start` で起こす。castlist のバージョンを上げる作業などほかの「バージョンを上げる手順」は、実行する人が今のまま出る（DevOps Engineer メンバーの物は「roster が起きた後に頼む」と添えて出る）ので、roster が起きた後に TPM メンバーから頼む。
 
 ## ローカルの課題（local-issues）
 

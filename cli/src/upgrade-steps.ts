@@ -1,5 +1,5 @@
 // バージョンが違う container を上げる手順（t-q6sq）。roster setup はバージョンを上げない（setup.ts の決め #3）。
-// バージョンが違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
+// バージョンが違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・実行する人・戻し方を組んで出すだけ。
 // 頁は公開の docs（GitHub Pages）だけを指す（ほかの環境・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
 import { MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT, SKINS_MOUNT } from './board.ts';
 import { pinnedImage, readPinned, type PinnedName } from './images.ts';
@@ -79,7 +79,7 @@ export const LIGHTBOARD_RETIRED_MOUNTS = [MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT, S
 export interface HandRecipe {
   /** 読む頁と、その中の見出し。 */
   docs: string
-  /** 打つ人（「TPM に相談」の手続き）。 */
+  /** 実行する人（「TPM に相談」の手続き）。 */
   who: string
   /** バージョンを上げる前の写し（無ければ、data の在り処の一言）。 */
   backup: (base: string | undefined) => string[] | string
@@ -118,13 +118,13 @@ type Recipe = HandRecipe | CommandRecipe;
 
 const devops = (env: string): string => `DevOps Engineer メンバー（container の行の頭に roster infra run ${env} -- を付けて打つ。TPM メンバーに頼む）`;
 /**
- * roster が起きる前（setup が前の名のせいで後の段を作れない時）の打つ人（local-27）。roster infra run は役の無い HUMAN を断り、DevOps Engineer
+ * roster が起きる前（setup が前の名のせいで後の段を作れない時）の実行する人（local-27）。roster infra run は役の無い HUMAN を断り、DevOps Engineer
  * メンバーは roster が起きるまで居ないので、HUMAN が素の命令で打つ（guard は HUMAN の terminal に効かない）。素の手は infra.jsonl に残らない。
  */
 const HUMAN_BEFORE_ROSTER = 'HUMAN（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）';
 /** 「バージョンを上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
-export const NO_LATEST = 'image に latest の tag は無い（バージョンの tag だけ）。下のバージョンと digest で取る';
-const rerun = (current: string): string => `前のバージョン（${current}）を image にして、同じ 1 行で起こし直す`;
+export const NO_LATEST = 'image に latest の tag は無い（バージョンの tag だけ）。下に書いたバージョンと digest で取る。';
+const rerun = (current: string): string => `前のバージョン（${current}）の image を使い、同じ 1 行の命令で起動し直す`;
 // 置き場の写し（ページ・メッセージの本文が全て入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
 // （castlist の hand.backup と同じ形。各 repo の run.md の「DB の写しを取る」も同じ。t-9z75）。
 const ownBackup = (name: string, url: string): string[] => [
@@ -414,8 +414,8 @@ function ordered(root: string, targets: Target[]): Target[] {
 export function versionNote(root: string, t: Target, index: number): string {
   const target = targetVersion(root, t);
   return t.pinned === undefined
-    ? `新しいバージョンが在る（今 ${shownFrom(root, t)}・目当て ${target}）。下の「バージョンを上げる手順」の ${index + 1}`
-    : `バージョンが違う（今 ${shownFrom(root, t)}・roster は ${target}）。下の「バージョンを上げる手順」の ${index + 1}`;
+    ? `新しいバージョンがある（今は ${shownFrom(root, t)}、上げる先は ${target}）。下の「バージョンを上げる手順」の ${index + 1} を見る`
+    : `バージョンが違う（今は ${shownFrom(root, t)}、roster が求めるのは ${target}）。下の「バージョンを上げる手順」の ${index + 1} を見る`;
 }
 
 /**
@@ -441,13 +441,13 @@ function refusedWhy(t: Target): string | undefined {
 /**
  * バージョンが違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。
  * dns は、container の名を引く DNS の番地を引く（setup.ts の dnsAddress。「待つ」の行を出す時だけ呼ぶ）。
- * beforeRoster は、setup が前の名のせいで後の段を作れない（roster が起きない）時。手で打つ物の打つ人を HUMAN の素の手にし、前の名からの入れ替えは
+ * beforeRoster は、setup が前の名のせいで後の段を作れない（roster が起きない）時。手で打つ物の実行する人を HUMAN の素の手にし、前の名からの入れ替えは
  * 短い行を出す（local-27。ほかの止まりでは替えない）。
  */
 export function upgradeSteps(root: string, targets: Target[], dns: () => Read<string>, beforeRoster = false): { order: Target[], lines: string[] } {
   if (targets.length === 0) return { order: [], lines: [] };
   const order = ordered(root, targets);
-  const lines = ['', 'バージョンを上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:', `  ${NO_LATEST}`];
+  const lines = ['', 'バージョンを上げる手順:', '  roster setup はバージョンを上げない。下の手順を 1 から順に実行する。', '  実行する前に、それぞれの手順のページと CHANGELOG を読む。', `  ${NO_LATEST}`];
   order.forEach((t, i) => {
     const recipe = t.pinned === undefined ? t.declared.recipe : RECIPES[t.pinned];
     const image = t.pinned === undefined ? t.declared.image : pinnedImage(root, t.pinned);
@@ -456,17 +456,17 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     const why = 'command' in recipe ? refusedWhy(t) : undefined;
     const hand = 'command' in recipe && why !== undefined ? recipe.hand : recipe;
     const moved = 'command' in hand || hand.moved?.from !== t.running.name ? undefined : hand.moved;
-    // roster が起きる前に替えるのは、roster を起こすのに要る前の名からの入れ替えの打つ人だけ。ほかの物は、roster が起きた後に今の打つ人に頼む
+    // roster が起きる前に替えるのは、roster を起こすのに要る前の名からの入れ替えの実行する人だけ。ほかの物は、roster が起きた後に今の実行する人に頼む
     // （local-27 の review-3 の指摘 1。NATS などの作り直しの長い 1 行を、記録の残らない素の手で打たせない）。
     const who = beforeRoster && moved !== undefined ? HUMAN_BEFORE_ROSTER : beforeRoster && hand.who.startsWith('DevOps') ? `${hand.who}。roster がまだ起きないので、roster が起きた後に頼む` : hand.who;
     lines.push(`  ${i + 1}. ${t.pinned ?? t.declared.label}  ${shownFrom(root, t)} → ${targetVersion(root, t)}`);
-    lines.push(`     打つ人: ${who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
+    lines.push(`     実行する人: ${who}${why === undefined ? '' : `。${why}ので、roster castlist upgrade は断る`}`);
     lines.push(`     手順: ${moved?.docs ?? hand.docs}`);
-    if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に見る: ${hand.first}`);
+    if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に確かめる: ${hand.first}`);
     if (moved !== undefined) {
       lines.push(`     ${moved.why}`);
       // 前の名からの入れ替えも、バージョンの file のバージョンで起こすので、越える戻せない移行を言う（local-27 の review-1 の指摘 2）。
-      for (const m of marks) if (m.irreversible !== undefined) lines.push(`     ↑ 戻せない: ${m.irreversible}`);
+      for (const m of marks) if (m.irreversible !== undefined) lines.push(`     注意（元に戻せない）: ${m.irreversible}`);
       if (beforeRoster) lines.push(...movedSteps(moved, t, image));
       return;
     }
@@ -474,7 +474,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     for (const m of marks) {
       if (m.readers === undefined) continue;
       const before = order.slice(0, i).filter(o => o.pinned !== undefined && m.readers?.includes(o.pinned)).map(o => `${o.pinned} は上の ${order.indexOf(o) + 1}`);
-      lines.push(`     先に: ${m.readers}${before.length > 0 ? `。${before.join('・')}` : ''}`);
+      lines.push(`     先に済ませること: ${m.readers}${before.length > 0 ? `。${before.join('・')}` : ''}`);
       // バージョンをいくつも越える時、同じ見方は 1 度だけ出す。
       if (m.check !== undefined && !checks.has(m.check)) {
         checks.add(m.check);
@@ -485,8 +485,8 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     if ('command' in hand) {
       lines.push(`     打つ（${hand.how}）:`);
       lines.push(`       ${hand.command}`);
-      for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
-      for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
+      for (const m of marks) if (m.irreversible !== undefined) lines.push(`       注意（元に戻せない）: ${m.irreversible}`);
+      for (const m of marks) if (m.after !== undefined) lines.push(`     確認が通ったらすぐに: ${m.after}`);
       return;
     }
     handSteps(lines, hand, t, image, marks, dns);
@@ -593,7 +593,7 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
     lines.push('     写しを取る（落ちたら、先へ進まない）:');
     for (const l of backup) lines.push(`       ${l}`);
   }
-  if (recipe.trial !== undefined && marks.some(m => m.irreversible !== undefined)) lines.push(`     先に試す: ${recipe.trial}`);
+  if (recipe.trial !== undefined && marks.some(m => m.irreversible !== undefined)) lines.push(`     先に試すこと: ${recipe.trial}`);
   // 段 3〜8 の一言は、-e が読めない・mount が写せないの 2 つをつなぐ（どちらも無ければ写したとだけ言う。local-62 の review-1 の指摘 4）。
   const gaps = [
     ...(unread ? ['今の container の -e のうち、image の既定と分けられなかった物は写していない。足した -e があれば足す'] : []),
@@ -605,7 +605,7 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
   lines.push(`       container stop ${shellQuote(t.running.name)}`);
   lines.push(`       container rm ${shellQuote(t.running.name)}`);
   lines.push(`       ${argv.map(shellQuote).join(' ')}`);
-  for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
+  for (const m of marks) if (m.irreversible !== undefined) lines.push(`       注意（元に戻せない）: ${m.irreversible}`);
   if (recipe.dns) {
     lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど、長くて 3 分。container list の ${t.name} の IP が出るまで 10 秒ほどおきに打ち直す。3 分を過ぎてもバージョンは戻さず、roster ask tpm）:`);
     const address = dns();
@@ -618,6 +618,6 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
   lines.push('     確かめる:');
   lines.push('       roster setup --check');
   // 直後の手は、確かめが通った時だけ打つ物なので、「通らない時」より前に出す（review-8 の指摘 2）。
-  for (const m of marks) if (m.after !== undefined) lines.push(`     通ったら直後に: ${m.after}`);
-  lines.push(`     通らない時: ${recipe.restore(t.running.reference)}`);
+  for (const m of marks) if (m.after !== undefined) lines.push(`     確認が通ったらすぐに: ${m.after}`);
+  lines.push(`     確認が通らない時の戻し方: ${recipe.restore(t.running.reference)}`);
 }
