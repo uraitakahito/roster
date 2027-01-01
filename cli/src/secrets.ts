@@ -1,5 +1,5 @@
 // 字の中の、秘密の決まった形（token・鍵の頭）。artifact-shelf の ci/strings-deny.txt と揃える。
-// 字の file を置き場に上げる前の走査（commands/file.ts）と、castlist に送る待ちの字を伏せる所（wait-send.ts）が使う。
+// 字の file を置き場に上げる前の走査（commands/file.ts。後の段で、起動時に読んだ物の写しを置く前の走査も）と、castlist に送る待ちの字を伏せる所（wait-send.ts）が使う。
 // 見つけるのは決まった形だけで、人が打った任意のパスワードや、形の決まっていない秘密は見つけない。
 
 /** 秘密の形。 */
@@ -26,4 +26,9 @@ export function maskSecrets(text: string): string {
     out = out.replace(global, MASK);
   }
   return out;
+}
+
+/** 字の中で、秘密の形に当たる行の番号（1 から）。 */
+export function secretLines(text: string): number[] {
+  return text.split('\n').flatMap((line, i) => SECRETS.some(re => re.test(line)) ? [i + 1] : []);
 }

@@ -1,41 +1,19 @@
 // roster after-compact: 文脈を圧縮した後に、読み直す物と受け持ちを出す（SessionStart の hook。matcher は compact。guard.ts の guardSettings と codexHooks）。
 // hook の標準出力は、圧縮の後の文脈に入る。skill の本文は 5,000 トークンまでしか戻らず、Read で読んだ protocol.md は要約に消えるため（t-ytmq の result-1・plan-6 の PR 2）。
 // 読むだけ: 送らない・状態を書かない・名乗らない（roster hello は使わない）。読めない物があっても 0 で終わる（hook が圧縮の後の続きを止めないため）。
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { codexSkillPath } from '../codex.ts';
 import { createContext, type Context } from '../context.ts';
 import { outHeads, outNameOf } from '../out-name.ts';
 import { branchPrefixes } from '../own-pr.ts';
 import { ROLES, type RoleName } from '../protocol.ts';
 import { isStaffKey, readRole, subjectOfStaffKey, type RoleRecord } from '../roster.ts';
-import { skillSetDir } from '../skill-sets.ts';
+import { rereadPaths, ROOT } from '../skill-paths.ts';
 import { ownOpenBriefs } from './messages.ts';
 import { openReviewLines } from './review.ts';
 import { keyOf, selfOf } from '../self.ts';
 
 /** 開いた PR を探す gh を待つ上限（ミリ秒）。hook が圧縮の後の続きを長く待たせないため（review-12 の提案 3）。 */
 export const PR_TIMEOUT_MS = 5000;
-
-/** この file は <repo>/cli/src/commands/after-compact.ts にある。 */
-const ROOT = join(import.meta.dirname, '..', '..', '..');
-
-/**
- * 役割の skill の名（Auditor は audit）。Director は `/director` と `/tpm` の 2 つ（`/director` は `/tpm` を読んで従う。t-pdu8 の C2）。
- * 役の無い session（roster が起こしていない）は `/tpm`。
- */
-const skillNames = (role: RoleName | undefined): string[] => {
-  if (role === 'director') return ['director', 'tpm'];
-  if (role === undefined) return ['tpm'];
-  return [ROLES[role].prompt.slice(1).split(' ')[0] ?? role];
-};
-
-/** 読み直す file（役割の SKILL.md と _shared/protocol.md）。SKILL.md は core と足した skill セットから探し、無ければ core の path を出す。 */
-function rereadPaths(root: string, skillSets: string[], role: RoleName | undefined): string[] {
-  const core = join(skillSetDir(root, 'core'), '.claude', 'skills');
-  const skills = skillNames(role).map(name => ['core', ...skillSets].map(s => join(skillSetDir(root, s), '.claude', 'skills', name, 'SKILL.md')).find(p => existsSync(p)) ?? join(core, name, 'SKILL.md'));
-  return [...skills, join(core, '_shared', 'protocol.md')];
-}
 
 /** 頭の行（どのメンバーでも、TPM メンバーでも出す）。tool は、読む道具の名（Claude Code は Read。Codex CLI は shell の cat）。 */
 const header = (paths: string[], tool = 'Read'): string[] => [`文脈を圧縮した。続ける前に、次を ${tool} で読み直す:`, ...paths.map(p => `- ${p}`)];

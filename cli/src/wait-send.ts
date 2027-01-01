@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import type { Context } from './context.ts';
 import { castlistUrl, putWaitRow, type CastlistWaitKind, type Reply } from './castlist.ts';
 import { dropFileLock, takeFileLock, type HeldLock } from './file-lock.ts';
+import { shortenHome } from './home.ts';
 import { maskSecrets } from './secrets.ts';
 import { currentSessionRef } from './session.ts';
 import { waitKindOfText } from './renamed.ts';
@@ -68,9 +69,6 @@ export function waitKindOf(text: string): CastlistWaitKind {
   const kind = waitKindOfText(text) ?? 'other';
   return kind === 'human' ? WIRE_HUMAN : kind;
 }
-
-/** 手元の home の path（`/Users/名/`・`/home/名/`）を `~/` に縮める。 */
-const shortenHome = (text: string): string => text.replaceAll(/\/(?:Users|home)\/[^/\s]+(?=\/|$|\s)/g, '~');
 
 /** 送る字にする: 秘密の形を伏せ、home の path を縮め、制御文字を空白にし、256 字に切る。字が残らなければ undefined（種類だけの待ち）。 */
 export function waitText(text: string): string | undefined {

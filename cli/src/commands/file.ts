@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { SECRETS } from '../secrets.ts';
+import { secretLines } from '../secrets.ts';
 import { TpmError } from '../skill-sets.ts';
 import type { PageRecord } from './page.ts';
 import { compareStored, down, fetchTo, inStore, KEY, localPath, pageKey, pagesDir, pagesRequest, pagesUrl, PROJECT, reason, removeLocal, requireKey, selfAddress, sender, senderRefused, writeCopy } from './store.ts';
@@ -83,11 +83,6 @@ export function uploadName(file: string): string {
   const trim = (s: string): string => s.replace(/^[-_]+/, '').replace(/[-_]+$/, '');
   const word = trim(trim(stem.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')).slice(0, 64));
   return `${word === '' ? 'file' : word}.${ext.toLowerCase()}`;
-}
-
-/** 字の file の中で、秘密の形に当たる行の番号（1 から）。 */
-function secretLines(text: string): number[] {
-  return text.split('\n').flatMap((line, i) => SECRETS.some(re => re.test(line)) ? [i + 1] : []);
 }
 
 /** JPEG に EXIF（APP1 の `Exif`。撮った所の位置が入りうる）があるか。画像の本体（SOS）の前の区切りだけを見る。 */

@@ -19,6 +19,16 @@ roster time AI-36 --gap 30   # 長い空きとみなす長さ（分。既定は 
 - 測れない物: subagent の動き・CI の待ち・Claude Code の session の記録の時刻は読まない（roster の記録だけを読む）。メンバーを閉じた時刻も、状態の記録に無い。状態は、メンバーが `roster wait` などで替えた字なので、答えが来た後に `roster wait work` を打ち忘れると、動いていた間も待ちに数えられる。session の記録も見た集計より、空きと待ちを多めに見積もる。
 - 状態の移りを書くのは、`roster hello`（メンバーの名乗り）・`roster wait`・送る命令（【done】の後の待ちなど）・メッセージキューの止まり。メンバーの名乗りとメッセージキューの止まりは、この命令を入れたバージョンから書くので、それより前の課題は、最初の `roster wait` から数え始まる（メンバーを交代した後のメンバーも、同じく最初の `roster wait work` から）。
 
+## 起動時に読んだ物の照らし（roster reads）
+
+`roster reads show` は、メンバーが起動時に読んだ物を、役ごとの読むはずの物と照らして出す（local-114）。メンバーは自分の物を、TPM メンバーは `--key <名簿の Key>` でメンバーの物を見る。`--json` で JSON を出す。置き場には送らない。
+
+- 読むはずの物: HUMAN の CLAUDE.md（設定の folder は会話の記録の path から引く）・名簿の cwd から上の folder の CLAUDE.md・`.claude/CLAUDE.md`・`CLAUDE.local.md`（家の folder の `.claude/CLAUDE.md` は除く）・それらが取り込みの書き方（`@path`）で指す file・役割の SKILL.md・`_shared/protocol.md`・名簿の今の依頼書。
+- 読んだかは、メンバーの会話の記録（名簿の行にある起こしのうち、いちばん新しい session の控えの `transcript`）から見る。見るのは、起動時と圧縮の後の指示の読み込み（`instructions`）・skill の読み込み・Read（返した行の番号を重ねて、全部か一部かを見る）・Bash（`cd` と同じ命令の中の単純な代入を解き、`cat` と `-n` の無い `sed` は全部、`sed -n '<a>,<b>p'` はその行（範囲が幾つあっても、それぞれの行だけ）。出力を pipe で絞った物（後ろがそのまま見せる `cat`・`less`・`more`・`tee` と、空の行だけを落とす `grep -v '^$'` のほか）と、ほかの命令で名指しただけの物・redirect（`>` など）の先・出力を file に書いた物は数えない）。依頼書は、`roster page path` の出力の path を読んだ時に読んだとする。
+- いちばん後の圧縮の境より前の読みは、境が残した行でなければ数えない（「圧縮の後に読み直していない」と出す）。
+- 印: ✓ 全部読んだ・◔ 一部だけ読んだ（protocol.md）・✗ 読んでいない（file が無い時は「file が無い」）・◐ 読んだ後に file が変わった（指示の file は記録の中身と disk を前後の空白を落として比べ、SKILL.md と protocol.md は disk の変えた時刻で比べる）・＋ 別の役の物（TPM・Director の名簿の cwd の auto memory を、TPM・Director でないメンバーが読んだ）。読むはずの物の外の auto memory と、作業の途中で読み込んだ入れ子の CLAUDE.md（作業の repo の決まり）も並べる。初めの行の数は「全部読んだ読むはずの物 / 読むはずの物」。
+- path は家の folder を `~` に縮めて出し、JSON に読んだ中身は入れない。会話の記録の `session_context` の行（HUMAN の email が入る）は読まない。Codex CLI の会話は記録の形が違うので照らさない。
+
 ## image の digest を registry で読む（roster image digest）
 
 公開の image の digest・tag の在る無し・大きさを、registry（ghcr.io・ECR Public・Docker Hub）から読む。バージョンを上げる PR とそのレビューで、release の本文の digest が registry の今の値と同じかを照らす時に使う。読むだけの命令で、どのメンバーも打てる（監査 4 の R27 (b)）。
