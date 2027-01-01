@@ -126,7 +126,7 @@ const SHARED_DECLS: Record<string, unknown> = (() => {
 
 /** bare は、基盤の守りの宣言を設定に足さない（setup が書く道の試験）。 */
 function setupWorld(m: Machine, options: { worktree?: boolean, config?: Record<string, unknown>, env?: NodeJS.ProcessEnv, bare?: boolean } = {}): { w: World, ctx: Context } {
-  // roster setup は CEO の terminal で打つ（roster が起こした TPM 側の居場所でない: Key も役も無い）。
+  // roster setup は HUMAN の terminal で打つ（roster が起こした TPM 側の居場所でない: Key も役も無い）。
   const given = options.config ?? { castlist: CASTLIST };
   const config = options.bare === true ? given : { ...given, infra: { ...SHARED_DECLS, ...(given.infra as Record<string, unknown> | undefined) } };
   const w = world(config, { ROSTER_KEY: '', ROSTER_ROLE: '', ...options.env });
@@ -266,7 +266,7 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
-    expect(text).toContain('    注: いつか に CEO か TPM メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）');
+    expect(text).toContain('    注: いつか に HUMAN か TPM メンバーが止めた（手入れかもしれない。TPM メンバーに聞いてから起こすのがよい）');
     expect(text).toMatch(/ {4}注: \d\d-\d\d \d\d:\d\d に DevOps Engineer メンバーが止めた/);
   });
 
@@ -292,7 +292,7 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     expect(changes(w)).toEqual(['container start castlist']);
     const text = w.printed.join('\n');
     expect(text).toContain('前の名 castlist で動かしている');
-    // castlist は CEO の物なので、infra.jsonl には残さない。
+    // castlist は HUMAN の物なので、infra.jsonl には残さない。
     expect(infraLines(ctx)).toEqual([]);
   });
 });
@@ -337,7 +337,7 @@ describe('roster setup: 新しい環境', () => {
     expect(records.map(l => l.env)).toEqual(['nats', 'nats', 'artifact-shelf', 'artifact-shelf', 'pagetray', 'pagetray', 'lightboard', 'local-issues', 'local-issues']);
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
     expect(r.lines.at(-2)).toBe('準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）');
-    // 作った時は、一覧が空である事と、CEO の roster task allow-owners を言う。
+    // 作った時は、一覧が空である事と、HUMAN の roster task allow-owners を言う。
     expect(r.lines.at(-1)).toMatch(/^local-issues を作りました。出してよい owner の一覧は空です.*roster task allow-owners <owner>/);
   });
 
@@ -763,7 +763,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     return made;
   }
 
-  /** CEO の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で、前に渡していた four-keys の -e が在る。写さない。AI-114）。 */
+  /** HUMAN の画面の 2 件（castlist は digest だけの 2.3.1・lightboard は v0.9.0 で、前に渡していた four-keys の -e が在る。写さない。AI-114）。 */
   function screenWorld(): { w: World, ctx: Context } {
     const made = pinnedWorld();
     made.w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, ['CASTLIST_DB=/data/castlist.db', PATH, 'CASTLIST_LISTEN=0.0.0.0:8080']));
@@ -869,14 +869,14 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     ['止まっている', { state: 'stopped' }, '止まっている'],
     ['image の既定でない -e がある', { env: ['CASTLIST_LOG=debug'] }, 'image の既定でない環境変数（CASTLIST_LOG）がある'],
     ['image の既定の環境変数が読めない', { imageUnread: true }, 'image の既定の環境変数が読めない'],
-  ] as const)('命令が断る castlist（%s）は、命令の 1 行でなく CEO の手の手順を出す（review-5 の指摘 2）', async (_, scene, why) => {
+  ] as const)('命令が断る castlist（%s）は、命令の 1 行でなく HUMAN の手の手順を出す（review-5 の指摘 2）', async (_, scene, why) => {
     const { w, ctx } = pinnedWorld();
     const env: string[] = 'env' in scene ? [...scene.env] : [];
     w.answers.set('container inspect castlist.box', 'state' in scene ? box('castlist.box', 'stopped', CASTLIST_REF) : running('castlist.box', CASTLIST_REF, env));
     w.answers.set(`container image inspect ${CASTLIST_REF}`, 'imageUnread' in scene ? { status: 1, stdout: '', stderr: 'Error: image not found' } : image('4.1.0', []));
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
-    expect(out).toContain(`     打つ人: CEO（自分の端末で打つ。メンバーは打てない）。${why}ので、roster castlist upgrade は断る`);
+    expect(out).toContain(`     打つ人: HUMAN（自分の端末で打つ。メンバーは打てない）。${why}ので、roster castlist upgrade は断る`);
     expect(out).not.toContain('       roster castlist upgrade');
     expect(out.some(l => l.startsWith('     作り直す'))).toBe(true);
   });
@@ -912,7 +912,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       '     前の名 pagetray.box（volume pagetray-data-v2）から、DB を新しい volume message-records-data-v1 に写して入れ替える（5.0.0 は前の名の環境変数があると起きず、DB の file の名も替わる）。作り直しの 1 行では上げない。前の container と volume は消さない（戻す道）',
     ]);
     expect(out.join('\n')).not.toMatch(/container (stop|rm) pagetray\.box|container run -d --name message-records\.box/);
-    // roster が起きている（setup が止まらない）時は、CEO の短い行を出さない（local-27）。前の名でも、越える戻せない移行は言う。
+    // roster が起きている（setup が止まらない）時は、HUMAN の短い行を出さない（local-27）。前の名でも、越える戻せない移行は言う。
     expect(out.join('\n')).not.toContain('IMG=');
     expect(out).toContain('     ↑ 戻せない: 5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）');
     expect(out).toContain('  image に latest の tag は無い（版の tag だけ）。下の版と digest で取る');
@@ -937,14 +937,14 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     /** 打つ行（7 字下げ）の字。 */
     const commands = (lines: string[]): string[] => lines.filter(l => l.startsWith('       ')).map(l => l.slice(7));
 
-    test('打つ人は CEO の素の手で、行の頭に roster infra run を付けない。止まりの字も CEO を指す', async () => {
+    test('打つ人は HUMAN の素の手で、行の頭に roster infra run を付けない。止まりの字も HUMAN を指す', async () => {
       const { w, ctx } = beforeRosterWorld();
       const r = await setup(ctx, { check: true }, fakes());
       expect(r.status).toBe(1);
       const out = block(w.printed);
-      expect(out[0]).toBe('     打つ人: CEO（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）');
+      expect(out[0]).toBe('     打つ人: HUMAN（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）');
       expect(commands(out).join('\n')).not.toContain('roster infra run');
-      expect(w.printed.join('\n')).toContain('先に下の「版を上げる手順」で pagetray.box を message-records.box の名で起こし直してから（roster がまだ起きないので、打つのは CEO。Claude Code の外の terminal で）');
+      expect(w.printed.join('\n')).toContain('先に下の「版を上げる手順」で pagetray.box を message-records.box の名で起こし直してから（roster がまだ起きないので、打つのは HUMAN。Claude Code の外の terminal で）');
       expect(out).toContain('     ↑ 戻せない: 5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）');
       // 止める前と起こした後に時刻を控える（confirm-1 の項目 3）。
       expect(commands(out).filter(l => l === 'date -u +%Y-%m-%dT%H:%M:%SZ')).toHaveLength(2);
@@ -984,7 +984,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       const from = out.findIndex(l => /^ {2}\d+\. nats /.test(l));
       expect(from).toBeGreaterThan(-1);
       expect(out[from + 1]).toBe('     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run nats -- を付けて打つ。TPM メンバーに頼む）。roster がまだ起きないので、roster が起きた後に頼む');
-      expect(block(out)[0]).toMatch(/^ {5}打つ人: CEO/);
+      expect(block(out)[0]).toMatch(/^ {5}打つ人: HUMAN/);
     });
 
     test('ほかの止まり（lightboard が読めない）では、打つ人を替えず、短い行も出さない', async () => {
@@ -1063,7 +1063,7 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
       w.answers.set('container inspect castlist.box', running('castlist.box', CASTLIST_REF, ['CASTLIST_DB=/data/castlist.db', PATH, 'CASTLIST_LISTEN=0.0.0.0:8080'], [extra]));
       await setup(ctx, { check: true }, fakes());
       const out = masked(ctx, w.printed);
-      expect(out).toContain('     打つ人: CEO（自分の端末で打つ。メンバーは打てない）。作る 1 行に無い mount（/etc/castlist-extra）があるので、roster castlist upgrade は断る');
+      expect(out).toContain('     打つ人: HUMAN（自分の端末で打つ。メンバーは打てない）。作る 1 行に無い mount（/etc/castlist-extra）があるので、roster castlist upgrade は断る');
       expect(out.find(l => l.startsWith('       container run -d --name castlist.box '))).toContain(' -v /Users/me/extra:/etc/castlist-extra:ro ');
     });
 
@@ -1229,13 +1229,13 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     expect(w.printed).toContain('  1. castlist  v2.5.0 → v7.4.0');
   });
 
-  test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る（命令は前の名を断るので、CEO の手の手順）', async () => {
+  test('前の名で動かしている castlist は、前の名を止めて消し、新しい名で作る（命令は前の名を断るので、HUMAN の手の手順）', async () => {
     const { w, ctx } = pinnedWorld();
     w.answers.set('container inspect castlist.box', noContainer('castlist.box'));
     w.answers.set('container inspect castlist', running('castlist', 'ghcr.io/uraitakahito/castlist:v2.5.0', []));
     await setup(ctx, { check: true }, fakes());
     const out = masked(ctx, w.printed);
-    expect(out).toContain('     打つ人: CEO（自分の端末で打つ。メンバーは打てない）。前の名 castlist で動いているので、roster castlist upgrade は断る');
+    expect(out).toContain('     打つ人: HUMAN（自分の端末で打つ。メンバーは打てない）。前の名 castlist で動いているので、roster castlist upgrade は断る');
     expect(out).not.toContain('       roster castlist upgrade');
     expect(out).toContain('       container stop castlist');
     expect(out).toContain('       container rm castlist');
@@ -1247,7 +1247,7 @@ describe('roster setup: 断る（何も作らない）', () => {
   test('Claude Code の中・Codex CLI の中・メンバー・端末でない時は断る（--check は通す）', async () => {
     for (const env of [{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 't-1' }, { ROSTER_KEY: 't-x' }, { ROSTER_ROLE: 'software-engineer' }]) {
       const { w, ctx } = setupWorld({ system: 'running', domains: [] }, { env });
-      await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/CEO が自分の terminal で打ちます/);
+      await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/HUMAN が自分の terminal で打ちます/);
       expect(w.calls).toEqual([]);
       expect((await setup(ctx, { check: true }, fakes())).status).toBe(10);
     }
@@ -2154,7 +2154,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     expect(w.printed).toContain(`    書く: 組織の設定に ${SETUP_INFRA.join('・')} の守りの宣言`);
     const written = readRolesConfig(file(ctx)).infra;
     expect(Object.keys(written).sort()).toEqual([...SETUP_INFRA].sort());
-    expect(written.castlist?.guard).toBe('ceo-only');
+    expect(written.castlist?.guard).toBe('human-only');
     expect(readRolesConfig(file(ctx)).castlist).toBe(CASTLIST);
     const [row] = adopted(ctx);
     expect(row?.from).toContain('roster の同梱の宣言');
@@ -2190,7 +2190,7 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
   });
 
   test('在る名は書き替えない（無い名だけを書く）', async () => {
-    const own = { guard: 'ceo-only', match: ['container stop castlist.box', 'この班で足した項'] };
+    const own = { guard: 'human-only', match: ['container stop castlist.box', 'この班で足した項'] };
     const { ctx } = bareWorld(PRESENT, { castlist: CASTLIST, infra: { castlist: own } });
     await setup(ctx, { check: false }, fakes());
     const written = readRolesConfig(file(ctx)).infra;
@@ -2208,8 +2208,8 @@ describe('roster setup: 基盤の container の守りの宣言を、組織の設
     expect(reread.config.infra.nats?.match).toContain('container stop roster-nats');
   });
 
-  test('組織の形でも書く（roster infra adopt は組織の形の CEO の terminal を断るが、setup の基盤の名だけは例外。review-11 の提案 1）', async () => {
-    // 班の folder で打つ CEO の terminal: 組織の守りの層は隣の組織の folder（状態の folder も組織の物）。
+  test('組織の形でも書く（roster infra adopt は組織の形の HUMAN の terminal を断るが、setup の基盤の名だけは例外。review-11 の提案 1）', async () => {
+    // 班の folder で打つ HUMAN の terminal: 組織の守りの層は隣の組織の folder（状態の folder も組織の物）。
     const { ctx: team } = bareWorld();
     const org = join(team.project, '..', 'engineering');
     mkdirSync(join(org, '.claude', 'roles'), { recursive: true });
@@ -2300,9 +2300,9 @@ describe('roster setup: clone の宣言の、組織の守りに足りない守�
 
   test('組織に在る環境は、match を足し手続きを厳しい方に寄せ、運びの欄は組織の物のまま', async () => {
     const own = { app: { guard: 'tpm', match: ['--name app.box'], start: ['app-old.box'], healthz: 'http://127.0.0.1:8898/healthz' } };
-    const { ctx } = cloneWorld({ own, app: { ...APP, guard: 'ceo-only' } });
+    const { ctx } = cloneWorld({ own, app: { ...APP, guard: 'human-only' } });
     await setup(ctx, { check: false }, fakes());
-    expect(readRolesConfig(file(ctx)).infra.app).toEqual({ guard: 'ceo-only', match: [...APP.match], start: ['app-old.box'], healthz: 'http://127.0.0.1:8898/healthz' });
+    expect(readRolesConfig(file(ctx)).infra.app).toEqual({ guard: 'human-only', match: [...APP.match], start: ['app-old.box'], healthz: 'http://127.0.0.1:8898/healthz' });
   });
 
   test('N なら書かず、終わりの文に ⚠ を出す', async () => {
@@ -2339,7 +2339,7 @@ describe('roster setup: clone の宣言の、組織の守りに足りない守�
   test('組織の形: 班の設定の宣言は数えず、clone の守りの欄は組織の設定に書き、班の設定は替えない（review-7 の指摘 2）', async () => {
     const own = { team: { guard: 'tpm', match: ['container stop team.box'] } };
     const { w, ctx: made, dir } = cloneWorld({ own });
-    // 班の folder で打つ CEO の terminal: 組織の守りの層は隣の組織の folder（基盤の宣言は在る。班の宣言 team は組織に無い）。
+    // 班の folder で打つ HUMAN の terminal: 組織の守りの層は隣の組織の folder（基盤の宣言は在る。班の宣言 team は組織に無い）。
     const org = join(made.project, '..', 'engineering');
     mkdirSync(join(org, '.claude', 'roles'), { recursive: true });
     const infra = { ...(rawConfig(file(made)).infra ?? {}) } as Record<string, unknown>;

@@ -48,18 +48,18 @@ function requireOrgFiles(ctx: Pick<Context, 'config' | 'project' | 'state' | 'en
   return files;
 }
 
-/** CEO の terminal か（roster が起こしていない session: 名簿の Key も役も無い）。 */
+/** HUMAN の terminal か（roster が起こしていない session: 名簿の Key も役も無い）。 */
 const ceoTerminal = (env: NodeJS.ProcessEnv): boolean => selfOf(env).key === undefined && selfOf(env).roleText === undefined;
 
 /** 組織の守りの持ち主の DevOps Engineer メンバーか（打った project の folder が、組織の folder そのもの。名だけで比べない。review-9 の提案 9）。 */
 export const isOrgOwnerDevops = (env: NodeJS.ProcessEnv, project: string, org: string): boolean =>
   roleOf(env) === 'devops-engineer' && realOf(project) === realOf(org);
 
-/** adopt を打てるか: 持ち主の DevOps Engineer メンバー。組織の無い 1 班の形（組織 = project）では、CEO の terminal も。打てなければ訳。 */
+/** adopt を打てるか: 持ち主の DevOps Engineer メンバー。組織の無い 1 班の形（組織 = project）では、HUMAN の terminal も。打てなければ訳。 */
 function refuseAdopt(ctx: Pick<Context, 'env' | 'project'>, files: OrgFiles): string | undefined {
   if (isOrgOwnerDevops(ctx.env, ctx.project, files.org)) return undefined;
   if (files.org === ctx.project && ceoTerminal(ctx.env)) return undefined;
-  return `roster infra adopt を打てるのは、組織の守りの持ち主（${basename(files.org)}）の DevOps Engineer メンバーだけです${files.org === ctx.project ? '（組織の無い 1 班の形では、CEO の terminal も）' : ''}。守りを足したい時は、roster infra diff の出力を添えて roster ask tpm で頼んでください（TPM メンバーが roster ask director で持ち主の DevOps に回します）`;
+  return `roster infra adopt を打てるのは、組織の守りの持ち主（${basename(files.org)}）の DevOps Engineer メンバーだけです${files.org === ctx.project ? '（組織の無い 1 班の形では、HUMAN の terminal も）' : ''}。守りを足したい時は、roster infra diff の出力を添えて roster ask tpm で頼んでください（TPM メンバーが roster ask director で持ち主の DevOps に回します）`;
 }
 
 /** 守りの宣言の 1 つの元（取り込む repo の設定）。 */
@@ -186,7 +186,7 @@ export function infraAdopt(ctx: Context, names: string[], options: AdoptOptions)
   const files = requireOrgFiles(ctx);
   const refused = refuseAdopt(ctx, files);
   if (refused !== undefined) throw new TpmError(refused);
-  if (options.note.trim() === '') throw new TpmError('--note に取り込む訳を書いてください（--remove なら、減らすと決めた Director の言葉。組織の無い 1 班の形では CEO の言葉）');
+  if (options.note.trim() === '') throw new TpmError('--note に取り込む訳を書いてください（--remove なら、減らすと決めた Director の言葉。組織の無い 1 班の形では HUMAN の言葉）');
   if (!options.all && names.length === 0 && (options.mcp ?? []).length === 0) throw new TpmError('取り込む環境の名か --mcp <名>、または --all を書いてください');
   return adoptFrom(ctx, files, readDeclSource(ctx, options.from), names, options);
 }
@@ -284,7 +284,7 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
     rmSync(tmp, { force: true });
     throw e;
   }
-  // 書く前の控え: 組織の設定の字と控えを、そのまま写す（戻す時は CEO の terminal で 2 つとも戻す）。
+  // 書く前の控え: 組織の設定の字と控えを、そのまま写す（戻す時は HUMAN の terminal で 2 つとも戻す）。
   // 同じ ms に続けて書いても（roster setup は clone ごとに書く）前の控えを上書きしないよう、在れば連番を足す（local-27 の review-7 の提案 1）。
   mkdirSync(files.history, { recursive: true });
   let history = stamp(now);
@@ -312,7 +312,7 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
     `  元: ${source.label}${source.commit === undefined ? '' : `（${source.commit.slice(0, 12)}）`}`,
     ...detail.map(d => `  ${d}`),
     `  書く前の控え: ${historyDir}`,
-    `  戻す: CEO が Claude Code の外の terminal で、${join(historyDir, 'config.jsonc')} を ${files.config} へ、${join(historyDir, ORG_GOOD)} を ${files.good} へ写す（2 つとも）`,
+    `  戻す: HUMAN が Claude Code の外の terminal で、${join(historyDir, 'config.jsonc')} を ${files.config} へ、${join(historyDir, ORG_GOOD)} を ${files.good} へ写す（2 つとも）`,
   ];
 }
 
@@ -343,7 +343,7 @@ export function missingSharedInfra(ctx: Pick<Context, 'config' | 'project' | 'st
 }
 
 /**
- * roster setup（CEO の terminal。打てる者は setup が確かめる）が、組織の設定に無い基盤の container の守りの宣言を、adopt と同じ道で書く
+ * roster setup（HUMAN の terminal。打てる者は setup が確かめる）が、組織の設定に無い基盤の container の守りの宣言を、adopt と同じ道で書く
  * （足すだけ。記録の行と書く前の控えが残る。local-13 の段 4）。
  */
 export function writeSharedInfra(ctx: Context, names: string[]): string[] {
@@ -545,7 +545,7 @@ export function runGaps(ctx: Pick<Context, 'config'>, skip: readonly string[] = 
 }
 
 /**
- * roster setup（CEO の terminal。打てる者は setup が確かめる）が、clean な clone の宣言の、組織の守りに足りない守りの欄だけを、adopt と同じ道で書く
+ * roster setup（HUMAN の terminal。打てる者は setup が確かめる）が、clean な clone の宣言の、組織の守りに足りない守りの欄だけを、adopt と同じ道で書く
  * （足すだけ。運びの欄は書かない。clone ごとに記録の行と書く前の控えが残る。local-27）。
  */
 export function writeCloneGuards(ctx: Context, gaps: CloneGap[]): string[] {
@@ -832,4 +832,4 @@ export function writesOrgFiles(paths: string[], cwd: string, files: OrgFiles): s
 
 /** 組織の守りの file を書く手を止める時の訳。 */
 export const orgWriteReason = (hit: string, files: OrgFiles): string =>
-  `組織の守りの file（${hit}）は、roster infra adopt だけで書きます（書く前の控えと記録を残すため。local-13）。守りを足したい時は、roster infra diff の出力を添えて roster ask tpm で頼んでください。直すのは持ち主（${basename(files.org)}）の DevOps Engineer メンバーか、CEO が Claude Code の外の terminal で。`;
+  `組織の守りの file（${hit}）は、roster infra adopt だけで書きます（書く前の控えと記録を残すため。local-13）。守りを足したい時は、roster infra diff の出力を添えて roster ask tpm で頼んでください。直すのは持ち主（${basename(files.org)}）の DevOps Engineer メンバーか、HUMAN が Claude Code の外の terminal で。`;

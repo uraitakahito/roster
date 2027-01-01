@@ -1,6 +1,6 @@
 // 組織の通しの流れ（t-wr54 の PR 3）: 上の folder に engineering（org）・ai・web-capture（director: engineering）を置き、
 // ai で打った roster start が組織で Director を起こす形 → Director が部下の TPM メンバーを起こす → 部下がメンバーを振る →
-// メンバーの報告は部下へ・【ask-ceo】は Director へ・部下の ask director は Director へ → Auditor の決定の宛先は Director →
+// メンバーの報告は部下へ・【ask-human】は Director へ・部下の ask director は Director へ → Auditor の決定の宛先は Director →
 // ほかの班の TPM メンバーは、ai の行を閉じられない。roster の process は起こさない（試験の口で流す）。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest';
 import { buildCommand, startRole } from '../src/command.ts';
 import { claudeArgs } from '../src/run-role.ts';
 import { askDirector } from '../src/commands/director-route.ts';
-import { answer, askCeo, reportDone, type Sent } from '../src/commands/messages.ts';
+import { answer, askHuman, reportDone, type Sent } from '../src/commands/messages.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
@@ -48,7 +48,7 @@ describe('組織の通しの流れ', () => {
     expect(line.endsWith(' -- /director')).toBe(true);
   });
 
-  test('Director → 部下の TPM メンバー → メンバー。送りは班の TPM へ、【ask-ceo】と ask director は Director へ', async () => {
+  test('Director → 部下の TPM メンバー → メンバー。送りは班の TPM へ、【ask-human】と ask director は Director へ', async () => {
     const { w, ai, web } = org();
     await hello(w.tpm, TPM);
     // 部下の TPM メンバーは Director だけが、tpm/<班> の Key と --cwd の班で起こす。
@@ -71,18 +71,18 @@ describe('組織の通しの流れ', () => {
     expect(se.project).toBe(ai);
     await reportDone(se, { kind: 'result', summary: '済んだ', remaining: 'なし', decisions: 'なし', points: [] });
     expect(headingsTo(w, 'tpm/ai')).toContain('done');
-    // 【ask-ceo】は、CEO と話す組織の上の TPM 側の行（Director）へ。
+    // 【ask-human】は、HUMAN と話す組織の上の TPM 側の行（Director）へ。
     const html = join(w.project, 'c.html');
     writeFileSync(html, '<title>確認</title>');
     const url = (await pagePut(se, html, { kind: 'confirm' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
     w.pass(31_000);
-    await askCeo(se, { url, items: ['案'], waitingFor: '案' });
-    expect(sent(w).filter(l => l.heading === 'ask-ceo').at(-1)).toMatchObject({ recipient: { key: 'director' } });
+    await askHuman(se, { url, items: ['案'], waitingFor: '案' });
+    expect(sent(w).filter(l => l.heading === 'ask-human').at(-1)).toMatchObject({ recipient: { key: 'director' } });
     // 部下の ask director は Director へ。
     w.pass(31_000);
     await askDirector(sub, { text: '共有の環境の順を', waitingFor: '順' }).catch(async () => askDirector(sub, { text: '共有の環境の順を', waitingFor: '順' }));
     expect(sent(w).at(-1)).toMatchObject({ heading: 'ask-director', recipient: { key: 'director' } });
-    // Auditor（CEO の直下の行）の写しと決定は、組織の上の TPM 側の行（Director）へ。
+    // Auditor（HUMAN の直下の行）の写しと決定は、組織の上の TPM 側の行（Director）へ。
     writeRole(w.tpm, { key: 'audit', role: 'auditor', title: 'Audit', cwd: w.project, team: w.project, boss: 'ceo', addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' });
     expect(teamTpmOf(w.tpm, readRole(w.tpm, 'audit'))?.key).toBe('director');
     // ほかの班の TPM メンバーは、ai の行を閉じられない。Director は閉じられる。
@@ -100,16 +100,16 @@ describe('組織の通しの流れ', () => {
     await assign(sub, 't-ab12', { role: 'software-engineer', brief: BRIEF, wait: 0 });
     const se = w.role('t-ab12', 'file:2', { ROSTER_ROLE: 'software-engineer' });
     await hello(se);
-    // 【ask-ceo】は Director へ届き、班の TPM メンバーへ【copy】の写しが行く（指摘 6）。
+    // 【ask-human】は Director へ届き、班の TPM メンバーへ【copy】の写しが行く（指摘 6）。
     const html = join(w.project, 'c.html');
     writeFileSync(html, '<title>確認</title>');
     const url = (await pagePut(se, html, { kind: 'confirm' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
     w.pass(31_000);
-    const asked = await askCeo(se, { url, items: ['案'], waitingFor: '案' });
+    const asked = await askHuman(se, { url, items: ['案'], waitingFor: '案' });
     expect(asked.join('\n')).toContain('写し: 【copy】→ tpm/ai');
     expect(sent(w).filter(l => l.heading === 'copy').at(-1)).toMatchObject({ recipient: { key: 'tpm/ai' }, sender: { key: 't-ab12' } });
-    // 部下の TPM メンバーは roster answer を打てない（CEO と話すのは Director。指摘 1）。
-    await expect(answer(sub, 't-ab12', { text: '「案 A」', urls: [url] })).rejects.toThrow(/CEO と話す組織の上の TPM 側の行/);
+    // 部下の TPM メンバーは roster answer を打てない（HUMAN と話すのは Director。指摘 1）。
+    await expect(answer(sub, 't-ab12', { text: '「案 A」', urls: [url] })).rejects.toThrow(/HUMAN と話す組織の上の TPM 側の行/);
     // Director の答えは、班の TPM メンバーへ【director-notify】で写る（指摘 6）。
     w.pass(31_000);
     const out = await answer(w.tpm, 't-ab12', { text: '「案 A」', urls: [url] });
@@ -120,13 +120,13 @@ describe('組織の通しの流れ', () => {
     // 部下の TPM メンバーが落ちても、Director は同じ assign で起こし直せる（指摘 3）。動いている間は断る。
     await expect(assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 })).rejects.toThrow(/もう動いています/);
     w.tpm.ports.of('file:1').runtime.stop('file:1');
-    // 落ちた部下の行は、起こし直すのは Director（同じ assign）と出す。CEO の roster start と言わない（local-6）。
+    // 落ちた部下の行は、起こし直すのは Director（同じ assign）と出す。HUMAN の roster start と言わない（local-6）。
     const listed = (await roles(w.tpm)).join('\n');
     expect(listed).toContain(`消えた（居場所が無い。起こし直すのは Director: roster assign tpm/ai --role tpm --cwd ${ai}）`);
-    expect(listed).not.toMatch(/tpm\/ai.*起こし直すのは CEO: roster start/);
-    // 宛先の無い時の案内も、班の TPM メンバーは Director、上の行は CEO、行が無ければ両方（local-6）。
+    expect(listed).not.toMatch(/tpm\/ai.*起こし直すのは HUMAN: roster start/);
+    // 宛先の無い時の案内も、班の TPM メンバーは Director、上の行は HUMAN、行が無ければ両方（local-6）。
     expect(relaunchHint(readRole(w.tpm, 'tpm/ai'))).toBe(`Director が roster assign tpm/ai --role tpm --cwd ${ai} で起こし直し`);
-    expect(relaunchHint(readRole(w.tpm, 'director'))).toBe('CEO が roster start で起こし直し');
+    expect(relaunchHint(readRole(w.tpm, 'director'))).toBe('HUMAN が roster start で起こし直し');
     expect(relaunchHint(undefined)).toContain('班の TPM メンバーなら Director が roster assign tpm/<班> --role tpm --cwd <班の folder>');
     await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
     expect(readRole(w.tpm, 'tpm/ai')).toMatchObject({ role: 'tpm', team: ai, boss: 'director' });

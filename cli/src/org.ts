@@ -43,7 +43,7 @@ function orgAt(dir: string): string | undefined {
 
 /**
  * 起こした folder から組織の project を探す: 自分 → 設定の director の欄が名指す兄弟 → 直下にちょうど 1 つ → 上の folder で同じを見る（home とその上は見ない）。
- * 設定が在り、欄 org も director も無い folder（repo の push の設定だけを持つ folder など）でも上へたどる（CEO の言葉「どこで打っても Director」。review-7 の指摘 8 は採らない）。
+ * 設定が在り、欄 org も director も無い folder（repo の push の設定だけを持つ folder など）でも上へたどる（HUMAN の言葉「どこで打っても Director」。review-7 の指摘 8 は採らない）。
  * 見つからなければ、起こした folder が組織（Director の無い設定。TPM メンバー 1 人の組織）。
  */
 export function findOrg(dir: string, home: string = homedir()): string {

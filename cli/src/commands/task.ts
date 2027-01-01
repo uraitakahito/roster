@@ -1,11 +1,11 @@
-// roster task: ローカルの課題（local-issues。CEO と AI だけが使う手元の課題の置き場。AI-119 段 6）を足す・読む・結ぶ・上げる。
+// roster task: ローカルの課題（local-issues。HUMAN と AI だけが使う手元の課題の置き場。AI-119 段 6）を足す・読む・結ぶ・上げる。
 // 中身は local-issues の server が持ち、roster は生成した client で呼ぶだけ（課題の字を roster の状態の folder に置かない）。
-// - 上げる・下げる（raise・lower）は CEO の手。session（Claude Code・Codex CLI の中）からは、CEO の言葉を --ceo で写した時だけ打てる（guard も止める）。
+// - 上げる・下げる（raise・lower）は HUMAN の手。session（Claude Code・Codex CLI の中）からは、HUMAN の言葉を --human で写した時だけ打てる（guard も止める）。
 // - refresh は、結んだ外の課題（Jira の ABC-12・GitHub の owner/repo#12）の Key・URL・題・状態だけを読んで写す。外へは書かない。
 //   Codex CLI の囲いの中では Jira の道具を呼べないので、refresh を断る。
 // - 対の課題（t-ga44 の plan-7 の案 2。Jira・GitHub の共有の課題 1 つに 1 つの local-N）: 作る（makePair。roster key --pair・task pair --roster）・
 //   在る課題を対にする（task pair --to）・外の今を写す（syncPair。refresh・report end・roster close）。正本は Jira・GitHub で、対の状態は手で替えない（task status が断る）。
-// - どの命令も、出してよい owner の一覧が空の時・CEO でない道で変わった時の 1 行（outbound.ts の ownersNotice）を頭に出す。
+// - どの命令も、出してよい owner の一覧が空の時・HUMAN でない道で変わった時の 1 行（outbound.ts の ownersNotice）を頭に出す。
 import type * as LocalIssues from '../../gen/local-issues-client/dist-types/index.js';
 import type { Context } from '../context.ts';
 import { actorOf, allowedOwners, callLocalIssues as call, isLocalKey, LOCAL_KEY, STATUS_LABEL as STATUS } from '../local-issues.ts';
@@ -33,7 +33,7 @@ const STATUS_IN: Record<string, string> = {
   done: 'done',
   済み: 'done',
 };
-/** 下げた時の CEO の言葉の記録（状態の folder の file）。 */
+/** 下げた時の HUMAN の言葉の記録（状態の folder の file）。 */
 export const LOWERED_LOG = 'local-issues-lowered.jsonl';
 /** 結びの種類。 */
 const KINDS: Record<string, string> = { related: '関わる', part_of: '分けた一部', blocked_by: '待たされる' };
@@ -143,7 +143,7 @@ export async function taskList(ctx: Ctx, options: ListOptions): Promise<string[]
     lines.push(...(out.issues ?? []).map(summaryLine));
     nextToken = out.nextToken;
   } while (nextToken !== undefined);
-  // 順は local-issues の物（CEO が上げた課題が上げた新しい順に頭、その後は作った順）。roster は並べ替えない。
+  // 順は local-issues の物（HUMAN が上げた課題が上げた新しい順に頭、その後は作った順）。roster は並べ替えない。
   return [...head, ...(lines.length === 0 ? ['課題は無い'] : lines)];
 }
 
@@ -240,34 +240,34 @@ export async function doneParts(ctx: Ctx, target: string): Promise<string[]> {
   return lines;
 }
 
-/** 上げる・下げるの、CEO の手かの確かめ。session からは --ceo（CEO の言葉）が要る。 */
-function ceoWords(ctx: Pick<Context, 'env'>, ceo: string | undefined, what: string): string | undefined {
-  if (inSession(ctx.env) && (ceo === undefined || ceo.trim() === '')) {
-    throw new TpmError(`${what}は CEO の手です。session からは、CEO の言葉をそのまま --ceo "<言葉>" で写して打ちます（CEO の terminal では要らない）`);
+/** 上げる・下げるの、HUMAN の手かの確かめ。session からは --human（HUMAN の言葉）が要る。 */
+function humanWords(ctx: Pick<Context, 'env'>, human: string | undefined, what: string): string | undefined {
+  if (inSession(ctx.env) && (human === undefined || human.trim() === '')) {
+    throw new TpmError(`${what}は HUMAN の手です。session からは、HUMAN の言葉をそのまま --human "<言葉>" で写して打ちます（HUMAN の terminal では要らない）`);
   }
-  return ceo?.trim() === '' ? undefined : ceo;
+  return human?.trim() === '' ? undefined : human;
 }
 
-/** 上げる（CEO の手）。 */
-export async function taskRaise(ctx: Ctx, key: string, options: { ceo?: string, reason?: string }): Promise<string[]> {
-  const words = ceoWords(ctx, options.ceo, '上げる（raise）');
+/** 上げる（HUMAN の手）。 */
+export async function taskRaise(ctx: Ctx, key: string, options: { human?: string, reason?: string }): Promise<string[]> {
+  const words = humanWords(ctx, options.human, '上げる（raise）');
   const head = await notice(ctx);
   const out = await call(ctx, 'RaiseIssue', (c, api, o) => c.send(new api.RaiseIssueCommand({
     key,
-    words: words ?? '（CEO が terminal で上げた）',
+    words: words ?? '（HUMAN が terminal で上げた）',
     actor: actorOf(ctx.env),
     ...(options.reason === undefined ? {} : { reason: options.reason }),
   }), o));
   return [...head, `上げた: ${out.issue?.key ?? key}  ${out.issue?.title ?? ''}`];
 }
 
-/** 上げた印を外す（CEO の手）。 */
-export async function taskLower(ctx: Ctx, key: string, options: { ceo?: string }): Promise<string[]> {
-  const words = ceoWords(ctx, options.ceo, '下げる（lower）');
+/** 上げた印を外す（HUMAN の手）。 */
+export async function taskLower(ctx: Ctx, key: string, options: { human?: string }): Promise<string[]> {
+  const words = humanWords(ctx, options.human, '下げる（lower）');
   const head = await notice(ctx);
   const out = await call(ctx, 'LowerIssue', (c, api, o) => c.send(new api.LowerIssueCommand({ key, actor: actorOf(ctx.env) }), o));
-  // LowerIssue は言葉の欄を持たず、上げた印（上げた時の言葉）も消えるので、下げた時の CEO の言葉を状態の folder に残す（review-23 の指摘 3。番号と言葉だけ）。
-  ctx.state.append(LOWERED_LOG, { at: ctx.now().toISOString(), key: out.issue?.key ?? key, by: actorOf(ctx.env), words: words ?? '（CEO が terminal で下げた）' });
+  // LowerIssue は言葉の欄を持たず、上げた印（上げた時の言葉）も消えるので、下げた時の HUMAN の言葉を状態の folder に残す（review-23 の指摘 3。番号と言葉だけ）。
+  ctx.state.append(LOWERED_LOG, { at: ctx.now().toISOString(), key: out.issue?.key ?? key, by: actorOf(ctx.env), words: words ?? '（HUMAN が terminal で下げた）' });
   return [...head, `下げた: ${out.issue?.key ?? key}  ${out.issue?.title ?? ''}`];
 }
 
@@ -618,7 +618,7 @@ export interface PairOptions {
  * 対にする（TPM 側だけ。外を読むので Codex CLI の囲いの中では断る）。
  * - `roster task pair <Key> --to local-N`: 在る課題を対にする（PairIssue。個人の課題が先の時。題を外の題に替え、子はそのまま）。
  * - `roster task pair --roster`: 名簿の行の課題管理の課題（Jira・GitHub）に、全て対を作る（使い始めの 1 度。今動く共有の課題を画面に載せる）。
- *   部下の TPM メンバーは自分の班の行だけ（inOwnTeam。ほかの班の Key は 1 行で出す）。Director と CEO の terminal は、全ての行。
+ *   部下の TPM メンバーは自分の班の行だけ（inOwnTeam。ほかの班の Key は 1 行で出す）。Director と HUMAN の terminal は、全ての行。
  */
 export async function taskPair(ctx: Context, key: string | undefined, options: PairOptions): Promise<string[]> {
   requireTpmSide(ctx, 'roster task pair');

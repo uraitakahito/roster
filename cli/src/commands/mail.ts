@@ -561,7 +561,7 @@ export function mailHookError(ctx: Context, command: string, e: unknown): void {
 // Claude Code は、asyncRewake の hook にも timeout（guard.ts の 86400 秒）を効かせ、着いた hook を打ち切る（打ち切りではメンバーは起きない）。
 // 待つ者は、その前（REWAIT_SECONDS）に、何も来ていなければメンバーを 1 度起こし、決まった字を見せる。メンバーが 1 行返して手を止めると、Stop の hook が
 // 新しい待つ者を立てる（起こされた後と同じ道）。人の入力もメッセージも無いまま REWAIT_MAX 回続いたメンバーでは、待ち直しをやめる（閉じ忘れたメンバーが、
-// 1 日ごとに文脈をまるごと読み直し続けないように。CEO の決め、t-569v confirm-2）。
+// 1 日ごとに文脈をまるごと読み直し続けないように。HUMAN の決め、t-569v confirm-2）。
 
 /** 待ち直すまでの長さ（秒。23 時間）。hook の timeout（86400 秒）より短くする。$ROSTER_MAIL_REWAIT_SECONDS で替えられる。 */
 export const REWAIT_SECONDS = 82_800;
@@ -830,7 +830,7 @@ function progressOf(ctx: Context, id: string): MessageProgress | undefined {
   return end === undefined ? undefined : { state: ENDED[end.how].state, via: ENDED[end.how].via };
 }
 
-/** 打ち直す 1 通: 送った記録の行と、手元の記録から作った今の進みと、CEO に伝えた時刻（【ask-ceo】で、手元に在る時だけ）。 */
+/** 打ち直す 1 通: 送った記録の行と、手元の記録から作った今の進みと、HUMAN に伝えた時刻（【ask-human】で、手元に在る時だけ）。 */
 interface Recopy {
   sent: Sent
   progress?: MessageProgress
@@ -888,7 +888,7 @@ export async function mailRecopy(ctx: Context, options: { state: string, dryRun?
   if (missing.length > 0) throw new TpmError(`写しの記録に無いか、送った記録に無い id です（打っていません）: ${missing.join('・')}`);
   const listed = plan.map(({ sent, progress, relayed }) => {
     const state = progress === undefined ? `送った時の状態（${sent.carrier === 'nats' ? 'waiting' : 'carried'}）` : `${progress.state}（${[progress.via, progress.deliveredAt].filter(v => v !== undefined).join('・')}）`;
-    return `- ${sent.id} 【${sent.heading}】${sent.sender?.key ?? sent.from} → ${sent.recipient?.key ?? sent.to}（${sent.at} に送った）: ${state}${relayed === undefined ? '' : `・CEO に伝えた ${relayed}`}`;
+    return `- ${sent.id} 【${sent.heading}】${sent.sender?.key ?? sent.from} → ${sent.recipient?.key ?? sent.to}（${sent.at} に送った）: ${state}${relayed === undefined ? '' : `・HUMAN に伝えた ${relayed}`}`;
   });
   const where = `project ${basename(folder)}`;
   if (options.dryRun === true) return [`打ち直す物: ${plan.length} 通（${where}。--dry-run なので打っていない）`, ...listed];

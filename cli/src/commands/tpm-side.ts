@@ -18,7 +18,7 @@ import { resolveSettings } from '../settings.ts';
 import { removePlace } from '../review-place.ts';
 import { reviewStop } from '../review-run.ts';
 import { actorOf, callLocalIssues, isLocalKey, LOCAL_KEY } from '../local-issues.ts';
-import { allRoles, assertKey, assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, isStaffKey, MAX_REPO_MEMBERS, OLD_TASK_KEY, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, subordinateAssign, writeRole, CEO_BOSS, type RoleRecord } from '../roster.ts';
+import { allRoles, assertKey, assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, isStaffKey, MAX_REPO_MEMBERS, OLD_TASK_KEY, readRole, removeRole, repoMembers, requireTpmSide, staffKey, subjectOfStaffKey, subordinateAssign, writeRole, HUMAN_BOSS, type RoleRecord } from '../roster.ts';
 import { readSkillSets, skillSetDir, TpmError } from '../skill-sets.ts';
 import { tpmKey } from '../command.ts';
 import { rowKeyOf, tpmRoleOf } from '../self.ts';
@@ -66,7 +66,7 @@ export const recordedPaneTitle = (record: { project: string, title?: string }): 
 export async function tpmHello(ctx: Context, options: { model?: string, effort?: string } = {}): Promise<string[]> {
   const key = rowKeyOf(ctx.env);
   const role = tpmRoleOf(ctx.env);
-  if (key === undefined || role === undefined) throw new TpmError('Director と 1 班の TPM メンバーは CEO の roster start で、班の TPM メンバーは Director の roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします（$ROSTER_KEY と、役 tpm・director の $ROSTER_ROLE が無い session は、TPM メンバーとして名乗れません）');
+  if (key === undefined || role === undefined) throw new TpmError('Director と 1 班の TPM メンバーは HUMAN の roster start で、班の TPM メンバーは Director の roster assign tpm/<班> --role tpm --cwd <班の folder> で起こします（$ROSTER_KEY と、役 tpm・director の $ROSTER_ROLE が無い session は、TPM メンバーとして名乗れません）');
   const settings = resolveSettings('tpm', { flags: { model: options.model, effort: options.effort ?? ctx.env.CLAUDE_EFFORT }, env: ctx.env });
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), ...orgWarnings(ctx.config), ...skippedWarnings(ctx.config), ...trackerNote(ctx.config)];
   // TPM メンバーの居場所は利用者が作るので、宛先は名乗る時に、自分の居る道具（環境変数の印で選ぶ。設定の transport ではない）に聞き、居場所の印と一緒に覚える（後の命令は道具に聞かない）。
@@ -85,7 +85,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
     title,
     cwd: had?.cwd ?? ctx.project,
     team: had?.team ?? ctx.project,
-    boss: had?.boss ?? CEO_BOSS,
+    boss: had?.boss ?? HUMAN_BOSS,
     addDirs: had?.addDirs ?? [],
     model: settings.model,
     effort: settings.effort,
@@ -95,7 +95,7 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
     helloAt: ctx.now().toISOString(),
     ...(launch === undefined ? {} : { launch }),
   } satisfies RoleRecord);
-  const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（CEO に伝える）`);
+  const legacy = legacyEnvNotice(ctx.env).map(line => `${line}（HUMAN に伝える）`);
   // 渡せない物・期限切れを記録して出し、名簿に無い受け手の取り口を掃く。
   // 組織の片付けは、組織の上の TPM 側の行だけがする（部下の TPM メンバーと競らないように。t-wr54 の決め事 11）。
   const sweeps = sweepsOrg(ctx);
@@ -159,7 +159,7 @@ export function configLines(ctx: Context): string[] {
   }
   const declared = (found: ConfigSource[], tool: string): string => found.length === 0 ? '宣言した設定が無い（記録しない）' : `${tool}（${found.map(sourceLabel).join('・')}）`;
   const github = trackers.github.length > 1
-    ? `決まらない（github の設定が 2 つ以上: ${trackers.github.map(sourceLabel).join('・')}。この folder の設定の folders で 1 つに絞る。CEO に伝える）`
+    ? `決まらない（github の設定が 2 つ以上: ${trackers.github.map(sourceLabel).join('・')}。この folder の設定の folders で 1 つに絞る。HUMAN に伝える）`
     : declared(trackers.github, 'github');
   const envs = Object.entries(infra).map(([name, env]) => `${name}（${(env.from ?? []).join('・')}）`);
   return [
@@ -218,9 +218,9 @@ export async function roles(ctx: Context): Promise<string[]> {
     const unknown = alive ? undefined : down.get(tool);
     const wait = alive && r.address !== undefined ? shownWait(ctx, r.address) : undefined;
     const gone = r.role === 'auditor'
-      ? '消えた（居場所が無い。起こし直すのは CEO: roster audit start）'
+      ? '消えた（居場所が無い。起こし直すのは HUMAN: roster audit start）'
       : isTpmRole(r.role)
-        ? (r.boss === undefined || r.boss === CEO_BOSS ? '消えた（居場所が無い。起こし直すのは CEO: roster start）' : `消えた（居場所が無い。起こし直すのは Director: ${subordinateAssign(r)}）`)
+        ? (r.boss === undefined || r.boss === HUMAN_BOSS ? '消えた（居場所が無い。起こし直すのは HUMAN: roster start）' : `消えた（居場所が無い。起こし直すのは Director: ${subordinateAssign(r)}）`)
         : isRepoMember(r)
           ? `消えた（居場所が無い。${r.subject ?? ''} の Tech Lead メンバーが roster member add で起こし直すか、roster member close で名簿から消す）`
           : '消えた（居場所が無い。roster assign で起こし直すか、roster close で名簿から消す）';
@@ -270,7 +270,7 @@ export async function newKey(ctx: Context, options: KeyOptions): Promise<NewKey>
   const key = out.issue?.key ?? '';
   if (!LOCAL_KEY.test(key)) throw new TpmError(`local-issues の答えの番号が local-12 の形ではありません（${key === '' ? '無い' : key}）。roster task list で作れたかを見て、roster ask tpm で知らせてください`);
   if (readRole(ctx, key) !== undefined || existsSync(pageFolder(ctx, key))) {
-    throw new TpmError(`${key} を作りましたが、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${key} では振らずに roster task status ${key} done で閉じ、CEO に知らせてください`);
+    throw new TpmError(`${key} を作りましたが、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${key} では振らずに roster task status ${key} done で閉じ、HUMAN に知らせてください`);
   }
   // local-issues の版が古い（0.3.0 より前）と、親の欄を黙って捨てる。
   const notes = parent !== undefined && out.issue?.parent !== parent ? [`親を付けられなかった: ${key}（local-issues の答えに親 ${parent} が無い。local-issues の版が 0.3.0 より古いかを roster task show ${key} で見る）`] : [];
@@ -287,7 +287,7 @@ async function pairKey(ctx: Context, key: string): Promise<NewKey> {
   const counterpart = await pairKeyOf(ctx, key);
   const made = await makePair(ctx, counterpart);
   if (await clashes(ctx, made)) {
-    throw new TpmError(`${made.key} は ${made.counterpart} の対${made.made ? 'として作りました' : 'としてもう在りました'}が、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${made.key} では振らずに CEO に知らせてください`);
+    throw new TpmError(`${made.key} は ${made.counterpart} の対${made.made ? 'として作りました' : 'としてもう在りました'}が、名簿の行か置き場のページの folder（前に使った Key）と重なります（local-issues の DB を作り直して、番号が 1 から振り直された時に起きる）。${made.key} では振らずに HUMAN に知らせてください`);
   }
   return { key: made.key, notes: [made.made ? `対を作った: ${made.key} ↔ ${made.counterpart}` : `対はもう在った: ${made.key} ↔ ${made.counterpart}`, ...made.lines] };
 }
@@ -513,7 +513,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   assertKey(subjectKey);
   if (!Number.isFinite(options.wait) || options.wait < 0) throw new TpmError('--wait は 0 以上の数にしてください（0 なら待たない）');
   // Auditor は TPM メンバーの回し方も見るので、TPM メンバーの手では起こさない・依頼書も送らない。
-  if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、CEO が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
+  if (options.role === 'auditor' || subjectKey === AUDIT_KEY) throw new TpmError('Auditor（Key audit）は、HUMAN が roster audit start で起こします。roster assign では起こせません・依頼書も送れません');
   // Visual Designer メンバーは Director の班の共通のメンバーで、Director だけが作品ごとの課題に振る（local-33）。部下の TPM メンバーが打つと、その班の行になるため。
   if (options.role === 'visual-designer' && tpmRoleOf(ctx.env) !== 'director') throw new TpmError('Visual Designer メンバー（--role visual-designer）を振れるのは Director だけです（Director の居る組織の役）。部下の TPM メンバーは、作品が要る時に roster ask director で Director に頼んでください');
   // TPM 側の行の Key（名簿の tpm・director と、行が TPM 側の役の Key）は、居場所が死んでいても上書きしない（review-5 の指摘 2）。
@@ -572,7 +572,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     const caused = subject === undefined ? briefCause(ctx, existing, causeFlags(options), choice === 'supersede', options.keepOpen === true) : undefined;
     // 続きのときも写しを作り直す（コメントが増えているため）。
     Object.assign(existing, await issueCopy(ctx, existing.issue ?? subjectKey, subjectKey, options.noIssueCopy));
-    // メンバーの数の上限は、続きの依頼書でも替えられる（CEO が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
+    // メンバーの数の上限は、続きの依頼書でも替えられる（HUMAN が少なくしたい時に下げる。戻すなら 5）。名簿には、下の brief が書く。
     if (options.members !== undefined) existing.members = options.members;
     // 許す MCP の server も、続きの依頼書で足せる。動いているメンバーには、起こし直すまで出ない。
     const mcpNote = options.mcp === undefined
@@ -595,7 +595,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (options.issue !== undefined && !ctx.tracker.owns(options.issue)) {
     throw new TpmError(`${options.issue} に記録を書く課題管理が、どの設定にもありません（読んだ設定: ${describeTrackers(ctx.config.sources)}）。記録するなら、その課題を扱う repo の .claude/roles/config.jsonc に "tracker"（jira・github）を書いてください`);
   }
-  const castlistHint = [`この 1 行を CEO に頼み、roster wait ceo "castlist を起こす" --hand で待ってから、もう 1 度 roster assign を打ってください。`];
+  const castlistHint = [`この 1 行を HUMAN に頼み、roster wait human "castlist を起こす" --hand で待ってから、もう 1 度 roster assign を打ってください。`];
   // Staff Engineer メンバーの起こし直し（返っていない頼みがあるのにメンバーが落ちた時）。いつもは、課題のメンバーの roster ask review が起こす。
   if (subject !== undefined) {
     return await launchStaff(ctx, subject, asks, {
@@ -639,9 +639,9 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     cwd,
     // 部下の TPM メンバーの skill セットは、その班の設定の物（t-wr54）。
     addDirs: ['core', ...(sub === undefined ? ctx.skillSets : composeSkillSets(readConfigSources(sub), ctx.root))].map(s => skillSetDir(ctx.root, s)),
-    // 行の班と上（t-wr54）: 部下の TPM メンバーは --cwd の班、ほかは打った者の班。上は打った行（行の無い CEO の terminal なら組織の上の TPM 側の行）。
+    // 行の班と上（t-wr54）: 部下の TPM メンバーは --cwd の班、ほかは打った者の班。上は打った行（行の無い HUMAN の terminal なら組織の上の TPM 側の行）。
     team: sub ?? ctx.project,
-    boss: rowKeyOf(ctx.env) ?? topTpm(ctx)?.key ?? CEO_BOSS,
+    boss: rowKeyOf(ctx.env) ?? topTpm(ctx)?.key ?? HUMAN_BOSS,
     ...settings,
     ...(options.codeMode === true ? { codeMode: true } : {}),
     ...(briefUrl === undefined ? {} : { brief: briefUrl, firstBrief: briefUrl }),
@@ -733,10 +733,10 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
   requireTpmSide(ctx, 'roster close');
   const record = readRole(ctx, key);
   // TPM 側の行（t-wr54）: Director は部下の TPM メンバー（役 tpm・boss が Director）を閉じられる。ほかの TPM 側の行は、
-  // 居場所が無い時だけ名簿から消せる（設定を替えた後や試しの行の片付け。review-5 の指摘 3）。居る行は閉じない（閉じるのは CEO）。
-  const subordinate = record?.role === 'tpm' && record.boss !== CEO_BOSS && tpmRoleOf(ctx.env) === 'director';
+  // 居場所が無い時だけ名簿から消せる（設定を替えた後や試しの行の片付け。review-5 の指摘 3）。居る行は閉じない（閉じるのは HUMAN）。
+  const subordinate = record?.role === 'tpm' && record.boss !== HUMAN_BOSS && tpmRoleOf(ctx.env) === 'director';
   if (record !== undefined && isTpmRole(record.role) && !subordinate) {
-    if (record.address !== undefined && isAlive(ctx, record.address)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）で、居場所が在ります。roster close で閉じられるのは、Director が部下の TPM メンバーを閉じる時だけです（ほかは CEO が居場所を閉じる）`);
+    if (record.address !== undefined && isAlive(ctx, record.address)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）で、居場所が在ります。roster close で閉じられるのは、Director が部下の TPM メンバーを閉じる時だけです（ほかは HUMAN が居場所を閉じる）`);
     removeRole(ctx, key);
     return [`名簿から消した: ${record.title}（TPM 側の行。居場所はもう無かった）`];
   }
@@ -745,7 +745,7 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
   // 部下の TPM メンバーを閉じる前に、その班の課題を閉じる（メンバーの上が居なくなり、送りの宛先が組織の上へ落ちないように。review-7 の指摘 4）。
   const under = isTpmRole(record.role) ? allRoles(ctx).filter(r => r.boss === record.key) : [];
   if (under.length > 0) throw new TpmError(`${key} の下に、まだメンバーが居ます（${under.map(r => r.key).join('・')}）。先にその課題を閉じてから（${key} が roster dismiss と roster close で片付ける）、${key} を閉じてください`);
-  if (record.role === 'auditor') throw new TpmError('Auditor は、CEO が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、CEO が roster audit start で起こし直す）');
+  if (record.role === 'auditor') throw new TpmError('Auditor は、HUMAN が起こし、閉じます。roster close では閉じられません（居場所が消えていたら、HUMAN が roster audit start で起こし直す）');
   const out = await closeWithChildren(ctx, record);
   // 課題管理の課題（Jira・GitHub）に対が在れば、今の外の状態を写す（人が Jira・GitHub で閉じた時の済みも、ここで対へ。t-ga44）。
   const pair = record.issue === undefined || isRepoMember(record) || isStaffKey(record.key) ? [] : await syncPairOf(ctx, record.issue);

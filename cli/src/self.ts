@@ -7,7 +7,7 @@ import { isTpmRole, ROLE_NAMES, type RoleName, type TpmRole } from './protocol.t
 
 /** この session の名乗り（roster が起こした時に渡した Key と役）。 */
 export interface Self {
-  /** 名簿の Key（$ROSTER_KEY。空の字は無し）。TPM 側の行の Key も入る。無ければ roster が起こしていない session（CEO の terminal など）。 */
+  /** 名簿の Key（$ROSTER_KEY。空の字は無し）。TPM 側の行の Key も入る。無ければ roster が起こしていない session（HUMAN の terminal など）。 */
   readonly key: string | undefined
   /** 役（$ROSTER_ROLE が役の名の時だけ）。TPM 側の役（tpm・director）も入る。 */
   readonly role: RoleName | undefined
@@ -41,7 +41,7 @@ export const rowKeyOf = (env: NodeJS.ProcessEnv): string | undefined => selfOf(e
 /** メンバーの session か（メンバーの Key がある）。 */
 export const isMemberSession = (env: NodeJS.ProcessEnv): boolean => keyOf(env) !== undefined;
 
-/** メンバーの役が付いているか（役の名でない字も、TPM 側の役でなければ付いていると読む）。roster review allow など、TPM 側と CEO の terminal だけが打つ命令が見る。 */
+/** メンバーの役が付いているか（役の名でない字も、TPM 側の役でなければ付いていると読む）。roster review allow など、TPM 側と HUMAN の terminal だけが打つ命令が見る。 */
 export const hasMemberRole = (env: NodeJS.ProcessEnv): boolean => {
   const { roleText } = selfOf(env);
   return roleText !== undefined && !isTpmRole(roleText);

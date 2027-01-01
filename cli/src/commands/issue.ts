@@ -29,7 +29,7 @@ const authCheck = (ctx: Context, key: string): string => (new JiraTracker(ctx.ex
  */
 const recheck = (ctx: Context, key: string): string => (isLocalKey(key)
   ? `local-issues が動いているかを roster task show ${key.toLowerCase()} で確かめ、止まっていれば roster ask tpm で頼み`
-  : `認証を ${authCheck(ctx, key)} で確かめ、切れていれば CEO に login を頼み`);
+  : `認証を ${authCheck(ctx, key)} で確かめ、切れていれば HUMAN に login を頼み`);
 
 /** コメントの見出し。書いた人と時刻は、読めたときだけ添える。 */
 function commentHead(c: TrackerComment, i: number): string {
@@ -49,7 +49,7 @@ async function readIssue(ctx: Context, key: string): Promise<TrackerIssue> {
   catch (e) {
     // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。個人の課題も認証を持たない（local-issues の誤りの字が次の手を持つ）。
     if (!(e instanceof TpmError) || readsCopyOf(ctx, key) || isLocalKey(key)) throw e;
-    throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で CEO に login を頼んでください`);
+    throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で HUMAN に login を頼んでください`);
   }
 }
 
@@ -217,7 +217,7 @@ export async function issueClose(ctx: Context, keys: string[]): Promise<string[]
   const lines: string[] = [];
   for (const key of keys) {
     const r = await closeIssue(ctx, key);
-    lines.push(r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、CEO に課題管理の画面で済みにしてもらう）`);
+    lines.push(r.ok ? r.line : `${r.line}。${closeRetry(ctx, key)}（遷移が無いと出たら、HUMAN に課題管理の画面で済みにしてもらう）`);
   }
   return lines;
 }

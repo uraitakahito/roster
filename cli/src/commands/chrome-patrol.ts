@@ -2,7 +2,7 @@
 // 5 分ごとに見る。roster chrome start の Chrome が約 27 時間止め忘れられて CPU を 4 つ分使い、Archify の visual-check の Chrome が親の居ない孤児で
 // 9 時間残った。どちらも DevOps が load の訳を探して見つけるまで、誰も気づかなかった。
 // 止めるのは、使う者が居ないと言える物だけ（起こした Key が名簿に無い・本体が孤児の Archify の Chrome）。名簿に居る者と、Key の無い起こし
-// （CEO の terminal・TPM 側の行）の Chrome は止めず、2 時間を越えたら台帳と命令の出力で知らせる。
+// （HUMAN の terminal・TPM 側の行）の Chrome は止めず、2 時間を越えたら台帳と命令の出力で知らせる。
 import { readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -37,7 +37,7 @@ export interface ChromePatrolDeps {
 
 /**
  * 見回り（TPM 側の命令が、名乗る時・メンバーへ送る時に呼ぶ）。範囲は staleMail と同じ: 部下の TPM メンバーは自分の班の Key の Chrome だけ、
- * 組織の見回り（Director・組織の上の TPM 側の行・CEO の terminal）は全て。止める物（名簿に無い Key・Archify の孤児）と、Key の無い起こしと、
+ * 組織の見回り（Director・組織の上の TPM 側の行・HUMAN の terminal）は全て。止める物（名簿に無い Key・Archify の孤児）と、Key の無い起こしと、
  * 古い Archify の profile の folder は、組織の見回りだけが見る。メンバーの session では何もしない。誤りは呼んだ命令を止めない。
  */
 export async function chromePatrol(ctx: Context, options: { sweep: boolean }, deps: ChromePatrolDeps = { ops: realChromeOps, tmp: tmpdir() }): Promise<string[]> {
@@ -114,14 +114,14 @@ async function stopOwnerless(ctx: Context, ops: ChromeOps, r: StartRecord): Prom
 
 /** 2 時間を越えた物を台帳に書く（止めない）。 */
 async function noticeLong(ctx: Context, r: StartRecord): Promise<number> {
-  const who = r.key === undefined ? 'Key の無い起こし（CEO の terminal か TPM 側の行）が' : `${r.key} が`;
+  const who = r.key === undefined ? 'Key の無い起こし（HUMAN の terminal か TPM 側の行）が' : `${r.key} が`;
   return await record(ctx, r.key ?? '-', `${who} roster chrome start で起こした Chrome（pid ${String(r.pid)}・CDP の口 ${String(r.port)}・profile ${r.profile}）が、${r.at} から ${span(minutesSince(ctx, r.at))} 動いている（見回りは止めていない）。`);
 }
 
 /** 2 時間を越えた物の、命令の出力の 1 行（手つき）。 */
 function longLine(ctx: Context, r: StartRecord, n: number): string {
   const hand = r.key === undefined
-    ? `起こした者（CEO の terminal か TPM 側の行）に確かめて roster chrome stop ${String(r.pid)}`
+    ? `起こした者（HUMAN の terminal か TPM 側の行）に確かめて roster chrome stop ${String(r.pid)}`
     : `roster notify ${r.key} で止めるよう伝えるか、使っていないと分かれば roster chrome stop ${String(r.pid)}`;
   return `残った Chrome: ${r.key ?? 'Key の無い起こし'} の pid ${String(r.pid)} が ${span(minutesSince(ctx, r.at))} 動いている（${String(CHROME_LONG_MS / 3_600_000)} 時間を越えた）。手: ${hand}。台帳 #${String(n)}`;
 }

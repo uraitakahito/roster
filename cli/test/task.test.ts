@@ -147,7 +147,7 @@ function ctx(f: Fake, env: NodeJS.ProcessEnv = {}, calls: Call[] = []): Ctx {
 }
 
 describe('roster task', () => {
-  test('add → link → raise → list は、CEO が上げた物を頭に出す', async () => {
+  test('add → link → raise → list は、HUMAN が上げた物を頭に出す', async () => {
     const f = await fake();
     const c = ctx(f);
     expect(await taskAdd(c, '一つ目', {})).toEqual(['足した: local-1  一つ目']);
@@ -160,7 +160,7 @@ describe('roster task', () => {
     const list = await taskList(c, {});
     expect(list.map(l => l.split('  ')[0])).toEqual(['local-2', 'local-3', 'local-1']);
     expect(list[0]).toContain('↑');
-    expect(f.seen.find(s => s.path === 'POST /issues' && s.body.title === '二つ目')?.body).toMatchObject({ body: '作り物の本文', expectedWait: { kind: 'build', minutes: 30 }, actor: 'ceo' });
+    expect(f.seen.find(s => s.path === 'POST /issues' && s.body.title === '二つ目')?.body).toMatchObject({ body: '作り物の本文', expectedWait: { kind: 'build', minutes: 30 }, actor: 'human' });
     expect(f.seen.find(s => s.path === 'POST /issues' && s.body.title === '三つ目')?.body.status).toBe('in_progress');
   });
 
@@ -219,9 +219,9 @@ describe('roster task', () => {
     const f = await fake();
     const c = ctx(f, { CLAUDECODE: '1', ROSTER_KEY: 'EXAMPLE-1' });
     await taskAdd(c, '題', {});
-    await expect(taskRaise(c, 'local-1', {})).rejects.toThrow(/CEO の手/);
-    await expect(taskLower(c, 'local-1', { ceo: ' ' })).rejects.toThrow(/CEO の手/);
-    await taskRaise(c, 'local-1', { ceo: 'これを先に' });
+    await expect(taskRaise(c, 'local-1', {})).rejects.toThrow(/HUMAN の手/);
+    await expect(taskLower(c, 'local-1', { human: ' ' })).rejects.toThrow(/HUMAN の手/);
+    await taskRaise(c, 'local-1', { human: 'これを先に' });
     expect(f.issues[0]?.raised?.words).toBe('これを先に');
   });
 
@@ -229,7 +229,7 @@ describe('roster task', () => {
     const f = await fake();
     const c = ctx(f, { ROSTER_KEY: 'EXAMPLE-1' });
     await taskAdd(c, '題', {});
-    await expect(taskRaise(c, 'local-1', {})).rejects.toThrow(/CEO の手/);
+    await expect(taskRaise(c, 'local-1', {})).rejects.toThrow(/HUMAN の手/);
     expect(f.issues[0]?.createdBy).toBe('EXAMPLE-1');
     expect(actorOf({ CLAUDECODE: '1' })).toBe('ai');
   });
@@ -246,12 +246,12 @@ describe('roster task', () => {
     expect(f.seen.filter(s => s.path !== 'GET /settings/allowed-owners')).toEqual([]);
   });
 
-  test('lower は CEO の言葉を状態の folder に残す（review-23 の指摘 3）', async () => {
+  test('lower は HUMAN の言葉を状態の folder に残す（review-23 の指摘 3）', async () => {
     const f = await fake();
     const c = ctx(f, { CLAUDECODE: '1', ROSTER_KEY: 'EXAMPLE-1' });
     await taskAdd(c, '題', {});
-    await taskRaise(c, 'local-1', { ceo: '先に' });
-    await taskLower(c, 'local-1', { ceo: 'やはり後で' });
+    await taskRaise(c, 'local-1', { human: '先に' });
+    await taskLower(c, 'local-1', { human: 'やはり後で' });
     expect(c.state.lines(LOWERED_LOG)).toEqual([{ at: '2026-12-26T00:00:00.000Z', key: 'local-1', by: 'EXAMPLE-1', words: 'やはり後で' }]);
   });
 
@@ -311,7 +311,7 @@ describe('roster task', () => {
     expect(externalKey('local-3')).toBeUndefined();
     expect(externalKey('t-abcd')).toBeUndefined();
     expect(() => readExternal({ exec: fakeExec([]) }, 'local-3')).toThrow(/外の課題の Key/);
-    expect(actorOf({})).toBe('ceo');
+    expect(actorOf({})).toBe('human');
     expect(actorOf({ CLAUDECODE: '1', ROSTER_KEY: 'EXAMPLE-1' })).toBe('EXAMPLE-1');
   });
 });

@@ -30,7 +30,7 @@ import { judgeShipReader, SHIP_READER } from '../ship/reader-guard.ts';
 import { judgeForkAgent } from '../fork-agent-guard.ts';
 import { keyOf, roleOf, rowKeyOf, tpmRoleOf } from '../self.ts';
 
-const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'ceo': 'CEO の承認（DevOps Engineer メンバーだけ）', 'ceo-only': 'CEO だけ（どのメンバーも打てない）' } as const;
+const GUARD_LABEL = { 'free': '自由', 'tpm': 'TPM に相談（DevOps Engineer メンバーだけ）', 'human': 'HUMAN の承認（DevOps Engineer メンバーだけ）', 'human-only': 'HUMAN だけ（どのメンバーも打てない）' } as const;
 
 /** 手を打つ者: 役と、打った project の folder の名（持ち主の欄と比べる。t-sgnw）。 */
 export const whoOf = (ctx: Pick<Context, 'env' | 'project'>): Who => ({ role: roleOf(ctx.env), project: basename(ctx.project) });
@@ -104,10 +104,10 @@ function requireEnv(ctx: Context, name: string) {
   return env;
 }
 
-/** 承認を書いてよいのは TPM メンバーだけ（CEO が決めた後に書く）。 */
-const requireApprover = (ctx: Context, command: string): void => requireTpmSide(ctx, command, '承認を書くのは TPM メンバーです（CEO が決めた後）。メンバーは roster ask ceo で頼んでください');
+/** 承認を書いてよいのは TPM メンバーだけ（HUMAN が決めた後に書く）。 */
+const requireApprover = (ctx: Context, command: string): void => requireTpmSide(ctx, command, '承認を書くのは TPM メンバーです（HUMAN が決めた後）。メンバーは roster ask human で頼んでください');
 
-/** 設定にある環境と手続き、「CEO の承認」の環境なら今の承認を並べる（`roster infra list`）。 */
+/** 設定にある環境と手続き、「HUMAN の承認」の環境なら今の承認を並べる（`roster infra list`）。 */
 export function infraList(ctx: Context): string[] {
   const names = Object.keys(ctx.config.infra);
   // folders に書いたのに設定が無いので読み飛ばした folder（その folder の宣言は入っていない。t-3sew）。
@@ -121,7 +121,7 @@ export function infraList(ctx: Context): string[] {
     const env = requireEnv(ctx, name);
     const approval = approvals[name];
     const open = approval !== undefined && ctx.now().getTime() < Date.parse(approval.until);
-    const state = env.guard !== 'ceo' ? '' : open ? `  承認あり（${approval.until} まで${approval.note ? `・${approval.note}` : ''}）` : '  承認なし';
+    const state = env.guard !== 'human' ? '' : open ? `  承認あり（${approval.until} まで${approval.note ? `・${approval.note}` : ''}）` : '  承認なし';
     // 直下の folder の設定の宣言なら、どの設定かを添える。
     const from = (env.from ?? []).some(f => f !== OWN_LABEL) ? `  宣言: ${(env.from ?? []).join('・')}` : '';
     return `- ${name}  ${GUARD_LABEL[env.guard]}${state}${ownerText(ctx, name, hits)}  match: ${env.match.map(m => JSON.stringify(m)).join(' ')}${from}`;
@@ -129,7 +129,7 @@ export function infraList(ctx: Context): string[] {
 }
 
 /**
- * 承認を書く班（班の project の folder の名）。無ければ打った者の班。ほかの班を名指せるのは Director と CEO の terminal（行の無い session）だけで、
+ * 承認を書く班（班の project の folder の名）。無ければ打った者の班。ほかの班を名指せるのは Director と HUMAN の terminal（行の無い session）だけで、
  * 部下の TPM メンバーは自分の班だけ（t-wr54）。名指した班の設定（その班の TPM 側の行の team）の宣言で、環境を確かめる。
  */
 function approveTeam(ctx: Context, team: string | undefined, command: string): Context {
@@ -141,13 +141,13 @@ function approveTeam(ctx: Context, team: string | undefined, command: string): C
   return { ...ctx, project: row.team, config: composeWithOrg(row.team, ctx.state, ctx.env) };
 }
 
-/** 「CEO の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM 側だけが打てる。team は承認を書く班（approveTeam）。 */
+/** 「HUMAN の承認」の環境に、minutes 分だけ効く承認を書く（`roster infra approve`）。TPM 側だけが打てる。team は承認を書く班（approveTeam）。 */
 export function infraApprove(ctx: Context, name: string, options: { minutes: number, note?: string, team?: string }): string[] {
   requireApprover(ctx, 'roster infra approve');
   ctx = approveTeam(ctx, options.team, 'roster infra approve');
   const guardOf = requireEnv(ctx, name).guard;
-  if (guardOf === 'ceo-only') throw new TpmError(`環境 ${name} の手は CEO だけのものなので、承認を書いてもメンバーは打てません（CEO が自分の terminal で直に打つ）`);
-  if (guardOf !== 'ceo') throw new TpmError(`環境 ${name} の手続きは「CEO の承認」ではないので、承認は要りません`);
+  if (guardOf === 'human-only') throw new TpmError(`環境 ${name} の手は HUMAN だけのものなので、承認を書いてもメンバーは打てません（HUMAN が自分の terminal で直に打つ）`);
+  if (guardOf !== 'human') throw new TpmError(`環境 ${name} の手続きは「HUMAN の承認」ではないので、承認は要りません`);
   if (!Number.isFinite(options.minutes) || options.minutes <= 0) throw new TpmError('--minutes は 1 以上の数にしてください');
   const until = new Date(ctx.now().getTime() + options.minutes * 60_000).toISOString();
   writeApproval(ctx.state, ctx.project, name, { until, ...(options.note === undefined ? {} : { note: options.note }) });
@@ -202,7 +202,7 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
     recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, mcp.reason);
     return mcp;
   }
-  // blender の MCP の呼び（CEO の画面の Blender に code を流す。AI-136）: 待ち受けの確かめと code の照らし（guard-blender-mcp.ts）。入力の当てより先に見る。
+  // blender の MCP の呼び（HUMAN の画面の Blender に code を流す。AI-136）: 待ち受けの確かめと code の照らし（guard-blender-mcp.ts）。入力の当てより先に見る。
   const blender = blenderMcpCall(stdin);
   if (blender !== undefined) {
     const verdict = judgeBlenderMcp(blender, blenderListening(ctx.exec('lsof', LSOF_ARGS, { timeout: LSOF_TIMEOUT_MS })), findOrg(ctx.project), keyOf(ctx.env));

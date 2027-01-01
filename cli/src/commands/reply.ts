@@ -1,6 +1,6 @@
 // 置き場のページの、返事の状態（返事待ち・答えた）を書く・読む。
-// roster ask ceo が確認のページを返事待ちにし、roster answer が答えたにする。CEO は、ページの一覧（画面のサーバーの http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
-// 待ちの相手: レビューの依頼書はレビューのメンバーを、上げたレビューは TPM メンバーを待つ（review-marks.ts）。CEO の数には入らない。
+// roster ask human が確認のページを返事待ちにし、roster answer が答えたにする。HUMAN は、ページの一覧（画面のサーバーの http://127.0.0.1:8803/pages/）の印と件数で、返事が要るページを見分ける。
+// 待ちの相手: レビューの依頼書はレビューのメンバーを、上げたレビューは TPM メンバーを待つ（review-marks.ts）。HUMAN の数には入らない。
 // 状態を書けない時（置き場が止まっている）でも、メッセージを送る命令は止めない（印は付かないだけ）。
 import { basename } from 'node:path';
 import type { Context } from '../context.ts';
@@ -8,23 +8,24 @@ import { TpmError } from '../skill-sets.ts';
 import type { PageRecord } from './page.ts';
 import { inStore, pageKey, pagesRequest, pagesUrl, reason } from './store.ts';
 import { currentValue } from '../renamed.ts';
+import { WIRE_HUMAN } from '../wire-names.ts';
 
 /** 返事の状態。置き場の API の `state`・`reply` の値と同じ名。 */
 export type ReplyState = 'waiting' | 'answered';
 
-/** 待ちの相手。置き場の API の `on` の値と同じ名。ceo は CEO（書かない時と同じ。前の値 pm も ceo に読む）。 */
-export type Party = 'ceo' | 'review' | 'tpm';
+/** 待ちの相手。置き場の API の `on` の値と同じ名。ただし human は、置き場の既定の相手（書かない時と同じ。置き場の値は内の名の ceo。前の値 ceo・pm も human に読む）。 */
+export type Party = 'human' | 'review' | 'tpm';
 /** 待ちの相手の名を読む。違えば undefined。 */
-export const party = (value: string): Party | undefined => (['ceo', 'review', 'tpm'] as const).find(p => p === currentValue(value));
+export const party = (value: string): Party | undefined => (['human', 'review', 'tpm'] as const).find(p => p === currentValue(value));
 
 /** 状態の、人が読む名（待ちの相手ごと。画面のサーバーのページの一覧の印と同じ字）。 */
 export const REPLY_LABELS: Record<Party, Record<ReplyState, string>> = {
-  ceo: { waiting: '返事待ち', answered: '答えた' },
+  human: { waiting: '返事待ち', answered: '答えた' },
   review: { waiting: 'レビュー待ち', answered: 'レビュー済み' },
   tpm: { waiting: '上げた', answered: '決まった' },
 };
-/** CEO の返事の状態の、人が読む名。 */
-export const REPLY_LABEL = REPLY_LABELS.ceo;
+/** HUMAN の返事の状態の、人が読む名。 */
+export const REPLY_LABEL = REPLY_LABELS.human;
 
 /** 置き場の中のページの path（`<project>/<Key>/<種類>-<番号>.html`）の形。 */
 const PAGE_PATH = /^([^/]+)\/([^/]+)\/([a-z][a-z0-9-]{0,31})-([1-9]\d*)\.html$/;
@@ -59,11 +60,11 @@ export function pageParts(ctx: Context, url: string): { project: string, key: st
   return { project, key, kind, n };
 }
 
-/** ページ 1 枚の返事の状態を書く（SetReplyState。待ちの相手が CEO なら on を書かない）。書けない訳は、止まらずに返す。 */
-export async function setReply(ctx: Context, url: string, state: ReplyState, on: Party = 'ceo'): Promise<ReplyResult> {
+/** ページ 1 枚の返事の状態を書く（SetReplyState。待ちの相手が HUMAN なら on を書かない）。書けない訳は、止まらずに返す。 */
+export async function setReply(ctx: Context, url: string, state: ReplyState, on: Party = 'human'): Promise<ReplyResult> {
   const parts = pageParts(ctx, url);
   if (parts === undefined) return 'foreign';
-  const query = new URLSearchParams({ ...parts, state, ...(on === 'ceo' ? {} : { on }) });
+  const query = new URLSearchParams({ ...parts, state, ...(on === 'human' ? {} : { on }) });
   const r = await pagesRequest(ctx, { op: 'SetReplyState', query });
   if (r.code === '000') return 'down';
   if (r.code === '200') return 'done';
@@ -74,14 +75,14 @@ export async function setReply(ctx: Context, url: string, state: ReplyState, on:
 }
 
 /** 記録が、その相手の、その状態か。返事を求めていないページは、どちらでもない。 */
-export function inState(page: PageRecord, state: ReplyState, on: Party = 'ceo'): boolean {
-  if (currentValue(page.waits_on ?? 'ceo') !== on) return false;
+export function inState(page: PageRecord, state: ReplyState, on: Party = 'human'): boolean {
+  if (currentValue(page.waits_on ?? WIRE_HUMAN) !== on) return false;
   return state === 'answered' ? page.answered_at !== undefined : page.asked_at !== undefined && page.answered_at === undefined;
 }
 
 /**
- * 今の project の、その Key の、CEO の返事待ちのページの URL（古い順）。置き場に聞けなければ undefined。
- * 置き場は、`on` の無い `reply` に CEO の分だけを返す（レビュー待ち・上げた件は入らない）。記録の欄でも絞る。
+ * 今の project の、その Key の、HUMAN の返事待ちのページの URL（古い順）。置き場に聞けなければ undefined。
+ * 置き場は、`on` の無い `reply` に HUMAN の分だけを返す（レビュー待ち・上げた件は入らない）。記録の欄でも絞る。
  */
 export async function waitingUrls(ctx: Context, key: string): Promise<string[] | undefined> {
   const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', sort: 'created_at', limit: '1000' });
@@ -96,31 +97,31 @@ export async function waitingUrls(ctx: Context, key: string): Promise<string[] |
  */
 export async function waitingByParty(ctx: Context, key: string): Promise<Record<Party, string[]> | undefined> {
   const of = async (on: Party): Promise<string[] | undefined> => {
-    const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', ...(on === 'ceo' ? {} : { on }), sort: 'created_at', limit: '1000' });
+    const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), reply: 'waiting', ...(on === 'human' ? {} : { on }), sort: 'created_at', limit: '1000' });
     const r = await pagesRequest(ctx, { op: 'ListPages', query });
     if (r.code !== '200') return undefined;
     return (JSON.parse(r.body) as { pages: PageRecord[] }).pages.filter(p => inState(p, 'waiting', on)).map(p => `${pagesUrl(ctx.env)}${p.path}`);
   };
-  const ceo = await of('ceo');
-  if (ceo === undefined) return undefined;
-  return { ceo, review: await of('review') ?? [], tpm: await of('tpm') ?? [] };
+  const human = await of('human');
+  if (human === undefined) return undefined;
+  return { human, review: await of('review') ?? [], tpm: await of('tpm') ?? [] };
 }
 
 /** 返事待ちのページの、相手ごとの言い方（roster dismiss が並べる時の字）。 */
 export const WAITING_PAGES: Record<Party, string> = {
-  ceo: '返事待ちのページ',
+  human: '返事待ちのページ',
   review: 'レビュー待ちの依頼書',
   tpm: '上げた（TPM メンバーが決めていない）レビューのページ',
 };
 
 /**
- * メッセージを送る命令（ask ceo・answer・ask review・report review・ask tpm --review）が、状態を書いた結果を 1 行で出す。書けなくても止まらない。
+ * メッセージを送る命令（ask human・answer・ask review・report review・ask tpm --review）が、状態を書いた結果を 1 行で出す。書けなくても止まらない。
  * done は、書けた時の行（既定は「（状態の名）にした」）。on は待ちの相手。
  */
-export async function replyLine(ctx: Context, url: string, state: ReplyState, done?: string, on: Party = 'ceo'): Promise<string[]> {
+export async function replyLine(ctx: Context, url: string, state: ReplyState, done?: string, on: Party = 'human'): Promise<string[]> {
   const result = await setReply(ctx, url, state, on);
   if (result === 'done') return [`置き場の印: ${done ?? `${REPLY_LABELS[on][state]}にした`} ${url}`];
-  return markFailure(url, result, `roster page reply ${url} --${state}${on === 'ceo' ? '' : ` --on ${on}`}`);
+  return markFailure(url, result, `roster page reply ${url} --${state}${on === 'human' ? '' : ` --on ${on}`}`);
 }
 
 /**

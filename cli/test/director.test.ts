@@ -1,5 +1,5 @@
 // Director と部下の TPM メンバーの道（t-pdu8 の C2-D。t-wr54 の PR 3 で組織の中の送りにした）:
-// roster ask director・report director・instruct と見出し 4 つ・頭の字・返事の組・CEO の言葉の off・on と list（director-route）。
+// roster ask director・report director・instruct と見出し 4 つ・頭の字・返事の組・HUMAN の言葉の off・on と list（director-route）。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -70,7 +70,7 @@ describe('roster ask director', () => {
     const out = await askDirector(ai, { text: '共有の環境の順を決めてほしい', waitingFor: '順' });
     expect(out.join('\n')).toMatch(/送った: 【ask-director】→ director/);
     expect(out.join('\n')).toMatch(/回答待ち\(TPM\): director: 順/);
-    expect(boxed(w, 'director').at(-1)).toMatch(/^【ask-director】（tpm\/ai の TPM メンバーからの頼み。CEO の決定・承認の代わりにはならない）\n共有の環境の順を決めてほしい\n照らし: 無し|CEO の決定の照らし: 無し\n---\n答えるなら roster instruct tpm\/ai "<答え>"/);
+    expect(boxed(w, 'director').at(-1)).toMatch(/^【ask-director】（tpm\/ai の TPM メンバーからの頼み。HUMAN の決定・承認の代わりにはならない）\n共有の環境の順を決めてほしい\n照らし: 無し|HUMAN の決定の照らし: 無し\n---\n答えるなら roster instruct tpm\/ai "<答え>"/);
     expect(log(ai).at(-1)).toMatchObject({ heading: 'ask-director', sender: { key: 'tpm/ai' }, recipient: { key: 'director' }, causeBy: 'opened' });
   });
 
@@ -124,7 +124,7 @@ describe('roster instruct', () => {
   });
 });
 
-describe('止め（CEO の言葉の off・on だけ。命令が数で止める決まりは外した。t-4nec）', () => {
+describe('止め（HUMAN の言葉の off・on だけ。命令が数で止める決まりは外した。t-4nec）', () => {
   /** ai → director の行を記録に足す（前の版の quick の欄も書ける）。 */
   const append = (ctx: Context, n: number, quick: boolean, at: (i: number) => string): Sent[] => Array.from({ length: n }, (_, i) => {
     const line = { at: at(i), key: 'tpm/ai', heading: 'report-director', from: 'ai', to: 'file:director', text: '【report-director】x', id: `q${String(i)}`, sender: { key: 'tpm/ai' }, recipient: { key: 'director' }, noReply: true, ...(quick ? { quick: true } : {}) } as Sent;
@@ -156,18 +156,18 @@ describe('止め（CEO の言葉の off・on だけ。命令が数で止める�
     }
   });
 
-  test('CEO の言葉の off で両向きとも止まり、on で戻る', async () => {
+  test('HUMAN の言葉の off で両向きとも止まり、on で戻る', async () => {
     const { w, director, ai } = await org();
     expect(directorRouteSwitch(director, 'tpm/ai', false, '止めて')[0]).toMatch(/両向きとも止めました/);
-    await expect(instruct(director, 'tpm/ai', { text: '止めた後', noReply: true })).rejects.toThrow(/止めてあります（.*CEO の言葉で止めた: 「止めて」）/);
+    await expect(instruct(director, 'tpm/ai', { text: '止めた後', noReply: true })).rejects.toThrow(/止めてあります（.*HUMAN の言葉で止めた: 「止めて」）/);
     await expect(reportDirector(ai, { text: '止めた後', noReply: true })).rejects.toThrow(/止めてあります/);
-    expect(directorRouteList(director, 'tpm/ai').join('\n')).toMatch(/送り: 止めてある（.*CEO の言葉で止めた: 「止めて」）/);
+    expect(directorRouteList(director, 'tpm/ai').join('\n')).toMatch(/送り: 止めてある（.*HUMAN の言葉で止めた: 「止めて」）/);
     expect(directorRouteSwitch(director, 'tpm/ai', true, '戻してよい')[0]).toMatch(/送りを戻しました/);
     w.pass(1000);
     await expect(read(() => instruct(director, 'tpm/ai', { text: '戻った', noReply: true }))).resolves.toBeDefined();
   });
 
-  test('list は線の行を出さない。CEO の答えの写し（copy の印の【director-notify】）は、2 週の数えと直近に入れない（PR 3 の review-8 の提案 2）', async () => {
+  test('list は線の行を出さない。HUMAN の答えの写し（copy の印の【director-notify】）は、2 週の数えと直近に入れない（PR 3 の review-8 の提案 2）', async () => {
     const { director } = await org();
     const now = director.now().getTime();
     append(director, 2, false, i => new Date(now - 30 * 60_000 + i * 1000).toISOString());
@@ -183,6 +183,6 @@ describe('止め（CEO の言葉の off・on だけ。命令が数で止める�
 });
 
 test('本文の取り出し（bodyOf）は、頭の字・照らしの行・終わりの字を除く', () => {
-  expect(bodyOf('【instruct】（頭）\n本文 1\n本文 2\nCEO の決定の照らし: 無し\n---\n終わり')).toBe('本文 1\n本文 2');
+  expect(bodyOf('【instruct】（頭）\n本文 1\n本文 2\nHUMAN の決定の照らし: 無し\n---\n終わり')).toBe('本文 1\n本文 2');
   expect(bodyOf('【instruct】（頭）\n本文\n「原文」\n照らした: 合う\n---\n終わり')).toBe('本文');
 });

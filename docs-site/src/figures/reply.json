@@ -42,7 +42,7 @@
       "id": "t1",
       "from": "put",
       "to": "wait",
-      "label": "roster ask ceo"
+      "label": "roster ask human"
     },
     {
       "id": "t2",

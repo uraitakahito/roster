@@ -5,7 +5,7 @@
   "infra": {
     // 元: https://github.com/uraitakahito/castlist の .claude/roles/config.jsonc
     "castlist": {
-      "guard": "ceo-only",
+      "guard": "human-only",
       "match": [
         "--name castlist.box",
         "container start castlist.box",

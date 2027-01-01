@@ -1,10 +1,10 @@
 題: メンバーを起こす道
 帯 human: 人
-帯 byceo: CEO が起こす
+帯 byceo: HUMAN が起こす
 帯 bydir: Director が起こす（組織）
 帯 bytpm: TPM が起こす
 帯 byrole: メンバーが起こす
-箱 human.pm: CEO | 人 | 今 | @2
+箱 human.pm: HUMAN | 人 | 今 | @2
 箱 byceo.dir: Director of Engineering | /director | 今 | @1
 箱 byceo.au: Auditor | /audit | 今 | @3
 箱 bydir.prog: Technical Program Manager | /tpm・班ごと | 今 | @1

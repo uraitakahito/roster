@@ -1,5 +1,5 @@
 #!/bin/sh
-# 公式の Blender MCP の server（blender-mcp）を、決まった版で、CEO の Blender の待ち受け（127.0.0.1:9876）へ向けて起こす（AI-136）。
+# 公式の Blender MCP の server（blender-mcp）を、決まった版で、HUMAN の Blender の待ち受け（127.0.0.1:9876）へ向けて起こす（AI-136）。
 # .claude/roles/config.jsonc の mcp.blender が command に書く。Claude Code が MCP の server として起こし、標準入出力で話す（Bash からは起こさない。guard (14) が止める）。
 # 入れるのは DevOps（uv tool install で、公式の repo の commit dbbf836 の mcp/。docs-site の運用のページの「Blender の MCP」）。
 # 入っていない・版が違う時は、訳を標準エラーに出して 1 で終わる（roster mcp check は「つながらない」と出す）。
@@ -21,7 +21,7 @@ if [ "$got" != "$want" ]; then
   exit 1
 fi
 
-# 繋ぐ先は CEO の Blender の add-on だけ（Host を 127.0.0.1 にした待ち受け）。env で別の先へ向けさせない。
+# 繋ぐ先は HUMAN の Blender の add-on だけ（Host を 127.0.0.1 にした待ち受け）。env で別の先へ向けさせない。
 BLENDER_MCP_HOST=127.0.0.1
 BLENDER_MCP_PORT=9876
 export BLENDER_MCP_HOST BLENDER_MCP_PORT

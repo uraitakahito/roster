@@ -1,4 +1,4 @@
-// guard (14): CEO の画面の Blender を MCP で触る呼びの見張り（AI-136 の案 C。計画の「守り」の (b)〜(d)）。
+// guard (14): HUMAN の画面の Blender を MCP で触る呼びの見張り（AI-136 の案 C。計画の「守り」の (b)〜(d)）。
 // 公式の Blender MCP の add-on は 127.0.0.1:9876 で待ち受け、認証無しで受けた code を exec する。そこで guard は、blender の MCP の呼びのたびに:
 // (b) 待ち受けが 127.0.0.1:9876 に Blender の 1 つだけかを lsof で見る（無い・2 つ以上・番地が違う・Blender でない・lsof が落ちた・読めないは断る）、
 // (c) execute_blender_code の code の頭に、開いている作品を照らす 2 行を求め、保存は <作品>/out/mcp/ の新しい file への写し（copy=True）だけを通し、
@@ -17,7 +17,7 @@ import { PREFIX_NAMES, rawCommands, splitCommands } from './shell.ts';
 
 /** 設定の mcp 欄の Blender の MCP の名（道具は `mcp__blender__<道具>`）。 */
 export const BLENDER_MCP = 'blender';
-/** add-on が待ち受ける口（CEO が手順 A で Host を 127.0.0.1 にし、Port は既定のまま）。 */
+/** add-on が待ち受ける口（HUMAN が手順 A で Host を 127.0.0.1 にし、Port は既定のまま）。 */
 export const BLENDER_MCP_PORT = 9876;
 const PREFIX = `mcp__${BLENDER_MCP}__`;
 /** code を Blender で流す道具（照らしの 2 行を求める）。 */
@@ -54,8 +54,8 @@ export const LSOF_ARGS = ['-nP', `-iTCP:${BLENDER_MCP_PORT}`, '-sTCP:LISTEN'];
 /** lsof を待つ上限（hook の中なので短く）。 */
 export const LSOF_TIMEOUT_MS = 5_000;
 
-const ASK_CEO = 'Director に「CEO に Blender の MCP の待ち受けを始めてもらう」を roster ask tpm で頼んでください';
-const ASK_HOST = 'Director に「CEO に add-on の Host を 127.0.0.1 にしてもらう」を roster ask tpm で頼んでください';
+const ASK_HUMAN = 'Director に「HUMAN に Blender の MCP の待ち受けを始めてもらう」を roster ask tpm で頼んでください';
+const ASK_HOST = 'Director に「HUMAN に add-on の Host を 127.0.0.1 にしてもらう」を roster ask tpm で頼んでください';
 
 /**
  * `lsof -nP -iTCP:9876 -sTCP:LISTEN` の出力を読み、待ち受けが 127.0.0.1:9876 に Blender の 1 つだけかを見る。
@@ -64,11 +64,11 @@ const ASK_HOST = 'Director に「CEO に add-on の Host を 127.0.0.1 にして
 export function blenderListening(run: ExecResult): Listening {
   if (run.timedOut === true || run.status === 127) return { ok: false, reason: `待ち受けを lsof で見られません（${run.stderr.trim().split('\n')[0] ?? ''}）。見られない間は通しません` };
   const lines = run.stdout.split('\n').filter(l => l.trim() !== '');
-  if (run.status === 1 && lines.length === 0) return { ok: false, reason: `127.0.0.1:${BLENDER_MCP_PORT} に待ち受けがありません。${ASK_CEO}` };
+  if (run.status === 1 && lines.length === 0) return { ok: false, reason: `127.0.0.1:${BLENDER_MCP_PORT} に待ち受けがありません。${ASK_HUMAN}` };
   if (run.status !== 0) return { ok: false, reason: `待ち受けを見る lsof が ${run.status} で終わりました。見られない間は通しません` };
   const [head, ...rows] = lines;
   if (head === undefined || !/^COMMAND\s+PID\s/.test(head) || rows.length === 0) return { ok: false, reason: 'lsof の出力を読めません。読めない間は通しません' };
-  if (rows.length > 1) return { ok: false, reason: `${BLENDER_MCP_PORT} の待ち受けが ${rows.length} つあります（1 つだけの時に通します）。${ASK_CEO}（ほかの待ち受けを止めてから）` };
+  if (rows.length > 1) return { ok: false, reason: `${BLENDER_MCP_PORT} の待ち受けが ${rows.length} つあります（1 つだけの時に通します）。${ASK_HUMAN}（ほかの待ち受けを止めてから）` };
   const cols = (rows[0] ?? '').trim().split(/\s+/);
   const name = cols.at(-2) === undefined || cols.at(-1) !== '(LISTEN)' ? undefined : cols.at(-2);
   if (cols.length < 10 || name === undefined) return { ok: false, reason: 'lsof の出力を読めません。読めない間は通しません' };
@@ -190,7 +190,7 @@ export function blenderMcpCall(stdin: string): BlenderMcpCall | undefined {
 export function judgeBlenderMcp(call: BlenderMcpCall, listening: Listening, project: string, key: string | undefined): Verdict {
   if (!listening.ok) return { allow: false, reason: `Blender の MCP の呼び（${call.tool}）は止めます: ${listening.reason}` };
   if (READ_TOOLS.has(call.tool)) return { allow: true };
-  if (call.tool !== CODE_TOOL) return { allow: false, reason: `Blender の MCP の道具 ${call.tool} は、guard が照らしていないので止めます（通すのは、読むだけ・画面を写すだけ・視点を動かすだけと確かめた道具と、照らす execute_blender_code。heavy run の外で Blender を起こす *_for_cli と、CEO の Blender で描く render_*_to_path も止める）。要るなら roster ask tpm で頼んでください` };
+  if (call.tool !== CODE_TOOL) return { allow: false, reason: `Blender の MCP の道具 ${call.tool} は、guard が照らしていないので止めます（通すのは、読むだけ・画面を写すだけ・視点を動かすだけと確かめた道具と、照らす execute_blender_code。heavy run の外で Blender を起こす *_for_cli と、HUMAN の Blender で描く render_*_to_path も止める）。要るなら roster ask tpm で頼んでください` };
   if (key === undefined || key === '') return { allow: false, reason: '課題の Key が分からないので、作品の folder を決められません。execute_blender_code は roster が起こしたメンバーからだけ通します' };
   if (call.code === undefined) return { allow: false, reason: 'execute_blender_code の code を字で読めません' };
   const problem = blenderCodeProblem(call.code, designDir(project, key));
@@ -253,4 +253,4 @@ export function blenderServerCommand(command: string): boolean {
 export const BLENDER_SERVER_REASON = `Blender の MCP の server（${SERVER_NAME}）を Bash から起こす命令は止めます。Claude Code の外で道具を出すので、許し（roster assign --mcp ${BLENDER_MCP}）・役の限り・止める道具と、guard の照らしを回れるためです（AI-136）。Blender は、許された Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります。つながるかは roster mcp check、入った版は uv tool list で見ます`;
 
 /** Bash で 9876 に繋ぐ字を止めた訳。 */
-export const BLENDER_PORT_REASON = `Blender の MCP の口（127.0.0.1:${BLENDER_MCP_PORT}）に Bash から繋ぐ命令は止めます。口に認証が無く、CEO の Blender に Python を流せるためです。Blender は、Director が許した Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります（AI-136）。待ち受けを見るだけなら lsof ${LSOF_ARGS.join(' ')}`;
+export const BLENDER_PORT_REASON = `Blender の MCP の口（127.0.0.1:${BLENDER_MCP_PORT}）に Bash から繋ぐ命令は止めます。口に認証が無く、HUMAN の Blender に Python を流せるためです。Blender は、Director が許した Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります（AI-136）。待ち受けを見るだけなら lsof ${LSOF_ARGS.join(' ')}`;

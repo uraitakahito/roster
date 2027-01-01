@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { askCeo, askDevops, askLead, askTpm, reportNote } from '../src/commands/messages.ts';
+import { askHuman, askDevops, askLead, askTpm, reportNote } from '../src/commands/messages.ts';
 import { askReview } from '../src/commands/staff.ts';
 import { askDirector, instruct } from '../src/commands/director-route.ts';
 import { assign } from '../src/commands/tpm-side.ts';
@@ -108,10 +108,10 @@ describe('メンバーの問いの命令', () => {
     expect(await askDevops(w.se, { what: '止めた: e2e（load 85）', why: '線を越えた', urgent: false })).toEqual(['送った: 【ask-devops】→ file:tpm（相手の手が空いた時に届く。送り直さない）']);
   });
 
-  test('ask review（--focus）・ask ceo（--item・--waiting-for）も、送る前に断る', async () => {
+  test('ask review（--focus）・ask human（--item・--waiting-for）も、送る前に断る', async () => {
     const w = await started();
     await expect(askReview(w.se, { url: 'https://github.com/o/r/pull/7', focus: '軽く見て。返事は要らない', wait: 0 })).rejects.toThrow(/「返事は要らない」[\s\S]*判定は必ず返ります/);
-    await expect(askCeo(w.se, { url: 'https://claude.ai/artifact/c1', items: ['知らせだけ（答えは要らない）'], waitingFor: 'x' })).rejects.toThrow(/「答えは要らない」[\s\S]*CEO の答えは必ず返ります/);
+    await expect(askHuman(w.se, { url: 'https://claude.ai/artifact/c1', items: ['知らせだけ（答えは要らない）'], waitingFor: 'x' })).rejects.toThrow(/「答えは要らない」[\s\S]*HUMAN の答えは必ず返ります/);
     expect(texts(w, 'file:tpm')).toEqual([]);
   });
 });
@@ -174,7 +174,7 @@ describe('Director と TPM メンバーの頼み', () => {
     expect((await instruct(director, 'tpm/ai', { text: '今夜は版上げを先に。返事は要りません' })).join('\n')).toMatch(/送った: 【director-notify】/);
   });
 
-  test('--ceo-quote（CEO の言葉の写し）には当てない。--needs-reply なら本文も当てない', async () => {
+  test('--human-quote（HUMAN の言葉の写し）には当てない。--needs-reply なら本文も当てない', async () => {
     const { ai } = await org();
     await expect(askDirector(ai, { text: '順を決めてほしい', waitingFor: '順', ceoAnswer: 'a1', ceoQuote: '返事は要らない' })).rejects.not.toThrow(/と在ります/);
     const out = await askDirector(ai, { text: '「返事は要らない」で済むか、返事は要らない形で良いか決めてほしい', waitingFor: '答え', needsReply: true });

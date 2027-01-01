@@ -88,16 +88,16 @@ describe('roster chrome start の Chrome の見回り', () => {
     expect(chromeIncidents(w.tpm)).toBe(1);
   });
 
-  test('Key の無い起こし（CEO の terminal・TPM 側の行）は止めない。2 時間を越えたら知らせる（review-1 の指摘 1）', async () => {
+  test('Key の無い起こし（HUMAN の terminal・TPM 側の行）は止めない。2 時間を越えたら知らせる（review-1 の指摘 1）', async () => {
     const w = await tpmWorld();
     const ops = fakeOps();
     started(w.tpm, ops, 5002, undefined);
     expect(await chromePatrol(later(w.tpm, HOUR), { sweep: true }, deps(ops))).toEqual([]);
     const out = await chromePatrol(later(w.tpm, 3 * HOUR), { sweep: true }, deps(ops));
     expect(out[0]).toContain('残った Chrome: Key の無い起こし の pid 5002 が 3 時間 0 分 動いている');
-    expect(out[0]).toContain('手: 起こした者（CEO の terminal か TPM 側の行）に確かめて roster chrome stop 5002');
+    expect(out[0]).toContain('手: 起こした者（HUMAN の terminal か TPM 側の行）に確かめて roster chrome stop 5002');
     expect(ops.signals).toEqual([]);
-    expect(readIncidents(w.tpm).at(-1)?.text).toContain('Key の無い起こし（CEO の terminal か TPM 側の行）が roster chrome start で起こした Chrome');
+    expect(readIncidents(w.tpm).at(-1)?.text).toContain('Key の無い起こし（HUMAN の terminal か TPM 側の行）が roster chrome start で起こした Chrome');
   });
 
   test('起こした Key が名簿に無ければ、2 時間を待たずに止め、止めてから台帳に書く', async () => {

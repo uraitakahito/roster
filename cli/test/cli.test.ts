@@ -308,10 +308,11 @@ describe('命令の一覧', () => {
     expect(now.status).toBe(r.status);
   });
 
-  test('前の名 ask pm・wait pm は、help に出さずに今の名 ask ceo・wait ceo と同じに動く（C2。t-pdu8）', () => {
+  test('前の名 ask pm・ask ceo・wait pm・wait ceo は、help に出さずに今の名 ask human・wait human と同じに動く（t-pdu8・local-78）', () => {
     const help = spawnSync(entry, ['ask', '--help'], { cwd: scratch, encoding: 'utf8', env: env() });
-    expect(help.stdout).toMatch(/^ {2}ceo /m);
+    expect(help.stdout).toMatch(/^ {2}human /m);
     expect(help.stdout).not.toMatch(/\bpm\b/);
+    expect(help.stdout).not.toMatch(/^ {2}ceo /m);
     // 空の folder で打つので、どちらも Key の無さで止まる。前の名が今の名と同じ所まで通ることだけを見る。
     const at = { cwd: folder(null), encoding: 'utf8' as const, env: { ...withoutRosterEnv(process.env), XDG_STATE_HOME: join(scratch, 'xdg-state'), ROSTER_STATE: mkdirp(join(scratch, 'state')) } };
     const ask = (name: string) => spawnSync(entry, ['ask', name, '--url', 'http://127.0.0.1:8801/p/k/confirm-1.html', '--item', '案', '--waiting-for', '案'], at);
@@ -320,22 +321,24 @@ describe('命令の一覧', () => {
       const file = join(at.env.ROSTER_STATE, FORMER_NAMES_FILE);
       return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0;
     };
-    const [pm, ceo] = [ask('pm'), ask('ceo')];
-    expect(ceo.stderr).not.toContain('unknown command');
-    expect(ceo.stderr).not.toContain('前の名');
-    expect([pm.status, pm.stderr]).toEqual([ceo.status, `${formerNameLine('roster ask pm', 'roster ask ceo')}\n${ceo.stderr}`]);
-    expect(recorded()).toBe(1);
-    const wait = (kind: string) => spawnSync(entry, ['wait', kind, '案'], at);
-    const [waitPm, waitCeo, waitOther] = [wait('pm'), wait('ceo'), wait('boss')];
-    expect([waitPm.status, waitPm.stderr]).toEqual([waitCeo.status, `${formerNameLine('roster wait pm', 'roster wait ceo')}\n${waitCeo.stderr}`]);
+    const [pm, ceo, human] = [ask('pm'), ask('ceo'), ask('human')];
+    expect(human.stderr).not.toContain('unknown command');
+    expect(human.stderr).not.toContain('前の名');
+    expect([pm.status, pm.stderr]).toEqual([human.status, `${formerNameLine('roster ask pm', 'roster ask human')}\n${human.stderr}`]);
+    expect([ceo.status, ceo.stderr]).toEqual([human.status, `${formerNameLine('roster ask ceo', 'roster ask human')}\n${human.stderr}`]);
     expect(recorded()).toBe(2);
-    expect(waitOther.stderr).toMatch(/kind は work・ceo・tpm・review・lead のどれか/);
+    const wait = (kind: string) => spawnSync(entry, ['wait', kind, '案'], at);
+    const [waitPm, waitCeo, waitHuman, waitOther] = [wait('pm'), wait('ceo'), wait('human'), wait('boss')];
+    expect([waitPm.status, waitPm.stderr]).toEqual([waitHuman.status, `${formerNameLine('roster wait pm', 'roster wait human')}\n${waitHuman.stderr}`]);
+    expect([waitCeo.status, waitCeo.stderr]).toEqual([waitHuman.status, `${formerNameLine('roster wait ceo', 'roster wait human')}\n${waitHuman.stderr}`]);
+    expect(recorded()).toBe(4);
+    expect(waitOther.stderr).toMatch(/kind は work・human・tpm・review・lead のどれか/);
     // wait heavy の旗の組（t-9eh8）: 理由が 1 つと --until が要り、ほかの kind には付けられない。
     const heavy = (...args: string[]) => spawnSync(entry, ['wait', ...args], at).stderr;
     expect(heavy('heavy', 'build', '--until', '2026-12-25T23:00:00Z')).toMatch(/--queue（順番待ち）か --load（環境が混んでいる）のどちらか 1 つ/);
     expect(heavy('heavy', 'build', '--queue', '--load', '--until', '2026-12-25T23:00:00Z')).toMatch(/どちらか 1 つ/);
     expect(heavy('heavy', 'build', '--queue')).toMatch(/--until <頼み直す時刻>/);
-    expect(heavy('heavy', 'build', '--hand', '--queue', '--until', '2026-12-25T23:00:00Z')).toMatch(/--hand は roster wait ceo だけ/);
+    expect(heavy('heavy', 'build', '--hand', '--queue', '--until', '2026-12-25T23:00:00Z')).toMatch(/--hand は roster wait human だけ/);
     expect(heavy('tpm', 'build', '--queue')).toMatch(/--queue・--load・--until は roster wait heavy に付けます/);
   });
 

@@ -1,9 +1,11 @@
-// Product Manager を CEO に替える名替え（t-pdu8）: 前の名の値を、読む入口で新しい名の値に寄せる表と関数。
-// 段 C1 では向きが逆だった（新しい名を前の名に寄せ、書くのは前の名）。段 C2 から roster は新しい値（ceo）を書き、読む所の比べる字も新しい値にして、
-// C2 より前に書かれた記録の file・設定・旗の前の値を、ここで新しい値に寄せる（C1 の取り決めは t-pdu8 の plan-3 の 2、C2 は plan-8 の 2）。
+// 利用者の役の名替え（Product Manager → CEO は t-pdu8、CEO → HUMAN は local-78）: 前の名の値を、読む入口で今の名の値に寄せる表と関数。
+// roster は今の値（human）を書き、読む所の比べる字も今の値にして、前に書かれた記録の file・設定・旗の前の値（ceo と、その前の pm）を、
+// ここで今の値に寄せる（t-pdu8 の plan-3 の 2・plan-8 の 2、local-78 の plan-2 の 2）。
 // 寄せた値を記録に書き戻さない（過去の記録は替えない）。書き替える所は、寄せずに読み直して触る欄だけを替える（incidents.ts の updateIncident）。
-// C4 で前の名を受けるのをやめても、過去の記録の値を読むため、この表は残す（plan-13 の C4）。
-// cli/src で前の名の値の字を持つのは、この file と、命令の別名の宣言（commands/register.ts・program.ts）だけ（試験が見る）。
+// 前の名を受けるのをやめても（t-sgnw の plan-13 の C4）、過去の記録の値を読むため、この表は残す。
+// 欄の名（ceo・ceoInputAt）と状態の file の名（ceo-relayed.jsonl など）は内の名として替えない（local-78 の plan-2 の 1）。
+// サービスの間の値（castlist の待ちの種類・artifact-shelf の返事の相手・名簿の上の者の印）も ceo のままで、wire-names.ts が持つ。
+// cli/src で前の名の値の字を持つのは、この file と wire-names.ts と、命令の別名の宣言（commands/register.ts・program.ts）だけ（試験が見る）。
 import type { Sent } from './commands/messages.ts';
 import type { Context } from './context.ts';
 import { actor } from './evidence.ts';
@@ -12,8 +14,8 @@ import { TpmError } from './skill-sets.ts';
 import { currentSessionRef } from './session.ts';
 import type { State } from './state.ts';
 
-/** 見出しの前の名 → 新しい名。 */
-const HEADINGS_RENAMED: Readonly<Record<string, HeadingId>> = { 'ask-pm': 'ask-ceo' };
+/** 見出しの前の名 → 今の名。 */
+const HEADINGS_RENAMED: Readonly<Record<string, HeadingId>> = { 'ask-pm': 'ask-human', 'ask-ceo': 'ask-human' };
 
 /** 見出しを新しい名に寄せる（前の名でなければ、そのまま）。 */
 export const currentHeading = (heading: string): string => HEADINGS_RENAMED[heading] ?? heading;
@@ -35,8 +37,8 @@ function currentSent(line: SentOnDisk): Sent {
 /** 状態の folder の送った記録（log.jsonl）を、新しい名に寄せて読む。log.jsonl は全て、これで読む。 */
 export const sentLog = (state: Pick<State, 'lines'>): Sent[] => state.lines<SentOnDisk>(SENT_LOG).map(currentSent);
 
-/** 状態の字の前の頭 → 新しい待ちの種類。 */
-const WAIT_HEADS_RENAMED: readonly (readonly [string, WaitKind])[] = [['回答待ち(PM): ', 'ceo']];
+/** 状態の字の前の頭 → 今の待ちの種類。 */
+const WAIT_HEADS_RENAMED: readonly (readonly [string, WaitKind])[] = [['回答待ち(CEO): ', 'human'], ['回答待ち(PM): ', 'human']];
 
 /** 状態の字から、待ちの種類を引く（前の頭は新しい種類に寄せる）。どの頭でもなければ undefined。 */
 export function waitKindOfText(text: string): WaitKind | undefined {
@@ -46,14 +48,14 @@ export function waitKindOfText(text: string): WaitKind | undefined {
   return WAIT_HEADS_RENAMED.find(([head]) => text.startsWith(head))?.[1];
 }
 
-/** `roster wait` の kind の前の名 → 新しい名。 */
-const WAIT_KINDS_RENAMED: Readonly<Record<string, WaitKind>> = { pm: 'ceo' };
+/** `roster wait` の kind の前の名 → 今の名。 */
+const WAIT_KINDS_RENAMED: Readonly<Record<string, WaitKind>> = { ceo: 'human', pm: 'human' };
 
 /** `roster wait` の kind を新しい名に寄せる（前の名でなければ、そのまま）。 */
 export const currentWaitKind = (kind: string): string => WAIT_KINDS_RENAMED[kind] ?? kind;
 
-/** 値の前の名 → 新しい名（返事の相手・設定の手続き・台帳の源と tag・止めの印の by）。 */
-const VALUES_RENAMED: Readonly<Record<string, string>> = { 'pm': 'ceo', 'pm-only': 'ceo-only', 'pm-hand': 'ceo-hand' };
+/** 値の前の名 → 今の名（返事の相手・設定の手続き・台帳の源と tag・止めの印の by・local-issues の書き手）。 */
+const VALUES_RENAMED: Readonly<Record<string, string>> = { 'ceo': 'human', 'ceo-only': 'human-only', 'ceo-hand': 'human-hand', 'pm': 'human', 'pm-only': 'human-only', 'pm-hand': 'human-hand' };
 
 /** 値を新しい名に寄せる（前の名でなければ、そのまま）。 */
 export const currentValue = (value: string): string => VALUES_RENAMED[value] ?? value;
@@ -102,4 +104,17 @@ export function formerNameUsed(ctx: Pick<Context, 'state' | 'env' | 'now'>, used
 export function renamedOption(current: string, former: string, a: string | undefined, b: string | undefined): string | undefined {
   if (a !== undefined && b !== undefined && a !== b) throw new TpmError(`${current} と ${former} に違う値が書いてあります。どちらか 1 つにしてください`);
   return a ?? b;
+}
+
+/**
+ * 旗の今の名の値と、隠した前の名（いくつか）の値を 1 つにする。前の名が使われたら、その名ごとに記録に 1 行足し、stderr に 1 行出す（formerNameUsed）。
+ * 違う値が 2 つ書いてあれば断る（renamedOption）。formers は `[前の名, 値]` の並び（`['--ceo', options.ceo]` など）。
+ */
+export function formerOptions(ctx: Pick<Context, 'state' | 'env' | 'now'>, current: string, value: string | undefined, formers: readonly (readonly [string, string | undefined])[], write?: (line: string) => void): string | undefined {
+  // 違う値が 2 つなら、記録を書く前に断る（打ち直す回だけが記録に残る）。
+  const merged = formers.reduce((got, [former, given]) => renamedOption(current, former, got, given), value);
+  for (const [former, given] of formers) {
+    if (given !== undefined) formerNameUsed(ctx, former, current, write);
+  }
+  return merged;
 }

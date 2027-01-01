@@ -63,7 +63,7 @@ describe('組織の状態の folder', () => {
     expect(() => orgStateDir('/w', { ROSTER_STATE: join(given, 'gone') })).toThrow(/がありません/);
   });
 
-  test('$ROSTER_STATE の無い周り（CEO の terminal）は、打った folder から組織を探し、その状態の folder と組織の設定を使う', () => {
+  test('$ROSTER_STATE の無い周り（HUMAN の terminal）は、打った folder から組織を探し、その状態の folder と組織の設定を使う', () => {
     const home = tree({ engineering: { org: true }, ai: { director: 'engineering' } });
     const env = { XDG_STATE_HOME: join(home, 'state') };
     const fromAi = createContext(env, join(home, 'ai'));

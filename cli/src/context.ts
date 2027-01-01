@@ -123,7 +123,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
 
 /**
  * 周りを組む（t-wr54 の PR 3）。状態の folder は組織に 1 つ: $ROSTER_STATE（起こされたメンバーは、起こした側と同じ folder を受け取る）、
- * 無ければ $ROSTER_PROJECT か今いる folder から組織を探して選ぶ（org.ts。CEO の terminal の命令・roster が起こしていない session）。
+ * 無ければ $ROSTER_PROJECT か今いる folder から組織を探して選ぶ（org.ts。HUMAN の terminal の命令・roster が起こしていない session）。
  * project（設定・課題管理・infra の持ち主を読む班）は、自分の名簿の行の team。行が無ければ $ROSTER_PROJECT、それも無ければ組織の project。
  * file の連携での自分の宛先は $ROSTER_ADDRESS（無ければ file:tpm）。
  */

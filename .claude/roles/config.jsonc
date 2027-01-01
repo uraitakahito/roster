@@ -49,10 +49,10 @@
   },
   // メンバーに渡す MCP の server（書き方は docs-site の設定のページの「メンバーに渡す MCP の server」）。
   "mcp": {
-    // 公式の Blender MCP（AI-136）。CEO が画面の Blender で待ち受けを始めた間だけ、Visual Designer がその Blender の場面を問い、一手ずつ直す。
+    // 公式の Blender MCP（AI-136）。HUMAN が画面の Blender で待ち受けを始めた間だけ、Visual Designer がその Blender の場面を問い、一手ずつ直す。
     // 渡すのは、Director が roster assign … --role visual-designer --mcp blender で許したメンバーだけ（optIn・roles）。
     // 起こす file は scripts/blender-mcp（決まった版 1.0.2 を 127.0.0.1:9876 へ向けて起こす。入れるのは DevOps）。
-    // deny: *_for_cli の 6 つは MCP の server が heavy run の外で blender --background を起こし、render_*_to_path の 2 つは CEO の画面の Blender で描くので消す
+    // deny: *_for_cli の 6 つは MCP の server が heavy run の外で blender --background を起こし、render_*_to_path の 2 つは HUMAN の画面の Blender で描くので消す
     // （描きは CLI の roster heavy run に残す）。呼びの見張り（待ち受けの確かめ・code の照らし・確かめた道具だけを通す）は guard（cli/src/guard-blender-mcp.ts）。
     // 名は blender で決めてある（guard は mcp__blender__* だけを見張る。別の名にすると黙って見張りが外れる）。
     "blender": {
@@ -152,7 +152,7 @@
     },
     // レビューのメンバーが試験と build を流す、使い捨ての container と、その専用の network（t-n4j9 の段 3。roster review run・serve が名を字で書いて打つ）。
     // 名の頭は roster-review（container は roster-review-<Key>-<run|serve>-<時刻>、network は roster-review、image は roster-review-<node|rust>:<hash>）。
-    // 自分の課題の使い捨ての物なので、手続きは自由（CEO が 2026-11-28 に通した）。消すのは名を書いて 1 つずつ（prune・--all は使わない）。
+    // 自分の課題の使い捨ての物なので、手続きは自由（HUMAN が 2026-11-28 に通した）。消すのは名を書いて 1 つずつ（prune・--all は使わない）。
     "review": {
       "guard": "free",
       "match": [
@@ -164,13 +164,13 @@
         "container delete roster-review*",
       ],
     },
-    // container の仕組みそのものと、名を取らずにまとめて消す命令（t-9tac）。どれも、castlist（ceo-only）の container か volume に届き得る:
+    // container の仕組みそのものと、名を取らずにまとめて消す命令（t-9tac）。どれも、castlist（human-only）の container か volume に届き得る:
     // system stop は仕組みごと止め、prune は止めてある container を、volume prune は container の無い volume（作り直しの間の castlist-data-v1 など）を消す。
-    // castlist より緩くできないので ceo-only。s・v・n は system・volume・network の略。
+    // castlist より緩くできないので human-only。s・v・n は system・volume・network の略。
     // --all・-a・$(…)・xargs で名を書かずに選ぶ stop・kill・rm・volume rm は、guard が、名を書いた項目の動詞から引いて当てる（ここには書かない）。
     // 名を宣言しないこの環境の項目は、語が続けて並ぶ時だけ当たる（間は旗とその値だけ）。container image prune・container exec x make clean は当たらない。
     "container-system": {
-      "guard": "ceo-only",
+      "guard": "human-only",
       "match": [
         "container system stop",
         "container s stop",

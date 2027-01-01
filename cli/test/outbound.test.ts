@@ -374,7 +374,7 @@ describe('roster task allow-owners・owners', () => {
       '外した: example-user（その repo へも当てる）',
     ] });
     expect(readAllowStamp(c)).toBe('2026-12-26T01:02:03.004Z');
-    // 時刻の file は、組織の状態の folder の親に置く（CEO が組織の外で打っても同じ file。review-32 の提案 6）。
+    // 時刻の file は、組織の状態の folder の親に置く（HUMAN が組織の外で打っても同じ file。review-32 の提案 6）。
     const path = join(dirname(c.state.dir), ALLOW_STAMP);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(readFileSync(path, 'utf8')).not.toMatch(/example/);
@@ -404,25 +404,25 @@ describe('roster task allow-owners・owners', () => {
     expect(readAllowStamp(c)).toBe('2026-12-26T03:00:00.000Z');
   });
 
-  test('owners は一覧と最後に変えた時刻・道を出し、CEO の時刻と合わない変えに 1 行を出す', async () => {
+  test('owners は一覧と最後に変えた時刻・道を出し、HUMAN の時刻と合わない変えに 1 行を出す', async () => {
     const f = await started();
     const c = ctx(f.url);
     expect(await ownerStatus(c)).toEqual(['出してよい owner の一覧: （空）（まだ一度も入っていない）', expect.stringMatching(/一覧が空/)]);
-    // 初めの値（起こす時の環境変数）は、CEO の時刻が無ければ 1 行を出さない。
+    // 初めの値（起こす時の環境変数）は、HUMAN の時刻が無ければ 1 行を出さない。
     f.allowed = ['example-user'];
     f.updatedAt = '2026-12-26T00:00:00.000Z';
     f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
     expect(await ownerStatus(c)).toEqual(['出してよい owner の一覧: example-user（最後に変えた: 2026-12-26T00:00:00.000Z・LOCAL_ISSUES_ALLOWED_OWNERS）']);
-    // CEO の allow-owners が書けた時刻と同じなら出さない（字の形が違っても同じ時刻）。
+    // HUMAN の allow-owners が書けた時刻と同じなら出さない（字の形が違っても同じ時刻）。
     await allowSet({ ...c, exec: fakeExec({ before: ['example-user'], owners: ['example-user', 'sample2'], updatedAt: '2026-12-26T01:00:00Z' }, []) }, ['example-user', 'sample2']);
     f.allowed = ['example-user', 'sample2'];
     f.updatedAt = '2026-12-26T01:00:00.000Z';
     f.updatedBy = 'admin-socket';
     expect(ownersNotice(c, { owners: f.allowed, updatedAt: f.updatedAt, updatedBy: f.updatedBy })).toEqual([]);
-    // CEO の時刻と合わない socket の変え（guard の外の道）は 1 行を出す。
+    // HUMAN の時刻と合わない socket の変え（guard の外の道）は 1 行を出す。
     f.updatedAt = '2026-12-26T02:00:00.000Z';
-    expect((await ownerStatus(c)).join('\n')).toMatch(/CEO の roster task allow-owners でない道で 2026-12-26T02:00:00\.000Z に変わった/);
-    // CEO が書いた後に初めの値の行が現れた（DB が作り直された）時も 1 行を出す（review-32 の提案 3）。
+    expect((await ownerStatus(c)).join('\n')).toMatch(/HUMAN の roster task allow-owners でない道で 2026-12-26T02:00:00\.000Z に変わった/);
+    // HUMAN が書いた後に初めの値の行が現れた（DB が作り直された）時も 1 行を出す（review-32 の提案 3）。
     f.updatedAt = '2026-12-26T04:00:00.000Z';
     f.updatedBy = 'LOCAL_ISSUES_ALLOWED_OWNERS';
     expect((await ownerStatus(c)).join('\n')).toMatch(/初めの値（LOCAL_ISSUES_ALLOWED_OWNERS）で 2026-12-26T04:00:00\.000Z に入り直した/);

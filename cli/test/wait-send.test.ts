@@ -63,7 +63,7 @@ function member(w: World, key: string, address: string, sid: string): Context {
 async function launched(config: Record<string, unknown> = { castlist: fake.url }): Promise<{ w: World, tpm: Context, se: Context }> {
   const w = world(config);
   await startTpm(w.tpm);
-  const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-tpm', ROSTER_LAUNCHED_BY: 'tpm.person:ceo' });
+  const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-tpm', ROSTER_LAUNCHED_BY: 'tpm.person:human' });
   await sessionStart(tpm, startInput(tpmSid));
   await hello(tpm);
   await assign(tpm, 't-x7k2', SE);
@@ -110,6 +110,8 @@ describe('送る字（waitText）', () => {
   });
   test('種類は字の頭から引き、ほかの字は other', () => {
     expect(waitKindOf('作業中: x')).toBe('work');
+    // HUMAN の待ちは、castlist へは内の名 ceo で送る（wire-names.ts。castlist の WaitKind は替えない。local-78）。
+    expect(waitKindOf('回答待ち(HUMAN): x')).toBe('ceo');
     expect(waitKindOf('回答待ち(CEO): x')).toBe('ceo');
     expect(waitKindOf('回答待ち(TPM): x')).toBe('tpm');
     expect(waitKindOf('回答待ち(レビュー): x')).toBe('review');
@@ -133,11 +135,11 @@ describe('送る', () => {
     expect(readPendingWaits(se)).toEqual([]);
     expect(fake.waits().at(-1)).toMatchObject({ n: body.n, text: `作業中: 計画を書く ${MASK}` });
   });
-  test('wait pm --hand は手待ち、wait pm はそうでない', async () => {
+  test('wait human --hand は手待ち、wait human はそうでない（castlist へは内の名 ceo で送る）', async () => {
     const { se } = await launched();
     const puts = mark();
-    await change(se, 'ceo', 'acli の login', { hand: true });
-    await change(se, 'ceo', '答え');
+    await change(se, 'human', 'acli の login', { hand: true });
+    await change(se, 'human', '答え');
     expect(puts().map(r => [bodyOf(r).kind, bodyOf(r).hand])).toEqual([['ceo', true], ['ceo', false]]);
   });
   test('番号は session ごとに 1 つずつ増え、控えを消した後も続く', async () => {
@@ -153,7 +155,7 @@ describe('送る', () => {
   test('TPM メンバーの名乗り（hello）も、その session の待ちとして送る', async () => {
     const w = world({ castlist: fake.url });
     await startTpm(w.tpm);
-    const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-again', ROSTER_LAUNCHED_BY: 'tpm.person:ceo' });
+    const tpm = withEnv(w.tpm, { CLAUDE_CODE_SESSION_ID: tpmSid, ROSTER_LAUNCH: 'launch-again', ROSTER_LAUNCHED_BY: 'tpm.person:human' });
     await sessionStart(tpm, startInput(tpmSid));
     const puts = mark();
     await hello(tpm);
@@ -211,9 +213,9 @@ describe('答えの分け方と控え', () => {
     const { se } = await launched();
     const puts = mark();
     fake.intercept = r => r.path.startsWith('/api/waits/') ? 'drop' : undefined;
-    await change(se, 'ceo', '前の控え');
+    await change(se, 'human', '前の控え');
     const [kept] = readPendingWaits(se);
-    expect(kept).toMatchObject({ kind: 'ceo', text: '回答待ち(CEO): 前の控え' });
+    expect(kept).toMatchObject({ kind: 'ceo', text: '回答待ち(HUMAN): 前の控え' });
     // C1 の roster が積んだ形に替える。
     se.state.write(WAIT_PENDING_FILE, { items: [{ ...kept, kind: 'pm', text: '回答待ち(PM): 前の控え' }] });
     fake.intercept = undefined;

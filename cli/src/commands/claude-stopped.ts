@@ -1,7 +1,7 @@
 // Claude Code の利用の枠・credits が切れて止まったメンバーと、model が自分で替わったメンバーの見回り（AI-131）。
 // 2026-12-31 に Fable 5.2 で起こしたメンバー 2 人が「You're out of usage credits」で約 6 時間止まり、TPM・Director は裏の sleep と読み違えた。
 // Claude Code は、枠・credits の誤りで終わった turn で手を止めた時の知らせを出さないので、会話の記録の終わりを外から読んで見つける
-// （Codex CLI の枠切れは codex-stopped.ts。こちらは起こし直さず、台帳に書いて、TPM・Director の命令の出力に出すだけ。決めるのは CEO）。
+// （Codex CLI の枠切れは codex-stopped.ts。こちらは起こし直さず、台帳に書いて、TPM・Director の命令の出力に出すだけ。決めるのは HUMAN）。
 // 形は届かない頼み（stale-mail.ts）・残った Chrome（chrome-patrol.ts）の見回りに合わせる: TPM・Director の側の命令が、名乗る時はいつも、送る時は 5 分ごとに見る。
 import { resolve } from 'node:path';
 import { tailLines } from '../codex-usage.ts';
@@ -10,7 +10,7 @@ import { dropFileLock } from '../file-lock.ts';
 import { addIncident, ledgerBlocked, type Incident } from '../incidents.ts';
 import { isTpmRole } from '../protocol.ts';
 import { openReviews } from '../reviews.ts';
-import { allRoles, CEO_BOSS, isAlive, isRepoMember, isStaffKey, readRole, relaunchHint, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
+import { allRoles, HUMAN_BOSS, isAlive, isRepoMember, isStaffKey, readRole, relaunchHint, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, rowKeyOf } from '../self.ts';
 import { lastSessionOf } from './castlist.ts';
@@ -151,7 +151,7 @@ interface Look {
   findings: Finding[]
 }
 
-/** 見回りの範囲の名。組織（Director・組織の上の TPM 側の行・CEO の terminal）は org、部下の TPM メンバーは自分の Key（stale-mail.ts と同じ）。 */
+/** 見回りの範囲の名。組織（Director・組織の上の TPM 側の行・HUMAN の terminal）は org、部下の TPM メンバーは自分の Key（stale-mail.ts と同じ）。 */
 const scopeOf = (ctx: Context): string => sweepsOrg(ctx) ? 'org' : encodeURIComponent(rowKeyOf(ctx.env) ?? 'org');
 
 /**
@@ -268,11 +268,11 @@ function isoOf(seconds: number): string | undefined {
   return Number.isFinite(date.getTime()) ? date.toISOString().replace(/\.000Z$/, 'Z') : undefined;
 }
 
-/** 台帳と出力の字: 見た事実・CEO の手・手。 */
+/** 台帳と出力の字: 見た事実・HUMAN の手・手。 */
 export function factsOf(ctx: Context, role: RoleRecord, f: Finding): string {
   const who = `${role.key}（${role.role}・指定 ${role.model}）の Claude Code`;
   if (f.kind === 'fallback') {
-    return `${who} が ${f.at} に model を ${f.from} から ${f.to} へ自分で替えた（「${f.text}」）。指定した model と違う。CEO の手: 決めてください（このまま続けるか、credits を足して指定の model に戻すか）。手: ${handOf(ctx, role)}。`;
+    return `${who} が ${f.at} に model を ${f.from} から ${f.to} へ自分で替えた（「${f.text}」）。指定した model と違う。HUMAN の手: 決めてください（このまま続けるか、credits を足して指定の model に戻すか）。手: ${handOf(ctx, role)}。`;
   }
   const resets = f.reason.kind === 'limit' && f.reason.resetsAt !== undefined ? isoOf(f.reason.resetsAt) : undefined;
   const reason = f.reason.kind === 'credits'
@@ -285,18 +285,18 @@ export function factsOf(ctx: Context, role: RoleRecord, f: Finding): string {
     : f.reason.kind === 'other'
       ? '決めてください（記録を確かめてから、credits を足すか、別の model で起こし直すか）'
       : '決めてください（credits を足すか、別の model で起こし直すか）';
-  return `${who} が止まっている: 最後の主会話の行が ${f.at} の rate_limit の誤り（${reason}。「${f.text}」）で、その後に入力・応答・model の替わりの行が無い。Claude Code はこの turn で手を止めた時の知らせを出さない。CEO の手: ${ceo}。手: 替える前に roster roles と居場所で今も止まっているかを確かめる。${handOf(ctx, role)}。`;
+  return `${who} が止まっている: 最後の主会話の行が ${f.at} の rate_limit の誤り（${reason}。「${f.text}」）で、その後に入力・応答・model の替わりの行が無い。Claude Code はこの turn で手を止めた時の知らせを出さない。HUMAN の手: ${ceo}。手: 替える前に roster roles と居場所で今も止まっているかを確かめる。${handOf(ctx, role)}。`;
 }
 
-/** 役割ごとの手（打つ人も書く。review-1 の指摘 3・review-2 の指摘 2）。model の名は書かない（CEO の決めを TPM が読んで選ぶ）。 */
+/** 役割ごとの手（打つ人も書く。review-1 の指摘 3・review-2 の指摘 2）。model の名は書かない（HUMAN の決めを TPM が読んで選ぶ）。 */
 export function handOf(ctx: Context, role: RoleRecord): string {
   if (isTpmRole(role.role)) {
-    // 組織の上の行は CEO の roster start、部下の班の TPM メンバーは Director の roster assign で起こし直す（review-5 の指摘 3）。
-    return role.boss === undefined || role.boss === CEO_BOSS
-      ? `CEO に伝える（組織の上の行は、${relaunchHint(role)}。課題の命令では替えない）`
-      : `CEO に伝え、Director が居場所を確かめる（居場所が消えていれば、${relaunchHint(role)}。課題の命令では替えない）`;
+    // 組織の上の行は HUMAN の roster start、部下の班の TPM メンバーは Director の roster assign で起こし直す（review-5 の指摘 3）。
+    return role.boss === undefined || role.boss === HUMAN_BOSS
+      ? `HUMAN に伝える（組織の上の行は、${relaunchHint(role)}。課題の命令では替えない）`
+      : `HUMAN に伝え、Director が居場所を確かめる（居場所が消えていれば、${relaunchHint(role)}。課題の命令では替えない）`;
   }
-  if (role.role === 'auditor') return 'CEO に伝える（Auditor を起こし直すのは CEO の roster audit start）';
+  if (role.role === 'auditor') return 'HUMAN に伝える（Auditor を起こし直すのは HUMAN の roster audit start）';
   const subject = role.subject ?? '';
   if (isStaffKey(role.key)) {
     const open = openReviews(ctx, subject).filter(r => r.reviewer !== 'tech-lead');
@@ -308,7 +308,7 @@ export function handOf(ctx: Context, role: RoleRecord): string {
   const children = allRoles(ctx).filter(r => r.subject === role.key).map(r => r.key);
   const brief = role.brief === undefined ? '' : `今の依頼書 ${role.brief}・`;
   return [
-    `CEO が替えると決めたら、班の TPM が交代する: 止まったメンバーは【end】を返せないので【dismiss】は送らず、閉じる前に roster mail left で ${role.key} 宛ての残りを控え、`,
+    `HUMAN が替えると決めたら、班の TPM が交代する: 止まったメンバーは【end】を返せないので【dismiss】は送らず、閉じる前に roster mail left で ${role.key} 宛ての残りを控え、`,
     `引き継ぎの依頼書（${brief}最後の成果のページ・控えた残りを頭書きに書く）を置いてから roster close ${role.key} → roster assign ${role.key} --role ${role.role} --model <model> --brief <引き継ぎの依頼書>${cwd}`,
     children.length === 0 ? '' : `（close は ${children.join('・')} も閉じる）`,
   ].join('');
@@ -326,7 +326,7 @@ function relayOf(ctx: Context, role: RoleRecord, org: boolean, self: string | un
   }
   if (isTpmRole(role.role)) return '';
   const tpm = teamTpmOf(ctx, role);
-  if (tpm === undefined || tpm.key === self || tpm.role !== 'tpm' || tpm.boss === undefined || tpm.boss === CEO_BOSS) return '';
+  if (tpm === undefined || tpm.key === self || tpm.role !== 'tpm' || tpm.boss === undefined || tpm.boss === HUMAN_BOSS) return '';
   if (ctx.state.read<Record<string, Mark>>(toldFile(encodeURIComponent(tpm.key)))?.[id] !== undefined) return '';
   return `班の TPM（${tpm.key}）にはまだ出ていない: roster instruct ${tpm.key} ${short} --no-reply で知らせる。`;
 }

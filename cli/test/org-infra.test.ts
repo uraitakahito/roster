@@ -24,14 +24,14 @@ const put = (path: string, body: Record<string, unknown> | string): void => {
 };
 
 const ORG_INFRA = {
-  castlist: { guard: 'ceo-only', match: ['castlist', 'castlist-pg'], owner: 'engineering' },
+  castlist: { guard: 'human-only', match: ['castlist', 'castlist-pg'], owner: 'engineering' },
   nats: { guard: 'tpm', match: ['nats'], owner: 'engineering' },
 };
 const ORG_MCP = { openmetadata: { deny: ['create_glossary'], protect: ['~/.config/glossary/writer-password'] } };
 
 const state = (): State => new State(orgStateDir(eng(), env));
 const records = (): InfraChange[] => state().lines<InfraChange>(ORG_CHANGES);
-/** CEO の terminal で ai の folder から打った命令の周り（findOrg が engineering を見つける）。 */
+/** HUMAN の terminal で ai の folder から打った命令の周り（findOrg が engineering を見つける）。 */
 const fromAi = () => createContext(env, ai());
 /** roster が起こした ai のメンバーの周り（$ROSTER_STATE を受け取り、findOrg を呼ばない）。 */
 const member = () => createContext({ ...env, ROSTER_STATE: state().dir, ROSTER_PROJECT: ai() }, ai());
@@ -47,7 +47,7 @@ beforeEach(() => {
 describe('組織の守りを重ねて読む', () => {
   test('班の設定に宣言が無くても、組織の設定の環境と mcp の守りが効く。初めて読んだ時に控えを作り、記録に 1 行残す', () => {
     const c = fromAi().config;
-    expect(c.infra.castlist).toMatchObject({ guard: 'ceo-only', match: ['castlist', 'castlist-pg'], owner: 'engineering' });
+    expect(c.infra.castlist).toMatchObject({ guard: 'human-only', match: ['castlist', 'castlist-pg'], owner: 'engineering' });
     expect(c.infra.nats?.guard).toBe('tpm');
     expect(c.mcpGuard.openmetadata).toMatchObject({ deny: ['create_glossary'], protect: ['~/.config/glossary/writer-password'] });
     expect(c.orgInfra).toEqual({ project: eng(), notes: [] });
@@ -87,7 +87,7 @@ describe('組織の守りを重ねて読む', () => {
     fromAi();
     put('engineering', { org: true, infra: { nats: { guard: 'free', match: ['nats'], owner: 'engineering' } } });
     const c = member().config;
-    expect(c.infra.castlist).toMatchObject({ guard: 'ceo-only', match: ['castlist', 'castlist-pg'] });
+    expect(c.infra.castlist).toMatchObject({ guard: 'human-only', match: ['castlist', 'castlist-pg'] });
     expect(c.infra.nats?.guard).toBe('tpm');
     expect(c.mcpGuard.openmetadata?.deny).toEqual(['create_glossary']);
     expect(c.orgInfra?.notes[0]).toMatch(/控えより減っています/);
@@ -108,7 +108,7 @@ describe('組織の守りを重ねて読む', () => {
     fromAi();
     put('engineering', '{ "org": true, "infra": ');
     const c = member().config;
-    expect(c.infra.castlist?.guard).toBe('ceo-only');
+    expect(c.infra.castlist?.guard).toBe('human-only');
     expect(c.orgInfra?.notes[0]).toMatch(/読めません/);
     expect(records().at(-1)?.kind).toBe('unreadable');
   });
@@ -149,31 +149,31 @@ describe('組織の守りを重ねて読む', () => {
 
   test('控えの宣言の形を壊しても止める', () => {
     fromAi();
-    writeFileSync(join(state().dir, ORG_GOOD), JSON.stringify({ org: eng(), at: 'x', infra: { castlist: { guard: 'ceo-only' } } }));
+    writeFileSync(join(state().dir, ORG_GOOD), JSON.stringify({ org: eng(), at: 'x', infra: { castlist: { guard: 'human-only' } } }));
     expect(() => member()).toThrow(/控え.*形が違う/);
   });
 
-  test('CEO が記録を別の名に移せば、今の組織の設定から控えを作り直す', () => {
+  test('HUMAN が記録を別の名に移せば、今の組織の設定から控えを作り直す', () => {
     fromAi();
     rmSync(join(state().dir, ORG_GOOD));
     renameSync(join(state().dir, ORG_CHANGES), join(state().dir, `${ORG_CHANGES}.old`));
-    expect(member().config.infra.castlist?.guard).toBe('ceo-only');
+    expect(member().config.infra.castlist?.guard).toBe('human-only');
     expect(records().map(r => r.kind)).toEqual(['created']);
   });
 
   test('班の設定から director の欄を消しても、メンバーは控えに書いた組織を読む', () => {
     fromAi();
     put('ai', {});
-    expect(member().config.infra.castlist?.guard).toBe('ceo-only');
+    expect(member().config.infra.castlist?.guard).toBe('human-only');
   });
 
-  test('CEO の terminal で探した組織が控えの組織と違えば、控えだけで守る', () => {
+  test('HUMAN の terminal で探した組織が控えの組織と違えば、控えだけで守る', () => {
     fromAi();
     // ai の上に別の組織を置き、ai から探すとそちらになる形（director の欄を書き替えた）。
     put('other', { org: true });
     put('ai', { director: 'other' });
     const c = createContext({ ...env, ROSTER_STATE: state().dir }, ai());
-    expect(c.config.infra.castlist?.guard).toBe('ceo-only');
+    expect(c.config.infra.castlist?.guard).toBe('human-only');
     const viaHint = createContext(env, ai());
     // 状態の folder は探した組織（other）の物なので、そちらには控えが無く、other の設定には守りが無い（重ねない）。
     expect(viaHint.state.dir).toBe(orgStateDir(join(home, 'other'), env));
@@ -248,7 +248,7 @@ describe('書かない読み方の層（roster start が写す元を探す時。
 
   test('控えがまだ無くても、組織の守りを重ねて読み、infra-good.jsonc・infra-changes.jsonl を作らない', () => {
     const c = composeFolderWithOrg(ai(), env);
-    expect(c.infra.castlist).toMatchObject({ guard: 'ceo-only', match: ['castlist', 'castlist-pg'], owner: 'engineering' });
+    expect(c.infra.castlist).toMatchObject({ guard: 'human-only', match: ['castlist', 'castlist-pg'], owner: 'engineering' });
     expect(c.mcpGuard.openmetadata?.deny).toEqual(['create_glossary']);
     expect(files()).toEqual([]);
     // 書く読み方（どの命令も通る createContext）なら作る（試験の照らし）。
@@ -261,7 +261,7 @@ describe('書かない読み方の層（roster start が写す元を探す時。
     const before = records();
     put('engineering', { org: true, infra: { nats: { guard: 'free', match: ['nats'], owner: 'engineering' } } });
     const c = composeFolderWithOrg(ai(), env);
-    expect(c.infra.castlist).toMatchObject({ guard: 'ceo-only' });
+    expect(c.infra.castlist).toMatchObject({ guard: 'human-only' });
     expect(c.orgInfra?.notes[0]).toMatch(/控えより減っています/);
     expect(records()).toEqual(before);
     // 組織の設定が読めない時（控えだけで守る）も書かない。組織を探す findOrg は読めない設定を組織と見ないので、組織の状態の folder を名指して読む。
@@ -278,7 +278,7 @@ describe('書かない読み方の層（roster start が写す元を探す時。
     put('ai', { director: 'engineering', castlist: 'http://127.0.0.1:8802', infra: Object.fromEntries(SHARED_INFRA.filter(n => !(n in ORG_INFRA)).map(n => [n, { guard: 'tpm', match: [n] }])) });
     const r = findCopySource(join(ai(), 'roster'), home, d => composeFolderWithOrg(d, env));
     expect(r.kind === 'found' && r.source.dir).toBe(ai());
-    expect(r.kind === 'found' && r.source.infra.castlist?.guard).toBe('ceo-only');
+    expect(r.kind === 'found' && r.source.infra.castlist?.guard).toBe('human-only');
     expect(files()).toEqual([]);
   });
 });

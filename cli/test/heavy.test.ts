@@ -38,7 +38,7 @@ function setup(role: string | null = 'devops-engineer', now = NOW): { ctx: Conte
 const rows = (file: string): string[] => readFileSync(file, 'utf8').split('\n').filter(l => l.startsWith('- '));
 
 describe('roster heavy hold（load が高くて待たせる時の答えの行。t-9eh8）', () => {
-  const NO = 'CEO の手: 要りません（判じるのは DevOps）';
+  const NO = 'HUMAN の手: 要りません（判じるのは DevOps）';
   test('答えの行を作り、記録は書かない', () => {
     const { ctx, file } = setup();
     expect(heavyHold(ctx, 't-x7k2', { what: 'e2e を 5 回', until: '2026-12-23T14:40:00Z' }, () => 58.2)).toEqual([
@@ -79,7 +79,7 @@ describe('roster heavy permit', () => {
   test('過ぎていない許しが無ければ 1 行書き、始まり・いつまで・project・Key・何をが、手で書いていた行の形で残る', async () => {
     const { ctx, file } = setup();
     const r = await heavyPermit(ctx, 't-x7k2', { what: 'e2e を 5 回', minutes: 45 }, LOAD);
-    expect(r).toEqual({ code: 0, lines: ['答え: 割り当てる: t-x7k2 の CPU負荷が高い試し（e2e を 5 回）、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）。CEO の手: 要りません（判じるのは DevOps）', '割り当てた: t-x7k2 の e2e を 5 回、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）', '割り当ての始まり: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end t-x7k2 --from 2026-12-23T14:00:00Z）', `記録: ${file}`, '今の load（1 分）: 3.21'] });
+    expect(r).toEqual({ code: 0, lines: ['答え: 割り当てる: t-x7k2 の CPU負荷が高い試し（e2e を 5 回）、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）。HUMAN の手: 要りません（判じるのは DevOps）', '割り当てた: t-x7k2 の e2e を 5 回、2026-12-23T14:00:00Z から 2026-12-23T14:45:00Z まで（45 分）', '割り当ての始まり: 2026-12-23T14:00:00Z（答えに添える。早く止めた時に消す 1 行: roster heavy end t-x7k2 --from 2026-12-23T14:00:00Z）', `記録: ${file}`, '今の load（1 分）: 3.21'] });
     expect(readFileSync(file, 'utf8')).toBe(`${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:45:00Z | web-capture | t-x7k2 | e2e を 5 回\n`);
   });
 
@@ -89,7 +89,7 @@ describe('roster heavy permit', () => {
     const held = '- 2026-12-23T13:41:00Z 〜 2026-12-23T14:26:00Z | web-capture | t-xm8s | viewer の build を 3 回まで';
     writeFileSync(file, `${held}\n`);
     const r = await heavyPermit(ctx, 't-x7k2', { what: 'e2e', minutes: 30 }, LOAD);
-    expect(r).toEqual({ code: HEAVY_BUSY, lines: ['答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に 1 件（t-xm8s の viewer の build を 3 回まで、2026-12-23T14:26:00Z まで）。t-x7k2 の CPU負荷が高い試し（e2e）は 2026-12-23T14:26:00Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）', '待たせる: 時刻の重なる割り当てが在る（何も書いていない）', held, '30 分の割り当てが入る、いちばん早い始まり: 2026-12-23T14:26:00Z（約束するなら --start 2026-12-23T14:26:00Z で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）', '今の load（1 分）: 3.21'] });
+    expect(r).toEqual({ code: HEAVY_BUSY, lines: ['答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に 1 件（t-xm8s の viewer の build を 3 回まで、2026-12-23T14:26:00Z まで）。t-x7k2 の CPU負荷が高い試し（e2e）は 2026-12-23T14:26:00Z の後に頼み直す。HUMAN の手: 要りません（判じるのは DevOps）', '待たせる: 時刻の重なる割り当てが在る（何も書いていない）', held, '30 分の割り当てが入る、いちばん早い始まり: 2026-12-23T14:26:00Z（約束するなら --start 2026-12-23T14:26:00Z で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）', '今の load（1 分）: 3.21'] });
     expect(readFileSync(file, 'utf8')).toBe(`${held}\n`);
   });
 
@@ -274,7 +274,7 @@ describe('先の枠（--start）', () => {
     expect(await heavyList(ctx, LOAD)).toEqual(['過ぎていない割り当て:', ...QUEUE, '今の load（1 分）: 3.21']);
     const r = await heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 35, start: '2026-12-23T14:25:00Z' }, LOAD);
     expect(r.code).toBe(0);
-    expect(r.lines[0]).toBe('答え: 割り当てる（先の割り当て）: t-x7k2 の CPU負荷が高い試し（build）、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）。始まりの時刻に roster heavy list で自分の割り当てと load（50 未満）を見てから始める。CEO の手: 要りません（判じるのは DevOps）');
+    expect(r.lines[0]).toBe('答え: 割り当てる（先の割り当て）: t-x7k2 の CPU負荷が高い試し（build）、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）。始まりの時刻に roster heavy list で自分の割り当てと load（50 未満）を見てから始める。HUMAN の手: 要りません（判じるのは DevOps）');
     expect(r.lines[1]).toBe('割り当てた: t-x7k2 の build、2026-12-23T14:25:00Z から 2026-12-23T15:00:00Z まで（35 分）');
     expect(rows(file)).toEqual([QUEUE[0], QUEUE[1], '- 2026-12-23T14:25:00Z 〜 2026-12-23T15:00:00Z | web-capture | t-x7k2 | build', QUEUE[2]]);
   });

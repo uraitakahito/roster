@@ -9,6 +9,7 @@ import { TpmError } from './skill-sets.ts';
 import { NoPort } from './transport/ports.ts';
 import type { Port } from './transport/types.ts';
 import { keyOf, rowKeyOf, tpmRoleOf } from './self.ts';
+import { WIRE_HUMAN } from './wire-names.ts';
 
 /** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
@@ -53,7 +54,7 @@ export interface RoleRecord extends RoleSettings {
   codeMode?: boolean
   /** 起こしの id（castlist を設定した時に、roster assign・roster audit start が起こすたびに作る UUID。roster run-role が $ROSTER_LAUNCH にする）。 */
   launch?: string
-  /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM メンバーの `claude.session:…`、roster audit start は CEO）。 */
+  /** 起こした者の、castlist の鍵の付随する id（roster assign は打った TPM メンバーの `claude.session:…`、roster audit start は HUMAN）。 */
   launchedBy?: string
   /**
    * この課題のレビューのメンバーを起こす CLI（TPM メンバーの roster review cli <Key> codex|claude。課題のメンバーの行に書く。
@@ -80,14 +81,14 @@ export interface RoleRecord extends RoleSettings {
    * roster start と roster assign が書く。前の版の行には無い（無ければ組織の project）。
    */
   team?: string
-  /** じかの上の行の Key（ceo なら CEO の直下。roster start が ceo、roster assign が打った行の Key を書く。t-wr54）。前の版の行には無い。 */
+  /** じかの上の行の Key（内の名 ceo なら HUMAN の直下。wire-names.ts。roster start が ceo、roster assign が打った行の Key を書く。t-wr54）。前の版の行には無い。 */
   boss?: string
   /** TPM 側の行だけ: 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。 */
   seat?: string
 }
 
-/** CEO の直下の行の boss の値。 */
-export const CEO_BOSS = 'ceo';
+/** HUMAN（利用者）の直下の行の boss の値（名簿と castlist のラベル tpm.boss。内の名なので前の値のまま。wire-names.ts）。 */
+export const HUMAN_BOSS = WIRE_HUMAN;
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9#._/-]*$/;
 
@@ -196,12 +197,12 @@ export function repoMemberKeys(ctx: Context, lead: string): string[] {
   return [...new Set([...ctx.state.lines<RepoMemberLine>(REPO_MEMBERS).filter(l => l.lead === lead).map(l => l.key), ...repoMembers(ctx, lead).map(r => r.key)])];
 }
 
-/** 組織の上の TPM 側の行（boss が CEO の行。Director か、Director の無い組織の TPM メンバー）。無ければ undefined。 */
+/** 組織の上の TPM 側の行（boss が HUMAN の行。Director か、Director の無い組織の TPM メンバー）。無ければ undefined。 */
 export function topTpm(ctx: Pick<Context, 'state'>): RoleRecord | undefined {
   // 設定を替えた後や試しの行が残っても、名乗りの新しい行を選ぶ（並びで選ばない。review-5 の指摘 3）。
   const newest = (rows: RoleRecord[]): RoleRecord | undefined => [...rows].sort((a, b) => (b.helloAt ?? '').localeCompare(a.helloAt ?? ''))[0];
   const tpms = allRoles(ctx).filter(r => isTpmRole(r.role));
-  return newest(tpms.filter(r => r.boss === CEO_BOSS)) ?? newest(tpms);
+  return newest(tpms.filter(r => r.boss === HUMAN_BOSS)) ?? newest(tpms);
 }
 
 /**
@@ -214,13 +215,13 @@ export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role'
   while (at !== undefined && !seen.has(at.key)) {
     if (isTpmRole(at.role)) return readRole(ctx, at.key);
     seen.add(at.key);
-    at = at.boss === undefined || at.boss === CEO_BOSS ? undefined : readRole(ctx, at.boss);
+    at = at.boss === undefined || at.boss === HUMAN_BOSS ? undefined : readRole(ctx, at.boss);
   }
   return topTpm(ctx);
 }
 
 /**
- * 行が、この session の打てる班の物か（t-wr54 の決め事 11）。部下の TPM メンバー（役 tpm）には自分の班の行だけで、Director と、行の無い session（CEO の terminal）には、全ての行。
+ * 行が、この session の打てる班の物か（t-wr54 の決め事 11）。部下の TPM メンバー（役 tpm）には自分の班の行だけで、Director と、行の無い session（HUMAN の terminal）には、全ての行。
  * 行の班が無い（前の版の行）時は打てる物と見る。
  */
 export const inOwnTeam = (ctx: Context, record: Pick<RoleRecord, 'team'>): boolean =>
@@ -236,14 +237,14 @@ export function assertOwnTeam(ctx: Context, record: Pick<RoleRecord, 'key' | 'te
 }
 
 /**
- * この session が組織の片付けをする者か（t-wr54 の決め事 11）: boss が CEO の TPM 側の行（Director か、Director の無い組織の TPM メンバー）か、行の無い session（CEO の terminal）。
+ * この session が組織の片付けをする者か（t-wr54 の決め事 11）: boss が HUMAN の TPM 側の行（Director か、Director の無い組織の TPM メンバー）か、行の無い session（HUMAN の terminal）。
  * 部下の TPM メンバーとメンバーは片付けない（名簿全体に掛かる片付けを 2 人が競らないように）。
  */
 export function sweepsOrg(ctx: Context): boolean {
   const key = rowKeyOf(ctx.env);
   if (key === undefined) return true;
   const row = readRole(ctx, key);
-  return row !== undefined && isTpmRole(row.role) && (row.boss === undefined || row.boss === CEO_BOSS);
+  return row !== undefined && isTpmRole(row.role) && (row.boss === undefined || row.boss === HUMAN_BOSS);
 }
 
 /** 班の TPM メンバーの宛先（名乗った TPM 側の行）。名乗る前なら止める。 */
@@ -253,16 +254,16 @@ export function requireTpm(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role
   return tpm as RoleRecord & { address: string };
 }
 
-/** CEO の roster start が起こす行（Director か、Director の無い組織の TPM メンバー）を起こし直す字。 */
-const START_HINT = 'CEO が roster start で起こし直し';
+/** HUMAN の roster start が起こす行（Director か、Director の無い組織の TPM メンバー）を起こし直す字。 */
+const START_HINT = 'HUMAN が roster start で起こし直し';
 
 /**
- * 宛先の無い TPM 側の行を、誰が起こし直すか（local-6）: 上の行（boss が CEO・boss の無い前の版の行）は CEO の roster start、
+ * 宛先の無い TPM 側の行を、誰が起こし直すか（local-6）: 上の行（boss が HUMAN・boss の無い前の版の行）は HUMAN の roster start、
  * Director の部下の班の TPM メンバーは Director の roster assign（tpm-side.ts の subordinateTeam と同じ形）。行が無ければ、どちらかを決められないので両方。
  */
 export function relaunchHint(row: Pick<RoleRecord, 'key' | 'boss' | 'team' | 'cwd'> | undefined): string {
   if (row === undefined) return `組織の上の行なら ${START_HINT}、班の TPM メンバーなら Director が roster assign tpm/<班> --role tpm --cwd <班の folder> で起こし直し`;
-  return row.boss === undefined || row.boss === CEO_BOSS ? START_HINT : `Director が ${subordinateAssign(row)} で起こし直し`;
+  return row.boss === undefined || row.boss === HUMAN_BOSS ? START_HINT : `Director が ${subordinateAssign(row)} で起こし直し`;
 }
 
 /** 班の TPM メンバーを Director が起こし直す命令（roster roles の「消えた」と relaunchHint が同じ字を使う。local-6）。 */

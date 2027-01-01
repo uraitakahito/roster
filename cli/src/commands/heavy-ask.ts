@@ -14,7 +14,7 @@ import { realLightFs } from '../heavy-light.ts';
 import { type HeavyQueue, type QueueAsk, queueFor, requireQueue } from '../heavy-queue.ts';
 import { RUN_BUSY } from '../heavy-run-told.ts';
 import { permitOf, ServiceSilent } from '../heavy-service.ts';
-import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
+import { HEAVY_NO_HUMAN, HEAVY_TRIAL } from '../protocol.ts';
 import { keyOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { askWhy } from './heavy-queue.ts';
@@ -82,7 +82,7 @@ function placedLines(ctx: Context, out: ResourceScheduler.AskPermitCommandOutput
   copyPermits(permitsDir(ctx), { placed: permit }, ctx.now);
   const shape = [permit.light === true ? '軽い割り当て' : '', permit.kinds === undefined ? '' : `種 ${permit.kinds.join('・')}`, permit.runs === undefined ? '' : `${permit.runs} 度まで`, permit.per30 === undefined ? '' : `30 分に ${permit.per30} 度まで`].filter(s => s !== '').join('・');
   return [
-    `答え: 割り当てる: ${permit.key} の ${HEAVY_TRIAL}（${what}）、${permit.from} から ${permit.until} まで${shape === '' ? '' : `（${shape}）`}。resource-scheduler が、自動の範囲の内の頼みとして置いた（メッセージは送っていない）。${HEAVY_NO_CEO}`,
+    `答え: 割り当てる: ${permit.key} の ${HEAVY_TRIAL}（${what}）、${permit.from} から ${permit.until} まで${shape === '' ? '' : `（${shape}）`}。resource-scheduler が、自動の範囲の内の頼みとして置いた（メッセージは送っていない）。${HEAVY_NO_HUMAN}`,
     `流す: roster heavy run -- <命令>（${permit.until} を過ぎて新しい回を始めない。早く終えたら roster heavy return で返す。流した数は【done】か結果のページに書く）`,
   ];
 }

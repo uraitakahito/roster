@@ -93,7 +93,7 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(calls[0]?.body).toEqual(expect.objectContaining({ id: 'ask-1', key: 't-x7k2', project: 'project', what: 'vitest を 3 回', minutes: 10, light: true, kinds: ['vitest'], runs: 3, per30: 3, by: 'roster' }));
     expect(calls[1]?.body?.id).toBe('ask-1');
     expect(s.sentToTpm()).toEqual([]);
-    expect(s.lines[0]).toBe('答え: 割り当てる: t-x7k2 の CPU負荷が高い試し（vitest を 3 回）、2026-12-23T14:00:00Z から 2026-12-23T14:10:00Z まで（軽い割り当て・種 vitest・3 度まで）。resource-scheduler が、自動の範囲の内の頼みとして置いた（メッセージは送っていない）。CEO の手: 要りません（判じるのは DevOps）');
+    expect(s.lines[0]).toBe('答え: 割り当てる: t-x7k2 の CPU負荷が高い試し（vitest を 3 回）、2026-12-23T14:00:00Z から 2026-12-23T14:10:00Z まで（軽い割り当て・種 vitest・3 度まで）。resource-scheduler が、自動の範囲の内の頼みとして置いた（メッセージは送っていない）。HUMAN の手: 要りません（判じるのは DevOps）');
     expect(readFileSync(join(permitsDir(s.se), PERMITS_FILE), 'utf8')).toContain('- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | project | t-x7k2 | vitest を 3 回');
     // サービスの道の間は、host に頼みの行を書かない（頼みはサービスの列に在る）。
     expect(readAsks(permitsDir(s.se)).asks).toEqual([]);

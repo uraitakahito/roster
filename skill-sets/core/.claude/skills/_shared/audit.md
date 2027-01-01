@@ -8,7 +8,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 
 ### 1. 見直す
 
-`roster incident review` で未決の件を見る。**扱いを決めるのは、種類のある件（出来事）だけ。**種類の無い件（「残り」と「CEO の手」）は TPM メンバーが扱うので、ここでは決めず、3 の追いかけで見る。
+`roster incident review` で未決の件を見る。**扱いを決めるのは、種類のある件（出来事）だけ。**種類の無い件（「残り」と「HUMAN の手」）は TPM メンバーが扱うので、ここでは決めず、3 の追いかけで見る。
 
 - 並べ方: 「[深刻]」（前の名「[重い]」）の件 → 同じ tag が重なっている件（3 件が目安）→ 放置の長い件。
 - 件ごとに、調べる・調べない・まとめる、を決める。
@@ -49,7 +49,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 | セッションごとの total input tokens と使用量（トークンの数と額。効率性の件の度合い・件の時刻の total input tokens・圧縮の前後） | 使用量の画面 token-usage-view（`http://127.0.0.1:8822/`。期間（24 時間・7 日・30 日・`from`／`to`）と班で絞る。札（額・トークン・cache 読みの割合・セッションとリクエスト）・model ごとの額の移り・役割ごと・課題ごと・セッションごとの表（トークンと額の内訳）・「長い入力の割増」の表（model ごとに、total input tokens が境を越えた API リクエストの数と余分の額）。castlist 6.4.0 より前の行は、記録の段から数えた近い値）と、セッションの画面（`/?session=<id>`。時系列の画面のセッションのパネルの「使用量を開く ↗」から開く。文脈の伸びの図: 1 時間ごとの total input tokens の線と、要約（圧縮）の印。自動の圧縮の窓を赤い実線で（Claude Code のセッションだけ）、割増の境を黄の破線で引き、割増の在った時の線を太く赤くする。lightboard 1.19.0 までは lightboard の使用量の画面とパネルの節に在った。AI-118）。数が抜けていないかは `roster castlist usage-check [--from <時刻>] [--to <時刻>]`（写しから直に数えた値と、castlist の行の合計を、セッションごとに並べる。読むだけ）。額は API の値段に直した目安で、払う額ではない。数は roster が溜めた物（castlist 2.1.0 から。2026-11-22 より前のセッションの分は無い） |
 | コードと skill の文 | repo（読むだけ）。変わった所は git の記録（`git log`・`git diff`） |
 | 課題 | `roster issue view <Key>` |
-| セッション（誰が・誰に起こされ・どの model と effort で） | castlist（セッションの台帳）のセッションのパネルの URL（`<画面のサーバー>/timeline?session=<id>`。画面は、画面のサーバー lightboard の時系列の画面にある。前の URL（`/graph/network?session=<id>`・`?actor=<id>`・`/actors/<id>`。前の画面の名は相関図）は、lightboard が送らないので開かない（CEO の決め。t-u35f）。前の監査の在り処が開かない時は、`session=`・`actor=`・`/actors/` の後ろの id を `roster castlist show <id>` に渡せば、同じセッションが引ける。既定は `http://127.0.0.1:8803`）。`roster castlist find --label tpm.key:<Key>`・`roster castlist show <名か id>`・`roster castlist lineage <名か id>`・`roster castlist settings --session <名か id> --at <時刻>`・`roster castlist events`（どれも読むだけ。castlist を設定した project だけ） |
+| セッション（誰が・誰に起こされ・どの model と effort で） | castlist（セッションの台帳）のセッションのパネルの URL（`<画面のサーバー>/timeline?session=<id>`。画面は、画面のサーバー lightboard の時系列の画面にある。前の URL（`/graph/network?session=<id>`・`?actor=<id>`・`/actors/<id>`。前の画面の名は相関図）は、lightboard が送らないので開かない（HUMAN の決め。t-u35f）。前の監査の在り処が開かない時は、`session=`・`actor=`・`/actors/` の後ろの id を `roster castlist show <id>` に渡せば、同じセッションが引ける。既定は `http://127.0.0.1:8803`）。`roster castlist find --label tpm.key:<Key>`・`roster castlist show <名か id>`・`roster castlist lineage <名か id>`・`roster castlist settings --session <名か id> --at <時刻>`・`roster castlist events`（どれも読むだけ。castlist を設定した project だけ） |
 
 ### 3. 追いかける
 
@@ -57,20 +57,20 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 
 | 見る物 | 何を確かめるか |
 |---|---|
-| 振ったまま | 振った件の振り先が、今も動いているか・成果を返したか。振り先がもう居ない件は、引き取って調べるか、CEO に受け入れるかを聞く |
+| 振ったまま | 振った件の振り先が、今も動いているか・成果を返したか。振り先がもう居ない件は、引き取って調べるか、HUMAN に受け入れるかを聞く |
 | 済みの後の再発 | 済みにした後に、同じ tag の件が起きていないか。起きていれば、前の改善が効いたかを調べ直す |
 | 古い残り | 同じ中身の「残り」が重なっていないか・誰も受けていない「残り」が無いか。扱うのは TPM メンバーなので、組ごとに勧める |
 | TPM メンバーの決め | TPM メンバーが「調べない」「済み」にした件の訳が立つか |
 
 あわせて、次も見る。
 
-- **前の監査の勧告**: CEO が「する」とした勧告が入ったか（PR・skill の文）、入った後に同じ事が起きていないか。入ったと確かめた件は `roster incident close <番号>… --pr <URL>`（教訓や文だけなら `--lesson "<file と一言>"`）で済みにする。読むのは、前の監査のまとめと、その勧告の詳細（原因・証拠・件の一覧は詳細の側に在る）。その結論は、証拠で確かめ直す。
-- **監査線そのもの**: 監査の規程・`/audit`・`audit-evidence`・この手順・guard（`cli/src/guard.ts`）が前の監査の後に変わっていれば、CEO の承認の記録（確認のページと答え）と突き合わせる。Auditor の置いたページが消されていないか（状態の folder の `audits.jsonl` の `page-deleted`）。
-- **答えの出ていない報告**: `roster audit begin` が出したら、CEO に聞き直す。
+- **前の監査の勧告**: HUMAN が「する」とした勧告が入ったか（PR・skill の文）、入った後に同じ事が起きていないか。入ったと確かめた件は `roster incident close <番号>… --pr <URL>`（教訓や文だけなら `--lesson "<file と一言>"`）で済みにする。読むのは、前の監査のまとめと、その勧告の詳細（原因・証拠・件の一覧は詳細の側に在る）。その結論は、証拠で確かめ直す。
+- **監査線そのもの**: 監査の規程・`/audit`・`audit-evidence`・この手順・guard（`cli/src/guard.ts`）が前の監査の後に変わっていれば、HUMAN の承認の記録（確認のページと答え）と突き合わせる。Auditor の置いたページが消されていないか（状態の folder の `audits.jsonl` の `page-deleted`）。
+- **答えの出ていない報告**: `roster audit begin` が出したら、HUMAN に聞き直す。
 
 ### 4. 報告する
 
-勧告ごとの詳細のページと、まとめのページを書いて置き、CEO へじかに報告する（`/audit` の「報告する」）。
+勧告ごとの詳細のページと、まとめのページを書いて置き、HUMAN へじかに報告する（`/audit` の「報告する」）。
 
 ## 臨時の監査
 
@@ -80,7 +80,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 
 ## 監査のページの書き方
 
-監査のページは 2 つの種類に分けて書く。CEO は、まとめで全体を見て、勧告ごとの詳細で決める。
+監査のページは 2 つの種類に分けて書く。HUMAN は、まとめで全体を見て、勧告ごとの詳細で決める。
 
 | ページ | 種類（`roster page put --kind`） | 枚数 |
 |---|---|---|
@@ -126,7 +126,7 @@ Auditor（`/audit`）が、監査のたびに読む手順。何のために・�
 何に照らして「足りない」と言うかは、先に決まっている物を使う。
 
 1. メンバーのあいだの決まり（`protocol.md`）と、メンバーごとの skill の文。
-2. 承認された計画と、依頼書（CEO の言葉の原文）。
+2. 承認された計画と、依頼書（HUMAN の言葉の原文）。
 3. 監査の規程。
 4. `roster` の docs（`docs-site/`）と、コードの註。
 

@@ -12,7 +12,7 @@ import { FLUSH_MS, flushMirror, MIRROR_REFUSED, type MirrorSend, mirrorSend, out
 import { MIRROR_MARK, readMark, removeMark, writeMark } from '../heavy-outbox.ts';
 import { endText, type RunProcs, shortCount, slotUse } from '../heavy-runs.ts';
 import { groupMembers } from '../heavy-group.ts';
-import { HEAVY_NO_CEO, HEAVY_TRIAL } from '../protocol.ts';
+import { HEAVY_NO_HUMAN, HEAVY_TRIAL } from '../protocol.ts';
 import { DEFAULT_RESOURCE_SCHEDULER_URL, LOCAL_SCHEDULER_URL } from '../resource-scheduler.ts';
 import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
@@ -81,7 +81,7 @@ export function requireDevops(ctx: Context, command: string): void {
  * CPU負荷が高い試しを許す行を書く（`roster heavy permit <Key> --what "<何を>" --minutes <分> [--start <始まり>]`）。DevOps Engineer メンバーだけが打てる。
  * 枠（--start から --minutes 分。--start が無ければ今から）と時刻の重なる許しが無ければ書いて code 0、在れば書かずに code 10（待たせる）。
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
- * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
+ * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・HUMAN の手の 3 つの欄。t-9eh8）。
  */
 export async function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): Promise<{ lines: string[], code: number }> {
   requireDevops(ctx, 'roster heavy permit');
@@ -116,7 +116,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
     recordAnswer(dir, { ...answered, how: 'load', load1: r.load, retry, holding: r.holding.length }, ctx.now());
     return {
       lines: [
-        `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い割り当てを重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_CEO}`,
+        `答え: 環境が混んでいる（load ${r.load.toFixed(2)}）: 軽い割り当てを重ねるのは load ${LIGHT_LOAD} 未満の時だけ。${key} の ${HEAVY_TRIAL}（${what}）は ${retry} の後に頼み直す。${HEAVY_NO_HUMAN}`,
         `待たせる: 重なる軽い割り当て（${r.holding.map(words).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
         ...r.holding.map(row),
         loadLine(load),
@@ -131,7 +131,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
     recordAnswer(dir, { ...answered, how: 'busy', load1: load(), retry: r.free, holding: r.holding.length }, ctx.now());
     return {
       lines: [
-        `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(words).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_CEO}`,
+        `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(words).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_HUMAN}`,
         '待たせる: 時刻の重なる割り当てが在る（何も書いていない）',
         ...r.holding.map(row),
         `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
@@ -150,8 +150,8 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
   const lightText = light ? `。軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった割り当ての回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
   const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら roster heavy return で返す）' : ''}`;
   const answer = ahead
-    ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
-    : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
+    ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_HUMAN}`
+    : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_HUMAN}`;
   return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...named.notes, ...overCapNote(ctx, ctx.now(), procs), ...badNote(dir, r.bad)], code: 0 };
 }
 
@@ -283,7 +283,7 @@ export function heavyHold(ctx: Context, key: string, options: { what: string, un
   // 待たせた答えを、頼みと答えの記録に残す（割り当ての記録には、今までどおり書かない。AI-130 の段 6）。
   recordAnswer(permitsDir(ctx), { key, project: basename(ctx.project), what, how: 'hold', load1: now, retry: `${new Date(until).toISOString().slice(0, 19)}Z` }, ctx.now());
   return [
-    `答え: 環境が混んでいる（load ${now.toFixed(2)}）: ${key} の ${HEAVY_TRIAL}（${what}）は ${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_CEO}`,
+    `答え: 環境が混んでいる（load ${now.toFixed(2)}）: ${key} の ${HEAVY_TRIAL}（${what}）は ${new Date(until).toISOString().slice(0, 19)}Z の後に頼み直す。${HEAVY_NO_HUMAN}`,
     ...(now < LOAD_LIMIT ? [`今の load は線（${LOAD_LIMIT}）の下（命令は判じない。待たせるかは DevOps Engineer メンバーが決める）`] : []),
     '記録: 書いていない（待たせた頼みは積まない。メンバーが頼み直す）',
   ];

@@ -116,7 +116,7 @@ describe('置き場に写せなかった物の打ち直し', () => {
     expect(recordOf(w, id)).toMatchObject({ state: 'delivered', via: 'prompt', deliveries: 1 });
   });
 
-  test('CEO に伝えた時刻が手元に在れば、打ち直しでも付ける。写しの記録の file が短くなったら、初めから見直す', async () => {
+  test('HUMAN に伝えた時刻が手元に在れば、打ち直しでも付ける。写しの記録の file が短くなったら、初めから見直す', async () => {
     const w = await natsWorld();
     w.store.down = true;
     await notify(w.tpm, 't-x7k2', { text: '伝えた物' });
