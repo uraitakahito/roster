@@ -478,7 +478,9 @@ describe('見直しの差分から、main を取り込んで入ったほかの P
     const text = readFileSync(second.diff, 'utf8');
     expect(text).toContain('+私と main を合わせた行');
     expect(text).toContain('+私の直し');
-    expect(text).not.toContain('ほかの行');
+    // 除いた足した行は、前後の行（頭が空白）として残る。
+    expect(text).toContain('\n ほかの行\n');
+    expect(text).not.toContain('+ほかの行');
     expect(text).not.toContain('=== docs/other.md');
     expect(text).toContain('# 除いた行: CHANGELOG.md の 1 行（main を取り込んで入った、ほかの PR の字）');
     expect(text).toContain('# 除いた file: docs/other.md（main を取り込んで入った、ほかの PR の変更）');
@@ -508,7 +510,7 @@ describe('見直しの差分から、main を取り込んで入ったほかの P
     const text = readFileSync(readWordingAsks(w.se)[1]!.diff, 'utf8');
     expect(text).toContain('-私の行');
     expect(text).not.toContain('main が消した行');
-    expect(text).not.toContain('ほかの行');
+    expect(text).not.toContain('+ほかの行');
     expect(text).toContain('# 除いた行: CHANGELOG.md の 2 行');
   });
 

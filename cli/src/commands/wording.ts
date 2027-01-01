@@ -127,8 +127,10 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   const sinceAll = sinceFilled === undefined ? undefined : [...sinceFilled.files, ...since!.files.filter(f => !inPr.has(f.filename))];
   // main を取り込んで入ったほかの PR の字を除く: 前の head からの差分の行を、今の全ての差分（base...head）と前の全ての差分（base...前の head）に照らして、この PR の字だけを残す
   // （Managing Editor の【edit-request】。local-112）。前の全ての差分を読めない時は、今までどおり file だけで除く。
+  // 前の全ての差分の取り直しは、見直しの差分に在る file だけ（ownLines が引くのはそれだけ。字を返さない大きな文書をもう 1 度取らない。review-4 の提案 2）。
+  const sinceNames = new Set((sinceAll ?? []).map(f => f.filename));
   const beforeRaw = sinceFilled === undefined ? undefined : compare(ctx, pull, pr.base, previous!.head);
-  const before = beforeRaw === undefined ? undefined : refetch(ctx, pull, pr.base, previous!.head, beforeRaw.files).files;
+  const before = beforeRaw === undefined ? undefined : refetch(ctx, pull, pr.base, previous!.head, beforeRaw.files.filter(f => sinceNames.has(f.filename))).files;
   const own = sinceFilled === undefined || sinceAll === undefined ? undefined : before === undefined ? { files: sinceFilled.files, dropped: [], withdrawn: undefined } : ownLines(sinceAll, full.files, before);
   const part = sinceFilled !== undefined && own !== undefined ? { from: previous!.head, files: own.files } : { from: pr.base, files: full.files };
   // 前の head からの file の差分が無く、本文も空（本文を消した・file の直しを取り消した）なら、見る字が無い。Approved・Concerns は前の判定を引き継ぐ（新しい字が無いので崩れない。review-17 の提案 1・review-18 の提案）。
