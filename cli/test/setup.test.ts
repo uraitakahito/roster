@@ -727,7 +727,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
     const doc = docRun(name);
     expect(doc, name).toContain(`--name ${name}`);
     const ours = runs[key].map((w) => {
-      if (/@sha256:/.test(w)) return w.replace(/:[^:@/]+@sha256:[0-9a-f]+$/, ':<版>');
+      if (/@sha256:/.test(w)) return w.replace(/:[^:@/]+@sha256:[0-9a-f]+$/, ':<バージョン>');
       return swap.length === 2 && w === swap[0] ? swap[1] : w;
     });
     expect(ours.join(' ')).toBe(doc);
@@ -735,7 +735,7 @@ describe('roster setup: 起こし方が運用の docs の 1 行と同じ', () =>
 
   test('lightboard（設定の board に、この環境の値を書いた時。t-5f7p の P3。古い欄 four-keys-url は書いても渡さない。AI-114）', () => {
     const made = setupWorld(PRESENT, { config: { castlist: CASTLIST, director: 'engineering', board: { 'exchanges-since': '2026-11-28T08:21:46Z', 'four-keys-url': 'http://four-keys.box:8080', 'actions-stopwatch-url': 'http://actions-stopwatch.box:8809' } } });
-    const ours = serviceRuns(made.ctx, CASTLIST).lightboard.map(w => w.replace(/:[^:@/]+@sha256:[0-9a-f]+$/, ':<版>@sha256:<digest>'));
+    const ours = serviceRuns(made.ctx, CASTLIST).lightboard.map(w => w.replace(/:[^:@/]+@sha256:[0-9a-f]+$/, ':<バージョン>@sha256:<digest>'));
     const doc = docRun('lightboard');
     expect(doc).toContain('-p 127.0.0.1:8803:8080');
     expect(ours.join(' ')).toBe(doc);
