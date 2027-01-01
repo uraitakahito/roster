@@ -26,6 +26,7 @@ import { messageRecordsSettled } from './commands/message-record.ts';
 import { asksSettled } from './heavy-asks-mirror.ts';
 import { mirrorDropped, mirrorSettled } from './heavy-mirror.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
+import { chromeShot, RESIZE_WAIT_SECONDS, SHOT_MAX, SHOT_SIZE_DEFAULT, SHOT_WAIT_DEFAULT, SHOT_WAIT_MAX } from './commands/chrome-shot.ts';
 import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, realChromeOps, RUN_TIMEOUT_SECONDS, startedChromeLines, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
 import { PAGE_KINDS, pageDelete, pageImport, pageList, pagePath, pagePut, pageReply, type PageDeleteOptions, type PageListOptions, type PagePathOptions } from './commands/page.ts';
@@ -45,7 +46,7 @@ import { heavyWithdraw } from './commands/heavy-ask.ts';
 import { heavyAsks, heavyAuto, heavyScope, type ScopeOptions } from './commands/heavy-queue.ts';
 import { heavyPath } from './commands/heavy-path.ts';
 import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyReturn, heavyRuns } from './commands/heavy.ts';
-import { LOAD_LIMIT } from './heavy.ts';
+import { LIGHT_RUN_SECONDS, LOAD_LIMIT } from './heavy.ts';
 import { realProcs } from './mail.ts';
 import { heavyRun, realGitRoot, realRepoOf, realLoad as realHeavyLoad, realRun, RUN_BUSY, RUN_NO_PERMIT, RUN_SPENT } from './commands/heavy-run.ts';
 import { groupMembers } from './heavy-group.ts';
@@ -430,7 +431,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--holds-pushes', 'push を待たせる印を付ける（割り当てが始まってから終わるまで、ほかのメンバーの roster push は確かめを流さずに待つ。e2e 一式など、push を止めるべき割り当てに付ける。早く終えたら、流すメンバーが roster heavy return で返す）')
     .option('--light', '軽い割り当ての印を付ける（--kind が要り、種は cargo・vitest・playwright・shot（撮りだけ）だけ。別の Key の軽い割り当て 1 つと重ねてよい（shot と playwright の割り当ては重ねない）。--raw・--holds-pushes とは並べない）')
     .option('--pair', '名指しの割り当ての印を付ける（--kind が要り、種は --light と同じ。重なる間の回は軽い形で流す条件で、軽い割り当てか別の名指しの割り当て 1 つと重ねてよい。重なる間の回は 1 回 10 分まで。--light・--raw・--holds-pushes とは並べない）')
-    .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender・shot。shot は撮り（roster chrome run）だけの軽い割り当て。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
+    .option('--kind <種>', '割り当ての内として流してよい種（cargo・vitest・playwright・image・script・blender・shot。shot は撮り（roster chrome run・roster chrome shot）だけの軽い割り当て。container は image と読む。繰り返すか , で並べる。無ければ種を問わない。外の種は、割り当てが無いものとして短い物の線で判じる）', (value: string, list: string[] = []) => [...list, ...value.split(',')])
     .option('--runs <回>', '割り当ての内の全部の回の上限（1〜99。打ち直し・落ちた回を含む。使い切ったら roster heavy run が 76 で断る）')
     .option('--per30 <回>', '流す時刻から 30 分さかのぼる窓の内の回の上限（1〜99・--runs 以下。使い切ったら 76 で断り、次に流せる時刻を出す）')
     .option('--ask <id>', 'サービスの道の間: 判じを待つ頼み（roster heavy asks の id）を名指して割り当てる（置けたら、頼みは列から外れる。書かなくても、その Key の判じを待つ頼みが 1 つだけなら命令が名指す）')
@@ -658,6 +659,24 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.stdout.write(r.stdout);
       process.stderr.write(r.stderr);
       // process.exit で終えると、pipe への書き出しが書き切る前に切れうる（review-3 の指摘 8）。
+      process.exitCode = r.status;
+    });
+  chrome.command('shot <args...>').description(`頁を開いて待ってから撮る（描き続ける画面・WebGPU の図。roster chrome shot [--wait <秒>] [--size <幅>x<高さ>]… -- <Chrome の旗>… <URL>…）。1 回 ${SHOT_MAX} 枚・${LIGHT_RUN_SECONDS / 60} 分まで。軽い割り当て（--kind shot ほか）・名指しの割り当ての内で通り、割り当ての外は口に依らず短い物の撮りに数える。写しの path を 1 枚 1 行で出す。2 分を越えうる撮りは run_in_background で`)
+    .option(...bin).option(...headed).option(...profile)
+    .option('--wait <秒>', `開いてから撮るまでの待ち（1〜${SHOT_WAIT_MAX} 秒。既定は ${SHOT_WAIT_DEFAULT}。大きさを替えた後は ${RESIZE_WAIT_SECONDS} 秒）`)
+    .option('--size <幅>x<高さ>', `撮る大きさ（繰り返せる。既定は ${SHOT_SIZE_DEFAULT}）`, (value: string, list: string[] = []) => [...list, value])
+    .option('--out <folder>', '写しを置く folder（既定は一時の folder）')
+    .option('--timeout <秒>', `1 回の上限（秒。${LIGHT_RUN_SECONDS} より短くだけできる）`)
+    .action(async (args: string[], o: { bin?: string, headed?: boolean, profile?: string, wait?: string, size?: string[], out?: string, timeout?: string }) => {
+      const r = await chromeShot(createContext(), args, {
+        ...chromeOptions({ ...(o.bin === undefined ? {} : { bin: o.bin }), ...(o.headed === true ? { headed: true } : {}), ...(o.profile === undefined ? {} : { profile: o.profile }) }),
+        ...(o.wait === undefined ? {} : { wait: integer('--wait', o.wait, 1, SHOT_WAIT_MAX) }),
+        ...(o.size === undefined ? {} : { sizes: o.size }),
+        ...(o.out === undefined ? {} : { out: o.out }),
+        ...(o.timeout === undefined ? {} : { timeout: integer('--timeout', o.timeout, 1, LIGHT_RUN_SECONDS) }),
+      });
+      process.stdout.write(r.stdout);
+      process.stderr.write(r.stderr);
       process.exitCode = r.status;
     });
   chrome.command('start [args...]').description('裏で起こし、pid・CDP の URL・profile・log を出す（roster chrome start -- <Chrome の引数>）。止めるのは roster chrome stop <pid>。止め忘れても --minutes の後に roster が止める')

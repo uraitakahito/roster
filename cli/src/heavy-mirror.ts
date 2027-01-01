@@ -237,14 +237,14 @@ const BUSY_RETRIES = 3;
 const BUSY_WAIT_MS = 200;
 
 /** サービスの道の心拍を 1 度送る口（試験で替える）。idle は、cargo run が組み終えて自分の binary を流しているだけか。誤りは投げない。 */
-export type BeatSend = (url: string, id: string, idle: boolean) => Promise<void>;
+export type BeatSend = (url: string, id: string, idle: boolean, load1?: number) => Promise<void>;
 
 /** 生成した client で心拍を送る口。答えの `stop` は使わない（軽い割り当ての回の止めは、host の見張りがする）。 */
-export const beatSend = (make: (url: string) => ResourceScheduler.ResourceSchedulerClient = url => resourceSchedulerClient(url)): BeatSend => async (url, id, idle) => {
+export const beatSend = (make: (url: string) => ResourceScheduler.ResourceSchedulerClient = url => resourceSchedulerClient(url)): BeatSend => async (url, id, idle, load1) => {
   try {
     await sendOnce(
       () => make(url),
-      (client, options) => client.send(new (resourceSchedulerApi().BeatRunCommand)({ id, ...(idle ? { idle: true } : {}) }), options),
+      (client, options) => client.send(new (resourceSchedulerApi().BeatRunCommand)({ id, ...(idle ? { idle: true } : {}), ...(load1 === undefined ? {} : { load1: Number(load1.toFixed(2)) }) }), options),
       { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が BeatRun を持たない（resource-scheduler の版が古い）' },
     );
   }
@@ -252,6 +252,22 @@ export const beatSend = (make: (url: string) => ResourceScheduler.ResourceSchedu
     // 心拍は、送れなければ次の回に送る。
   }
 };
+
+/**
+ * サービスの道の間だけ、load1 を載せた心拍を 1 度送る（撮りの終わりの行の前に、見張りで読んだ最大の load を runs.load_max に届ける。
+ * 60 秒おきの心拍は短い撮りでは 1 度も送られないため。local-102）。印が無い・手の道なら何もしない。
+ */
+export async function beatLoadOnce(dir: string, id: string, beat: BeatSend, load1: number): Promise<void> {
+  let mark: ReturnType<typeof mirrorTarget>;
+  try {
+    mark = mirrorTarget(dir);
+  }
+  catch {
+    return;
+  }
+  if (mark === undefined || !mark.service) return;
+  await beat(mark.url, id, false, load1);
+}
 
 /**
  * 回が流れている間、everyMs ごとに心拍を送る。返す関数を呼ぶと止まる（回が終わった時に呼ぶ）。

@@ -230,7 +230,7 @@ function binWord(path: string | undefined, tool: string): string | undefined {
   return `"$(command -v ${shellQuote(path)})"`;
 }
 
-/** 止めた命令に近い roster chrome の 1 行（CDP の口を開くなら start、ほかは run）。 */
+/** 止めた命令に近い roster chrome の 1 行（CDP の口を開くなら start、ほかは run。待ってから撮るだけなら shot を勧める字は chromeReason に在る）。 */
 export function chromeSuggestion(launch: Extract<ChromeLaunch, { kind: 'direct' }>): string {
   // 1 本の - の旗も、roster chrome と同じく -- の形に揃えて見る。
   const args = normalizeChromeArgs(launch.args);
@@ -251,5 +251,5 @@ export function chromeReason(launch: ChromeLaunch): string {
   if (launch.kind === 'open') {
     return `open で Chrome を開く命令は止めます（${launch.target}）。HUMAN のふだんの Chrome（ふだんの profile）で開く形で、keychain のダイアログも出うるため（台帳 #402・#403）。HUMAN に見せたいページは、URL を報告に書いてください。自分で開いて見るなら、headless の roster chrome run を使ってください。`;
   }
-  return `Chrome を直に起こす命令は止めます（${launch.tool}。旗を付けていても）。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、HUMAN の画面にダイアログが出るため（台帳 #402・#403）。roster chrome で起こしてください（旗は roster chrome が付けます）: ${chromeSuggestion(launch)}。裏で起こして CDP に繋ぐなら roster chrome start、止めるのは roster chrome stop <pid>。`;
+  return `Chrome を直に起こす命令は止めます（${launch.tool}。旗を付けていても）。旗を書き忘れると、Chrome が macOS の keychain を読もうとし、HUMAN の画面にダイアログが出るため（台帳 #402・#403）。roster chrome で起こしてください（旗は roster chrome が付けます）: ${chromeSuggestion(launch)}。頁を開いて待ってから撮るなら roster chrome shot（軽い割り当てで通る）、押す操作が要る CDP の撮りなら roster chrome start（重い割り当て。止めるのは roster chrome stop <pid>）。`;
 }
