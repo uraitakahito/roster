@@ -1365,7 +1365,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(changes(w)).toEqual([]);
     const at = w.printed.indexOf('9. 設定が宣言した container（heptascope）: 止まっている（起こす）');
     expect(at).toBeGreaterThan(w.printed.indexOf('7. lightboard（画面）: 在る（動いている）'));
-    expect(w.printed[0]).toMatch(/^起こす物があります/);
+    expect(w.printed[0]).toMatch(/^起動する物がある/);
     const asked = declaredWorld({ ...RUNNING, heptascope: 'stopped' });
     await setup(asked.ctx, { check: false }, fakes(''));
     const row = asked.w.printed.indexOf('9. 設定が宣言した container（heptascope）: 止まっている（起こす）');
