@@ -285,7 +285,8 @@ describe('サービスが応えない・遅い・断る', () => {
     const w = world(true, () => ({ status: 409, type, body: '断り' }));
     const r = heavyPermit(w.ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD);
     await expect(r).rejects.toThrow(message);
-    expect(w.seen).toHaveLength(1);
+    // 置く呼びは 1 度だけ（その前の、頼みの列の読みは数えない: 段 11 から、判じを待つ頼みを名指すために読む。読めなくても置く）。
+    expect(w.seen.filter(s => s.method === 'POST')).toHaveLength(1);
     expect(existsSync(w.file)).toBe(false);
   });
 

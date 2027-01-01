@@ -18,7 +18,9 @@ import { assertKey } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
 import { TpmError } from '../skill-sets.ts';
 import { keyOf, roleOf } from '../self.ts';
+import { type HeavyQueue, queueFor } from '../heavy-queue.ts';
 import { recordsFor } from '../heavy-records.ts';
+import { ServiceRefused, ServiceSilent } from '../heavy-service.ts';
 
 /** 待たせた時（時刻の重なる許しが在って、書かなかった）の終了コード。 */
 export const HEAVY_BUSY = 10;
@@ -71,7 +73,7 @@ function overCapNote(ctx: Context, now: Date, procs: HoldProcs): string[] {
 const UNSURE_REMOVE = '消したかは分からない: resource-scheduler の答えが 1 度届かず、聞き直すと「合う割り当ては無い」と返った（届かなかった呼びが消したか、初めから無かった）。この Key の今の割り当ては次のとおり（無ければ、消えている）:';
 
 /** 許しを書く・消すのは DevOps Engineer メンバーだけ（判じるのがそのメンバーなので）。 */
-function requireDevops(ctx: Context, command: string): void {
+export function requireDevops(ctx: Context, command: string): void {
   if (roleOf(ctx.env) !== 'devops-engineer') throw new TpmError(`${command} は DevOps Engineer メンバーの命令です（${HEAVY_TRIAL}が問題になるかを判じるのは、そのメンバー）。CPU の割り当ては roster ask devops --heavy で頼んでください。今の割り当ては roster heavy list で見られます`);
 }
 
@@ -81,7 +83,7 @@ function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・CEO の手の 3 つの欄。t-9eh8）。
  */
-export async function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string }, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): Promise<{ lines: string[], code: number }> {
+export async function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): Promise<{ lines: string[], code: number }> {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -104,7 +106,9 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
     if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い割り当てで頼む）`);
     if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重い割り当て）');
   }
-  const r = await recordsFor(ctx).place({ project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, load, held);
+  const chosen = await nameAsk(ctx, key, options.ask, { minutes: options.minutes, light, kinds: limits.kinds ?? [] });
+  const { r, notes } = await placeNamed(ctx, key, chosen, askId => recordsFor(ctx).place({ project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, load, held, askId));
+  const named = { notes };
   // 答えを、頼みと答えの記録に残す（後の測りに使う。判じには使わない。AI-130 の段 6）。
   const answered = { key, project: basename(ctx.project), what, minutes: options.minutes };
   if (r.kind === 'load') {
@@ -116,6 +120,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
         `待たせる: 重なる軽い割り当て（${r.holding.map(words).join('・')}）が在り、load（1 分）が ${r.load.toFixed(2)} で、重ねる線（${LIGHT_LOAD}）以上（何も書いていない）`,
         ...r.holding.map(row),
         loadLine(load),
+        ...named.notes,
         ...overCapNote(ctx, ctx.now(), procs),
         ...badNote(dir, r.bad),
       ],
@@ -131,6 +136,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
         ...r.holding.map(row),
         `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
         loadLine(load),
+        ...named.notes,
         ...overCapNote(ctx, ctx.now(), procs),
         ...badNote(dir, r.bad),
       ],
@@ -146,7 +152,80 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
   const answer = ahead
     ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_CEO}`
     : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_CEO}`;
-  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...overCapNote(ctx, ctx.now(), procs), ...badNote(dir, r.bad)], code: 0 };
+  return { lines: [answer, `割り当てた: ${key} の ${what}、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${raw ? '。素で打つ印を付けた（割り当ての間、guard はこのメンバーが素で打った重い命令を止めない）' : ''}${holds ? `。push を待たせる印を付けた（割り当ての間、ほかのメンバーの roster push は確かめを流さずに待つ）` : ''}`, `割り当ての始まり: ${r.permit.from}（答えに添える。早く止めた時に消す 1 行: roster heavy end ${shellQuote(key)} --from ${r.permit.from}）`, `記録: ${join(dir, PERMITS_FILE)}`, loadLine(load), ...named.notes, ...overCapNote(ctx, ctx.now(), procs), ...badNote(dir, r.bad)], code: 0 };
+}
+
+type Placed = Awaited<ReturnType<ReturnType<typeof recordsFor>['place']>>;
+type QueueAsk = Awaited<ReturnType<HeavyQueue['asks']>>[number];
+
+/** 名指す頼みを選んだ結果。id は名指す頼み、notes は出す行。 */
+interface Named { id?: string, notes: string[] }
+
+/** 割り当ての形（頼みと照らす欄）。 */
+interface PermitShape { minutes: number, light: boolean, kinds: readonly string[] }
+
+/** 頼みの形が、置く割り当ての形と合うか: 軽い形か・種の組が同じで、割り当ての長さが頼みの長さ以下（DevOps は短く割り当てる事が在る）。 */
+function sameShape(ask: QueueAsk, permit: PermitShape): boolean {
+  const kinds = [...(ask.kinds ?? [])].sort().join(',');
+  return (ask.light === true) === permit.light && kinds === [...permit.kinds].sort().join(',') && permit.minutes <= (ask.minutes ?? 0);
+}
+
+const askWords = (a: QueueAsk): string => `${a.id ?? '?'}（${a.what ?? '?'}・${a.minutes ?? '?'} 分${a.light === true ? '・軽い' : ''}${(a.kinds ?? []).length === 0 ? '' : `・${(a.kinds ?? []).join(',')}`}）`;
+
+/** その Key の、判じを待つ頼み（読めなければ undefined）。応えない時は投げる（置く呼びも応えないので、先に断る）。 */
+async function keeperAsks(queue: HeavyQueue, key: string, must: boolean): Promise<QueueAsk[] | undefined> {
+  try {
+    return (await queue.asks()).filter(a => a.key === key && a.keeper === true && a.state === 'waiting');
+  }
+  catch (e) {
+    if (must || e instanceof ServiceSilent) throw e;
+    return undefined;
+  }
+}
+
+/**
+ * 割り当てを置く時に名指す頼み（サービスの道の間だけ。AI-130 の段 11）。ask は --ask の id（false は --no-ask: 名指さない）。
+ * --ask が在れば、その Key の判じを待つ頼みに在る時だけ名指す（無ければ、名指さずに置いて 1 行出す）。
+ * --ask が無ければ、判じを待つ頼みが 1 つだけで、形（軽い形か・種・長さ）が置く割り当てと合う時だけ、命令が名指す
+ * （同じ Key に、列の頼みと別の中身の割り当てを置く時に、頼みを「置いた」にしないため。共通の DevOps Engineer メンバーの判じ）。
+ * 合わない・2 つ以上なら、名指さずに並べる。頼みの操作を持たない古いサービス（列を読めない）では、--ask が無ければ何もしない。
+ */
+async function nameAsk(ctx: Context, key: string, ask: string | false | undefined, permit: PermitShape): Promise<Named> {
+  const queue = queueFor(ctx);
+  if (queue === undefined) {
+    if (typeof ask === 'string') throw new TpmError('--ask（頼みを名指して割り当てる）は、サービスの道の間だけ使えます（手の道には、頼みの列が無い。今の道は roster heavy path で見られます）');
+    return { notes: [] };
+  }
+  if (ask === false) return { notes: [] };
+  const waiting = await keeperAsks(queue, key, ask !== undefined);
+  if (waiting === undefined) return { notes: [] };
+  if (ask !== undefined) {
+    const named = waiting.find(a => a.id === ask);
+    if (named !== undefined) return { id: ask, notes: [`頼みを名指した: ${askWords(named)}。置けたら、この頼みは列から外れる`] };
+    return { notes: [`名指した頼み ${ask} は、${key} の判じを待つ頼みに無い（長さで列から外れたか、取り下げられた）。名指さずに置く`] };
+  }
+  const [only] = waiting;
+  if (only === undefined) return { notes: [] };
+  if (waiting.length > 1) return { notes: [`${key} の判じを待つ頼みが ${waiting.length} つ在るので、名指していない（名指すなら --ask <id>。列は roster heavy asks）: ${waiting.map(askWords).join('・')}`] };
+  if (only.id !== undefined && sameShape(only, permit)) return { id: only.id, notes: [`頼みを名指した: ${askWords(only)}。${key} の判じを待つ頼みが 1 つだけで、形（軽い形か・種・長さ）が合うので、命令が名指した（置けたら、この頼みは列から外れる。別の中身の割り当てなら、roster heavy cancel か end で消し、--no-ask で置き直す）`] };
+  return { notes: [`${key} の判じを待つ頼みが 1 つ在るが、形（軽い形か・種・長さ）が置く割り当てと合わないので、名指していない（この頼みへの割り当てなら --ask ${only.id ?? '<id>'} で置き直す）: ${askWords(only)}`] };
+}
+
+/**
+ * 割り当てを置く。名指した頼みが、列を読んでから置くまでの間に列から外れて断られた時（400）は、名指さずにもう 1 度置く
+ * （名指さなければ置けた割り当てを、名指したために落とさない）。
+ */
+async function placeNamed(ctx: Context, key: string, named: Named, place: (askId: string | undefined) => Promise<Placed>): Promise<{ r: Placed, notes: string[] }> {
+  try {
+    return { r: await place(named.id), notes: named.notes };
+  }
+  catch (e) {
+    const queue = queueFor(ctx);
+    if (named.id === undefined || queue === undefined || !(e instanceof ServiceRefused) || e.code !== 400) throw e;
+    const still = await keeperAsks(queue, key, true);
+    if (still?.some(a => a.id === named.id) === true) throw e;
+    return { r: await place(undefined), notes: [`名指した頼み ${named.id} は、置く前に列から外れた（長さで外れたか、取り下げられた）。名指さずに置いた`] };
+  }
 }
 
 /** 種と回数の旗を読む（種は型の表の名と別の名・回数は 1〜MAX_RUNS の整数・per30 は runs 以下）。違えば断る。 */
