@@ -1025,6 +1025,8 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
 
   describe('今の container の mount を写す（local-62）', () => {
     /** Apple Container の inspect の bind の mount（読むだけ）。 */
+    const EXTRA = { destination: '/etc/lightboard-extra', options: ['ro'], source: '/Users/me/assets/extra', type: { virtiofs: {} } };
+    /** 1.35.0 までの床の置物のモデル（手で足した mount。1.36.0 で床の置物を外した）。 */
     const MODEL = { destination: '/etc/lightboard-model', options: ['ro'], source: '/Users/me/ai-assets/lightboard/suzanne', type: { virtiofs: {} } };
     const lightboardWith = (mounts: unknown): { w: World, ctx: Context } => {
       const made = screenWorld();
@@ -1034,11 +1036,19 @@ describe('roster setup: 版が違う物の上げる手順（t-q6sq）', () => {
     const runLine = (out: string[]): string => out.find(l => l.startsWith('       container run -d --name lightboard ')) ?? '';
 
     test('手で足した読むだけの mount（:ro）が、版上げの 1 行に -v で写る', async () => {
-      const { w, ctx } = lightboardWith([MODEL]);
+      const { w, ctx } = lightboardWith([EXTRA]);
       await setup(ctx, { check: true }, fakes());
       const out = masked(ctx, w.printed);
       expect(out).toContain('     作り直す（-e と -v は今の container から写した）:');
-      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/me/ai-assets/lightboard/suzanne:/etc/lightboard-model:ro <lightboard の image>');
+      expect(runLine(out)).toContain(' -e LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z -v /Users/me/assets/extra:/etc/lightboard-extra:ro <lightboard の image>');
+    });
+
+    test('1.35.0 までの床の置物のモデルの mount（/etc/lightboard-model）は、版上げの 1 行に写さない（1.36.0 から読まない）', async () => {
+      const { w, ctx } = lightboardWith([MODEL, EXTRA]);
+      await setup(ctx, { check: true }, fakes());
+      const line = runLine(masked(ctx, w.printed));
+      expect(line).toContain(' -v /Users/me/assets/extra:/etc/lightboard-extra:ro <lightboard の image>');
+      expect(line).not.toContain('/etc/lightboard-model');
     });
 
     test('mount が無い時は、1 行に -v を足さず、一言も足さない', async () => {

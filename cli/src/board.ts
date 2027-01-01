@@ -96,5 +96,11 @@ export const BOARDS = {
 /** 今の画面のサーバー。 */
 export const BOARD = BOARDS.lightboard;
 
-/** GitHub の mark の folder を、画面のサーバーの中で見せる所（t-c53r。作る 1 行（setup.ts の boardRun）と、版上げで写さない行き先（upgrade-steps.ts）が使う）。 */
+/** 前の版の GitHub の mark の folder を、画面のサーバーの中で見せた所（t-c53r。lightboard 1.36.0 から渡さない。版上げで写さない行き先（upgrade-steps.ts）が使う）。 */
 export const MARK_MOUNT = '/etc/lightboard-assets';
+
+/** 前の版の床の置物のモデルを、手で足した mount で見せた所（roster#839 の例。lightboard 1.36.0 で床の置物を外した。版上げで写さない行き先）。 */
+export const MODEL_MOUNT = '/etc/lightboard-model';
+
+/** 看板のモデルの file の在る folder を、画面のサーバーの中で見せる所（作る 1 行（setup.ts の boardRun）と、版上げで写さない行き先が使う）。 */
+export const SIGN_MOUNT = '/etc/lightboard-sign';
