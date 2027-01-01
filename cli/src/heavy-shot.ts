@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import type { Context } from './context.ts';
 import { sharedPorts } from './heavy-config.ts';
 import { type Held, joinable, permitHeldOver, LIGHT_LOAD, lightPairUntil, lightPartner, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_WINDOW_MINUTES } from './heavy.ts';
-import { heldUntil } from './heavy-hold.ts';
+import { heldUntil, unshapedIn } from './heavy-hold.ts';
 import { goneRuns, type RunEnd, type RunProcs, running, type RunStart, shortCount, snapProcs } from './heavy-runs.ts';
 import { keyOf, roleOf } from './self.ts';
 import { shellQuote } from './shell.ts';
@@ -144,7 +144,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       }
     }
     // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての内の撮りも起こさずに待つ（heavy run と同じ。軽い割り当てどうしは除く）。
-    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && !(joinable(slot) && joinable(p)));
+    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && (!(joinable(slot) && joinable(p)) || unshapedIn(runs, p, now, procs)));
     if (before.length > 0) return { rows: [], answer: { wait: `  前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）: ${before.map(p => `${p.key} の「${p.what}」${p.from} 〜 ${p.until}`).join('・')}` } };
     const refusal = ((): string[] | undefined => {
       if (slot !== undefined && load >= LOAD_LIMIT) {
@@ -328,7 +328,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   }
   if ('wait' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', `  ${SHOT_WAIT_MS / 60_000} 分待っても空きませんでした:`, answer.wait, `  空いてから打ち直してください`].join('\n'));
   if ('refuse' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', ...answer.refuse.map(l => `  ${l}`)].join('\n'));
-  return { id, dir, began: Date.now(), ...(answer.slot?.light === true ? { light: answer.slot } : {}) };
+  // 名指しの割り当ての内の撮りも、軽い撮りの止め（1 回の長さ・load の止め）をかける（始めの行の light と揃える。review-13 の 1）。
+  return { id, dir, began: Date.now(), ...(answer.slot?.light === true || answer.slot?.pair === true ? { light: answer.slot } : {}) };
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */

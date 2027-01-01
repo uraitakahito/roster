@@ -25,7 +25,7 @@ import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heav
 import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, goneRuns, nodeModules, lastLength, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
-import { capSeconds, heldUntil, holdOf, idleServer, pairCap, STOP_GRACE_SECONDS } from '../heavy-hold.ts';
+import { capSeconds, heldUntil, holdOf, idleServer, pairCap, STOP_GRACE_SECONDS, unshapedIn } from '../heavy-hold.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
 import { recordsOf } from '../heavy-records.ts';
@@ -144,7 +144,7 @@ function busyOf(kind: RunKind, runs: Runs, now: Date, deps: HeavyRunDeps, partne
   const all = runs.starts.filter(s => s.kind === kind && !mine(s) && running(s, runs, now, deps.procs) && !idle(s));
   // 重なる相手の軽い割り当て（Key と始まり）に合う流れている回を 1 つ選び、その回と、ps のうちその回の pid の子孫の根だけを数えない
   // （2 つの枠でそれぞれ 1 本。止めきれなかった回は選ばない。無関係の ps の根は今どおり数える。review-3 の 6・review-4 の 3）。
-  const pair = partner === undefined ? undefined : all.find(s => s.key === partner.key && s.slot === partner.from && s.light === true && (runs.ends.get(s.id)?.stuck ?? []).length === 0);
+  const pair = partner === undefined ? undefined : all.find(s => s.key === partner.key && s.slot === partner.from && (s.light === true || s.shaped === true) && (runs.ends.get(s.id)?.stuck ?? []).length === 0);
   const recorded = pair === undefined ? all : all.filter(s => s !== pair);
   const counted = rows === undefined || (kind !== 'cargo' && kind !== 'vitest') ? [] : countHeavy(rows, deps.procs.self)[kind];
   const ps = pair?.pid === undefined || rows === undefined ? counted : counted.filter(pid => !descends(rows, pid, pair.pid as number));
@@ -272,11 +272,9 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     if (busy.count >= HAND_LIMIT) return no({ why: 'busyKind', count: busy.count, lines: busy.lines });
     // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての回を始めずに待つ
     // （軽い割り当てどうしは重ねてよいので除く。resource-scheduler の芯の HeldOver と同じ）。
-    // 前の割り当ての内で、軽い形の外の回が流れているか（重ねてよいどうしでも待たせる。resource-scheduler の review-11 の 1）。
-    const unshapedIn = (p: Permit): boolean => runs.starts.some(s => s.key === p.key && s.slot === p.from && s.light !== true && s.shaped !== true && running(s, runs, now, procs));
     // 名指しの割り当ての内の回の上限（重なる間は PAIR_RUN_MINUTES 分。重ならない時の軽い形の外の回は、後に重なる相手の始まりまで）。
     const capped = slot === undefined ? {} : pairCap(permits, slot, now, paired, light.problem === undefined);
-    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && (!(joinable(slot) && joinable(p)) || unshapedIn(p)));
+    const before = slot === undefined ? [] : permits.filter(p => p.key !== key && permitHeldOver(p, now, hold) && (!(joinable(slot) && joinable(p)) || unshapedIn(runs, p, now, procs)));
     if (before.length > 0) return no({ why: 'heldOver', before: before.map(p => ({ key: p.key, what: p.what, from: p.from, until: p.until, free: stamp(Math.ceil(permitEnd(p, hold) / 1000) * 1000) })) });
     if (slot !== undefined && use !== undefined) {
       // per30 は待つ間に空きうるので、ほかの同じ種の待ちの後に見る。
@@ -313,7 +311,8 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
       ...(slot?.light === true ? { light: true as const } : {}),
-      ...(lightish && light.target !== undefined ? { target: light.target } : {}),
+      // 名指しの割り当ての回は、相手が始まる前の回も出力先を残す（後から始まった相手の回と照らす。review-13 の 5）。
+      ...((lightish || slot?.pair === true) && light.target !== undefined ? { target: light.target } : {}),
       ...(light.problem === undefined ? { shaped: true as const } : {}),
       ...(capped.cap === undefined ? {} : { cap: capped.cap }),
     };
@@ -519,6 +518,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   };
   // Blender の回も group で起こし、1 回 BLENDER_RUN_SECONDS 秒で止める（DevOps の線 (4)。local-33）。
   // 名指しの割り当ての内で上限を決めた回も group で起こし、上限から止まりきる猶予を引いた長さで止める（local-91 の C）。
+  // 相手の始まりで切った上限は、もう猶予を引いてあるので、止めは相手の始まりの 2 猶予前になる（締まる側。上限の越えの読みは cap のまま。review-13 の 7）。
   const grouped = start.light === true || start.cap !== undefined || kind === 'blender';
   const control: RunControl = start.cap !== undefined
     ? { limitMs: Math.max(start.cap - STOP_GRACE_SECONDS, 1) * 1000, everyMs: deps.watchMs ?? LIGHT_WATCH_MS, check }

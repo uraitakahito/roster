@@ -28,6 +28,13 @@ export function pairCap(permits: Permit[], slot: Permit, now: Date, paired: bool
   return left < MAX_MINUTES * 60 ? { cap: left } : {};
 }
 
+/**
+ * 割り当て p の内で、軽い形の外の回（軽い割り当ての回でも、形の読めた回でもない物）が流れているか（local-91 の C）。前の割り当てがいつまでを過ぎて
+ * 空けていない間、重ねてよいどうしでも待たせるのに使う（resource-scheduler の held_over_before と同じ。review-11 の 1）。
+ */
+export const unshapedIn = (runs: Runs, p: Permit, now: Date, procs: HoldProcs): boolean => runs.starts
+  .some(s => s.key === p.key && s.slot === p.from && s.light !== true && s.shaped !== true && running(s, runs, now, procs));
+
 /** 記録の cargo run を、始まりからこの長さの内は組んでいると読む（ms。組み始める前の、依存の読み・build の folder の鍵の待ち）。 */
 export const IDLE_GRACE_MS = 30_000;
 

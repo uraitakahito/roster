@@ -11,7 +11,7 @@ import { STOP_GRACE_SECONDS } from '../src/heavy-hold.ts';
 import { readRolesConfig } from '../src/config.ts';
 import type { Context } from '../src/context.ts';
 import { judge } from '../src/guard.ts';
-import { HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PAIR_RUN_MINUTES, PERMITS_FILE, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
+import { givePermit, HAND_LIMIT, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, PAIR_RUN_MINUTES, PERMITS_FILE, permitsDir, readPermits, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS, SHORT_WINDOW_MINUTES } from '../src/heavy.ts';
 import { readRun, runKindOf } from '../src/heavy-kind.ts';
 import { fingerprint, keptRuns, lastLength, lengthOf, peekRuns, readRuns, type RunEnd, RUNS_FILE, RUNS_LOCK, type RunStart, snapProcs, type StuckProc } from '../src/heavy-runs.ts';
 import { rawCommands } from '../src/shell.ts';
@@ -68,7 +68,7 @@ function fake(worktree: string, over: Partial<HeavyRunDeps> & { self?: number, a
 }
 
 /** CPU の割り当てを 1 つ置く（DevOps Engineer メンバーの命令で）。 */
-async function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean, light?: boolean, pair?: boolean, start?: string, kind?: string[], runs?: string, per30?: string } = {}) {
+async function permit(ctx: Context, key = 't-x7k2', options: { raw?: boolean, holdsPushes?: boolean, light?: boolean, start?: string, kind?: string[], runs?: string, per30?: string } = {}) {
   const devops = { ...ctx, env: { ROSTER_ROLE: 'devops-engineer' } } as unknown as Context;
   return await heavyPermit(devops, key, { what: 'cargo test 2 回', minutes: 30, ...options }, () => 3);
 }
@@ -859,6 +859,8 @@ describe('前の割り当てが、いつまでを過ぎても空いていない�
 });
 
 describe('名指しの割り当ての内の回（local-91 の C）', () => {
+  // 手の道の命令は名指しを断るので、記録の口（サービスの道の写しと同じ行）で置く。
+  const pairPermit = (ctx: Context, key: string, start?: string) => givePermit(permitsDir(ctx), { project: 'ai', key, what: 'cargo test 2 回', minutes: 30, kinds: ['cargo'], pair: true, ...(start === undefined ? {} : { start: Date.parse(start) }) }, ctx.now, undefined, () => 3);
   const MINE = `${new Date(Date.parse(NOW) + 1000).toISOString().slice(0, 19)}Z`;
   function groupFake(worktree: string, over: Parameters<typeof fake>[1] = {}) {
     const limits: number[] = [];
@@ -877,7 +879,7 @@ describe('名指しの割り当ての内の回（local-91 の C）', () => {
   test('軽い割り当てと重なる間は軽い形だけを流し、1 回 10 分（止まりきる猶予を足した上限を始めの行に残す）', async () => {
     const { ctx, base, worktree } = setup();
     await permit(ctx, 't-y', { light: true, kind: ['cargo'] });
-    await permit(ctx, 't-x7k2', { pair: true, kind: ['cargo'], start: MINE });
+    pairPermit(ctx, 't-x7k2', MINE);
     clock.now = new Date(Date.parse(NOW) + 2000);
     const f = groupFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(RUN_SPENT);
@@ -890,7 +892,7 @@ describe('名指しの割り当ての内の回（local-91 の C）', () => {
 
   test('重ならない間は軽い形の外も流せ、後に重なる相手の始まりまでに上限を切る。1 分に満たなければ 76 で断る', async () => {
     const { ctx, base, worktree } = setup();
-    await permit(ctx, 't-x7k2', { pair: true, kind: ['cargo'] });
+    pairPermit(ctx, 't-x7k2');
     const later = `${new Date(Date.parse(NOW) + 10 * 60_000).toISOString().slice(0, 19)}Z`;
     await permit(ctx, 't-y', { light: true, kind: ['cargo'], start: later });
     const f = groupFake(worktree);
@@ -908,7 +910,7 @@ describe('名指しの割り当ての内の回（local-91 の C）', () => {
 
   test('相手の無い名指しの割り当ては、名指しの無い割り当てと同じに流す（上限を決めず group でも起こさない）', async () => {
     const { ctx, base, worktree } = setup();
-    await permit(ctx, 't-x7k2', { pair: true, kind: ['cargo'] });
+    pairPermit(ctx, 't-x7k2');
     const f = groupFake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'build', '--release'], f.deps)).toBe(0);
     expect(f.limits).toEqual([]);
