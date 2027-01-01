@@ -22,6 +22,7 @@ import { type PutLinesCommandInput, type PutLinesCommandOutput } from "./command
 import { type PutScopeCommandInput, type PutScopeCommandOutput } from "./commands/PutScopeCommand";
 import { type RemovePermitCommandInput, type RemovePermitCommandOutput } from "./commands/RemovePermitCommand";
 import { type ReplayHandAsksCommandInput, type ReplayHandAsksCommandOutput } from "./commands/ReplayHandAsksCommand";
+import { type ReportGoneCommandInput, type ReportGoneCommandOutput } from "./commands/ReportGoneCommand";
 import { type SetAutoCommandInput, type SetAutoCommandOutput } from "./commands/SetAutoCommand";
 import { type SetManualCommandInput, type SetManualCommandOutput } from "./commands/SetManualCommand";
 import { type TakeNoticeCommandInput, type TakeNoticeCommandOutput } from "./commands/TakeNoticeCommand";
@@ -182,6 +183,12 @@ export interface ResourceScheduler {
     replayHandAsks(args: ReplayHandAsksCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ReplayHandAsksCommandOutput>;
     replayHandAsks(args: ReplayHandAsksCommandInput, cb: (err: any, data?: ReplayHandAsksCommandOutput) => void): void;
     replayHandAsks(args: ReplayHandAsksCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: ReplayHandAsksCommandOutput) => void): void;
+    /**
+     * @see {@link ReportGoneCommand}
+     */
+    reportGone(args: ReportGoneCommandInput, options?: ResourceSchedulerRequestOptions): Promise<ReportGoneCommandOutput>;
+    reportGone(args: ReportGoneCommandInput, cb: (err: any, data?: ReportGoneCommandOutput) => void): void;
+    reportGone(args: ReportGoneCommandInput, options: ResourceSchedulerRequestOptions, cb: (err: any, data?: ReportGoneCommandOutput) => void): void;
     /**
      * @see {@link SetAutoCommand}
      */

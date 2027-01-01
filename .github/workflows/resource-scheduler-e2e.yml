@@ -17,8 +17,8 @@ jobs:
     timeout-minutes: 10
     env:
       # 当てる版（共有の環境で動かす版に合わせて、版と digest を一緒に上げる。digest は resource-scheduler の release に在る）。
-      RESOURCE_SCHEDULER_VERSION: 0.3.1
-      RESOURCE_SCHEDULER_IMAGE: ghcr.io/uraitakahito/resource-scheduler@sha256:ccf09fa2b2d072a4b8ab40c4e5a58c8a0ff8addbf3e3d7e96ddabc1b769f3944
+      RESOURCE_SCHEDULER_VERSION: 0.4.0
+      RESOURCE_SCHEDULER_IMAGE: ghcr.io/uraitakahito/resource-scheduler@sha256:78f964c6c8787c046b50e2a17c215dcdddb62dfdbd154e07106a93bd5dccc558
     steps:
       - uses: actions/checkout@v7
       - name: image を、digest で取る（registry の一時の誤りは取り直す）

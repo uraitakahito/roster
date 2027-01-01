@@ -38,6 +38,7 @@ __exportStar(require("./PutLinesCommand"), exports);
 __exportStar(require("./PutScopeCommand"), exports);
 __exportStar(require("./RemovePermitCommand"), exports);
 __exportStar(require("./ReplayHandAsksCommand"), exports);
+__exportStar(require("./ReportGoneCommand"), exports);
 __exportStar(require("./SetAutoCommand"), exports);
 __exportStar(require("./SetManualCommand"), exports);
 __exportStar(require("./TakeNoticeCommand"), exports);

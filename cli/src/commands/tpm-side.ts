@@ -36,6 +36,7 @@ import { chromePatrol } from './chrome-patrol.ts';
 import { hourMinute, minutesSince, staleMail, stuckByName } from './stale-mail.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { claudeStopped } from './claude-stopped.ts';
+import { heavyNotices } from './heavy-notices.ts';
 import { doneParts, makePair, type MadePair, openParts, pairKeyOf, syncPairOf, trackerIssueOf } from './task.ts';
 import { newSubMark, outNameLine, type OutName } from '../out-name.ts';
 import { pushLaunch, tidyUsage } from './usage.ts';
@@ -105,11 +106,13 @@ export async function tpmHello(ctx: Context, options: { model?: string, effort?:
   const chrome = await chromePatrol(ctx, { sweep: true });
   // Claude Code の枠・credits が切れて止まったメンバーと、model が自分で替わったメンバーの見回り（同じ範囲。AI-131）。
   const claude = await claudeStopped(ctx, { sweep: true });
+  // resource-scheduler の知らせの見回り（同じ範囲。サービスの道の間だけ。AI-130 の段 12）。
+  const notices = await heavyNotices(ctx, { sweep: true });
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。誤りでも止めない）。Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
   // Codex の枠切れで止まったレビューのメンバーを起こし直す（t-a7ub）。
   const revived = await reviveStoppedStaff(ctx);
-  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...stale, ...chrome, ...claude, ...usage, ...revived, ...await roles(ctx)];
+  return [...greeting, `TPM メンバーの宛先: ${address}`, ...painted, ...configLines(ctx), ...legacy, ...mail, ...stale, ...chrome, ...claude, ...notices, ...usage, ...revived, ...await roles(ctx)];
 }
 
 /** 既定で埋めた値には「（既定）」を付ける（設定に書いた値と見分けるため）。 */

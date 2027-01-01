@@ -89,6 +89,9 @@ const _PSO = "PutScopeOutput";
 const _PTL = "PayloadTooLarge";
 const _Pe = "Permits";
 const _R = "Refusal";
+const _RG = "ReportGone";
+const _RGI = "ReportGoneInput";
+const _RGO = "ReportGoneOutput";
 const _RHA = "ReplayHandAsks";
 const _RHAI = "ReplayHandAsksInput";
 const _RHAO = "ReplayHandAsksOutput";
@@ -140,6 +143,7 @@ const _bu = "built";
 const _c = "client";
 const _ca = "carry";
 const _cl = "clash";
+const _cle = "cleared";
 const _co = "command";
 const _cod = "code";
 const _con = "containers";
@@ -647,6 +651,16 @@ export var ReplayHandAsksOutput$: StaticStructureSchema = [3, n0, _RHAO,
   [_it, _sc, _n],
   [() => HandReplays, () => Scope$, 5], 3
 ];
+export var ReportGoneInput$: StaticStructureSchema = [3, n0, _RGI,
+  0,
+  [_g, _b],
+  [() => GoneRuns, 0], 2
+];
+export var ReportGoneOutput$: StaticStructureSchema = [3, n0, _RGO,
+  0,
+  [_en, _cle, _n],
+  [64 | 0, 64 | 0, 5], 3
+];
 export var Run$: StaticStructureSchema = [3, n0, _Ru,
   0,
   [_i, _k, _p, _kin, _mo, _at, _l, _wo, _rW, _d, _sh, _pr, _co, _lo, _id, _stu, _ro, _per, _pF, _re, _t, _pi, _pS, _be, _unk, _en, _eH, _sec, _sta, _si, _stop, _bu],
@@ -745,6 +759,7 @@ var Permits: StaticListSchema = [1, n0, _Pe,
   0, () => Permit$
 ];
 var Pids = 64 | 1;
+var RunIds = 64 | 0;
 var RunRecords: StaticListSchema = [1, n0, _RRu,
   0, () => RunRecord$
 ];
@@ -826,6 +841,9 @@ export var RemovePermit$: StaticOperationSchema = [9, n0, _RP,
 ];
 export var ReplayHandAsks$: StaticOperationSchema = [9, n0, _RHA,
   { [_ht]: ["POST", "/records/asks/replay", 200] }, () => ReplayHandAsksInput$, () => ReplayHandAsksOutput$
+];
+export var ReportGone$: StaticOperationSchema = [9, n0, _RG,
+  { [_ht]: ["POST", "/runs/gone", 200] }, () => ReportGoneInput$, () => ReportGoneOutput$
 ];
 export var SetAuto$: StaticOperationSchema = [9, n0, _SA,
   { [_ht]: ["PUT", "/auto", 200] }, () => SetAutoInput$, () => SetAutoOutput$

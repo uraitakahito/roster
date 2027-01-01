@@ -184,6 +184,12 @@ describe('サービスの道の roster heavy run', () => {
     // 見直しは、同じ id で頼む（サービスは、同じ id の送り直しを 2 度は数えない）。
     expect(new Set(w.seen.filter(s => s.path === '/runs').map(s => s.body?.id)).size).toBe(1);
 
+    // 待たせている回が 1 回の上限を越えて流れ続けていれば、その印を添える（軽い割り当ての内の回は 5 分）。
+    const stale = { ...busy, busyRuns: [{ id: 'other-002', key: 't-aaaa', command: 'cargo test', at: '2026-12-27T11:50:00Z', light: true }] };
+    const u = world(() => no(stale));
+    expect(await heavyRun(u.ctx, ['cargo', 'test'], u.deps)).toBe(RUN_BUSY);
+    expect(u.lines.join('\n')).toContain('記録: t-aaaa の cargo test（2026-12-27T11:50:00Z から。1 回の上限 5 分を越えて流れ続けている。固まっていないかを t-aaaa に確かめる（roster ask tpm））');
+
     const held = { code: 'busy', reason: 'heldOver', wait: true, partner: permitWire({ key: 't-bbbb', what: 'image の build', from: '2026-12-27T11:00:00Z', until: '2026-12-27T11:50:00Z' }), until: '2026-12-27T12:40:00Z' };
     const v = world(() => no(held, permitWire()));
     expect(await heavyRun(v.ctx, ['cargo', 'test'], v.deps)).toBe(RUN_BUSY);

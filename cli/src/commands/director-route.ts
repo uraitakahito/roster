@@ -5,6 +5,7 @@
 // 2 人の間の送りを止めるのは、CEO の言葉の director-route off だけ（戻すのは on）。命令が数で止める決まり（1 時間 40 通・すぐ応えた往復 6 回）は外した（CEO の決め 12-26。t-4nec）。
 import { chromePatrol } from './chrome-patrol.ts';
 import { claudeStopped } from './claude-stopped.ts';
+import { heavyNotices } from './heavy-notices.ts';
 import { staleMail } from './stale-mail.ts';
 import type { Context } from '../context.ts';
 import { ENDED_FILE, type EndedLine } from '../mail.ts';
@@ -220,7 +221,7 @@ async function prepare(ctx: Context, self: RoleRecord, peer: Peer, text: string)
   assertOpen(ctx, self.key, peer);
   // 組織の片付けは、組織の上の TPM 側の行だけがする（review-7 の指摘 5）。
   // 届かない頼みの見回りも、ここで見る（部下の TPM メンバーは自分の班の行だけ、Director は組織の全て。t-6294・台帳 #2708）。
-  const once = [...(sweepsOrg(ctx) ? await tidyMail(ctx, { sweep: false }) : []), ...await staleMail(ctx, { sweep: false }), ...await chromePatrol(ctx, { sweep: false }), ...await claudeStopped(ctx, { sweep: false }), ...undelivered(ctx, self.key, peer)];
+  const once = [...(sweepsOrg(ctx) ? await tidyMail(ctx, { sweep: false }) : []), ...await staleMail(ctx, { sweep: false }), ...await chromePatrol(ctx, { sweep: false }), ...await claudeStopped(ctx, { sweep: false }), ...await heavyNotices(ctx, { sweep: false }), ...undelivered(ctx, self.key, peer)];
   if (once.length > 0) ctx.print(once);
   // 送る前の検査: 相手から来て、まだ渡っていない物で止まる。
   await assertRead(ctx, peer.name, peer.record.title);

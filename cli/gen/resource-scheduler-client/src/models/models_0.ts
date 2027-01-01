@@ -2137,6 +2137,46 @@ export interface ReplayHandAsksOutput {
 /**
  * @public
  */
+export interface ReportGoneInput {
+  /**
+   * host が「居ない」と確かめた回（1 個から 200 個）。
+   * @public
+   */
+  gone: GoneRun[] | undefined;
+
+  /**
+   * 呼ぶ者の名（記録に残す）。
+   * @public
+   */
+  by: string | undefined;
+}
+
+/**
+ * @public
+ */
+export interface ReportGoneOutput {
+  /**
+   * この呼びで、終わった回にした回の id（`gone` に並べた順）。
+   * @public
+   */
+  ended: string[] | undefined;
+
+  /**
+   * この呼びで、止めきれなかった process の印を外した回の id（`gone` に並べた順）。
+   * @public
+   */
+  cleared: string[] | undefined;
+
+  /**
+   * 時刻（RFC 3339）。
+   * @public
+   */
+  now: Date | undefined;
+}
+
+/**
+ * @public
+ */
 export interface SetAutoInput {
   /**
    * 効かせるなら真、止めるなら偽。

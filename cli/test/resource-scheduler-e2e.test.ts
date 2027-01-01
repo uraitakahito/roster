@@ -17,6 +17,7 @@ import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT, RUN_SPENT } from '../src/co
 import type { Context } from '../src/context.ts';
 import { givePermit, PERMITS_FILE } from '../src/heavy.ts';
 import { beatSend, mirrorSend, mirrorSettled } from '../src/heavy-mirror.ts';
+import { noticesOf } from '../src/heavy-notice-door.ts';
 import { writeMark } from '../src/heavy-outbox.ts';
 import { readPath } from '../src/heavy-path.ts';
 import { queueOf } from '../src/heavy-queue.ts';
@@ -145,6 +146,30 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       const runs = recordsOf(s.base).host.readRuns();
       expect(runs.starts.filter(r => r.key === A).map(r => [r.mode, r.kind, r.slot !== undefined])).toEqual([['permit', 'cargo', true]]);
       expect(runs.ends).toHaveLength(1);
+      expect((await client.send(new api.ListRunsCommand({}))).runs ?? []).toEqual([]);
+
+      // 3b. 知らせの口（段 12。resource-scheduler 0.4.0 から）: 動いているかを聞く・知らせを読む・受け取る。流れている回を、host が「居ない」と
+      //     確かめた回として片付けると（ReportGone）、回を終えなくても、サービスの側ではもう流れていない。後から届く終わりは、記録を替えない。
+      const door = noticesOf(s.base, s.make);
+      if (door === undefined) throw new Error('サービスの道のはず');
+      expect(await door.health()).toBe('ok');
+      expect(Array.isArray(await door.list())).toBe(true);
+      // 知らない番号の受け取りは、誤りにならない（サービスは何も替えずに応える）。
+      expect(await door.take(999_999_999, 'e2e')).toBe(true);
+      let cleared: Awaited<ReturnType<typeof door.gone>> | undefined;
+      let left: string[] = ['?'];
+      const lost = async (): Promise<void> => {
+        const [open] = (await client.send(new api.ListRunsCommand({}))).runs ?? [];
+        // pid の違う知らせでは片付けない（居る回を終えない）。
+        expect(await door.gone([{ id: open?.id, pid: SELF + 1 }], 'e2e')).toEqual({ ended: [], cleared: [] });
+        cleared = await door.gone([{ id: open?.id, pid: SELF, pidStarted: 'Thu Dec 31 12:00:00 2026' }], 'e2e');
+        expect(cleared).toEqual({ ended: [open?.id], cleared: [] });
+        left = ((await client.send(new api.ListRunsCommand({}))).runs ?? []).map(r => r.key ?? '');
+      };
+      expect(await heavyRun(s.as('software-engineer', A), ['cargo', 'test', '-p', 'x'], s.run(lost)), s.lines.join('\n')).toBe(0);
+      await s.settle();
+      expect(cleared).toBeDefined();
+      expect(left).toEqual([]);
       expect((await client.send(new api.ListRunsCommand({}))).runs ?? []).toEqual([]);
 
       // 4. 割り当ての無い C の回は、長さを知らないので始まらない（77。頼む 1 行）。

@@ -26,6 +26,7 @@ const PutLinesCommand_1 = require("./commands/PutLinesCommand");
 const PutScopeCommand_1 = require("./commands/PutScopeCommand");
 const RemovePermitCommand_1 = require("./commands/RemovePermitCommand");
 const ReplayHandAsksCommand_1 = require("./commands/ReplayHandAsksCommand");
+const ReportGoneCommand_1 = require("./commands/ReportGoneCommand");
 const SetAutoCommand_1 = require("./commands/SetAutoCommand");
 const SetManualCommand_1 = require("./commands/SetManualCommand");
 const TakeNoticeCommand_1 = require("./commands/TakeNoticeCommand");
@@ -55,6 +56,7 @@ const commands = {
     PutScopeCommand: PutScopeCommand_1.PutScopeCommand,
     RemovePermitCommand: RemovePermitCommand_1.RemovePermitCommand,
     ReplayHandAsksCommand: ReplayHandAsksCommand_1.ReplayHandAsksCommand,
+    ReportGoneCommand: ReportGoneCommand_1.ReportGoneCommand,
     SetAutoCommand: SetAutoCommand_1.SetAutoCommand,
     SetManualCommand: SetManualCommand_1.SetManualCommand,
     TakeNoticeCommand: TakeNoticeCommand_1.TakeNoticeCommand,

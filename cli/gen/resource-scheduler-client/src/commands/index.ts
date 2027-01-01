@@ -22,6 +22,7 @@ export * from "./PutLinesCommand";
 export * from "./PutScopeCommand";
 export * from "./RemovePermitCommand";
 export * from "./ReplayHandAsksCommand";
+export * from "./ReportGoneCommand";
 export * from "./SetAutoCommand";
 export * from "./SetManualCommand";
 export * from "./TakeNoticeCommand";
