@@ -15,6 +15,7 @@ import { recordAsk } from '../heavy-asks.ts';
 import { AUDIT_KEY, HEAVY_NO_HUMAN, isHumanDirect, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
+import { patchWordingAsk, readWordingAsks, WORDING_VERDICTS } from '../wording.ts';
 import { assertOwnPr } from '../own-pr.ts';
 import { TpmError } from '../skill-sets.ts';
 import { outboundRecord } from '../outbound.ts';
@@ -1261,9 +1262,11 @@ export function showWait(ctx: Context, text: string, options: { hand?: boolean }
 }
 
 /** TPM メンバーに決めてほしいことを送り（【ask-tpm】）、状態を回答待ちにする。 */
-export async function askTpm(ctx: Context, options: { text: string, waitingFor: string, replyTo?: string, review?: number, needsReply?: boolean }): Promise<string[]> {
+export async function askTpm(ctx: Context, options: { text: string, waitingFor: string, replyTo?: string, review?: number, wording?: number, needsReply?: boolean }): Promise<string[]> {
   const checked = refuseOneway({ command: 'roster ask tpm', heading: 'ask-tpm', fields: [options.text, options.waitingFor], advice: NOTE_ADVICE, needsReply: options.needsReply });
   const self = await sender(ctx);
+  if (options.review !== undefined && options.wording !== undefined) throw new TpmError('--review と --wording は一緒に書けません（上げる判定は 1 つ）。送っていません');
+  if (options.wording !== undefined) return askTpmWording(ctx, self, { ...options, wording: options.wording }, checked);
   if (options.review === undefined) return [await toTpm(ctx, self, 'ask-tpm', options.text, options.replyTo), ...checked, ...wait(ctx, 'tpm', options.waitingFor)];
   // レビューの判定を受けずに上げる: TPM メンバーは判定を受け取っていないので、レビューのページの URL を本文に足し、上げたことを頼みの記録に残す。
   const review = readReviews(ctx).find(r => r.n === options.review);
@@ -1276,6 +1279,20 @@ export async function askTpm(ctx: Context, options: { text: string, waitingFor: 
   if (review.escalatedAt === undefined) patchReview(ctx, review.n, { escalatedAt: ctx.now().toISOString() });
   // 置き場のレビューのページを「上げた」にする（TPM メンバーが決めたら roster page reply --answered --on tpm で外す）。
   return [sent, ...checked, ...await markEscalated(ctx, review.page), ...wait(ctx, 'tpm', options.waitingFor)];
+}
+
+/**
+ * 文言の判定（Needs changes）を受けずに上げる（roster ask tpm --wording。上げ先 Y の入口。AI-141）: TPM メンバー・Director・Managing Editor が頼みの番号と判定のページを
+ * 本文の字から探さずに済むよう、頭に頼みの番号・判定・判定のページ・PR を足し、上げた時刻を頼みの記録に残す。
+ */
+async function askTpmWording(ctx: Context, self: RoleRecord, options: { text: string, waitingFor: string, replyTo?: string, wording: number }, checked: string[]): Promise<string[]> {
+  const ask = readWordingAsks(ctx).find(a => a.n === options.wording);
+  if (ask === undefined || ask.key !== self.key) throw new TpmError(`--wording は、自分の課題（${self.key}）の文言の確かめの頼みの番号にしてください（roster wording list で見る）`);
+  if (ask.verdict === undefined || ask.page === undefined) throw new TpmError(`文言の確かめ #${ask.n} は、まだ判定が返っていません。送っていません`);
+  if (ask.verdict !== 'reject') throw new TpmError(`文言の確かめ #${ask.n} の判定は「${WORDING_VERDICTS[ask.verdict]}」です。--wording で上げるのは「${WORDING_VERDICTS.reject}」を受けない時だけです。送っていません`);
+  const sent = await toTpm(ctx, self, 'ask-tpm', `文言の確かめ #${ask.n}（判定: ${WORDING_VERDICTS[ask.verdict]}。${ask.page}・${ask.url}）を受けない: ${options.text}（上げ先は TPM メンバー → Director → Managing Editor。通すなら Managing Editor が roster wording allow ${ask.n}）`, options.replyTo);
+  if (ask.escalatedAt === undefined) patchWordingAsk(ctx, ask.n, { escalatedAt: ctx.now().toISOString() });
+  return [sent, ...checked, ...wait(ctx, 'tpm', options.waitingFor)];
 }
 
 /**

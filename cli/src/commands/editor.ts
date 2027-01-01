@@ -8,6 +8,7 @@ import { createContext, type Context } from '../context.ts';
 import { modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { topTpm, writeRole, type RoleRecord } from '../roster.ts';
 import { presentLines, putWait } from '../status.ts';
+import { openEditorAskLines } from './editor-desk.ts';
 import { startHumanDirect, type StartOptions } from './human-direct.ts';
 import { askLine, wordingAllow, wordingGate, wordingList } from './wording.ts';
 import { isOpenAsk, readWordingAsks, wordingFiles } from '../wording.ts';
@@ -49,6 +50,8 @@ export function editorHello(ctx: Context, record: RoleRecord): string[] {
     `自分の宛先: ${record.address}`,
     // 起きていない間に残った頼みと、返していない頼みを渡す（【ask-wording】は起きていない間は送られない。AI-141 の計画の 4 の表）。
     ...openAsks(ctx),
+    // 答えていない相談（【ask-editor】）も渡す（AI-141 の段 6）。
+    ...((lines: string[]) => lines.length === 0 ? [] : [`答えていない相談（${lines.length} 件。roster report editor-answer --request <番号> で答える）:`, ...lines.map(l => `  ${l}`)])(openEditorAskLines(ctx)),
   ];
 }
 

@@ -7,8 +7,10 @@ import { editorStart } from '../src/commands/editor.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
+import { askTpm } from '../src/commands/messages.ts';
 import { askWording, reportWording, wordingAllow, wordingList } from '../src/commands/wording.ts';
 import type { Context } from '../src/context.ts';
+import { sentLog } from '../src/renamed.ts';
 import { readWordingAsks } from '../src/wording.ts';
 import { addedLines, addedPrint, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
 import { BRIEF, world, type World } from './helpers.ts';
@@ -201,6 +203,21 @@ describe('roster ask wording と roster report wording', () => {
     answerPr(w, HEAD2, [doc('直した字')]);
     await askWording(w.se, { url: PR });
     expect(readWordingAsks(w.se).map(a => a.superseded)).toEqual([2, undefined]);
+  });
+
+  test('roster ask tpm --wording: Needs changes の頼みだけを、番号・判定のページ・PR を付けて上げ、上げた時刻を残す（review-11 の指摘 1）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    await expect(askTpm(w.se, { text: '受けない', waitingFor: 'x', wording: 1 })).rejects.toThrow(/まだ判定が返っていません/);
+    const page = await put(w);
+    await reportWording(w.editor!, { request: 1, verdict: 'reject', url: page, summary: '直す' });
+    await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 1, review: 1 })).rejects.toThrow(/一緒に書けません/);
+    await askTpm(w.se, { text: '用語集の字に合わせた', waitingFor: '文言の判定', wording: 1 });
+    const sent = sentLog(w.se.state).filter(l => l.heading === 'ask-tpm').at(-1);
+    expect(sent?.text).toContain(`文言の確かめ #1（判定: Needs changes。${page}・${PR}）を受けない: 用語集の字に合わせた`);
+    expect(readWordingAsks(w.se)[0]?.escalatedAt).toBeDefined();
+    await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 9 })).rejects.toThrow(/自分の課題/);
   });
 
   test('Not assessed は引き継がず、差分の起点にもしない（base からの全てを渡す。review-7 の指摘 1）', async () => {

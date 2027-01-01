@@ -17,7 +17,7 @@ import { notAuditor, reportNote, sender, showWait, toPeer, wait } from './messag
 import { isPageUrl } from './store.ts';
 
 /** Managing Editor の名簿の Key（HUMAN の直下の役。protocol.ts の HUMAN_DIRECT）。 */
-const EDITOR_KEY = 'managing-editor';
+export const EDITOR_KEY = 'managing-editor';
 
 /** 頼みの label（状態・一覧に書く `roster#12`）。 */
 const pullLabel = (url: string): string => {

@@ -105,6 +105,8 @@ export interface WordingAsk {
   checkedAt?: string
   /** 字が前と同じで、前の頼みの判定を引き継いだ時の、前の頼みの番号（常駐を通していない）。 */
   inherited?: number
+  /** 課題のメンバーが判定（Needs changes）を受けずに roster ask tpm --wording で上げた、最初の時刻。 */
+  escalatedAt?: string
   /** 返る前に PR の head が替わり、新しい頼みに替わった時の、新しい頼みの番号（返していない頼みの一覧に出さない）。 */
   superseded?: number
   /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない頼み（merge の門は通す。常駐が後で一覧で見る）。 */
@@ -159,7 +161,7 @@ export function judgeWording(asks: WordingAsk[], url: string, head: string): Wor
     case 'not-assessed':
       return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS['not-assessed']}」です。もう 1 度頼んでください（roster ask wording --url ${url}）`);
     case 'reject':
-      return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm で訳と案を上げてください`);
+      return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm "<訳と案>" --waiting-for "<何を>" --wording ${latest.n} で上げてください`);
     case 'approve':
     case 'concerns':
       return { ok: true, ask: latest };
