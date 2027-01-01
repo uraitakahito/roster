@@ -182,7 +182,8 @@ describe('roster ask wording と roster report wording', () => {
     w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD2} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字')] }), stderr: '' });
     const out = await askWording(w.se, { url: PR });
     expect(out.join('\n')).toContain('【ask-wording】');
-    expect(readWordingAsks(w.se)[1]).toMatchObject({ n: 2, from: 'main', inherited: undefined });
+    expect(readWordingAsks(w.se)[1]).toMatchObject({ n: 2, from: 'main' });
+    expect(readWordingAsks(w.se)[1]?.inherited).toBeUndefined();
   });
 
   test('頼んだメンバーの居場所が閉じていても、判定は記録する（review-7 の指摘 3）', async () => {
