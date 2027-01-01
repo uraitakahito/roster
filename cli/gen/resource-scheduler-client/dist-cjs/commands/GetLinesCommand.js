@@ -34,6 +34,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     maxRuns: Number("int"), // required
  * //     per30Minutes: Number("int"), // required
  * //     blenderRunSeconds: Number("int"), // required
+ * //     pairRunMinutes: Number("int"),
  * //   },
  * // };
  *

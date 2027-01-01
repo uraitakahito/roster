@@ -56,6 +56,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  *     maxRuns: Number("int"), // required
  *     per30Minutes: Number("int"), // required
  *     blenderRunSeconds: Number("int"), // required
+ *     pairRunMinutes: Number("int"),
  *   },
  *   by: "STRING_VALUE", // required
  * };
@@ -96,6 +97,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //     from: new Date("TIMESTAMP"), // required
  * //     until: new Date("TIMESTAMP"), // required
  * //     light: true || false, // required
+ * //     pair: true || false, // required
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // required
@@ -115,6 +117,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * //       from: new Date("TIMESTAMP"), // required
  * //       until: new Date("TIMESTAMP"), // required
  * //       light: true || false, // required
+ * //       pair: true || false, // required
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required

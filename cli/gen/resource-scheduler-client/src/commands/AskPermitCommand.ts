@@ -75,6 +75,7 @@ export interface AskPermitCommandOutput extends AskPermitOutput, __MetadataBeare
  *     maxRuns: Number("int"), // required
  *     per30Minutes: Number("int"), // required
  *     blenderRunSeconds: Number("int"), // required
+ *     pairRunMinutes: Number("int"),
  *   },
  *   by: "STRING_VALUE", // required
  * };
@@ -115,6 +116,7 @@ export interface AskPermitCommandOutput extends AskPermitOutput, __MetadataBeare
  * //     from: new Date("TIMESTAMP"), // required
  * //     until: new Date("TIMESTAMP"), // required
  * //     light: true || false, // required
+ * //     pair: true || false, // required
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // required
@@ -134,6 +136,7 @@ export interface AskPermitCommandOutput extends AskPermitOutput, __MetadataBeare
  * //       from: new Date("TIMESTAMP"), // required
  * //       until: new Date("TIMESTAMP"), // required
  * //       light: true || false, // required
+ * //       pair: true || false, // required
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required

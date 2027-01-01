@@ -43,7 +43,7 @@ artifact-shelf v2.3.0 model/model/artifact-shelf.smithy 239ad934c91f9d0f4242d578
 message-records v5.1.0 model/model/message-records.smithy b87c44b5061f7487a1f053cacd9cb285aea021f0ff610423bcfea9d7b20d5e2b ai.messagerecords#MessageRecords
 four-keys v0.2.1 model/model/four-keys.smithy 4de73e403582c7ca24d9a6bdeea57d1c731cb1f4d25eefa884656f0662cb38d5 dev.fourkeys#FourKeys
 local-issues v0.3.0 model/model/local-issues.smithy 9c94160bfca6c29cec2298e236fd462be820af6d1b3699c17cfd48ea58798cc2 dev.localissues#LocalIssues
-resource-scheduler v0.5.0 model/model/resource-scheduler.smithy 5dac4dd0d62b393ba82fcc0616d8613d066de33dd866585ee08574bb921fb029 dev.resourcescheduler#ResourceScheduler
+resource-scheduler 1957e7fe70fe904535a75f6dcde31f572feed96f model/model/resource-scheduler.smithy dc75dc265b7f6229de9a2c6d0a890ebc81f3995c9a98256791ea39188c98df93 dev.resourcescheduler#ResourceScheduler
 "
 MIN_AGE_SECONDS=$((2 * 24 * 60 * 60))
 # つなぎの一時の失敗（github.com や Maven Central への時間切れ）は、少し待って送り直す（message-records の ci/gen.sh と同じ）。

@@ -372,6 +372,9 @@ structure Lines {
     /// Blender の 1 回の長さの上限（秒）。
     @required
     blenderRunSeconds: Integer
+
+    /// 名指しの割り当ての、重なる間に始めた回の長さの上限（分）。無ければ 10（0.6.0 で足した欄。前の版の呼ぶ側の組には無い）。
+    pairRunMinutes: Integer
 }
 
 /// 覚えている線の値の組を読む。
@@ -460,6 +463,10 @@ structure Permit {
     @required
     light: Boolean
 
+    /// 名指しの割り当て（環境の受け持ちが、重なる間は軽い形で流す条件で重ねてよいと名指した割り当て。0.6.0）。
+    @required
+    pair: Boolean
+
     /// 素で打つ印。
     @required
     raw: Boolean
@@ -496,13 +503,19 @@ enum PlaceOutcome {
 
     /// 軽い割り当ての 2 つ目で、load が線以上なので、置いていない。
     LOAD = "load"
+
+    /// 重ねてよい形だが、相手の名指しの割り当てで軽い形の外の回が流れていて、その上限の終わり（`free`）が始まりより後なので、
+    /// 置いていない（0.6.0）。
+    RUNNING = "running"
 }
 
 /// 割り当てを置く。重なりの判じと書き込みを、1 つの transaction でする。
 ///
 /// - 時刻の重なる割り当てが無ければ置く。
-/// - 重なる割り当てが在れば置かない（`busy`）。ただし軽い割り当ては、別の Key の軽い割り当て 1 つとだけ重ねてよい
-///   （始まりの秒が同じ物とは重ねない）。その時は `load1` が要り、線（`lightLoad`）以上なら置かない（`load`）。
+/// - 重なる割り当てが在れば置かない（`busy`）。ただし重ねてよい割り当て（軽い割り当てと名指しの割り当て）は、別の Key の
+///   重ねてよい割り当て 1 つとだけ重ねてよい（始まりの秒が同じ物とは重ねない）。その時は `load1` が要り、線（`lightLoad`）
+///   以上なら置かない（`load`）。相手の名指しの割り当てで軽い形の外の回が流れていて、その上限の終わりが始まりより後なら、
+///   置かない（`running`。`free` にその終わり）。
 /// - 置かなかった時は、重なる割り当てと、同じ長さが入るいちばん早い始まりを返す。
 /// - どの結果も 200 で返す。置いたかは `outcome` で見る。
 @http(method: "POST", uri: "/permits")
@@ -531,6 +544,10 @@ operation PlacePermit {
         /// 軽い割り当て。種が要り、種は cargo・vitest・playwright・shot だけ。`raw`・`holdsPushes` と並べない。
         /// shot（撮り）の軽い割り当てと playwright の軽い割り当ては重ねない。
         light: Boolean
+
+        /// 名指しの割り当て（0.6.0）。重なる間は、内の回を軽い形で流す条件で、ほかの重ねてよい割り当て 1 つと重ねてよい。
+        /// 種が要り、種は cargo・vitest・playwright・shot だけ。`light`・`raw`・`holdsPushes` と並べない。
+        pair: Boolean
 
         raw: Boolean
 
@@ -572,7 +589,7 @@ operation PlacePermit {
         @required
         holding: Permits
 
-        /// 同じ長さの割り当てが入る、いちばん早い始まり（`busy` の時）。
+        /// 同じ長さの割り当てが入る、いちばん早い始まり（`busy` の時）。`running` の時は、相手の回の上限の終わり。
         free: DateTime
 
         /// 判じた時の今。
@@ -715,6 +732,16 @@ structure Run {
     /// 軽い割り当ての内の回。
     @required
     light: Boolean
+
+    /// 軽い形で流した回（host が形を読み、軽い形だった。0.6.0）。
+    @required
+    shaped: Boolean
+
+    /// 始める時に決めた、この回の長さの上限（秒。名指しの割り当ての回。無ければ既定の上限）。
+    cap: Integer
+
+    /// 流れている間の 1 分の load の最大（始まりと心拍で読んだ物。0.6.0）。
+    loadMax: Double
 
     @required
     worktree: String
@@ -873,6 +900,12 @@ enum RefusalReason {
 
     /// 割り当ての外で、短い物として流せない（`short`）。
     NOT_SHORT = "notShort"
+
+    /// 名指しの割り当てが重なる間は、軽い形の外を流さない（`problem`。0.6.0）。
+    PAIR_SHAPE = "pairShape"
+
+    /// 名指しの割り当てで軽い形の外の回を始めるには、後に重なる相手（`partner`）の始まり（`until`）まで 1 分も無い（0.6.0）。
+    PAIR_SOON = "pairSoon"
 }
 
 /// 短い物として流せない訳。
@@ -1010,6 +1043,10 @@ operation BeginRun {
 
         /// 軽い割り当てで流せない形なら、その訳。
         lightProblem: String
+
+        /// host が軽い形かを読んだか（読んで `lightProblem` が無ければ、軽い形の回。名指しの割り当てが重なる間は、
+        /// 読んでいない回を流さない。0.6.0）。
+        lightRead: Boolean
 
         /// 軽い cargo の出力先。
         target: String

@@ -49,6 +49,7 @@ export interface ExportRecordsCommandOutput extends ExportRecordsOutput, __Metad
  * //       from: new Date("TIMESTAMP"), // required
  * //       until: new Date("TIMESTAMP"), // required
  * //       light: true || false, // required
+ * //       pair: true || false, // required
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // Kinds // required
@@ -71,6 +72,9 @@ export interface ExportRecordsCommandOutput extends ExportRecordsOutput, __Metad
  * //       permit: Number("long"),
  * //       permitFrom: new Date("TIMESTAMP"),
  * //       light: true || false, // required
+ * //       shaped: true || false, // required
+ * //       cap: Number("int"),
+ * //       loadMax: Number("double"),
  * //       worktree: "STRING_VALUE", // required
  * //       realWorktree: "STRING_VALUE", // required
  * //       repo: "STRING_VALUE",

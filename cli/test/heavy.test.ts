@@ -718,3 +718,35 @@ describe('軽い割り当て（--light。local-5）', () => {
     expect(readPermits(base).bad).toHaveLength(2);
   });
 });
+
+describe('名指しの割り当て（--pair。local-91 の C）', () => {
+  const pair = (ctx: Context, key: string, over: { start?: string, kind?: string[] } = {}) =>
+    heavyPermit(ctx, key, { what: `${key} の試験`, minutes: 30, kind: over.kind ?? ['cargo'], pair: true, ...(over.start === undefined ? {} : { start: over.start }) }, LOAD);
+
+  test('印は軽い割り当てと同じ所に書き、読む時は pair と読む。答えに重なる間の決まりを書く', async () => {
+    const { ctx, file, base } = setup();
+    const r = await pair(ctx, 't-a');
+    expect(r.code).toBe(0);
+    expect(r.lines[0]).toContain('名指しの割り当て（重なる間の回は軽い形で流す条件で');
+    expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | t-a の試験 | 名指し | kind=cargo']);
+    expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:30:00Z', project: 'web-capture', key: 't-a', what: 't-a の試験', pair: true, kinds: ['cargo'] }]);
+  });
+
+  test('軽い割り当てか別の名指しの割り当て 1 つと重ね、名指しの無い割り当てとは重ねない', async () => {
+    const { ctx, file } = setup();
+    await pair(ctx, 't-a');
+    expect((await heavyPermit(ctx, 't-b', { what: 'b', minutes: 10, kind: ['vitest'], light: true, start: '2026-12-23T14:00:01Z' }, LOAD)).code).toBe(0);
+    expect((await pair(ctx, 't-c', { start: '2026-12-23T14:05:00Z' })).code).toBe(HEAVY_BUSY);
+    expect((await heavyPermit(ctx, 't-d', { what: 'd', minutes: 10, kind: ['cargo'], start: '2026-12-23T14:40:00Z' }, LOAD)).code).toBe(0);
+    expect((await pair(ctx, 't-e', { start: '2026-12-23T14:45:00Z' })).code).toBe(HEAVY_BUSY);
+    expect(rows(file)).toHaveLength(3);
+  });
+
+  test('--pair は種が要り、種は --light と同じ。--light・--raw・--holds-pushes とは並べない', async () => {
+    const { ctx } = setup();
+    await expect(heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, pair: true }, LOAD)).rejects.toThrow(/--pair には --kind が要ります/);
+    await expect(pair(ctx, 't-a', { kind: ['image'] })).rejects.toThrow(/--pair の種は/);
+    await expect(heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, pair: true, light: true, kind: ['cargo'] }, LOAD)).rejects.toThrow(/--light と並べられません/);
+    await expect(heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, pair: true, kind: ['cargo'], holdsPushes: true }, LOAD)).rejects.toThrow(/並べられません/);
+  });
+});

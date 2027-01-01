@@ -21,7 +21,9 @@ export type Slot = Pick<Permit, 'key' | 'from' | 'until' | 'kinds'>;
 /** 断りの訳。 */
 export type Told =
   /** 軽い割り当ての内では流せない形。 */
-  | { why: 'lightShape', slot: Slot, problem: string }
+  | { why: 'lightShape', slot: Slot, problem: string, pair?: true }
+  /** 名指しの割り当ての内で、重ならない時に軽い形の外の回を始めるが、後に重なる相手の始まりまで 1 分も無い（local-91 の C）。 */
+  | { why: 'pairSoon', slot: Slot, partner: { key: string, from: string } }
   /** 重なる軽い割り当ての回が、同じ worktree か出力先を使った。used は、同じだった物の字（worktree か出力先の path）。 */
   | { why: 'lightClash', partner: { key: string, from: string }, sameWorktree: boolean, used: string, at: string, command: string }
   /** 割り当ての回数を使い切った。 */
@@ -63,7 +65,14 @@ export function refusedOf(told: Told, { kind, what, retry, stamp }: ToldFor): Re
   const kindsOf = (slot: Slot): string => (slot.kinds ?? []).join('・');
   switch (told.why) {
     case 'lightShape':
-      return { go: false, code: RUN_SPENT, lines: [`この割り当て（${told.slot.from} から ${told.slot.until} まで）は軽い割り当てで、この形は流せません: ${told.problem}`, `重い形を流すなら、${ask}`] };
+      return told.pair === true
+        ? { go: false, code: RUN_SPENT, lines: [`この割り当て（${told.slot.from} から ${told.slot.until} まで）は名指しの割り当てで、重なる相手の割り当てが始まっている間は軽い形だけを流します。この形は流せません: ${told.problem}`, `重なりが終わってから打ち直すか、軽い形で打ってください（roster heavy list で相手の割り当ての終わりを見る）`] }
+        : { go: false, code: RUN_SPENT, lines: [`この割り当て（${told.slot.from} から ${told.slot.until} まで）は軽い割り当てで、この形は流せません: ${told.problem}`, `重い形を流すなら、${ask}`] };
+    case 'pairSoon':
+      return { go: false, code: RUN_SPENT, lines: [
+        `この割り当て（${told.slot.from} から ${told.slot.until} まで）は名指しの割り当てで、重なる相手（${told.partner.key} の ${told.partner.from} から）が 1 分の内に始まります。軽い形の外の回は、相手の始まりまでに終わる長さでしか流せません`,
+        '軽い形で打つか、重なりが終わってから打ってください',
+      ] };
     case 'lightClash':
       return { go: false, code: RUN_SPENT, lines: [
         `重なる軽い割り当て（${told.partner.key} の ${told.partner.from} から）の回が、同じ ${told.sameWorktree ? `worktree（${told.used}）` : `cargo の出力先（${told.used}）`}を使いました（${told.at.slice(0, 19)}Z の ${told.command}）。重なる 2 つの割り当てで同じ worktree・出力先は使いません`,

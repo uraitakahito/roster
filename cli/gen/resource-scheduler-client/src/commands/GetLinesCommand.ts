@@ -53,6 +53,7 @@ export interface GetLinesCommandOutput extends GetLinesOutput, __MetadataBearer 
  * //     maxRuns: Number("int"), // required
  * //     per30Minutes: Number("int"), // required
  * //     blenderRunSeconds: Number("int"), // required
+ * //     pairRunMinutes: Number("int"),
  * //   },
  * // };
  *

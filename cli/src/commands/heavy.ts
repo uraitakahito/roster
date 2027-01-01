@@ -4,7 +4,7 @@
 import { loadavg } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Context } from '../context.ts';
-import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, permitStarted, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, type Removal, retryTime, utcTime } from '../heavy.ts';
+import { clipBadLine, type Held, permitBusy, permitEnd, permitHeldOver, permitStarted, HOLDS_PUSHES_MARK, RAW_MARK, LIGHT_KINDS, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, LOAD_LIMIT, MAX_RUNS, PAIR_RUN_MINUTES, PER30_MINUTES, PERMIT_KINDS, permitKind, SHORT_COUNT, SHORT_WINDOW_MINUTES, MAX_MINUTES, type Permit, permitRow, PERMITS_FILE, permitsDir, type Removal, retryTime, utcTime } from '../heavy.ts';
 import { permitShape, recordAnswer } from '../heavy-asks.ts';
 import { ASKS_FLUSH_MS, type AsksSend, asksSend, flushAsks } from '../heavy-asks-mirror.ts';
 import { type HoldProcs, holdOf, overCap, overCapRow, runningIn } from '../heavy-hold.ts';
@@ -83,7 +83,7 @@ export function requireDevops(ctx: Context, command: string): void {
  * 先の枠も約束できる。同じ時に何人が打っても、重なる枠を書けるのは 1 人。
  * 出力の頭は「答え:」の 1 行（DevOps Engineer メンバーが【done】の要点に写す。何が・いつまで・HUMAN の手の 3 つの欄。t-9eh8）。
  */
-export async function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): Promise<{ lines: string[], code: number }> {
+export async function heavyPermit(ctx: Context, key: string, options: { what: string, minutes: number, start?: string, holdsPushes?: boolean, raw?: boolean, light?: boolean, pair?: boolean, kind?: string[], runs?: string, per30?: string, ask?: string | false }, load: Load = realLoad, procs: HoldProcs = hostProcs(ctx)): Promise<{ lines: string[], code: number }> {
   requireDevops(ctx, 'roster heavy permit');
   assertKey(key);
   const what = oneLine(options.what);
@@ -99,6 +99,15 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
   const row = (p: Permit): string => `${permitRow(p)}${heldNote(p, ctx.now(), held)}`;
   const words = (p: Permit): string => holdingText(p, ctx.now(), held);
   const light = options.light === true;
+  const pair = options.pair === true;
+  if (pair) {
+    // 名指しの割り当て（local-91 の C）: 種の決まりは軽い割り当てと同じ。軽い印・素で打つ印・push を待たせる印とは並べない。
+    if (light) throw new TpmError('--pair は --light と並べられません（名指しの割り当ては、重ならない間は名指しの無い割り当てと同じに流せる割り当て。軽い割り当ては --light だけで頼む）');
+    if (limits.kinds === undefined) throw new TpmError(`--pair には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか）`);
+    const heavy = limits.kinds.filter(k => !(LIGHT_KINDS as readonly string[]).includes(k));
+    if (heavy.length > 0) throw new TpmError(`--pair の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重ねない割り当てで頼む）`);
+    if (raw || holds) throw new TpmError('--pair は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重ねない割り当て）');
+  }
   if (light) {
     // 軽い割り当ては、種を書いた割り当てに限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りだけの割り当ては種 shot: local-91 の B-2）。素で打つ印・push を待たせる印とは並べない。
     if (limits.kinds === undefined) throw new TpmError(`--light には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか。種を書かない割り当ては重い割り当てで、ほかの割り当てと重ねない）`);
@@ -107,7 +116,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
     if (raw || holds) throw new TpmError('--light は --raw・--holds-pushes と並べられません（素で打つ割り当て・push を待たせる割り当ては重い割り当て）');
   }
   const chosen = await nameAsk(ctx, key, options.ask, { minutes: options.minutes, light, kinds: limits.kinds ?? [] });
-  const { r, notes } = await placeNamed(ctx, key, chosen, askId => recordsFor(ctx).place({ project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}) }, ctx.now, load, held, askId));
+  const { r, notes } = await placeNamed(ctx, key, chosen, askId => recordsFor(ctx).place({ project: basename(ctx.project), key, what, minutes: options.minutes, ...limits, ...(start === undefined ? {} : { start }), ...(holds ? { holdsPushes: true } : {}), ...(raw ? { raw: true } : {}), ...(light ? { light: true } : {}), ...(pair ? { pair: true } : {}) }, ctx.now, load, held, askId));
   const named = { notes };
   // 答えを、頼みと答えの記録に残す（後の測りに使う。判じには使わない。AI-130 の段 6）。
   const answered = { key, project: basename(ctx.project), what, minutes: options.minutes };
@@ -132,7 +141,9 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
     return {
       lines: [
         `答え（約束しない時に写す）: 順番待ち（前の割り当てと重なる）: 前に ${r.holding.length} 件（${r.holding.map(words).join('・')}）。${key} の ${HEAVY_TRIAL}（${what}）は ${r.free} の後に頼み直す。${HEAVY_NO_HUMAN}`,
-        '待たせる: 時刻の重なる割り当てが在る（何も書いていない）',
+        r.running === true
+          ? `待たせる: 重なる名指しの割り当てで、軽い形の外の回が流れている（その回の上限の終わり ${r.free} まで、2 つ目は重ねない。何も書いていない）`
+          : '待たせる: 時刻の重なる割り当てが在る（何も書いていない）',
         ...r.holding.map(row),
         `${options.minutes} 分の割り当てが入る、いちばん早い始まり: ${r.free}（約束するなら --start ${r.free} で打ち直し、出た「答え:」の行を写す。しないなら上の「答え」の行を写す）`,
         loadLine(load),
@@ -148,7 +159,8 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
   // 印の付いた割り当ては、答えにもそう書く（流すメンバーが、早く終えたら返す割り当てだと分かるように）。
   const bounds = limitsWords(r.permit);
   const lightText = light ? `。軽い割り当て（別の Key の軽い割り当て 1 つと重ねてよい。重なる間は各回の前に load ${LIGHT_LOAD} 未満を見て、${LIGHT_STOP_LOAD} を越えたら後から始まった割り当ての回を止める。1 回 ${LIGHT_RUN_SECONDS / 60} 分まで）` : '';
-  const mark = `${lightText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら roster heavy return で返す）' : ''}`;
+  const pairText = pair ? `。名指しの割り当て（重なる間の回は軽い形で流す条件で、軽い割り当てか別の名指しの割り当て 1 つと重ねてよい。重なる間は軽い形の回だけを、1 回 ${PAIR_RUN_MINUTES} 分まで流す。重ならない間の軽い形の外の回は、後に重なる割り当ての始まりまでに止まる）` : '';
+  const mark = `${lightText}${pairText}${bounds === '' ? '' : `。${bounds}`}${raw ? '。素で打つ割り当て（割り当ての間は roster heavy run が落ちても素で打てる。流した物は記録に残る）' : ''}${holds ? '。push を待たせる割り当て（早く終えたら roster heavy return で返す）' : ''}`;
   const answer = ahead
     ? `答え: 割り当てる（先の割り当て）: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。始まりの時刻に roster heavy list で自分の割り当てと load（${LOAD_LIMIT} 未満）を見てから始める。${HEAVY_NO_HUMAN}`
     : `答え: 割り当てる: ${key} の ${HEAVY_TRIAL}（${what}）、${r.permit.from} から ${r.permit.until} まで（${options.minutes} 分）${mark}。${HEAVY_NO_HUMAN}`;

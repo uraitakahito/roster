@@ -142,6 +142,7 @@ const _be = "beat";
 const _bu = "built";
 const _c = "client";
 const _ca = "carry";
+const _cap = "cap";
 const _cl = "clash";
 const _cle = "cleared";
 const _co = "command";
@@ -182,7 +183,9 @@ const _lB = "loadBelow";
 const _lL = "loadLimit";
 const _lLi = "lightLoad";
 const _lM = "lightMax";
+const _lMo = "loadMax";
 const _lP = "lightProblem";
+const _lR = "lightRead";
 const _lRS = "lightRunSeconds";
 const _lSL = "lightStopLoad";
 const _li = "lines";
@@ -214,10 +217,12 @@ const _pI = "permitId";
 const _pK = "permitsKnown";
 const _pM = "per30Minutes";
 const _pR = "permitsRemoved";
+const _pRM = "pairRunMinutes";
 const _pS = "pidStarted";
 const _pSo = "pollSeconds";
 const _pU = "permitUntil";
 const _pa = "partner";
+const _pai = "pair";
 const _pat = "patrolled";
 const _path = "path";
 const _pe = "per30";
@@ -255,6 +260,7 @@ const _sc = "scope";
 const _se = "server";
 const _sec = "seconds";
 const _sh = "shape";
+const _sha = "shaped";
 const _sho = "short";
 const _si = "signal";
 const _so = "sources";
@@ -388,8 +394,8 @@ export var BeatRunOutput$: StaticStructureSchema = [3, n0, _BRO,
 ];
 export var BeginRunInput$: StaticStructureSchema = [3, n0, _BRIe,
   0,
-  [_i, _k, _p, _kin, _co, _wo, _d, _sh, _pr, _lo, _li, _b, _ro, _rW, _re, _fr, _ca, _lP, _t, _ren, _pro, _g, _pi, _pS],
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, () => Lines$, 0, 0, 0, 0, 2, 2, 0, 0, 2, () => HostProcesses, () => GoneRuns, 1, 0], 12
+  [_i, _k, _p, _kin, _co, _wo, _d, _sh, _pr, _lo, _li, _b, _ro, _rW, _re, _fr, _ca, _lP, _lR, _t, _ren, _pro, _g, _pi, _pS],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, () => Lines$, 0, 0, 0, 0, 2, 2, 0, 2, 0, 2, () => HostProcesses, () => GoneRuns, 1, 0], 12
 ];
 export var BeginRunOutput$: StaticStructureSchema = [3, n0, _BROe,
   0,
@@ -523,8 +529,8 @@ export var ImportRecordsOutput$: StaticStructureSchema = [3, n0, _IRO,
 ];
 export var Lines$: StaticStructureSchema = [3, n0, _L,
   0,
-  [_mM, _mAH, _lL, _sS, _sWM, _sC, _sL, _hL, _rMM, _lM, _lLi, _lSL, _lRS, _mR, _pM, _bRS],
-  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 16
+  [_mM, _mAH, _lL, _sS, _sWM, _sC, _sL, _hL, _rMM, _lM, _lLi, _lSL, _lRS, _mR, _pM, _bRS, _pRM],
+  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 16
 ];
 export var ListAsksInput$: StaticStructureSchema = [3, n0, _LAI,
   0,
@@ -588,8 +594,8 @@ export var Notice$: StaticStructureSchema = [3, n0, _N,
 ];
 export var Permit$: StaticStructureSchema = [3, n0, _P,
   0,
-  [_i, _k, _p, _w, _fro, _un, _l, _ra, _hP, _ki, _r, _pe, _hU],
-  [1, 0, 0, 0, 5, 5, 2, 2, 2, 64 | 0, 1, 1, 5], 10
+  [_i, _k, _p, _w, _fro, _un, _l, _pai, _ra, _hP, _ki, _r, _pe, _hU],
+  [1, 0, 0, 0, 5, 5, 2, 2, 2, 2, 64 | 0, 1, 1, 5], 11
 ];
 export var PermitRecord$: StaticStructureSchema = [3, n0, _PR,
   0,
@@ -598,8 +604,8 @@ export var PermitRecord$: StaticStructureSchema = [3, n0, _PR,
 ];
 export var PlacePermitInput$: StaticStructureSchema = [3, n0, _PPI,
   0,
-  [_k, _p, _w, _mi, _li, _b, _star, _l, _ra, _hP, _ki, _r, _pe, _lo, _aI],
-  [0, 0, 0, 1, () => Lines$, 0, 5, 2, 2, 2, 64 | 0, 1, 1, 1, 0], 6
+  [_k, _p, _w, _mi, _li, _b, _star, _l, _pai, _ra, _hP, _ki, _r, _pe, _lo, _aI],
+  [0, 0, 0, 1, () => Lines$, 0, 5, 2, 2, 2, 2, 64 | 0, 1, 1, 1, 0], 6
 ];
 export var PlacePermitOutput$: StaticStructureSchema = [3, n0, _PPO,
   0,
@@ -663,8 +669,8 @@ export var ReportGoneOutput$: StaticStructureSchema = [3, n0, _RGO,
 ];
 export var Run$: StaticStructureSchema = [3, n0, _Ru,
   0,
-  [_i, _k, _p, _kin, _mo, _at, _l, _wo, _rW, _d, _sh, _pr, _co, _lo, _id, _stu, _ro, _per, _pF, _re, _t, _pi, _pS, _be, _unk, _en, _eH, _sec, _sta, _si, _stop, _bu],
-  [0, 0, 0, 0, 0, 5, 2, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0, 1, 5, 0, 0, 1, 0, 5, 5, 5, 0, 1, 1, 0, 0, 1], 16
+  [_i, _k, _p, _kin, _mo, _at, _l, _sha, _wo, _rW, _d, _sh, _pr, _co, _lo, _id, _stu, _ro, _per, _pF, _cap, _lMo, _re, _t, _pi, _pS, _be, _unk, _en, _eH, _sec, _sta, _si, _stop, _bu],
+  [0, 0, 0, 0, 0, 5, 2, 2, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0, 1, 5, 1, 1, 0, 0, 1, 0, 5, 5, 5, 0, 1, 1, 0, 0, 1], 17
 ];
 export var RunRecord$: StaticStructureSchema = [3, n0, _RR,
   0,
