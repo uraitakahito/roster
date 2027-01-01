@@ -13,7 +13,7 @@ import { askShape } from '../src/heavy-ask-shape.ts';
 import { readAsks } from '../src/heavy-asks.ts';
 import type { LightFs } from '../src/heavy-light.ts';
 import { writePath } from '../src/heavy-path.ts';
-import type { HeavyQueue } from '../src/heavy-queue.ts';
+import { type HeavyQueue, queueOf } from '../src/heavy-queue.ts';
 import { ServiceSilent } from '../src/heavy-service.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { BRIEF, world } from './helpers.ts';
@@ -196,6 +196,19 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     let n = 0;
     expect(await askHeavy(later.se, { ...OPTIONS, run: RUN }, { ...later.deps, queueFor: () => queue(() => (n++ === 0 ? Promise.resolve({ outcome: 'waiting', ask: { id: 'ask-1', hold: 'busy' }, holding: [], now: new Date(NOW), $metadata: {} } as unknown as Awaited<ReturnType<HeavyQueue['ask']>>) : Promise.reject(silent))) })).toBe(75);
     expect(later.lines.slice(-2)).toEqual([silent.message, `頼み直す: roster ask devops --heavy "vitest を 3 回" --minutes 10 --run "${RUN}" --why "<なぜ>"`]);
+  });
+
+  test('応えない時の 1 行は、本物の口の字（--urgent で知らせる）のまま出る', async () => {
+    const s = await started(() => ({ throws: new Error('ECONNREFUSED') }));
+    const time = { ms: 0 };
+    const real = (): HeavyQueue | undefined => queueOf(permitsDir(s.se), { make: url => s.se.clients.resourceScheduler(url), sleep: (ms) => {
+      time.ms += ms;
+      return Promise.resolve();
+    }, clock: () => time.ms });
+    expect(await askHeavy(s.se, { ...OPTIONS, run: RUN }, { ...s.deps, queueFor: real })).toBe(75);
+    expect(s.lines[0]).toMatch(/resource-scheduler（http:\/\/127\.0\.0\.1:8812）が 30 秒応えません。DevOps Engineer メンバーが手の道へ切り替えるのを待ってください（まだ知らせていなければ roster ask devops --urgent で知らせる）/);
+    expect(s.lines[1]).toBe('頼んでいません（メッセージも送っていない）');
+    expect(s.sentToTpm()).toEqual([]);
   });
 
   test('旗の確かめ（サービスを呼ぶ前に断る）', async () => {
