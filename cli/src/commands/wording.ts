@@ -96,7 +96,7 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   const previous = mine.filter(a => a.verdict === 'approve' || a.verdict === 'concerns' || a.verdict === 'reject').at(-1);
   // 見直しで、字が前と同じ（rebase だけ）なら、前の判定を引き継ぐ（compare の file の上限に達した時は、全ての字を見られないので引き継がない）。
   if (previous?.verdict !== undefined && previous.print === print && !truncated) {
-    const carried = addWordingAsk(ctx, () => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: previous.head, diff: previous.diff, lines: 0, print, previous: previous.n, inherited: previous.n, ...pick(previous, ['verdict', 'page', 'summary']), checkedAt: ctx.now().toISOString() }));
+    const carried = addWordingAsk(ctx, () => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: previous.head, diff: previous.diff, lines: 0, print, previous: previous.n, inherited: previous.n, ...pick(previous, ['verdict', 'page', 'summary', 'escalatedAt']), checkedAt: ctx.now().toISOString() }));
     return [`字が前の頼み #${previous.n} と同じなので、判定 ${WORDING_VERDICTS[previous.verdict]} を引き継ぎました（頼み #${carried.n}。Managing Editor を通していない。見た head: ${pr.head.slice(0, 12)}）`, ...notMine];
   }
   // 見直しは、前に見た head からの差分だけを渡す（前の head が今の head の祖先でない時は、base からの全て）。前の head からの差分のうち、この PR の差分（base...head）に在る file だけを残す

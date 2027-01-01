@@ -218,6 +218,21 @@ describe('roster ask wording と roster report wording', () => {
     expect(sent?.text).toContain(`文言の確かめ #1（判定: Needs changes。${page}・${PR}）を受けない: 用語集の字に合わせた`);
     expect(readWordingAsks(w.se)[0]?.escalatedAt).toBeDefined();
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 9 })).rejects.toThrow(/自分の課題/);
+    answerPr(w, HEAD2, [doc('直した字')]);
+    await askWording(w.se, { url: PR });
+    await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 1 })).rejects.toThrow(/同じ PR の頼み #2 があります/);
+  });
+
+  test('上げた後に字が同じ頼みで引き継げば、上げた時刻も写す（review-13 の提案 5）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    await reportWording(w.editor!, { request: 1, verdict: 'reject', url: await put(w), summary: '直す' });
+    await askTpm(w.se, { text: '受けない', waitingFor: 'x', wording: 1 });
+    answerPr(w, HEAD2, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    const [first, carried] = readWordingAsks(w.se);
+    expect(carried).toMatchObject({ n: 2, inherited: 1, verdict: 'reject', escalatedAt: first?.escalatedAt });
   });
 
   test('Not assessed は引き継がず、差分の起点にもしない（base からの全てを渡す。review-7 の指摘 1）', async () => {

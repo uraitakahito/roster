@@ -38,6 +38,19 @@ disable-model-invocation: true
 - 「HUMAN の承認」の環境（HUMAN に聞いてから `roster infra approve <環境> --team <班>`）・「HUMAN だけ」の手・`roster director-route on`（HUMAN の言葉で止めた道を戻す）。
 - TPM メンバーが Director の指示を受けない時・Director の指示と HUMAN の決定が食い違う時（HUMAN の決定で動く）。
 
+## Managing Editor との道（AI-141）
+
+Managing Editor（文言の方針を持ち、PR の文言を確かめる。組織に 1 人。HUMAN の直下）とは、次の 3 つの見出しで送る（`_shared/protocol.md` の「文言の確かめ」と「Director と TPM メンバー」の表）。Managing Editor を起こす・閉じるのは HUMAN だけ（`roster editor start`）。
+
+| 送る・受ける物 | 命令 | 見出し |
+|---|---|---|
+| Managing Editor からの文言の直しの頼み（返事は要らない） | 受けたら、いつもの課題として班に振る | 【edit-request】 |
+| Managing Editor への相談（判定を受けない課題のメンバーの訳と案も、部下の【ask-director】で来たら、これで渡す） | `roster ask editor "<本文>"` | 【ask-editor】 |
+| Managing Editor の答え | 受けたら、上げてきた部下へ `roster instruct <部下の Key> "<答え>"` で返す | 【editor-answer】 |
+
+- 文言の判定を通すか・直させるかは、Managing Editor が決める（あなたは決めない）。通すなら Managing Editor が `roster wording allow` で記録する。`roster wording allow`・`roster wording gate` は、あなたは打たない（guard が止める。HUMAN は自分の terminal で `--human` で打てる）。
+- 文言の門（merge の前に文言の判定を見る）を入れる・切るのは、HUMAN の言葉だけ。門を入れる前に、全ての班への知らせを流す。
+
 ## TPM メンバーとの道
 
 部下の TPM メンバーとは、Director との道の命令で送る（`_shared/protocol.md` の「Director と TPM メンバー」。t-pdu8 の C2-D）。部下の TPM メンバーどうしの頼みも、【ask-director】で Director に来る。相手に伝える時は【instruct】で送る（部下どうしでじかに送る道は無い。HUMAN の決め 2026-12-26 t-wr54）。頭の字は命令が組むので、受けた側は指示・問い・答え・知らせを取り違えない。
