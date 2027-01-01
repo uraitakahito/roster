@@ -14,10 +14,10 @@
 // --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。打つ 1 行（roster setup）を先頭に出し、段は名と状態だけを並べる（個々の命令は、roster setup が y の前に見せる。t-8xwt）。
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { connect, isIPv4 } from 'node:net';
 import { createInterface } from 'node:readline';
-import { BOARD, MARK_MOUNT, type Board } from '../board.ts';
+import { BOARD, SIGN_MOUNT, SKINS_MOUNT, type Board } from '../board.ts';
 import { CASTLIST_CONTAINER, CASTLIST_VOLUME, callboardUrl, castlistFrameEnv, castlistRunArgs, castlistUrl, envName, LEGACY_CASTLIST_CONTAINER } from '../castlist.ts';
 import { messagesUrl, pagesUrl } from './store.ts';
 import { localIssuesUrl } from '../local-issues.ts';
@@ -492,10 +492,14 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * （lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、設定を読まなくなった。AI-114。欄が在る時の注は boardNotes）。
  * 上の帯の stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK・TOKEN_USAGE_VIEW_LINK・LOCAL_ISSUES_VIEW_LINK・MACHINE_METRICS_VIEW_LINK）。
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
- * GitHub の mark の folder（設定の board の github-mark-dir。t-c53r）は、作る時に folder と中の mark の file が在る時だけ、読むだけで mount し、中の file の path を
- * `<頭>_GITHUB_MARK_FILE` で渡す（無い folder の -v では container ごと起きないため。無い時の注は boardNotes）。版上げも、この 1 行で作り直すので
- * mount は落ちない（carryRun は、1 行に同じ行き先が在る今の mount を写さない）。渡さなくなった時に今の container の -e と mount が写らないよう、
- * LIGHTBOARD_RETIRED と LIGHTBOARD_RETIRED_MOUNTS に入れてある。
+ * 看板のモデル（設定の board の sign-model-file。lightboard 1.36.0 から）は、作る時に file が在る時だけ、file の在る folder を読むだけで mount し、
+ * 中の file の path を `<頭>_SIGN_MODEL_FILE` で渡す（無い folder の -v では container ごと起きないため。無い時の注は boardNotes。folder を見せるのは
+ * 前の GitHub の mark と同じ形で、file 1 つの mount は確かめていないため）。版上げも、この 1 行で作り直すので mount は落ちず（carryRun は、1 行に同じ
+ * 行き先が在る今の mount を写さない）、-e は設定の値のまま（段 7 の given）。渡さなくなった時に今の container の -e と mount が写らないよう、
+ * LIGHTBOARD_RETIRED と LIGHTBOARD_RETIRED_MOUNTS に入れてある。前の GitHub の mark の folder（github-mark-dir。t-c53r）は、lightboard 1.36.0 で
+ * 紋の看板を外したので渡さない（欄が在る時の注は boardNotes）。
+ * スキンの folder（設定の board の skins-dir。lightboard 1.36.0 から）も同じ形: 作る時に folder が在る時だけ、読むだけで mount し、中の path を
+ * `<頭>_SKINS_DIR` で渡す。無い時の注・版上げの given・写さない -e と mount も、看板のモデルと同じ。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
@@ -514,28 +518,39 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
     ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];
-  const mark = markSource(set.githubMarkDir) === undefined ? [] : ['-v', `${set.githubMarkDir}:${MARK_MOUNT}:ro`, ...env('GITHUB_MARK_FILE', `${MARK_MOUNT}/${MARK_FILE}`)];
-  return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, ...mark, pinnedImage(ctx.root, board.name)];
+  const file = set.signModelFile;
+  const sign = file === undefined || !signModelReady(file) ? [] : ['-v', `${dirname(file)}:${SIGN_MOUNT}:ro`, ...env('SIGN_MODEL_FILE', `${SIGN_MOUNT}/${basename(file)}`)];
+  const dir = set.skinsDir;
+  const skins = dir === undefined || !skinsReady(dir) ? [] : ['-v', `${dir}:${SKINS_MOUNT}:ro`, ...env('SKINS_DIR', SKINS_MOUNT)];
+  return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, ...sign, ...skins, pinnedImage(ctx.root, board.name)];
 }
 
-/** GitHub の mark の folder の中の file の名（t-c53r。folder には mark の SVG だけを置く。見せる所は board.ts の MARK_MOUNT）。 */
-const MARK_FILE = 'github-mark.svg';
+/** 作る 1 行が設定から渡す -e の名（段 7 の given。版上げで今の container の値に替えない。file の名を替えた後も、-v と -e が同じ file を指すように）。 */
+export const boardGiven = (board: Board): string[] => [`${board.envPrefix}_SIGN_MODEL_FILE`, `${board.envPrefix}_SKINS_DIR`];
 
-/** 設定の github-mark-dir が、在る folder で、中に mark の file が在れば、その path（file をまだ置いていない folder も渡さない。review-17 の提案 3）。 */
-function markSource(dir: string | undefined): string | undefined {
-  if (dir === undefined || statSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) return undefined;
-  return statSync(join(dir, MARK_FILE), { throwIfNoEntry: false })?.isFile() === true ? dir : undefined;
+/** 設定の sign-model-file が、在る普通の file か（まだ置いていない file の folder も渡さない）。 */
+function signModelReady(file: string): boolean {
+  return statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+}
+
+/** 設定の skins-dir が、在る folder か（無い folder の -v では container ごと起きない）。 */
+function skinsReady(dir: string): boolean {
+  return statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
 /**
- * 段 7 の行に足す、設定の board の古い欄の注。four-keys-url は読んで受けるが、lightboard 1.17.0 から渡さない（AI-114）。
- * 欄を誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。
+ * 段 7 の行に足す、設定の board の注。four-keys-url（lightboard 1.17.0 から。AI-114）と github-mark-dir（lightboard 1.36.0 から）は、読んで受けるが渡さない
+ * 古い欄。欄を誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。sign-model-file は file が、skins-dir は folder が
+ * 無い時に注を出す。
  */
 export function boardNotes(config: Pick<Context['config'], 'board'>): string[] {
-  const dir = config.board?.githubMarkDir;
+  const file = config.board?.signModelFile;
+  const skins = config.board?.skinsDir;
   return [
     ...(config.board?.fourKeysUrl === undefined ? [] : ['設定の board の four-keys-url は古い欄（lightboard 1.17.0 から渡さない。Four Keys の画面は four-keys-view に移した）。設定から消してよい']),
-    ...(dir === undefined || markSource(dir) !== undefined ? [] : [`設定の board の github-mark-dir の folder（${dir}）か、その中の ${MARK_FILE} が無いので、GitHub の mark を渡さない（現況の紋の看板は描かない）。folder を作って ${MARK_FILE} を置き、画面のサーバーを作り直すと渡す`]),
+    ...(config.board?.githubMarkDir === undefined ? [] : ['設定の board の github-mark-dir は古い欄（lightboard 1.36.0 から渡さない。紋の看板を外し、看板の所には sign-model-file のモデルを出す）。設定から消してよい']),
+    ...(file === undefined || signModelReady(file) ? [] : [`設定の board の sign-model-file の file（${file}）が無いので、看板のモデルを渡さない（現況の図に看板のモデルを描かない）。file を置き、画面のサーバーを作り直すと渡す`]),
+    ...(skins === undefined || skinsReady(skins) ? [] : [`設定の board の skins-dir の folder（${skins}）が無いので、スキンを渡さない（設定の画面のスキンは「標準」だけ）。folder を置き、画面のサーバーを作り直すと渡す`]),
   ];
 }
 
@@ -923,7 +938,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
     { key: 'artifact-shelf', title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
     // message-records（4.x までの名 pagetray）は 3.0.0 からメッセージの記録だけを持つ（AI-59）。4.x の pagetray.box は前の名として「在る」と読む（入れ替えは運用の頁。AI-110）。
     { key: 'message-records', title: '6. message-records（メッセージの記録）', name: MESSAGE_RECORDS_CONTAINER, legacy: LEGACY_MESSAGE_RECORDS_CONTAINER, volume: MESSAGE_RECORDS_VOLUME, pinned: 'message-records', env: 'pagetray', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['message-records'], base: messagesUrl(ctx.env) },
-    { key: BOARD.name, title: `7. ${BOARD.name}（画面）`, name: BOARD.name, pinned: BOARD.name, env: BOARD.name, precheck: reaches(CASTLIST_CONTAINER, MESSAGE_RECORDS_CONTAINER), run: () => runs[BOARD.name] },
+    { key: BOARD.name, title: `7. ${BOARD.name}（画面）`, name: BOARD.name, pinned: BOARD.name, env: BOARD.name, precheck: reaches(CASTLIST_CONTAINER, MESSAGE_RECORDS_CONTAINER), run: () => runs[BOARD.name], given: boardGiven(BOARD) },
     // ローカルの課題（local-27）。無いと roster key で Key を作れず、外へ出す命令（roster push など）も止まる。ほかの container に名でつながない。
     { key: 'local-issues', title: LOCAL_ISSUES_TITLE, name: LOCAL_ISSUES_CONTAINER, volume: LOCAL_ISSUES_VOLUME, pinned: 'local-issues', env: 'local-issues', run: () => runs['local-issues'], base: localIssuesUrl(ctx) },
   ];

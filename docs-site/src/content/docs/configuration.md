@@ -25,7 +25,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 | `castlist` | セッションの台帳（castlist）の URL（`http://127.0.0.1:<port>` か `http://localhost:<port>`）。project の folder の設定だけが効く（下の「[セッションの台帳（castlist）](#セッションの台帳castlist任意)」） | castlist に何も送らない |
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL と、起こし直しを送る環境の名（`{ "url": …, "envs": [ … ] }`）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
-| `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`actions-stopwatch-url`・`github-mark-dir`（`four-keys-url` は古い欄で、受けるが渡さない）。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
+| `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`actions-stopwatch-url`・`sign-model-file`・`skins-dir`（`four-keys-url` と `github-mark-dir` は古い欄で、受けるが渡さない）。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
 | `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Visual Designer メンバーは Opus 5.5・medium、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
@@ -473,7 +473,8 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
   "board": {
     "exchanges-since": "2026-11-28T08:21:46Z",
     "actions-stopwatch-url": "http://actions-stopwatch.box:8809",
-    "github-mark-dir": "/Users/<名>/.local/state/roster/lightboard-assets",
+    "sign-model-file": "/Users/<名>/models/sign.glb",
+    "skins-dir": "/Users/<名>/lightboard-skins",
   },
 }
 ```
@@ -482,7 +483,9 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 |---|---|---|
 | `exchanges-since` | `<頭>_EXCHANGES_SINCE` | 返事の先を付け始めた時刻（秒までの UTC。`2026-11-28T08:21:46Z` の形。暦に無い日・24 時は、画面のサーバーが起きる時に断るので、設定を読む時に止める）。書かなければ作る時刻（新しい環境には前の頼みが無いため）。前から動いている環境で作り直す時に、値が作る時刻に戻ると、それより前の、返事の無い頼みが課題の一覧の返事待ちに出なくなるので、その環境の値を書く（[運用](/operations/#画面のサーバーlightboard)の「返事の先を付け始めた時刻」） |
 | `actions-stopwatch-url` | `<頭>_ACTIONS_STOPWATCH_URL` | actions-stopwatch の聞く先（`http://<名>.box:<port>`。口は 1〜65535 で省かない。読むのは画面のサーバーの container なので、container の名で引く URL を書く。host の `127.0.0.1` は container の中では container 自身） |
-| `github-mark-dir` | `-v <folder>:/etc/lightboard-assets:ro` と `<頭>_GITHUB_MARK_FILE=/etc/lightboard-assets/github-mark.svg` | 現況の紋の看板（lightboard の GitHub の台座の上）に描く GitHub の mark の SVG を置いた、手元の folder（`/` で始まる絶対の path。`~` は開かないので使えない。`:`・`,` は `-v` の区切りなので含めない）。folder には、GitHub の Octicons の `icons/mark-github-24.svg`（`-16.svg` も読める）を `github-mark.svg` の名で置く（それだけを置く。lightboard 1.29.0 から読める。lightboard の [起こし方の「GitHub の mark」](https://uraitakahito.github.io/lightboard/run.html#github-の-mark)）。mark は GitHub, Inc. の商標で、lightboard も roster も file を配らない。作る時に folder と中の `github-mark.svg` が在る時だけ、読むだけで mount して渡す（無い folder の `-v` では container ごと起きないため）。どちらかが無ければ渡さず、`roster setup` が段 7 の行に注を 1 行出す（紋の看板は描かれない）。folder を mount するのは、Apple の container で file 1 つの mount を確かめていないため（t-c53r） |
+| `sign-model-file` | `-v <file の在る folder>:/etc/lightboard-sign:ro` と `<頭>_SIGN_MODEL_FILE=/etc/lightboard-sign/<file の名>` | 現況の図の看板のモデル（lightboard の GitHub の台座の真上に浮かべる 3D のモデル。lightboard 1.36.0 から読める）の、手元の `.glb` の file（`/` で始まる絶対の path。`~` は開かないので使えない。`:`・`,` は `-v` の区切りなので含めず、名に `=` を含めない。`/` の直下・`..` の段は断る）。読み方と限り（8 MiB まで・三角 5 万まで など）は lightboard の [起こし方の「看板のモデル」](https://uraitakahito.github.io/lightboard/run.html#看板のモデル)。lightboard も roster も、モデルの file を配らない。作る時に file が在る時だけ、file の在る folder を読むだけで mount して渡す（無い folder の `-v` では container ごと起きないため）。無ければ渡さず、`roster setup` が段 7 の行に注を 1 行出す（看板のモデルは描かれない）。folder ごと mount するので、folder にはほかの人に見せてよい物だけを置く。folder を mount するのは、Apple の container で file 1 つの mount を確かめていないため（t-c53r と同じ） |
+| `skins-dir` | `-v <folder>:/etc/lightboard-skins:ro` と `<頭>_SKINS_DIR=/etc/lightboard-skins` | スキン（現況と時系列の図の見た目をまとめて替える 1 組: 役割の色と形・図の割り当て・看板のモデル。lightboard 1.36.0 から読める）を置いた、手元の folder（形は `/` で始まる folder の絶対の path。`~` は使えない。`:`・`,` は含めない。`/` だけ・`..` の段・後ろの空白は断る）。直下の folder 1 つがスキン 1 つで、書き方と限りは lightboard の [起こし方の「スキン」](https://uraitakahito.github.io/lightboard/run.html#スキン)。lightboard も roster も、スキンを配らない。作る時に folder が在る時だけ、読むだけで mount して渡す（無い folder の `-v` では container ごと起きないため）。無ければ渡さず、`roster setup` が段 7 の行に注を 1 行出す（設定の画面のスキンは「標準」だけになる）。folder ごと mount するので、ほかの人に見せてよい物だけを置く |
+| `github-mark-dir` | 渡さない | **古い欄**。前の版の紋の看板に描いた GitHub の mark の SVG を置いた folder（形は `/` で始まる folder の絶対の path で、今までどおり見る）。lightboard 1.36.0 で紋の看板を外し、`<頭>_GITHUB_MARK_FILE` を読まないので、roster は書いてあっても渡さず、`roster setup` が段 7 の行に古い欄の注を 1 行出す（誤りにしない訳は下の `four-keys-url` と同じ）。設定から消してよい（lightboard 1.35.0 までに戻すなら、先に roster を戻してから書く） |
 | `four-keys-url` | 渡さない | **古い欄**。four-keys の聞く先（形は上と同じ）。lightboard 1.17.0 は Four Keys の画面を four-keys-view に移し、`<頭>_FOUR_KEYS_URL` を読まないので、roster は書いてあっても渡さない（AI-114）。欄は受け、形も今までどおり見て、`roster setup` が段 7 の行に古い欄の注を 1 行出す。誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。設定から消してよい |
 
 - `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
@@ -490,7 +493,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 - 任意の聞く先の actions-stopwatch は、書いた時だけ lightboard に渡す（入口の確かめ（段 10）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の物が通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
-- **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` と `-v`（mount）を写すので、この値ではなく、その環境の値になる。ただし `github-mark-dir` の mount（`-v`）と `<頭>_GITHUB_MARK_FILE` は写す物でなく、作る 1 行が設定から作るので、版を上げる時も設定の値になる（今の container に無くても作る 1 行の値で渡し、folder を消した後は今の container に在っても写さない）。この mount は手で足さない（設定に書く）。それ以外に手で足した mount（モデルの folder など）は、版を上げる 1 行に写る（local-62）。
+- **値を替えた時**: 動いている画面のサーバーには効かない（環境変数は container を作る時に決まる）。次に `roster setup` が作る時に効く。版を上げる時の 1 行は、今の container の `-e` と `-v`（mount）を写すので、この値ではなく、その環境の値になる。ただし `sign-model-file`・`skins-dir` の mount（`-v`）と `<頭>_SIGN_MODEL_FILE`・`<頭>_SKINS_DIR` は写す物でなく、作る 1 行が設定から作るので、版を上げる時も設定の値になる（今の container に無くても作る 1 行の値で渡し、file の名を替えた後も今の container の前の名に替えず、file を消した後は今の container に在っても写さない）。この mount は手で足さない（設定に書く）。1.35.0 までの紋の看板と床の置物の `-e`（`<頭>_GITHUB_MARK_FILE`・`<頭>_MODEL_FILE`）と mount（`/etc/lightboard-assets`・`/etc/lightboard-model`）も、1.36.0 から読まないので写さない。それ以外に手で足した mount は、版を上げる 1 行に写る（local-62）。
 
 ## 開発の Four Keys（four-keys）（任意）
 
