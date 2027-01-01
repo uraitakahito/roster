@@ -12,7 +12,7 @@ import { isAlive, readRole, type RoleRecord } from '../roster.ts';
 import { selfOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { addWordingAsk, diffFile, isOpenAsk, patchWordingAsk, readGate, readWordingAsks, writeGate, removeWordingAsk, WORDING_VERDICTS, type WordingAsk, type WordingVerdict } from '../wording.ts';
-import { addedPrint, bodyOf, COMPARE_FILE_LIMIT, diffText, fillPatches, lacksPatch, pickFiles, splitDiff, WORDING_COMPARE_JQ, type CompareFile } from '../wording-diff.ts';
+import { addedPrint, bodyOf, COMPARE_FILE_LIMIT, diffText, fillPatches, lacksPatch, ownLines, pickFiles, splitDiff, WORDING_COMPARE_JQ, type CompareFile } from '../wording-diff.ts';
 import { notAuditor, reportNote, sender, showWait, toPeer, wait } from './messages.ts';
 import { isPageUrl } from './store.ts';
 
@@ -117,19 +117,31 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   };
   if (previous?.verdict !== undefined && previous.print === print && !truncated) return carry({ ...previous, verdict: previous.verdict }, `字が前の依頼 #${previous.n} と同じなので`);
   // 見直しは、前に見た head からの差分だけを渡す（前の head が今の head の祖先でない時は、base からの全て。head が同じで本文だけを直した時は、file が無く本文だけ）。前の head からの差分のうち、この PR の差分（base...head）に在る file だけを残す
-  // （その間に base を branch に merge していると、base から入ったほかの PR の字が混ざるため。review-7 の提案 6。同じ file の中に混ざった行は残る）。
+  // （その間に base を branch に merge していると、base から入ったほかの PR の字が混ざるため。review-7 の提案 6。同じ file の中に混ざった行は、下の ownLines が除く。local-112）。
   const since = previous === undefined ? undefined : compare(ctx, pull, previous.head, pr.head);
   const inPr = new Set(full.files.map(f => f.filename));
   // 前の head からの差分でも字を返さない file は、同じ範囲（前の head...head）の diff の形で取り直す（local-112）。
   const sinceOk = since !== undefined && (since.status === 'ahead' || since.status === 'identical');
   const sinceFilled = sinceOk ? refetch(ctx, pull, previous!.head, pr.head, since.files.filter(f => inPr.has(f.filename))) : undefined;
-  const part = sinceFilled !== undefined ? { from: previous!.head, files: sinceFilled.files } : { from: pr.base, files: full.files };
+  // この PR の差分に無い file（main から入った物・変更を取り消した物）は、字を取り直さずに ownLines へ渡す（file ごと除くか、取り消したと見る）。
+  const sinceAll = sinceFilled === undefined ? undefined : [...sinceFilled.files, ...since!.files.filter(f => !inPr.has(f.filename))];
+  // main を取り込んで入ったほかの PR の字を除く: 前の head からの差分の行を、今の全ての差分（base...head）と前の全ての差分（base...前の head）に照らして、この PR の字だけを残す
+  // （Managing Editor の【edit-request】。local-112）。前の全ての差分を読めない時は、今までどおり file だけで除く。
+  const beforeRaw = sinceFilled === undefined ? undefined : compare(ctx, pull, pr.base, previous!.head);
+  const before = beforeRaw === undefined ? undefined : refetch(ctx, pull, pr.base, previous!.head, beforeRaw.files).files;
+  const own = sinceFilled === undefined || sinceAll === undefined ? undefined : before === undefined ? { files: sinceFilled.files, dropped: [], withdrawn: undefined } : ownLines(sinceAll, full.files, before);
+  const part = sinceFilled !== undefined && own !== undefined ? { from: previous!.head, files: own.files } : { from: pr.base, files: full.files };
   // 前の head からの file の差分が無く、本文も空（本文を消した・file の直しを取り消した）なら、見る字が無い。Approved・Concerns は前の判定を引き継ぐ（新しい字が無いので崩れない。review-17 の提案 1・review-18 の提案）。
   // Needs changes は引き継がない。指摘の字を消して直した回なので、消した字で前の指摘が直ったかを Managing Editor が見る（引き継ぐと、直したのに毎回止まる。review-19 の提案）。
   const nothing = previous !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0 && !truncated;
   if (nothing && previous.verdict !== undefined && previous.verdict !== 'reject') return carry({ ...previous, verdict: previous.verdict }, `前の依頼 #${previous.n} の後に見る字が無い（file の差分が無く、PR の本文が空）ので`);
-  const withdrawn = nothing ? (since?.files ?? []).map(f => f.filename).filter(name => !inPr.has(name)) : [];
-  const notes = nothing ? [`# 前の依頼 #${previous.n}（Needs changes）の後に足した字は無い。消した字で、前の指摘が直ったかを見る。`, ...withdrawn.map(name => `# 変更を取り消した file: ${name}`), '# PR の本文は空'] : [];
+  // 取り消した file は、前の全ての差分に在って今の全ての差分に無い file（読めない時は、今までどおり今の全ての差分に無い file 全て）。
+  const withdrawn = nothing ? own?.withdrawn ?? (since?.files ?? []).map(f => f.filename).filter(name => !inPr.has(name)) : [];
+  const mainNotes = [
+    ...(own?.dropped ?? []).map(d => d.lines === undefined ? `# 除いた file: ${d.filename}（main を取り込んで入った、ほかの PR の変更）` : `# 除いた行: ${d.filename} の ${d.lines} 行（main を取り込んで入った、ほかの PR の字）`),
+    ...(sinceFilled !== undefined && before === undefined ? ['# 前の head までの差分を読めないので、main を取り込んで入った行は除いていない（file だけを除いた）'] : []),
+  ];
+  const notes = nothing ? [...mainNotes, `# 前の依頼 #${previous.n}（Needs changes）の後に足した字は無い。消した字で、前の指摘が直ったかを見る。`, ...withdrawn.map(name => `# 変更を取り消した file: ${name}`), '# PR の本文は空'] : mainNotes;
   const shown = part.files === full.files ? picked : pickFiles(part.files, { refetched: sinceFilled?.refetched === true });
   const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT, notes });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));
