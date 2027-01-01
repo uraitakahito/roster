@@ -63,7 +63,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
    roster/cli/bin/roster setup
    ```
 
-   詳しくは[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)。前の版の roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「版を上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行の版と digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
+   詳しくは、[運用の「新しい環境の準備（roster setup）」](/operations/#新しい環境の準備roster-setup)にある。前の版の roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「版を上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行の版と digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 6. 下の「起動のしかた」で TPM メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
 
 ## 組織の形にする
@@ -103,7 +103,7 @@ ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster
 /foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
-いつも同じ値で起こすなら、shell の profile（~/.zshrc など）で export しておく。値が使われる順などは[設定](/configuration/#model-などの既定の環境変数任意)。
+いつも同じ値で起こすなら、shell の profile（~/.zshrc など）で export しておく。値が使われる順などは、[設定の「model などの既定の環境変数（任意）」](/configuration/#model-などの既定の環境変数任意)にある。
 
 ## Auditor を起こす
 
@@ -125,7 +125,7 @@ cd </your/workspace> # 組織か 1 班の project の folder
 | `/audit` | 定期の監査 |
 | `/audit 7 9` | 臨時の監査。台帳の番号で件を名指す |
 
-2 度目からは、先に `/clear` を打つ。報告の読み方と答え方、Auditor の閉じ方は[運用の「監査」](/operations/#監査auditor)。
+2 度目からは、先に `/clear` を打つ。報告の読み方と答え方、Auditor の閉じ方は、[運用の「監査（Auditor）」](/operations/#監査auditor)にある。
 
 ## 信頼のダイアログ
 

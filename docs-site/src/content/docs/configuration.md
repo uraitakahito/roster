@@ -154,7 +154,7 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 課題管理の課題が無い仕事には、どの `tracker` でも `roster key --title "<題>"` が [local-issues](/local-issues/) に作るローカルの課題の Key（`local-12`）を付ける（`--parent <local-N>` で子の課題。打てるのは TPM 側だけ）。番号は local-issues が採り、名簿のメンバーか、控えの folder にページがある Key（前に使った Key）と重なれば止まる。ローカルの課題は設定の `tracker` に依らず課題管理の課題（道具 `local`）として扱い、`roster assign local-12` は名簿の課題管理の課題を `local-12` で埋める（写しのページ・名乗りの後の進行中・`roster report end` の済みが通る。local-issues はコメントを持たないので、記録は書かない）。Key は小文字にそろえる（`LOCAL-12` と打っても `local-12`。Jira の Key には回さない）。`roster key` はもう `t-` の Key を作らない。`roster assign` は、名簿に無い `t-` の Key の形（`t-` と英小文字・数字の 4 字）だけを見て、合えば今どおり受ける（今動く `t-` の課題と、merge の前の試し（`ci/try-launch.sh`）が使う）。今動く `t-` の課題に `part_of` で結んだローカルの課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close` で閉じた時に済みにする。
 
-共有の課題（Jira の課題・GitHub の Issue）を振る時は、`roster key --pair <Key>` が local-issues に作る対のローカルの課題の Key（`local-12`）を付ける（t-ga44。打てるのは TPM 側だけ。在ればその番号）。`roster assign local-12` は、名簿の課題管理の課題を対の Jira・GitHub の Key にする（GitHub の Issue は `gh-12` の形。その道具を宣言した設定が無い・GitHub の Issue が `github` を宣言した設定の repo の物でない時は、記録と済みの写しが通らないので止まる）。記録・進行中・済みは、上の表の `jira`・`github` の行のとおり。名簿にもページにも無い Jira・GitHub の Key をそのまま `roster assign` に渡すと断る（今動く共有の課題は、その Key のまま回す）。外へ書く名（branch・PR と commit の題の頭）と済みの写しは [ローカルの課題](/local-issues/#共有の課題の対)。
+共有の課題（Jira の課題・GitHub の Issue）を振る時は、`roster key --pair <Key>` が local-issues に作る対のローカルの課題の Key（`local-12`）を付ける（t-ga44。打てるのは TPM 側だけ。在ればその番号）。`roster assign local-12` は、名簿の課題管理の課題を対の Jira・GitHub の Key にする（GitHub の Issue は `gh-12` の形。その道具を宣言した設定が無い・GitHub の Issue が `github` を宣言した設定の repo の物でない時は、記録と済みの写しが通らないので止まる）。記録・進行中・済みは、上の表の `jira`・`github` の行のとおり。名簿にもページにも無い Jira・GitHub の Key をそのまま `roster assign` に渡すと断る（今動く共有の課題は、その Key のまま回す）。外へ書く名（branch・PR と commit の題の頭）と済みの写しは、[ローカルの課題の「共有の課題の対」](/local-issues/#共有の課題の対)にある。
 
 ### 環境の手続き
 
@@ -249,7 +249,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
 - path では選ばず、宣言した確かめを毎回全て流す（この repo と castlist・message-records・artifact-shelf・lightboard の CI は、どれも `pull_request` に paths の絞りが無く、どの PR でも流れる。path で選ぶと CI より狭くなる）。
 - 入れるのは、CI の中で手元で速く流せる物（型・lint・fmt・docs と字の検査・速い試験）。e2e・image の build・別の OS の job は CI に任せる。長さは、一時の worktree で、作ったばかりの木と 2 回目で測って決める（2026-11-28 t-fcp8: roster は合わせて 40 秒ほど、Rust の repo は clippy の初めの build を入れて 15〜30 秒ほど）。
 - 欄の形が違えば、`roster push` は流さずに断る（どこが違うかを出す）。
-- 宣言とは別に、`roster push` は組み込みの確かめ `shell-var-boundary` を 1 つ持つ（2026-12-31 local-16。Director の決め）。設定では外せない（`--no-checks` の時も流れる）。中身は[運用](/operations/#push-の前の確かめroster-push)。
+- 宣言とは別に、`roster push` は組み込みの確かめ `shell-var-boundary` を 1 つ持つ（2026-12-31 local-16。Director の決め）。設定では外せない（`--no-checks` の時も流れる）。中身は、[運用の「push の前の確かめ（roster push）」](/operations/#push-の前の確かめroster-push)にある。
 
 ### 手で流す重い命令と撮りの数え（`heavy`）
 
@@ -409,7 +409,7 @@ export ROSTER_EFFORT=medium
 
 ## セッションの台帳（castlist）（任意）
 
-セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の HUMAN を、それぞれセッションとして残す、roster と同じ host の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)。
+セッションの台帳（別の repo の [castlist](https://uraitakahito.github.io/castlist/)）は、Claude Code の session 1 つ（TPM メンバー・メンバー・Auditor）と人の HUMAN を、それぞれセッションとして残す、roster と同じ host の中だけのサーバー。誰が誰を起こしたか・どの model と effort で動いたかを、Auditor が後から引く。`roster` が何をいつ送るかは、[メンバーのあいだの決まりの「セッションの台帳（castlist）」](/protocol/#セッションの台帳castlist)にある。
 
 - project の folder の `.claude/roles/config.jsonc` に `"castlist": "http://127.0.0.1:8802"` を書くと、`roster` が castlist に送る。直下の folder の設定に書いた値は読まない（連携と同じ）。
 - 書かなければ、`roster` は castlist に何も送らない。`roster start`（stderr。terminal で `NO_COLOR` が無ければ赤の太字）と `roster hello`（出力の頭）が、枠で囲んだ警告を出す（止めない。直下の folder の設定にだけ書いた時は、読まないことも書く）。警告を消すには `castlist` を書く（`roster start` は、写す元が見つかれば `w` で書ける。[環境の手続き](#環境の手続き)）。hook の命令（`roster castlist session-start`・`roster castlist session-end`）はどのメンバーにも付くが、何もしない。メッセージの受け手の名に入る起こしの id は、castlist を設定した時だけ名簿に書かれるので、設定していない project では、同じ Key で起こし直したメンバーが、前のメンバー宛てで残っていた物を受け取る（Key が違うメンバーには届かない。[メンバーのあいだの決まり](/protocol/#届け違い)）。castlist を読む命令（`roster castlist find` など。[メンバーのあいだの決まり](/protocol/#監査の検索を読む)）は、設定していないと言う 1 行で止まり、`roster incident timeline` はセッションの欄を出さない。
