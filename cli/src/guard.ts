@@ -133,9 +133,16 @@ const DIRECT_WRITES: [RegExp, RegExp][] = [
   [/^wget\b/, /\s--method[ =](?!GET\b|HEAD\b)[A-Za-z]+|\s--(?:post|body)-(?:data|file)\b/],
   [/^(?:http|https|xh|xhs)\b/, /\s(?:POST|PUT|PATCH|DELETE)\b|\s[^\s=:]+(?::=|=|@)\S|\s@\S/],
 ];
+/**
+ * 的を探す字: 語ごとに、URL の引数と fragment（初めの `?`・`#` から後ろ）を除いた物。
+ * 的の字は、要求の行き先（host の位置）に在る時だけ見る。引数の中に在る的の字は、行き先でない
+ * （例: `roster chrome start` の Chrome の CDP に tab を足す `curl -X PUT "http://127.0.0.1:<CDP の口>/json/new?http://127.0.0.1:8825/lanes"` は、CDP の口への要求。台帳 #3231）。
+ * 行き先が的なら、その字は `?` より前に在るので、除いても当たる（緩めるのは、引数の中だけ）。
+ */
+const destinations = (head: string): string => head.split(' ').map(word => word.replace(/[?#].*$/, '')).join(' ');
 /** 単純な命令の頭が、的（`url`）へ GET でない要求を直に送る形か（書く形は上の注）。 */
 const writesDirect = (url: RegExp, head: string): boolean =>
-  url.test(head) && DIRECT_WRITES.some(([tool, write]) => tool.test(head) && write.test(` ${head.split(' ').slice(1).join(' ')}`));
+  url.test(destinations(head)) && DIRECT_WRITES.some(([tool, write]) => tool.test(head) && write.test(` ${head.split(' ').slice(1).join(' ')}`));
 const writesLocalIssues = (head: string): boolean => writesDirect(LOCAL_ISSUES_URL, head);
 
 /**
