@@ -233,6 +233,10 @@ describe('review-3 の指摘（sed の範囲・行の数え・pipe・redirect・
     expect(bashRead(`cat new.md > ${protocol}`, tmp, protocol, home, false)).toBeUndefined();
     expect(bashRead(`cat new.md >>${protocol}`, tmp, protocol, home, false)).toBeUndefined();
     expect(bashRead(`cat < ${protocol}`, tmp, protocol, home, false)).toEqual({ how: 'full' });
+    // 出力を file に書いた読みは、画面に出ていないので触れただけ（誤りだけを書く 2> は読んだまま）。
+    expect(bashRead(`sed -n 1,5p ${protocol} > out.txt`, tmp, protocol, home, false)).toEqual({ how: 'touched' });
+    expect(bashRead(`cat ${protocol} >out.txt`, tmp, protocol, home, false)).toEqual({ how: 'touched' });
+    expect(bashRead(`cat ${protocol} 2>/dev/null`, tmp, protocol, home, false)).toEqual({ how: 'full' });
   });
 
   test('cwd の CLAUDE.local.md も読むはずの物に入れる', () => {

@@ -174,6 +174,9 @@ const PASS_THROUGH = new Set(['cat', 'less', 'more', 'tee']);
 /** 空の行だけを落とす grep（`grep -v '^$'`・`grep -v '^\s*$'` など）。読んだ字は減らないので、そのまま見せる物と同じに見る。 */
 const dropsBlankOnly = (cmd: string[]): boolean => cmd[0] === 'grep' && cmd.length === 3 && cmd[1] === '-v' && /^\^(?:\\s\*|\[\[:space:\]\]\*|\s\*)?\$$/.test(cmd[2] ?? '');
 
+/** 出力（標準出力）を file に書く redirect が在るか（`>`・`>>`・`1>`・`&>`・`>|` と、付けて書いた `>out` など）。 */
+const writesStdout = (argv: string[]): boolean => argv.some(a => /^(?:1?>>?|&>>?|>\|)/.test(a));
+
 /** redirect の語（`>`・`>>`・`2>`・`&>`・`<`）と、その先の語を除く（`>file` のように付けて書いた語も除く）。`<` の先は読む file なので残す。 */
 function withoutRedirects(argv: string[]): string[] {
   const out: string[] = [];
@@ -193,7 +196,7 @@ const expandHome = (word: string, home: string): string => word.replace(/^~(?=\/
  * Bash の命令 1 つが、名指した file（絶対の path）をどう読んだかを見る。読んでいなければ undefined。
  * - 命令の中の `cd <dir>` と、同じ命令の中の単純な代入（`P=<path>`）を解いてから比べる（解けない変数は比べられないので、その語は見ない）。
  * - `cat <file>` と -n の無い `sed`（出力を pipe で絞らない・出力が persisted-output に保存されていない）は全部、`sed -n '<a>,<b>p' <file>` はその行（範囲が幾つあっても、それぞれの行だけ）、出力が persisted-output に保存された物は一部（行は分からない）。
- * - 出力を pipe で後ろに渡したら、後ろがそのまま見せる物（cat・less・more・tee と、空の行だけを落とす `grep -v '^$'`）でなければ「触れた」。redirect（`>`・`>>`・`2>` など）の先の file は名指しに数えない。
+ * - 出力を pipe で後ろに渡したら、後ろがそのまま見せる物（cat・less・more・tee と、空の行だけを落とす `grep -v '^$'`）でなければ「触れた」。redirect（`>`・`>>`・`2>` など）の先の file は名指しに数えず、出力を file に書いた物も「触れた」。
  * - ほかの命令（grep・wc・head・tail など）で file を名指したのは「触れた」。
  * - `$(roster page path <URL>)` の語と、それを入れた変数は、pageFile(URL) の path として読む（依頼書を cat で読む形）。
  */
@@ -244,7 +247,8 @@ export function bashRead(command: string, cwd: string, target: string, home: str
     }
     // 後ろに pipe で渡したら、後ろがそのまま見せる物でなければ（head・tail・wc・grep・sed -n・awk など）、出た物は一部か数えただけなので「触れた」。
     const next = (seg[i + 1] ?? []).filter(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
-    const cut = ops[i] === '|' && !PASS_THROUGH.has(next[0] ?? '') && !dropsBlankOnly(next);
+    // 出力を file に書いた（`> out`・`>> out`・`&> out`。`2>` は誤りだけなので除く）なら、画面に出ていないので「触れた」。
+    const cut = (ops[i] === '|' && !PASS_THROUGH.has(next[0] ?? '') && !dropsBlankOnly(next)) || writesStdout(argv);
     const named = withoutRedirects(argv).filter(a => !a.startsWith('-') || a.startsWith('$(')).some(a => resolveWord(a) === target);
     if (!named) return;
     if (cmd === 'cat' && argv.every(a => !a.startsWith('-'))) {
