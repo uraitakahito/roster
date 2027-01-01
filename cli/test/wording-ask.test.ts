@@ -21,7 +21,9 @@ const doc = (line: string): CompareFile => ({ filename: 'docs/guide.md', status:
 
 /** gh の答えを置く: PR の head・base・本文と、compare の file。 */
 function answerPr(w: World, head: string, files: CompareFile[], options: { from?: string, status?: string, body?: string } = {}): void {
-  w.answers.set(`gh pr view ${PR} --json headRefOid,baseRefName,body`, { status: 0, stdout: JSON.stringify({ headRefOid: head, baseRefName: 'main', body: options.body ?? '' }), stderr: '' });
+  // gh pr view は偽の gh が prs・prFields で答える（持ち主の確かめと同じ口）。
+  w.prs.set(PR, 'OPEN');
+  w.prFields.set(PR, { headRefOid: head, baseRefName: 'main', body: options.body ?? '', headRefName: 't-x7k2/impl', title: 't-x7k2: 試し', number: 12 });
   w.answers.set(`gh api repos/uraitakahito/roster/compare/${options.from ?? 'main'}...${head} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: options.status ?? 'ahead', files }), stderr: '' });
 }
 

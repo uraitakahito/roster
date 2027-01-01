@@ -113,6 +113,7 @@ export const WORDING_VERDICTS = {
   'reject': 'Needs changes',
   'not-assessed': 'Not assessed',
 } as const;
+/** 判定の語（`roster report wording --verdict`）。 */
 export type WordingVerdict = keyof typeof WORDING_VERDICTS;
 
 const askFile = (n: number): string => `${WORDING_DIR}/asks/${n}.jsonc`;
