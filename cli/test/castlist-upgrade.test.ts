@@ -396,7 +396,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行を伴ってバージ�
     expect(upgradeNotice(ctx)).toContain(RESTORE_DOCS);
     const again = await castlistUpgrade(ctx, {}, deps);
     expect(again.status).toBe(UPGRADE_EXIT.refused);
-    expect(again.lines.at(-1)).toMatch(/前回のバージョンを上げる作業（v4\.1\.0 → v7\.4\.0）が戻せずに止まっています/);
+    expect(again.lines.at(-1)).toMatch(/前に始めたバージョンを上げる作業（v4\.1\.0 → v7\.4\.0）が戻せずに止まっています/);
   });
 
   test('上げた後に行が減ったら、移行があれば戻さずに 11（container は動いたまま）', async () => {

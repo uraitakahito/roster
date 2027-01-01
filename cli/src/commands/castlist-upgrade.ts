@@ -206,7 +206,7 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   const migrateEnv = ctx.config.infra[MIGRATE_ENV];
   if (options.migrate === true && migrateEnv === undefined) return refuse(`設定の infra に環境 ${MIGRATE_ENV} がありません（--migrate は、その環境の承認で移行を通す）`);
   const mark = readUpgradeMark(ctx);
-  if (mark?.stuck !== undefined) return refuse(`前回のバージョンを上げる作業（${mark.from} → ${mark.to}）が戻せずに止まっています。HUMAN が写し（${mark.stuck.backup}）からリストアした後に roster castlist upgrade --clear で印を消してください（${RESTORE_DOCS}）`);
+  if (mark?.stuck !== undefined) return refuse(`前に始めたバージョンを上げる作業（${mark.from} → ${mark.to}）が戻せずに止まっています。HUMAN が写し（${mark.stuck.backup}）からリストアした後に roster castlist upgrade --clear で印を消してください（${RESTORE_DOCS}）`);
 
   mkdirSync(ctx.state.dir, { recursive: true });
   const lock = join(ctx.state.dir, 'castlist-upgrade.lock');

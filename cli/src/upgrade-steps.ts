@@ -220,7 +220,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
     restore: current => `この repo の .heptascope-version を前のバージョンに戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
-    first: 'castlist が、そのバージョンの要るバージョンより古くないか（heptascope の CHANGELOG と同じ頁の「バージョンを上げる」。古ければ castlist を先に上げる）',
+    first: 'castlist が、上げる先の heptascope に要るバージョンより古くないか（heptascope の CHANGELOG と同じ頁の「バージョンを上げる」。古ければ castlist を先に上げる）',
   },
 
   // 用語集の画面（setup の段 9 で、glossary-view の repo の宣言が起こす物。バージョンと digest は .glossary-view-version。GLOSSARY-3）。
@@ -230,7 +230,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
     restore: current => `この repo の .glossary-view-version を前のバージョンに戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
-    first: 'glossary-server が、そのバージョンの要るバージョンより古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）',
+    first: 'glossary-server が、上げる先の glossary-view に要るバージョンより古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）',
   },
 };
 

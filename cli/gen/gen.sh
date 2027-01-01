@@ -28,7 +28,7 @@ sha_for() {
 }
 # 取る定義を固める所。ここだけに書く。1 行に 1 つの file:
 #   <repo> <release の tag（か commit）> <repo の中の path> <SHA-256> [<この file の service から作る client の shape id>]
-# 2 つ目の欄は、raw.githubusercontent.com の path に入れる ref。ふつうは release の tag。release の前のバージョンを試す間だけ、PR の head の commit を書いてよい
+# 2 つ目の欄は、raw.githubusercontent.com の path に入れる ref。ふつうは release の tag。まだ release していないバージョンを試す間だけ、PR の head の commit を書いてよい
 # （digest で中身を固めるのは同じ）。
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。

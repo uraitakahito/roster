@@ -136,7 +136,7 @@ const FIELDS = new Set([
 ]);
 
 // 16. agent type の定義の欄。Claude Code 2.1.332 の中の、agent type の定義の欄の並べ（JSON の定義の prompt を除く）に、
-// .md の frontmatter を読む所が読む color を足した物。omitClaudeMd（CLAUDE.md を読まない）は文書に無く、バージョンの中にだけある
+// .md の frontmatter を読む所が読む color を足した物。omitClaudeMd（CLAUDE.md を読まない）は文書に無く、そのバージョンの実装の中にだけある
 const AGENT_FIELDS = new Set([
   "name",
   "description",

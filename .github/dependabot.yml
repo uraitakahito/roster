@@ -1,4 +1,4 @@
-# Dependabot の定期のバージョンを上げる作業（t-ge4v）。弱点の警告からの更新（security updates）を
+# Dependabot が定期的にバージョンを上げる仕組み（t-ge4v）。弱点の警告からの更新（security updates）を
 # 動かすのは repo の設定で、この file の schedule・cooldown・上限は効かない（ignore などは効く）。
 # 出た PR は、TPM メンバーの /dependabot-triage が扱う（公開から 72 時間で merge を検討する）。
 version: 2
