@@ -20,7 +20,7 @@ export const SHARED_INFRA = ['castlist', 'castlist-upgrade', 'castlist-migrate',
  * 在れば写す共有の物の名（t-sgnw）。写す元の folders の repo の宣言から来る、持ち主の決まった環境。SHARED_INFRA と違い、無くても写す元を探すのを止めない
  * （ai の小さい repo 1 つが無い・名が替わるだけで、基盤の写しが全て止まらないように。t-sgnw の review-3 の指摘 2）。写す元に無い名は roster start --verbose が出す。
  */
-export const OPTIONAL_SHARED_INFRA = ['heptascope', 'actions-stopwatch', 'four-keys', 'openmetadata', 'authzdesk', 'stopwatch-view', 'four-keys-view', 'token-usage-view', 'local-issues', 'local-issues-view'] as const;
+export const OPTIONAL_SHARED_INFRA = ['heptascope', 'actions-stopwatch', 'four-keys', 'authzdesk', 'stopwatch-view', 'four-keys-view', 'token-usage-view', 'local-issues', 'local-issues-view'] as const;
 
 /**
  * roster setup が作り、守りの宣言を組織の設定に書く名（local-27）: 基盤の名と、setup の段 8 が作るローカルの課題（local-issues）。
