@@ -84,7 +84,7 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   if (full === undefined) throw new TpmError(`PR の差分を読めません（GitHub の compare ${pr.base}...${pr.head.slice(0, 12)}）。頼んでいません。打ち直してください`);
   const picked = pickFiles(full.files);
   const truncated = full.files.length >= COMPARE_FILE_LIMIT;
-  const print = addedPrint(full.files);
+  const print = addedPrint(full.files, pr.body);
   // 見る足した行が無い（lock・画像・版の字だけ）PR は「対象外」と記録して、判定を待たない（常駐は後で roster wording list で見る。計画の 4 の表）。
   // GitHub が差分の字を返さない file が在る PR と、compare の file の上限に達した PR は、見ていない字が在りうるので対象外にせず、常駐へ送る（review-9 の指摘 1・2）。
   if (picked.kept.length === 0 && !truncated && picked.skipped.every(s => !s.unseen)) {
@@ -94,16 +94,16 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   }
   // 引き継ぎの元と、差分の起点は、見た判定（Approved・Concerns・Needs changes）の頼みだけ。Not assessed は「見ていない」ので飛ばす（review-7 の指摘 1）。
   const previous = mine.filter(a => a.verdict === 'approve' || a.verdict === 'concerns' || a.verdict === 'reject').at(-1);
-  // 見直しで、字が前と同じ（rebase だけ）なら、前の判定を引き継ぐ（compare の file の上限に達した時は、全ての字を見られないので引き継がない）。
+  // 見直しで、file の字も PR の本文も前と同じ（rebase だけ）なら、前の判定を引き継ぐ（compare の file の上限に達した時は、全ての字を見られないので引き継がない）。
   if (previous?.verdict !== undefined && previous.print === print && !truncated) {
     const carried = addWordingAsk(ctx, () => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: previous.head, diff: previous.diff, lines: 0, print, previous: previous.n, inherited: previous.n, ...pick(previous, ['verdict', 'page', 'summary', 'escalatedAt']), checkedAt: ctx.now().toISOString() }));
     return [`字が前の頼み #${previous.n} と同じなので、判定 ${WORDING_VERDICTS[previous.verdict]} を引き継ぎました（頼み #${carried.n}。Managing Editor を通していない。見た head: ${pr.head.slice(0, 12)}）`, ...notMine];
   }
-  // 見直しは、前に見た head からの差分だけを渡す（前の head が今の head の祖先でない時は、base からの全て）。前の head からの差分のうち、この PR の差分（base...head）に在る file だけを残す
+  // 見直しは、前に見た head からの差分だけを渡す（前の head が今の head の祖先でない時は、base からの全て。head が同じで本文だけを直した時は、file が無く本文だけ）。前の head からの差分のうち、この PR の差分（base...head）に在る file だけを残す
   // （その間に base を branch に merge していると、base から入ったほかの PR の字が混ざるため。review-7 の提案 6。同じ file の中に混ざった行は残る）。
   const since = previous === undefined ? undefined : compare(ctx, pull, previous.head, pr.head);
   const inPr = new Set(full.files.map(f => f.filename));
-  const part = since !== undefined && since.status === 'ahead' ? { from: previous!.head, files: since.files.filter(f => inPr.has(f.filename)) } : { from: pr.base, files: full.files };
+  const part = since !== undefined && (since.status === 'ahead' || since.status === 'identical') ? { from: previous!.head, files: since.files.filter(f => inPr.has(f.filename)) } : { from: pr.base, files: full.files };
   const shown = part.files === full.files ? picked : pickFiles(part.files);
   const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));

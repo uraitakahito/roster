@@ -60,14 +60,21 @@ export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch:
   return { kept, skipped };
 }
 
-/** 差分の file の字と、足した行の数。PR の本文は、頭に足した行として載せる（確かめる物に入れるが、merge 条件では見ない）。 */
+/** PR の本文のうち、見る行（空の行を除く）。 */
+function bodyOf(body: string | undefined): string[] {
+  return (body ?? '').split('\n').filter(l => l.trim() !== '');
+}
+
+/** 差分の file の字と、足した行の数。PR の本文は、頭に足した行として載せる。 */
 export function diffText(options: { url: string, head: string, from: string, files: (CompareFile & { patch: string })[], skipped: { filename: string, why: string }[], body?: string, truncated: boolean }): { text: string, lines: number } {
-  const bodyLines = (options.body ?? '').split('\n').filter(l => l.trim() !== '');
+  const bodyLines = bodyOf(options.body);
   const out = [
     `# 文言の確認の差分: ${options.url}`,
     `# 見る head: ${options.head}（元: ${options.from}）`,
     '# 見るのは、頭に + の付いた行の字だけ。',
     ...options.skipped.map(s => `# 見ない file: ${s.filename}（${s.why}）`),
+    // file の字が前の頼みから替わらず、本文だけが替わった見直し（lightboard#205。Managing Editor の相談 #2）。
+    ...(options.files.length === 0 && options.skipped.length === 0 && bodyLines.length > 0 ? ['# file の字は前の頼みから替わっていない。見るのは PR の本文だけ。'] : []),
     ...(options.truncated ? [`# GitHub の compare が返す file の上限（${COMPARE_FILE_LIMIT}）に達した。後ろの file は載っていない`] : []),
     '',
   ];
@@ -79,10 +86,13 @@ export function diffText(options: { url: string, head: string, from: string, fil
 
 /**
  * 字の指紋（rebase だけで字が前と同じなら、同じ指紋になる）。見る file は、名と足した行と消した行の字。外した file（lock・画像・patch の無い file・版の字だけ）は、名と中身の hash（sha）。
- * 外した file も入れるのは、GitHub が patch を返さない大きな文書の字を替えた時に、前の判定を引き継がないため（review-7 の指摘 2）。PR の本文は入れない（merge 条件で見ない）。
+ * 外した file も入れるのは、GitHub が patch を返さない大きな文書の字を替えた時に、前の判定を引き継がないため（review-7 の指摘 2）。
+ * PR の本文（空の行を除いた字）も入れる。本文も文言の確認で見るので、本文だけを直した見直しで前の判定を引き継がないため（lightboard#205。Managing Editor の相談 #2）。
  */
-export function addedPrint(files: CompareFile[]): string {
+export function addedPrint(files: CompareFile[], body = ''): string {
   const hash = createHash('sha256');
+  const bodyLines = bodyOf(body);
+  if (bodyLines.length > 0) hash.update(`body\n${bodyLines.join('\n')}\n`);
   for (const f of [...files].filter(f => f.status !== 'removed').sort((a, b) => a.filename.localeCompare(b.filename))) {
     hash.update(`${f.filename}\n`);
     const picked = pickFiles([f]).kept[0];
