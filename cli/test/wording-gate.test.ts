@@ -10,7 +10,7 @@ const base: WordingAsk = { n: 1, key: 't-x7k2', url: PR, by: 'SWE', askedAt: '20
 
 describe('judgeWording', () => {
   test.each<[string, Partial<WordingAsk> | undefined, boolean, RegExp?]>([
-    ['頼みが無い', undefined, false, /文言の確認の依頼がありません。roster ask wording --url/],
+    ['依頼が無い', undefined, false, /文言の確認の依頼がありません。roster ask wording --url/],
     ['判定がまだ', {}, false, /#1 の判定がまだです/],
     ['Not assessed', { verdict: 'not-assessed' }, false, /Not assessed/],
     ['Needs changes', { verdict: 'reject' }, false, /Needs changes.*roster ask tpm/],
@@ -27,7 +27,7 @@ describe('judgeWording', () => {
     if (!judged.ok && why !== undefined) expect(judged.why).toMatch(why);
   });
 
-  test('見るのは、その PR のいちばん新しい頼み（前の Approved は効かない）。別の PR の頼みは見ない', () => {
+  test('見るのは、その PR のいちばん新しい依頼（前の Approved は効かない）。別の PR の依頼は見ない', () => {
     const asks: WordingAsk[] = [{ ...base, verdict: 'approve' }, { ...base, n: 2 }, { ...base, n: 3, url: 'https://github.com/uraitakahito/roster/pull/13', verdict: 'approve' }];
     const judged = judgeWording(asks, PR, HEAD);
     expect(judged.ok ? '' : judged.why).toMatch(/#2 の判定がまだです/);
@@ -54,14 +54,14 @@ describe('roster wording allow と roster wording gate', () => {
     expect(() => wordingGate(editor(w), 'maybe', { note: 'x' })).toThrow(/on・off・show/);
   });
 
-  test('allow は、その PR のいちばん新しい頼みにだけ書ける', () => {
+  test('allow は、その PR のいちばん新しい依頼にだけ書ける', () => {
     const w = world();
     addWordingAsk(w.tpm, () => ({ key: 't-x7k2', url: PR, by: 'SWE', head: HEAD, from: 'main', diff: '/d/1.patch', lines: 1, print: 'p', verdict: 'reject' }));
     addWordingAsk(w.tpm, () => ({ key: 't-x7k2', url: PR, by: 'SWE', head: 'b'.repeat(40), from: HEAD, diff: '/d/2.patch', lines: 1, print: 'q' }));
-    expect(() => wordingAllow(editor(w), 1, { note: 'x' })).toThrow(/同じ PR の頼み #2 があります/);
+    expect(() => wordingAllow(editor(w), 1, { note: 'x' })).toThrow(/同じ PR の依頼 #2 があります/);
     expect(() => wordingAllow(member(w), 2, { note: 'x' })).toThrow(/Managing Editor が打ちます/);
     expect(() => wordingAllow(editor(w), 9, { note: 'x' })).toThrow(/#9 がありません/);
-    expect(wordingAllow(human(w), 2, { human: '急ぎなので通して' })[0]).toMatch(/^通した: 頼み #2/);
+    expect(wordingAllow(human(w), 2, { human: '急ぎなので通して' })[0]).toMatch(/^通した: 依頼 #2/);
     expect(readWordingAsks(w.tpm)[1]?.allowed).toMatchObject({ by: 'human', note: '急ぎなので通して' });
     expect(judgeWording(readWordingAsks(w.tpm), PR, 'b'.repeat(40)).ok).toBe(true);
   });

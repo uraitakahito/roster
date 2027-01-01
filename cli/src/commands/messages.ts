@@ -806,7 +806,7 @@ export async function sender(ctx: Context): Promise<RoleRecord> {
 }
 
 /** Managing Editor が打たない命令の断りに添える字（常駐の命令が足されたら、ここを替える。AI-141）。 */
-const EDITOR_INSTEAD = '文言の判定と直しの頼みは、Managing Editor の命令で出します（PR は出さず、HUMAN とは Managing Editor の居場所でじかに話す）';
+const EDITOR_INSTEAD = '文言の判定と直しの依頼は、Managing Editor の命令で出します（PR は出さず、HUMAN とは Managing Editor の居場所でじかに話す）';
 
 /**
  * 成果を PR や【done】で出さないメンバーが、打たない命令を止める。
@@ -1282,15 +1282,15 @@ export async function askTpm(ctx: Context, options: { text: string, waitingFor: 
 }
 
 /**
- * 文言の判定（Needs changes）を受けずに上げる（roster ask tpm --wording。上げ先 Y の入口。AI-141）: TPM メンバー・Director・Managing Editor が頼みの番号と判定のページを
+ * 文言の判定（Needs changes）を受けずに上げる（roster ask tpm --wording。上げ先 Y の入口。AI-141）: TPM メンバー・Director・Managing Editor が依頼の番号と判定のページを
  * 本文の字から探さずに済むよう、頭に頼みの番号・判定・判定のページ・PR を足し、上げた時刻を頼みの記録に残す。
  */
 async function askTpmWording(ctx: Context, self: RoleRecord, options: { text: string, waitingFor: string, replyTo?: string, wording: number }, checked: string[]): Promise<string[]> {
   const ask = readWordingAsks(ctx).find(a => a.n === options.wording);
   if (ask === undefined || ask.key !== self.key) throw new TpmError(`--wording は、自分の課題（${self.key}）の文言の確認の依頼の番号にしてください（roster wording list で見る）`);
-  // merge 条件の確認で見るのは、その PR のいちばん新しい依頼。古い頼みを上げると、Managing Editor の roster wording allow が断る（review-12 の提案 1）。
+  // merge 条件の確認で見るのは、その PR のいちばん新しい依頼。古い依頼を上げると、Managing Editor の roster wording allow が断る（review-12 の提案 1）。
   const later = readWordingAsks(ctx).find(a => a.n > ask.n && pullKey(a.url) === pullKey(ask.url));
-  if (later !== undefined) throw new TpmError(`文言の確認 #${ask.n} の後に、同じ PR の頼み #${later.n} があります。上げるのは、いちばん新しい頼み（#${later.n}）の判定です。送っていません`);
+  if (later !== undefined) throw new TpmError(`文言の確認 #${ask.n} の後に、同じ PR の依頼 #${later.n} があります。上げるのは、いちばん新しい依頼（#${later.n}）の判定です。送っていません`);
   if (ask.verdict === undefined || ask.page === undefined) throw new TpmError(`文言の確認 #${ask.n} は、まだ判定が返っていません。送っていません`);
   if (ask.verdict !== 'reject') throw new TpmError(`文言の確認 #${ask.n} の判定は「${WORDING_VERDICTS[ask.verdict]}」です。--wording で上げるのは「${WORDING_VERDICTS.reject}」を受けない時だけです。送っていません`);
   const sent = await toTpm(ctx, self, 'ask-tpm', `文言の確認 #${ask.n}（判定: ${WORDING_VERDICTS[ask.verdict]}。${ask.page}・${ask.url}）を受けない: ${options.text}（上げ先は TPM メンバー → Director → Managing Editor。通すなら Managing Editor が roster wording allow ${ask.n}）`, options.replyTo);

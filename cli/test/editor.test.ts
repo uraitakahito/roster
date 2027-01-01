@@ -142,7 +142,7 @@ describe('Managing Editor が打たない命令', () => {
       ['roster ask human', () => askHuman(w.editor, { url: page, items: ['x'], waitingFor: 'x' })],
       ['roster report note', () => reportNote(w.editor, { text: 'x' })],
       ['roster ask review', () => askReview(w.editor, { url: 'https://github.com/o/r/pull/7', wait: 0 })],
-    ] as const) await expect(async () => await run(), command).rejects.toThrow(`Managing Editor は ${command} を打ちません。文言の判定と直しの頼みは`);
+    ] as const) await expect(async () => await run(), command).rejects.toThrow(`Managing Editor は ${command} を打ちません。文言の判定と直しの依頼は`);
     expect(w.posted('tpm')).toEqual([]);
     expect((await askTpm(w.editor, { text: '方針の file の置き場を教えてほしい', waitingFor: '置き場' }))[0]).toBe('送った: 【ask-tpm】→ file:tpm（相手の手が空いた時に届く。送り直さない）');
   });

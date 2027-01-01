@@ -44,7 +44,7 @@ Managing Editor（文言の方針を持ち、PR の文言を確かめる。組�
 
 | 送る・受ける物 | 命令 | 見出し |
 |---|---|---|
-| Managing Editor からの文言の直しの頼み（返事は要らない） | 受けたら、いつもの課題として班に振る | 【edit-request】 |
+| Managing Editor からの文言の直しの依頼（返事は要らない） | 受けたら、いつもの課題として班に振る | 【edit-request】 |
 | Managing Editor への相談（判定を受けない課題のメンバーの訳と案も、部下の【ask-director】で来たら、これで渡す） | `roster ask editor "<本文>"` | 【ask-editor】 |
 | Managing Editor の答え | 受けたら、上げてきた部下へ `roster instruct <部下の Key> "<答え>"` で返す | 【editor-answer】 |
 

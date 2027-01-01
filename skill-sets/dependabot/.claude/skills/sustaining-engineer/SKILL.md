@@ -79,7 +79,7 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 
 CI が全部緑で、2 の判定が 0 のとき:
 
-1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR も全て頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。**文言の merge 条件が入っている間**（`roster wording gate show`）は、続けて `roster ask wording --url <PR の URL>` も打つ（protocol.md の「文言の確認」。足した行が lock・版の字だけの PR は、その場で対象外と記録されて merge 条件を満たす。字の在る PR は Managing Editor の判定【wording】を待つ。TPM メンバーは役割の無い session なので、文言の頼みを打てない。頼めるのはあなただけ）。
+1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR も全て頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。**文言の merge 条件が入っている間**（`roster wording gate show`）は、続けて `roster ask wording --url <PR の URL>` も打つ（protocol.md の「文言の確認」。足した行が lock・版の字だけの PR は、その場で対象外と記録されて merge 条件を満たす。字の在る PR は Managing Editor の判定【wording】を待つ。TPM メンバーは役割の無い session なので、文言の依頼を打てない。頼めるのはあなただけ）。
 2. merge を頼む（判定の頼みの番号と判定を書く）:
 
 ```sh

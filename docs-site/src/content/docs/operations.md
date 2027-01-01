@@ -316,12 +316,12 @@ cd <組織か 1 班の project の folder>
 <roster の置き場所>/cli/bin/roster wording gate show
 ```
 
-- 急ぎで 1 つの PR だけを判定を待たずに通すなら、同じ folder で `roster wording allow <頼みの番号> --human "<言葉>"`（頼みの番号は `roster wording list --open`。番号は状態の folder ごと）。その頼みの head にだけ効く。
-- すぐ戻す時は `gate off`（merge 条件だけを切る。頼みと Managing Editor は残る）。
+- 急ぎで 1 つの PR だけを判定を待たずに通すなら、同じ folder で `roster wording allow <依頼の番号> --human "<言葉>"`（依頼の番号は `roster wording list --open`。番号は状態の folder ごと）。その依頼の head にだけ効く。
+- すぐ戻す時は `gate off`（merge 条件だけを切る。依頼と Managing Editor は残る）。
 
 ### Managing Editor を閉じる・起こし直す
 
-- Managing Editor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。閉じても、方針の file・頼みの記録・判定のページは残る。閉じている間の頼みは残り、起こした時の名乗りで渡る（merge 条件が入っていれば、その間の PR は merge されない）。
+- Managing Editor は HUMAN が閉じる（Herdr.app で居場所を閉じる）。閉じても、方針の file・依頼の記録・判定のページは残る。閉じている間の依頼は残り、起こした時の名乗りで渡る（merge 条件が入っていれば、その間の PR は merge されない）。
 - 閉じた・消えた後は、上の `roster editor start` で起こし直す。
 
 ## 新しい環境の準備（roster setup）

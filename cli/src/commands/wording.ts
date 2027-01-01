@@ -19,7 +19,7 @@ import { isPageUrl } from './store.ts';
 /** Managing Editor の名簿の Key（HUMAN の直下の役。protocol.ts の HUMAN_DIRECT）。 */
 export const EDITOR_KEY = 'managing-editor';
 
-/** 頼みの label（状態・一覧に書く `roster#12`）。 */
+/** 依頼の label（状態・一覧に書く `roster#12`）。 */
 const pullLabel = (url: string): string => {
   const p = parsePullName(url);
   return p === undefined ? url : `${p.repo}#${p.number}`;
@@ -64,7 +64,7 @@ export interface AskWordingOptions {
 
 /**
  * 課題のメンバーが、PR の文言の確認を Managing Editor に頼む（【ask-wording】）。
- * 字が前の判定の時と同じ（rebase だけ）なら、前の判定を引き継いで、Managing Editor を通さない。Managing Editor が起きていなければ、頼みを残して TPM メンバーへ知らせる。
+ * 字が前の判定の時と同じ（rebase だけ）なら、前の判定を引き継いで、Managing Editor を通さない。Managing Editor が起きていなければ、依頼を残して TPM メンバーへ知らせる。
  */
 export async function askWording(ctx: Context, options: AskWordingOptions): Promise<string[]> {
   const self = await sender(ctx);
@@ -77,7 +77,7 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   // 先に head を読み、差分はその head を名指して取る（読んだ head と差分がずれない。計画の review-1 の指摘 6）。
   const pr = viewForWording(ctx, pull.url);
   if (pr === undefined) throw new TpmError(`PR の head を読めません（gh pr view ${pull.url}）。頼んでいません。GitHub が応えているかを確かめて、打ち直してください`);
-  // 返っていない頼みが同じ head なら断る。head が替わっていれば、古い頼みを「替わった」と記録して、新しい頼みを出す（古い head の判定は merge 条件で使えない。review-7 の指摘 5）。
+  // 返っていない依頼が同じ head なら断る。head が替わっていれば、古い依頼を「替わった」と記録して、新しい依頼を出す（古い head の判定は merge 条件で使えない。review-7 の指摘 5）。
   const open = mine.find(isOpenAsk);
   if (open !== undefined && open.head === pr.head) throw new TpmError(`同じ PR の文言の確認を、もう頼んであります（#${open.n}。${open.askedAt} に頼んだ・同じ head）。2 度目は送っていません。判定は Managing Editor から【wording】で届きます`);
   const full = compare(ctx, pull, pr.base, pr.head);
@@ -90,28 +90,31 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   if (picked.kept.length === 0 && !truncated && picked.skipped.every(s => !s.unseen)) {
     const exempt = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: pr.base, diff: diffFile(ctx.state, n), lines: 0, print, exempt: true }));
     if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: exempt.n });
-    return [`見る字が無いので、対象外と記録しました（頼み #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の merge 条件も満たしたとする）`, ...notMine];
+    return [`見る字が無いので、対象外と記録しました（依頼 #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の merge 条件も満たしたとする）`, ...notMine];
   }
-  // 引き継ぎの元と、差分の起点は、見た判定（Approved・Concerns・Needs changes）の頼みだけ。Not assessed は「見ていない」ので飛ばす（review-7 の指摘 1）。
+  // 引き継ぎの元と、差分の起点は、見た判定（Approved・Concerns・Needs changes）の依頼だけ。Not assessed は「見ていない」ので飛ばす（review-7 の指摘 1）。
   const previous = mine.filter(a => a.verdict === 'approve' || a.verdict === 'concerns' || a.verdict === 'reject').at(-1);
   // 見直しで、file の字も PR の本文も前と同じ（rebase だけ）なら、前の判定を引き継ぐ（compare の file の上限に達した時は、全ての字を見られないので引き継がない）。
   const carry = (prior: WordingAsk & { verdict: WordingVerdict }, why: string): string[] => {
     const carried = addWordingAsk(ctx, () => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: prior.head, diff: prior.diff, lines: 0, print, previous: prior.n, inherited: prior.n, ...pick(prior, ['verdict', 'page', 'summary', 'escalatedAt']), checkedAt: ctx.now().toISOString() }));
-    return [`${why}、判定 ${WORDING_VERDICTS[prior.verdict]} を引き継ぎました（頼み #${carried.n}。Managing Editor を通していない。見た head: ${pr.head.slice(0, 12)}）`, ...notMine];
+    return [`${why}、判定 ${WORDING_VERDICTS[prior.verdict]} を引き継ぎました（依頼 #${carried.n}。Managing Editor を通していない。見た head: ${pr.head.slice(0, 12)}）`, ...notMine];
   };
-  if (previous?.verdict !== undefined && previous.print === print && !truncated) return carry({ ...previous, verdict: previous.verdict }, `字が前の頼み #${previous.n} と同じなので`);
+  if (previous?.verdict !== undefined && previous.print === print && !truncated) return carry({ ...previous, verdict: previous.verdict }, `字が前の依頼 #${previous.n} と同じなので`);
   // 見直しは、前に見た head からの差分だけを渡す（前の head が今の head の祖先でない時は、base からの全て。head が同じで本文だけを直した時は、file が無く本文だけ）。前の head からの差分のうち、この PR の差分（base...head）に在る file だけを残す
   // （その間に base を branch に merge していると、base から入ったほかの PR の字が混ざるため。review-7 の提案 6。同じ file の中に混ざった行は残る）。
   const since = previous === undefined ? undefined : compare(ctx, pull, previous.head, pr.head);
   const inPr = new Set(full.files.map(f => f.filename));
   const part = since !== undefined && (since.status === 'ahead' || since.status === 'identical') ? { from: previous!.head, files: since.files.filter(f => inPr.has(f.filename)) } : { from: pr.base, files: full.files };
-  // head が同じで、本文も空にした時は、見る字が無い（review-17 の提案 1）。
-  // 前の head からの file の差分が無く、本文も空（本文を消した・file の直しを取り消した）なら、見る字が無いので前の判定を引き継ぐ（消した字は merge 条件で見る字でない。review-17 の提案 1・review-18 の提案）。
-  if (previous?.verdict !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0 && !truncated) return carry({ ...previous, verdict: previous.verdict }, `前の頼み #${previous.n} の後に見る字が無い（file の差分が無く、PR の本文が空）ので`);
+  // 前の head からの file の差分が無く、本文も空（本文を消した・file の直しを取り消した）なら、見る字が無い。Approved・Concerns は前の判定を引き継ぐ（新しい字が無いので崩れない。review-17 の提案 1・review-18 の提案）。
+  // Needs changes は引き継がない。指摘の字を消して直した回なので、消した字で前の指摘が直ったかを Managing Editor が見る（引き継ぐと、直したのに毎回止まる。review-19 の提案）。
+  const nothing = previous !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0 && !truncated;
+  if (nothing && previous.verdict !== undefined && previous.verdict !== 'reject') return carry({ ...previous, verdict: previous.verdict }, `前の依頼 #${previous.n} の後に見る字が無い（file の差分が無く、PR の本文が空）ので`);
+  const withdrawn = nothing ? (since?.files ?? []).map(f => f.filename).filter(name => !inPr.has(name)) : [];
+  const notes = nothing ? [`# 前の依頼 #${previous.n}（Needs changes）の後に足した字は無い。消した字で、前の指摘が直ったかを見る。`, ...withdrawn.map(name => `# 変更を取り消した file: ${name}`), '# PR の本文は空'] : [];
   const shown = part.files === full.files ? picked : pickFiles(part.files);
-  const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT });
+  const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT, notes });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));
-  // 古い頼みの「替わった」は、新しい頼みが残ると決まってから書く（書き出しか送りが落ちて新しい頼みを消した時に、無い番号を指さない。review-8 の提案 1）。
+  // 古い依頼の「替わった」は、新しい依頼が残ると決まってから書く（書き出しか送りが落ちて新しい依頼を消した時に、無い番号を指さない。review-8 の提案 1）。
   const supersede = (): void => {
     if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: ask.n });
   };
@@ -137,13 +140,13 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
     }
     patchWordingAsk(ctx, ask.n, { ask: sent.id });
     supersede();
-    out = [sent.note, `頼み: #${ask.n}（足した行 ${lines}・差分の file ${ask.diff}）`];
+    out = [sent.note, `依頼: #${ask.n}（足した行 ${lines}・差分の file ${ask.diff}）`];
   }
   else {
-    // 常駐は HUMAN が起こすので、命令は起こさない。頼みは残し（起きた時の名乗りで渡る）、班の TPM メンバーへ知らせる（TPM 側が Director・HUMAN へ伝える）。
+    // 常駐は HUMAN が起こすので、命令は起こさない。依頼は残し（起きた時の名乗りで渡る）、班の TPM メンバーへ知らせる（TPM 側が Director・HUMAN へ伝える）。
     supersede();
-    const told = await reportNote(ctx, { text: `Managing Editor が起きていないので、文言の確認の依頼 #${ask.n}（${pull.url}）を渡せませんでした。頼みは残してあり、Managing Editor が起きた時の名乗りで渡ります。HUMAN に roster editor start で起こしてもらうよう伝えてください` });
-    out = [`Managing Editor が起きていません。頼み #${ask.n} は残しました（起きた時の名乗りで渡る。足した行 ${lines}）`, ...told];
+    const told = await reportNote(ctx, { text: `Managing Editor が起きていないので、文言の確認の依頼 #${ask.n}（${pull.url}）を渡せませんでした。依頼は残してあり、Managing Editor が起きた時の名乗りで渡ります。HUMAN に roster editor start で起こしてもらうよう伝えてください` });
+    out = [`Managing Editor が起きていません。依頼 #${ask.n} は残しました（起きた時の名乗りで渡る。足した行 ${lines}）`, ...told];
   }
   return [...out, ...notMine, ...wait(ctx, 'review', `文言 ${label}`)];
 }
@@ -153,14 +156,14 @@ function pick<T extends object, K extends keyof T>(from: T, keys: K[]): Pick<T, 
   return Object.fromEntries(keys.filter(k => from[k] !== undefined).map(k => [k, from[k]])) as Pick<T, K>;
 }
 
-/** 【ask-wording】の本文: 頼みの番号・PR・差分の file・足した行の数・見直しの元。 */
+/** 【ask-wording】の本文: 依頼の番号・PR・差分の file・足した行の数・見直しの元。 */
 export function askBody(ask: Pick<WordingAsk, 'n' | 'url' | 'diff' | 'lines' | 'head'>, previous?: Pick<WordingAsk, 'n'>): string {
   return [
-    `頼み: #${ask.n} ${ask.url}`,
+    `依頼: #${ask.n} ${ask.url}`,
     `差分: ${ask.diff}`,
     `足した行: ${ask.lines}`,
     `見る head: ${ask.head.slice(0, 12)}`,
-    ...(previous === undefined ? [] : [`見直し: 前の頼み #${previous.n} の後の差分だけ`]),
+    ...(previous === undefined ? [] : [`見直し: 前の依頼 #${previous.n} の後の差分だけ`]),
   ].join(' ');
 }
 
@@ -182,10 +185,10 @@ export async function reportWording(ctx: Context, options: ReportWordingOptions)
   const asks = readWordingAsks(ctx);
   const ask = asks.find(a => a.n === options.request);
   if (ask === undefined) throw new TpmError(`文言の確認の依頼 #${options.request} がありません（roster wording list --open で見る）。送っていません`);
-  if (ask.superseded !== undefined) throw new TpmError(`頼み #${ask.n} は、新しい head の頼み #${ask.superseded} に替わりました。そちらに返してください（roster wording list --open）。送っていません`);
-  if (ask.verdict !== undefined) throw new TpmError(`頼み #${ask.n} には、もう判定を返しています（${WORDING_VERDICTS[ask.verdict]}・${ask.checkedAt ?? ''}）。送っていません`);
+  if (ask.superseded !== undefined) throw new TpmError(`依頼 #${ask.n} は、新しい head の依頼 #${ask.superseded} に替わりました。そちらに返してください（roster wording list --open）。送っていません`);
+  if (ask.verdict !== undefined) throw new TpmError(`依頼 #${ask.n} には、もう判定を返しています（${WORDING_VERDICTS[ask.verdict]}・${ask.checkedAt ?? ''}）。送っていません`);
   const label = WORDING_VERDICTS[verdict];
-  const body = `${options.url} 判定: ${label}／一言: ${options.summary}／頼み: #${ask.n} ${ask.url}／見た head: ${ask.head.slice(0, 12)}`;
+  const body = `${options.url} 判定: ${label}／一言: ${options.summary}／依頼: #${ask.n} ${ask.url}／見た head: ${ask.head.slice(0, 12)}`;
   const owner: RoleRecord | undefined = readRole(ctx, ask.key);
   const checkedAt = ctx.now().toISOString();
   // 判定は、送る前に記録する（merge 条件は記録を見る。頼んだメンバーが閉じていても・送りが落ちても、次のメンバーが引ける。review-7 の指摘 3）。
@@ -201,16 +204,16 @@ export async function reportWording(ctx: Context, options: ReportWordingOptions)
   if (left.length === 0) showWait(ctx, WAIT.human('文言の方針・確認の依頼'));
   return [
     typeof sent === 'string' ? sent : sent.note,
-    `記録した: 頼み #${ask.n} ${label}（見た head: ${ask.head.slice(0, 12)}）`,
-    left.length === 0 ? '返していない頼みは無い' : `返していない頼み: ${left.map(a => `#${a.n}`).join(' ')}（roster wording list --open）`,
+    `記録した: 依頼 #${ask.n} ${label}（見た head: ${ask.head.slice(0, 12)}）`,
+    left.length === 0 ? '返していない依頼は無い' : `返していない依頼: ${left.map(a => `#${a.n}`).join(' ')}（roster wording list --open）`,
   ];
 }
 
-/** 頼み 1 件の行。 */
+/** 依頼 1 件の行。 */
 export const askLine = (a: WordingAsk): string =>
   `#${a.n} ${a.exempt === true ? '対象外' : a.verdict === undefined ? '返していない' : WORDING_VERDICTS[a.verdict]}${a.allowed === undefined ? '' : `（通した: ${a.allowed.by === 'human' ? 'HUMAN' : 'Managing Editor'}「${a.allowed.note}」${a.verdict === undefined ? '。判定は後で' : ''}）`}${a.inherited === undefined ? '' : `（#${a.inherited} を引き継ぎ）`} ${a.url} ${a.key} 頼んだ ${a.askedAt} 差分 ${a.diff}（足した行 ${a.lines}）${a.superseded === undefined ? '' : ` 替わった（#${a.superseded}）`}${a.ask === undefined && isOpenAsk(a) ? ' まだ渡していない' : ''}`;
 
-/** 頼みの一覧（open なら、返していない物だけ）。 */
+/** 依頼の一覧（open なら、返していない物だけ）。 */
 export function wordingList(ctx: Context, options: { open: boolean }): string[] {
   const asks = readWordingAsks(ctx).filter(a => !options.open || isOpenAsk(a));
   if (asks.length === 0) return [options.open ? '返していない文言の確認の依頼は無い' : '文言の確認の依頼は無い'];
@@ -236,15 +239,15 @@ function decider(ctx: Context, options: { human?: string, note?: string }, comma
   return { by: 'managing-editor', note: note ?? '' };
 }
 
-/** その PR だけ、文言の判定を待たずに通す（roster wording allow）。頼みの今の head にだけ効く（後に commit が入れば、また止まる）。 */
+/** その PR だけ、文言の判定を待たずに通す（roster wording allow）。依頼の今の head にだけ効く（後に commit が入れば、また止まる）。 */
 export function wordingAllow(ctx: Context, n: number, options: { human?: string, note?: string }): string[] {
   const who = decider(ctx, options, 'roster wording allow');
   const ask = readWordingAsks(ctx).find(a => a.n === n);
   if (ask === undefined) throw new TpmError(`文言の確認の依頼 #${n} がありません（roster wording list で見る）`);
   const later = readWordingAsks(ctx).find(a => a.n > n && sameTarget(a.url, ask.url));
-  if (later !== undefined) throw new TpmError(`頼み #${n} の後に、同じ PR の頼み #${later.n} があります。merge 条件の確認で見るのは、いちばん新しい依頼（#${later.n}）です。そちらを名指してください`);
+  if (later !== undefined) throw new TpmError(`依頼 #${n} の後に、同じ PR の依頼 #${later.n} があります。merge 条件の確認で見るのは、いちばん新しい依頼（#${later.n}）です。そちらを名指してください`);
   patchWordingAsk(ctx, n, { allowed: { by: who.by, at: ctx.now().toISOString(), note: who.note } });
-  return [`通した: 頼み #${n} ${ask.url}（見た head ${ask.head.slice(0, 12)} にだけ効く。後に commit が入れば、また止まる）`, `訳: ${who.note}`, 'Managing Editor は、後でこの PR の字を見直す（roster wording list に「通した」と出る）'];
+  return [`通した: 依頼 #${n} ${ask.url}（見た head ${ask.head.slice(0, 12)} にだけ効く。後に commit が入れば、また止まる）`, `訳: ${who.note}`, 'Managing Editor は、後でこの PR の字を見直す（roster wording list に「通した」と出る）'];
 }
 
 /** 文言の merge 条件を入れる・切る（roster wording gate on|off）。状態の folder の wording/gate.jsonc に書く（組織では全ての班に効く）。 */
@@ -258,5 +261,5 @@ export function wordingGate(ctx: Context, state: string, options: { human?: stri
   writeGate(ctx, { on: state === 'on', at: ctx.now().toISOString(), by: who.by, note: who.note });
   return [state === 'on'
     ? '文言の merge 条件を入れた: 次の roster pr merge・roster ship から、文言の判定（と判定が見た head）が無い PR は merge しない'
-    : '文言の merge 条件を切った: merge の命令は文言の判定を見ない（頼みと Managing Editor は残る）', `訳: ${who.note}`];
+    : '文言の merge 条件を切った: merge の命令は文言の判定を見ない（依頼と Managing Editor は残る）', `訳: ${who.note}`];
 }
