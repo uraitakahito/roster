@@ -87,6 +87,7 @@ export const COMMANDS = [
   'setup',
   'audit begin',
   'audit fresh',
+  'editor start',
   'mcp check',
   'infra list',
   'infra approve',
