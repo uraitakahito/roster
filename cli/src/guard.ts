@@ -406,7 +406,7 @@ function runsRosterScript(words: string[], at: number): boolean {
 /**
  * 単純な命令（書いたままの語）が、WORKSPACE_ENV を替えるか、替えるならどこに効くか。same はその命令の子にだけ効く替え（頭と前置きの後ろの代入・env の `-u`・
  * 環境を空にする旗・既定で環境を絞る sudo・doas。walkPrefix）、later は後ろの命令に効く替え（変数を書く命令 `export ROSTER_KEY=x`・`unset ROSTER_ROLE` と、命令の無い代入 `ROSTER_ROLE=`）。
- * sh -c・eval の字の中も見る（中の替えは、その命令の中の roster に効くので same）。env -S の字は開いてから辿る（local-68）。
+ * sh -c・eval の字の中も見る（sh -c の中の替えは、その命令の中の roster に効くので same。eval の中は中の答えのまま）。env -S の字は開いてから辿る（local-68）。
  */
 function workspaceChange(raw: string[]): 'same' | 'later' | undefined {
   const words = openEnvSplit(withoutShellWords(raw));
@@ -417,7 +417,12 @@ function workspaceChange(raw: string[]): 'same' | 'later' | undefined {
   if (sets) return 'same';
   // sh -c・eval の字は、中の命令を書いたままの語で見る。
   const name = baseName(words[at]);
-  const script = name === 'eval' ? words.slice(at + 1).join(' ') : SHELLS.has(name) ? shellScript(words, at) : undefined;
+  // eval は今の shell で動くので、中の替えの効き方をそのまま返す（中の export は後ろの命令に効く。review-6 の指摘 1）。sh -c の中は子の shell の中だけなので same。
+  if (name === 'eval') {
+    const inner = rawCommands(words.slice(at + 1).join(' ')).map(workspaceChange);
+    return inner.includes('later') ? 'later' : inner.includes('same') ? 'same' : undefined;
+  }
+  const script = SHELLS.has(name) ? shellScript(words, at) : undefined;
   return script !== undefined && rawCommands(script).some(inner => workspaceChange(inner) !== undefined) ? 'same' : undefined;
 }
 

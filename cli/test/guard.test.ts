@@ -1019,6 +1019,10 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `sudo -E -h env -S 'ROSTER_ROLE= ${R}'`,
     // 後ろの命令に効く替え（export・unset）は、別の命令でも見る。
     `export ROSTER_ROLE=x; ${R}`,
+    // eval は今の shell で動くので、中の export・unset・命令の無い代入も後ろの命令に効く（review-6 の指摘 1）。
+    `eval "export ROSTER_ROLE=x"; ${R}`,
+    `eval ROSTER_ROLE=x; ${R}`,
+    'eval "unset ROSTER_KEY" && roster inbox',
     // 前から止めていた形（変わらない）。
     `env -u ROSTER_ROLE ${R}`,
     `env -uROSTER_ROLE ${R}`,
@@ -1044,6 +1048,8 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `sudo ls; ${R}`,
     'sudo -n true && roster inbox',
     `ROSTER_ROLE= true; ${R}`,
+    // sh -c の中の export は子の shell の中だけ。
+    'sh -c "export ROSTER_ROLE=x"; roster inbox',
   ])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
