@@ -300,6 +300,56 @@ describe('guard の外へ出す字の分', () => {
   });
 });
 
+describe('cd と git -C の先の repo を的に読む（local-86。台帳 #3160・#3196・#3212・#2832）', () => {
+  /** HOME を home にした ctx と、home の下の、出してよい owner の repo 2 つ・会社の repo 1 つ。作業 folder は repo でない folder。 */
+  async function setup(): Promise<{ c: Ctx, home: string, mine: string[], other: string, work: string }> {
+    const f = await started();
+    f.allowed = ['example-user'];
+    f.hits = ['local-3'];
+    const c = ctx(f.url);
+    const home = tmp('home');
+    const place = (from: string, to: string): string => {
+      mkdirSync(dirname(join(home, to)), { recursive: true });
+      execFileSync('mv', [from, join(home, to)]);
+      return join(home, to);
+    };
+    const mine = [place(repo('example-user/a'), 'projects/a-worktrees/local-3-x'), place(repo('example-user/b'), 'projects/t/b-worktrees/local-3-x')];
+    const other = place(repo('example-org/c'), 'projects/c-worktrees/local-3-x');
+    return { c: { ...c, env: { ...c.env, HOME: home } }, home, mine, other, work: tmp('ai') };
+  }
+  const allowed = async (c: Ctx, command: string, cwd: string): Promise<boolean> => (await outboundGuard(c, command, cwd, 'software-engineer')).allow;
+
+  test('#3160・#3196: cd ~/<worktree> && git commit は、的の repo で決める', async () => {
+    const { c, work } = await setup();
+    const commit = (to: string): string => `cd ~/${to} && git add a.txt && git commit -q -F - <<'EOF'\nlocal-3 直す\nEOF`;
+    expect(await allowed(c, commit('projects/a-worktrees/local-3-x'), work)).toBe(true);
+    expect(await allowed(c, commit('projects/c-worktrees/local-3-x'), work)).toBe(false);
+    expect(await allowed(c, 'cd $HOME/projects/c-worktrees/local-3-x; git commit -m "local-3"', work)).toBe(false);
+  });
+
+  test('#3212・#2832: for の中の git -C $d・cd $P/$w は、ありうる repo を全て当てる', async () => {
+    const { c, work } = await setup();
+    const loop = (ws: string): string => `cd ~/projects; for w in ${ws}; do d=$HOME/projects/$w/local-3-x; git -C $d commit -q -m "local-3: x"; done`;
+    expect(await allowed(c, loop('a-worktrees t/b-worktrees'), work)).toBe(true);
+    expect(await allowed(c, loop('a-worktrees c-worktrees'), work)).toBe(false);
+    const cds = (ws: string): string => `P=~/projects; for w in ${ws}; do cd $P/$w/local-3-x; git commit -q -F - <<EOF\nlocal-3 x\nEOF\ndone`;
+    expect(await allowed(c, cds('a-worktrees t/b-worktrees'), work)).toBe(true);
+    expect(await allowed(c, cds('t/b-worktrees c-worktrees'), work)).toBe(false);
+  });
+
+  test('読めない先・subshell・pipe は、出してよい owner の repo と読まない（作業 folder が出してよい repo でも）', async () => {
+    const { c, mine, other } = await setup();
+    const [a] = mine;
+    expect(await allowed(c, 'git -C $x commit -m "local-3"', a ?? '')).toBe(false);
+    expect(await allowed(c, 'cd "$(git rev-parse --show-toplevel)" && git commit -m "local-3"', a ?? '')).toBe(false);
+    expect(await allowed(c, `(cd ${a ?? ''} && git commit -m "local-3"); git commit -m "local-3"`, other)).toBe(false);
+    expect(await allowed(c, `(cd ${a ?? ''} && git commit -m "local-3")`, other)).toBe(true);
+    expect(await allowed(c, `cd ${a ?? ''} | cat; git commit -m "local-3"`, other)).toBe(false);
+    const v = await outboundGuard(c, 'for d in $LIST; do git -C $d commit -m "local-3"; done', a ?? '', 'software-engineer');
+    expect(!v.allow && v.reason).toMatch(/動かす folder を読めない。「git -C \$d」の後/);
+  });
+});
+
 describe('roster push の分', () => {
   test('origin に無い commit の文と足した行を当てる。消した行は当てない', async () => {
     const f = await started();
