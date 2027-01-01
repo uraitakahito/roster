@@ -483,6 +483,13 @@ export const MACHINE_METRICS_VIEW_LINK = 'http://127.0.0.1:8824';
 export const RESOURCE_SCHEDULER_VIEW_LINK = 'http://127.0.0.1:8825';
 
 /**
+ * 上の帯から glossary-view（用語集の画面）を開く link の頭（lightboard 1.40.0 の `<頭>_GLOSSARY_VIEW_LINK_URL`。GLOSSARY-3）。
+ * resource-scheduler-view と同じく lightboard が既定を持たないので、いつも glossary-view の口（8826）を渡す。
+ * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ */
+export const GLOSSARY_VIEW_LINK = 'http://127.0.0.1:8826';
+
+/**
  * 画面の組織の段の上に立つ project の folder の名（lightboard の `<頭>_DIRECTOR_PROJECT`）。組織の名（設定の欄 org が真の project の folder の名。
  * roster setup は HUMAN の terminal で打つので、周りの project は組織の project になる。t-wr54）。班の設定から打った時は、その欄 director（組織の名）。
  * どちらも無ければ undefined（渡さない。lightboard は組織の段を描かないだけ）。lightboard は folder の最後の段で project を名指すので、folder の名をそのまま渡す。
@@ -497,7 +504,7 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * 返事の先を付け始めた時刻は、設定に無ければ作る時刻（新しい環境には前の頼みが無いので、作る時刻でよい。plan-4 の気になる所）。
  * 任意の聞く先（actions-stopwatch）は、設定に書いた物だけを渡す。four-keys の聞く先（設定の board の four-keys-url）は渡さない
  * （lightboard 1.17.0 で Four Keys の画面を four-keys-view に移し、設定を読まなくなった。AI-114。欄が在る時の注は boardNotes）。
- * 上の帯の stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view・resource-scheduler-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK・TOKEN_USAGE_VIEW_LINK・LOCAL_ISSUES_VIEW_LINK・MACHINE_METRICS_VIEW_LINK・RESOURCE_SCHEDULER_VIEW_LINK）。
+ * 上の帯の stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view・resource-scheduler-view・glossary-view の link の頭は、いつも渡す（STOPWATCH_VIEW_LINK・FOUR_KEYS_VIEW_LINK・TOKEN_USAGE_VIEW_LINK・LOCAL_ISSUES_VIEW_LINK・MACHINE_METRICS_VIEW_LINK・RESOURCE_SCHEDULER_VIEW_LINK・GLOSSARY_VIEW_LINK）。
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  * 看板のモデル（設定の board の sign-model-file。lightboard 1.36.0 から）は、作る時に file が在る時だけ、file の在る folder を読むだけで mount し、
  * 中の file の path を `<頭>_SIGN_MODEL_FILE` で渡す（無い folder の -v では container ごと起きないため。無い時の注は boardNotes。folder を見せるのは
@@ -523,6 +530,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
     ...env('LOCAL_ISSUES_VIEW_LINK_URL', LOCAL_ISSUES_VIEW_LINK),
     ...env('MACHINE_METRICS_VIEW_LINK_URL', MACHINE_METRICS_VIEW_LINK),
     ...env('RESOURCE_SCHEDULER_VIEW_LINK_URL', RESOURCE_SCHEDULER_VIEW_LINK),
+    ...env('GLOSSARY_VIEW_LINK_URL', GLOSSARY_VIEW_LINK),
     ...env('EXCHANGES_SINCE', set.exchangesSince ?? ctx.now().toISOString().replace(/\.\d+Z$/, 'Z')),
     ...(director === undefined ? [] : env('DIRECTOR_PROJECT', director)),
   ];

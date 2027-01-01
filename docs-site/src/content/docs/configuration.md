@@ -439,7 +439,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 {
   "castlist": "http://127.0.0.1:8802",
   "castlist-frame": {
-    "glossary-url": "http://127.0.0.1:8808",
+    "glossary-url": "http://127.0.0.1:8826",
     "links": {
       "key": [
         {
@@ -489,7 +489,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 | `four-keys-url` | 渡さない | **古い欄**。four-keys の聞く先（形は上と同じ）。lightboard 1.17.0 は Four Keys の画面を four-keys-view に移し、`<頭>_FOUR_KEYS_URL` を読まないので、roster は書いてあっても渡さない（AI-114）。欄は受け、形も今までどおり見て、`roster setup` が段 7 の行に古い欄の注を 1 行出す。誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。設定から消してよい |
 
 - `<頭>` は画面のサーバーの環境変数の頭で、今の lightboard では `LIGHTBOARD`（`cli/src/board.ts` の表の `envPrefix`）。
-- 上の帯から stopwatch-view を開く link の頭（`<頭>_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`。lightboard 1.10.0 から）と four-keys-view を開く link の頭（`<頭>_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821`。lightboard 1.16.1 から）と、上の帯と時系列の画面のセッションのパネルから token-usage-view を開く link の頭（`<頭>_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822`。lightboard 1.19.0 から）と、上の帯から local-issues-view を開く link の頭（`<頭>_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823`。lightboard 1.24.0 から）と machine-metrics-view を開く link の頭（`<頭>_MACHINE_METRICS_VIEW_LINK_URL=http://127.0.0.1:8824`。lightboard 1.31.1 から）と resource-scheduler-view を開く link の頭（`<頭>_RESOURCE_SCHEDULER_VIEW_LINK_URL=http://127.0.0.1:8825`。lightboard 1.38.0 から）は、この欄に無く、いつも渡す（heptascope・authzdesk の link と同じく、入れていない環境でも出る。[運用](/operations/#画面のサーバーlightboard)の「link の頭」）。
+- 上の帯から stopwatch-view を開く link の頭（`<頭>_STOPWATCH_VIEW_LINK_URL=http://127.0.0.1:8820`。lightboard 1.10.0 から）と four-keys-view を開く link の頭（`<頭>_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:8821`。lightboard 1.16.1 から）と、上の帯と時系列の画面のセッションのパネルから token-usage-view を開く link の頭（`<頭>_TOKEN_USAGE_VIEW_LINK_URL=http://127.0.0.1:8822`。lightboard 1.19.0 から）と、上の帯から local-issues-view を開く link の頭（`<頭>_LOCAL_ISSUES_VIEW_LINK_URL=http://127.0.0.1:8823`。lightboard 1.24.0 から）と machine-metrics-view を開く link の頭（`<頭>_MACHINE_METRICS_VIEW_LINK_URL=http://127.0.0.1:8824`。lightboard 1.31.1 から）と resource-scheduler-view を開く link の頭（`<頭>_RESOURCE_SCHEDULER_VIEW_LINK_URL=http://127.0.0.1:8825`。lightboard 1.38.0 から）と glossary-view を開く link の頭（`<頭>_GLOSSARY_VIEW_LINK_URL=http://127.0.0.1:8826`。lightboard 1.40.0 から）は、この欄に無く、いつも渡す（heptascope・authzdesk の link と同じく、入れていない環境でも出る。[運用](/operations/#画面のサーバーlightboard)の「link の頭」）。
 - 任意の聞く先の actions-stopwatch は、書いた時だけ lightboard に渡す（入口の確かめ（段 10）は `/api/home` の必ず要る 3 つを 1 つずつ見るので、任意の物が通っても、必ず要る物の落ちを見逃さない）。
 - 知らない欄・形の違う値は、設定を読む時に誤りで止まる。
 - 直下の folder の設定に書いた値は読まない（`castlist` と同じ）。
