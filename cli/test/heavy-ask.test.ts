@@ -270,6 +270,24 @@ describe('流す命令の字の読み（askShape）', () => {
     expect(read(run)).toEqual({ light: true, kind });
   });
 
+  test.each([
+    'roster chrome shot --size 1600x1000 --size 900x1400 -- --use-angle=metal --enable-unsafe-webgpu http://127.0.0.1:8803/board',
+    'roster chrome run -- --screenshot=/tmp/a.png http://127.0.0.1:8801/',
+    '/Users/me/projects/ai/roster/cli/bin/roster chrome shot http://127.0.0.1:8803/board',
+  ])('撮り（roster chrome run・shot）は、撮りの軽い割り当て（種 shot）の形（local-102）: %s', (run) => {
+    expect(read(run)).toEqual({ light: true, kind: 'shot' });
+  });
+
+  test.each([
+    ['roster chrome start -- http://127.0.0.1:8801/', /roster chrome start は裏で Chrome が動き続ける/],
+    ['roster chrome list', /撮りの命令（roster chrome run・shot）でない/],
+  ])('撮りでない roster chrome は軽い形でない: %s', (run, problem) => {
+    const shape = read(run);
+    expect(shape.light).toBe(false);
+    expect(shape.kind).toBeUndefined();
+    expect(shape.problem).toMatch(problem);
+  });
+
   test.each(['cargo check -p x', 'cargo build --target-dir /t/x', 'cargo test --target-dir /t/x'])('軽い形（cargo。自動の範囲に入る。local-91 の B-1）: %s', (run) => {
     const withLock = askShape(run, { cwd: '/w/cli', env: {}, fs: () => ({ ...fs, exists: p => p === '/w/cli/Cargo.lock' }), splitAssigns });
     expect(withLock).toEqual({ light: true, kind: 'cargo' });
