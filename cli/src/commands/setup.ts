@@ -659,7 +659,7 @@ function declarationRow(ctx: Context): Row[] {
     rows.push({ title: CLONE_TITLE, state: `${count} 件（clone の設定にだけ在り、${missing.files.config} に無い。roster は clone の infra を守りに読まない）`, actions: [], notes, ...(writable.length === 0 ? {} : { cloneGuards: writable }), ...(left === 0 ? {} : { cloneLeft: left }) });
   }
   if (missing.names.length > 0) rows.push({ title: '宣言. 基盤の container の守り（組織の設定）', state: `無い名を書く（${missing.files.config}）: ${missing.names.join('・')}`, actions: [], notes: ['書くのは無い名だけ（roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は roster の repo の設定と cli/shared-infra.jsonc）'], declare: missing.names });
-  if (screens.length > 0) rows.push({ title: SCREEN_TITLE, state: `無い名を書く（${missing.files.config}）: ${screens.join('・')}`, actions: [], notes: ['書くのは、組織の設定に無い名と、名は在るが start の無い名だけ（start の在る名は替えない）。守りの欄は足すだけで、起動の設定の欄（start・healthz・version）は同梱の物。roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は cli/screen-infra.jsonc', 'setup は画面を作らない。無い画面は段 9 に作る手順の URL と一緒に出る'], screens });
+  if (screens.length > 0) rows.push({ title: SCREEN_TITLE, state: `無い名と start の無い名を書く（${missing.files.config}）: ${screens.join('・')}`, actions: [], notes: ['書くのは、組織の設定に無い名と、名は在るが start の無い名だけ（start の在る名は替えない）。守りの欄は足すだけで、起動の設定の欄（start・healthz・version）は同梱の物。roster infra adopt と同じ道で、記録の行と書く前の控えが残る。元は cli/screen-infra.jsonc', 'setup は画面を作らない。無い画面は段 9 に作る手順の URL と一緒に出る', 'clone の宣言が同梱の物より多く持つ守りは、書いた後の一覧に「⚠ 守りが効いていない宣言」で出る'], screens });
   return rows;
 }
 

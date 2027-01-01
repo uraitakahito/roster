@@ -2500,7 +2500,7 @@ describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に�
     }
   });
 
-  test('OPTIONAL_SHARED_INFRA とは揃えない（片方だけの名が決めた形）', () => {
+  test('OPTIONAL_SHARED_INFRA とは揃えない（片方だけに在る名は、決めたとおり）', () => {
     const optional = OPTIONAL_SHARED_INFRA as readonly string[];
     const screen = SCREEN_INFRA as readonly string[];
     expect(optional.filter(n => !screen.includes(n)).sort()).toEqual(['authzdesk', 'local-issues']);
@@ -2513,7 +2513,7 @@ describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に�
     const r = await setup(ctx, { check: true }, fakes());
     expect(r.status).toBe(10);
     const text = w.printed.join('\n');
-    expect(text).toContain(`${TITLE}: 無い名を書く（${file(ctx)}）: ${Object.keys(screens).join('・')}`);
+    expect(text).toContain(`${TITLE}: 無い名と start の無い名を書く（${file(ctx)}）: ${Object.keys(screens).join('・')}`);
     expect(w.printed).toContain('9. 設定が宣言した container（heptascope）: 無い（setup は作らない）');
     expect(w.printed).toContain('    注: 無い: heptascope。作る手順: https://uraitakahito.github.io/heptascope/run.html（宣言: heptascope）。この環境は起こさない');
     expect(w.printed).toContain('    注: roster start の後に、DevOps Engineer メンバーが作る');
@@ -2578,8 +2578,8 @@ describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に�
     const config = createContext({ ...ctx.env, ROSTER_STATE: ctx.state.dir }, ctx.project).config;
     const r = await setup({ ...ctx, config }, { check: true }, fakes());
     const text = [...w.printed, ...r.lines].join('\n');
-    expect(text).toContain(`${TITLE}: 無い名を書く`);
-    expect(text).not.toContain('⚠ 守りが効いていない宣言');
+    expect(text).toContain(`${TITLE}: 無い名と start の無い名を書く`);
+    expect(text).not.toMatch(/^⚠ 守りが効いていない宣言: /m);
     expect(text).not.toContain('をまだ取り込んでいない環境');
   });
 

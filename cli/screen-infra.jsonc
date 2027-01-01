@@ -1,6 +1,6 @@
 // roster setup が組織の設定に書く、画面（lightboard の上の帯から開く画面）と、その聞く先の宣言の写し（守りの欄と起動の設定の欄）。
 // 正は各 repo の .claude/roles/config.jsonc（下の環境ごとの注の repo）。宣言を足す・替える時は、元の repo と一緒にここも直す。owner は書かない（組織の名は環境ごとに違う）。
-// version.docs の頁の anchor の「版」の字は %E7%89%88 と書く（元の頁の見出しの id のまま開くため。字の検査は、version を指す字を「バージョン」に揃える）。
+// version.docs は元の repo の今の値を写す。元の値の anchor がまだ「版」の物だけ、その字を %E7%89%88 と書く（元の頁の見出しの id のまま開くため。字の検査は、version を指す「版」の字を止める）。
 // 書くのは、組織の設定に無い名と、名は在るが start の無い名だけ（start の在る名は替えない）。名の一覧は cli/src/shared-config.ts の SCREEN_INFRA。
 {
   "infra": {
@@ -217,7 +217,7 @@
       "healthz": "http://127.0.0.1:8826/healthz",
       "version": {
         "container": "glossary-view",
-        "docs": "https://uraitakahito.github.io/glossary-view/run.html#%E7%89%88を上げる",
+        "docs": "https://uraitakahito.github.io/glossary-view/run.html#バージョンを上げる",
         "repo": "uraitakahito/glossary-view",
       },
     },
@@ -255,7 +255,7 @@
       "healthz": "http://127.0.0.1:8823/healthz",
       "version": {
         "container": "local-issues-view",
-        "docs": "https://uraitakahito.github.io/local-issues-view/run.html#%E7%89%88を上げる",
+        "docs": "https://uraitakahito.github.io/local-issues-view/run.html#バージョンを上げる",
         "repo": "uraitakahito/local-issues-view",
       },
     },
@@ -351,7 +351,7 @@
       "healthz": "http://127.0.0.1:8825/healthz",
       "version": {
         "container": "resource-scheduler-view",
-        "docs": "https://uraitakahito.github.io/resource-scheduler-view/run.html#%E7%89%88を上げる",
+        "docs": "https://uraitakahito.github.io/resource-scheduler-view/run.html#バージョンを上げる",
         "repo": "uraitakahito/resource-scheduler-view",
       },
     },
