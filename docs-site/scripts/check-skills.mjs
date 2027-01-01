@@ -430,10 +430,15 @@ export function checkSkill(file, text) {
       errors.push(
         `${file}: メンバーの skill（disable-model-invocation: true）を context: fork にしない（手順が subagent の中に消え、2 turn 目からの会話は手順を知らない）`,
       );
-    if (BACKGROUND_FORKS.has(fm.name) ? fm.background !== true : fm.background !== false)
+    if (
+      BACKGROUND_FORKS.has(fm.name)
+        ? fm.background !== true
+        : fm.background !== false
+    )
       errors.push(
-        BACKGROUND_FORKS.has(fm.name) ? `${file}: ${fm.name} は裏で並べて動かす fork の skill なので background: true を書く（呼んだ Managing Editor が、返りを待たずにほかの頼みと HUMAN の話を続ける。AI-141）` :
-        `${file}: context: fork の skill は background: false を書く（既定は裏で動き、呼んだメンバーが結果を待たずに進む）`,
+        BACKGROUND_FORKS.has(fm.name)
+          ? `${file}: ${fm.name} は裏で並べて動かす fork の skill なので background: true を書く（呼んだ Managing Editor が、返りを待たずにほかの頼みと HUMAN の話を続ける。AI-141）`
+          : `${file}: context: fork の skill は background: false を書く（既定は裏で動き、呼んだメンバーが結果を待たずに進む）`,
       );
     if (fm.agent === undefined || OPEN_AGENTS.includes(fm.agent))
       errors.push(

@@ -61,7 +61,8 @@ describe('guard: 文言の方針の folder を書く手', () => {
     const me = as(w, 'managing-editor');
     for (const agent of [SUB, GENERAL]) {
       for (const tool of ['Edit', 'Write', 'NotebookEdit']) {
-        expect(await guard(me, edit(tool, policy, agent)), `${agent.type} ${tool}`).toEqual({ allow: false, reason: expect.stringContaining('Managing Editor の主の会話だけが書きます') as string });
+        // 段 3 からは、サブエージェントの書く道具を、方針の folder の守りより前に全て止める（訳はその守りの字）。
+        expect(await guard(me, edit(tool, policy, agent)), `${agent.type} ${tool}`).toEqual({ allow: false, reason: expect.stringContaining('Managing Editor の居場所のサブエージェントは') as string });
       }
       expect((await guard(me, bash(`echo x > ${policy}`, agent))).allow, agent.type).toBe(false);
     }
