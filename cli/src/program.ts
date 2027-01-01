@@ -26,6 +26,7 @@ import { messageRecordsSettled } from './commands/message-record.ts';
 import { asksSettled } from './heavy-asks-mirror.ts';
 import { mirrorDropped, mirrorSettled } from './heavy-mirror.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
+import { readsShow, type ReadsShowOptions } from './commands/reads.ts';
 import { chromeShot, RESIZE_WAIT_SECONDS, SHOT_MAX, SHOT_SIZE_DEFAULT, SHOT_WAIT_DEFAULT, SHOT_WAIT_MAX } from './commands/chrome-shot.ts';
 import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, realChromeOps, RUN_TIMEOUT_SECONDS, startedChromeLines, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
@@ -583,6 +584,11 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   page.command('import').description('控えの folder にあって置き場に無いページと file を、同じ番号で置き場に入れる（切り替えと、DB を失った後）')
     .action(async () => print(await pageImport(createContext())));
 
+  const reads = program.command('reads').description('メンバーが起動時に読んだ物（CLAUDE.md・SKILL.md・protocol.md・依頼書など）を、役ごとの読むはずの物と照らす');
+  reads.command('show').description('照らした結果を出す（✓ 読んだ・◔ 一部・✗ 読んでいない・◐ 読んだ後に変わった・＋ 別の役の物）。置き場には送らない')
+    .option('--key <Key>', '名簿の Key（TPM メンバーが、メンバーの物を見る。無ければ自分）')
+    .option('--json', 'JSON で出す')
+    .action((options: ReadsShowOptions) => print(readsShow(createContext(), options)));
   const file = program.command('file').description('ページから参照する画像・PDF・字の file を、置き場（127.0.0.1 の artifact-shelf）に上げる・読む・探す・消す');
   file.command('put <file>').description('file を置き場に上げ、控えを写して URL とページからの参照を出す（画像・PDF は --reviewed が要る）')
     .option('--name <語.拡張子>', '置き場での名（無ければ元の file の名から作る）')
