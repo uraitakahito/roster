@@ -164,6 +164,7 @@ async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: Res
   const off = deps.onStop(async () => {
     stopped = true;
     await withdraw();
+    back(`割り当てを頼み直す（${heavy}。待つ命令を止めた）`);
   });
   try {
     for (;;) {

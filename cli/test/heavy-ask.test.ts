@@ -192,7 +192,7 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(s.sentToTpm()[0]).toContain('頼みの id: ask-1');
   });
 
-  test('止められた時（SIGTERM・SIGINT）は、頼みを取り下げる', async () => {
+  test('止められた時（SIGTERM・SIGINT）は、頼みを取り下げ、状態を作業中に戻す', async () => {
     const s = await started(service([{ outcome: 'waiting', ask: row('ask-1', { hold: 'busy' }) }]));
     const sleep = s.deps.sleep;
     s.deps.sleep = async (ms) => {
@@ -202,6 +202,8 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(await askHeavy(s.se, { ...OPTIONS, run: RUN }, s.deps)).toBe(ASK_NOT_PLACED);
     expect(withdrawn(s.seen)).toEqual(['/asks/ask-1/withdraw']);
     expect(asked(s.seen)).toHaveLength(1);
+    // 止められた時も、列で待つ状態を作業中に戻す。
+    expect(s.waitOf()).toBe('作業中: 割り当てを頼み直す（vitest を 3 回。待つ命令を止めた）');
   });
 
   test('サービスが応えない時: 初めの頼みなら、送らずに 75。待つ間なら、頼み直す 1 行を出して 75', async () => {
