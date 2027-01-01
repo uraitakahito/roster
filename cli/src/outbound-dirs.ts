@@ -1,9 +1,9 @@
 // 外へ出す字の当て（outbound.ts）の、命令を動かす folder の読み（local-86）。1 つの命令の字の中の `cd`・`pushd` と git の `-C` を前から順に追い、
 // 的の folder を「ありうる物」の集まりにする。`~`・`$HOME`・同じ字の中の代入（`d=…`）・`for w in …` の値は開く。
-// 読めない物（知らない変数・命令の置き換え・glob・pipe と後ろで動かす `&` の中の cd・loop の中の相対の cd・`source`・`case`・関数の定義・
+// 読めない物（知らない変数・命令の置き換え・glob・pipe と後ろで動かす `&` の中の cd・loop の中の相対の cd・loop の中の break・continue・`source`・`case`・関数の定義・
 // `--git-dir`・GIT_DIR）は「読めない」にして、的を読まない側（outbound.ts が、出してよい owner の repo と読まずに当てる側）に倒す。
 // 括り（`( … )`・命令の置き換え）と sh -c などの中の cd はその中だけに効かせ、`{ … }`・if・loop を pipe か `&` に渡した時は中の cd を外に効かせない。
-// if・`||` の後ろ・loop の後は、通らなかった時の物もありうるとする。loop の本体は、入る時の物が前の回の終わりの物と合わせて変わらなくなるまで読み直す。
+// if・`||` の後ろ・cd でない命令の後の `&&` の後ろ（並びの終わりから）・loop の後は、通らなかった時の物もありうるとする。loop の本体は、入る時の物が前の回の終わりの物と合わせて変わらなくなるまで読み直す。
 // 真似るのは「うっかり」を見分けるのに要るところまで（別名・zsh の AUTO_CD・引用した `~` と `$` は見ない）。
 import { isAbsolute, resolve } from 'node:path';
 import { type ScopedCommand, scopedCommands, SUBSTITUTED } from './shell.ts';
@@ -29,6 +29,8 @@ interface Frame {
   kind: 'group' | 'if' | 'case' | 'loop'
   before: State
   start: number
+  /** 開いた命令の前が pipe（bash では subshell、zsh では今の shell で動く。閉じた所で入る前の物と合わせる）。 */
+  piped?: boolean
   head?: number
   body?: number
   entry?: State
@@ -179,6 +181,11 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
   const saved: { id: number, st: State, frames: Frame[] }[] = [];
   let broken = false;
   let literal = cwd;
+  /** `&&` の後ろの、通るか分からない cd・代入の前の物（and・or の並びが終わった所で合わせる）。 */
+  let chainBase: State | undefined;
+  /** 今の命令・前の命令が cd・pushd・popd か（`cd a && cd b` の後ろの cd は、前の cd が通れば通る）。 */
+  let lastMoved = false;
+  let prevMoved = false;
   const inLoop = (): boolean => frames.some(f => f.kind === 'loop');
   /** 後ろを全て読めない物にする（case・閉じの合わない語・関数の定義）。 */
   const unknownAll = (why: string): void => {
@@ -189,12 +196,17 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
   };
 
   const assign = (name: string, value: string, scoped: ScopedCommand): void => {
+    guard(scoped);
     if (GIT_ENV.test(name)) st.gitDir = true;
     // loop の中で自分を読む代入（d=$d/x）は、回ごとに違うので読めない。配列（`d=(a b)`。`(` で切れる）も読まない。
     const self = new RegExp(`\\$\\{?${name}(?![A-Za-z0-9_])`).test(value);
     const values = detached(scoped) || scoped.after === '(' || (inLoop() && self) ? undefined : expandWord(value, st.vars, env.home);
     // `||` の後ろは、動かなかった時の前の値もありうる。
     st.vars.set(name, scoped.before === '||' ? union(st.vars.has(name) ? st.vars.get(name) : undefined, values) : values);
+  };
+  /** `&&` の後ろで、前が cd でない（`test -d x && cd x`）なら、動く前の物を取っておく（並びの終わりで合わせる）。 */
+  const guard = (scoped: ScopedCommand): void => {
+    if (scoped.before === '&&' && !prevMoved && chainBase === undefined) chainBase = copy(st);
   };
   const move = (to: State, name: string, args: string[], scoped: ScopedCommand): void => {
     const rest = [...args];
@@ -209,6 +221,7 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
     const dark = detached(scoped) || name === 'popd' || rest.length > 1 || (name === 'pushd' && rest.length === 0) || /^[-+]/.test(rest[0] ?? '')
       || (relative && ((env.cdpath ?? '') !== '' || inLoop()));
     const moved = dark ? undefined : moveDirs(to.here, target, to.vars, env.home);
+    if (to === st) guard(scoped);
     // `||` の後ろは、動かなかった時の前の folder もありうる。
     to.here = scoped.before === '||' ? union(to.here, moved) : moved;
   };
@@ -219,6 +232,14 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
     const scoped = list[i];
     i += 1;
     if (scoped === undefined) break;
+    // 前の命令で and・or の並びが終わっていれば、通るか分からなかった cd・代入の前の物と合わせる。
+    const prev = list[at - 1];
+    if (chainBase !== undefined && prev !== undefined && prev.after !== '&&' && prev.after !== '||') {
+      st = merge(chainBase, st);
+      chainBase = undefined;
+    }
+    prevMoved = lastMoved;
+    lastMoved = false;
     if (scoped.depth < 0 && !broken) unknownAll('case か、閉じの合わない括り');
     if (!broken) {
       // 括りを出たら、入る前の物へ戻し、新しく入った括りごとに、入る前の物を取っておく。
@@ -247,6 +268,7 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
           frame.passes = (frame.passes ?? 0) + 1;
           frame.entry = frame.passes > MAX_PASSES ? widen(frame.entry, next) : next;
           found.length = frame.start;
+          chainBase = undefined;
           st = copy(frame.entry);
           i = frame.body;
           continue;
@@ -254,15 +276,16 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
       }
       frames.pop();
       // pipe・`&` に渡した組は subshell で動くので、中の物は外に効かない。ほかは、通らなかった時の入る前の物もありうる（`{ }` は必ず通る）。
+      // pipe の右に置いた組は、bash では subshell、zsh では今の shell で動くので、どちらもありうる。
       if (scoped.after === '|' || scoped.after === '&') st = copy(frame.before);
-      else if (frame.kind !== 'group') st = merge(frame.before, st);
+      else if (frame.kind !== 'group' || frame.piped === true) st = merge(frame.before, st);
       continue;
     }
     // else・elif の枝は、then の枝を通らずにも来る。
     if ((keyword === 'else' || keyword === 'elif') && frames.at(-1)?.kind === 'if') st = merge(frames.at(-1)?.before ?? st, st);
     let words = [...scoped.raw];
     while (words.length > 0 && LEADS.has(words[0] ?? '')) {
-      if (words[0] === '{') frames.push({ kind: 'group', before: copy(st), start: found.length });
+      if (words[0] === '{') frames.push({ kind: 'group', before: copy(st), start: found.length, piped: scoped.before === '|' });
       words = words.slice(1);
     }
     const opener = words[0] ?? '';
@@ -280,8 +303,14 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
       frames.push(frame);
       continue;
     }
+    // case は、型の書き方（`a)`・`(a)`）に依らず、枝ごとに読まないので、後ろを読めない物にする。
     if (opener === 'case') {
-      frames.push({ kind: 'case', before: copy(st), start: found.length });
+      unknownAll('case');
+      continue;
+    }
+    // loop の中の break・continue は、後ろの命令を飛ばすので、後ろを読めない物にする。
+    if ((opener === 'break' || opener === 'continue') && inLoop()) {
+      unknownAll(opener);
       continue;
     }
     if (opener === 'if' || opener === 'while' || opener === 'until') {
@@ -342,11 +371,12 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
     }
     if (MOVERS.has(name)) {
       move(st, name, words.slice(1), scoped);
+      lastMoved = true;
       continue;
     }
-    // git の的を替える代入（`GIT_DIR=… git`・`env GIT_DIR=… git`・`sh -c 'GIT_DIR=… git …'`）が、git の語より前に在れば、的を読めない
+    // git・gh の的を替える代入（`GIT_DIR=… git`・`env GIT_DIR=… gh`・`sh -c 'GIT_DIR=… git …'`）が、git・gh の語より前に在れば、的を読めない
     // （後ろの commit の文の字は見ない）。
-    const gitAt = scoped.raw.findIndex(w => base(w) === 'git');
+    const gitAt = scoped.raw.findIndex(w => base(w) === 'git' || base(w) === 'gh');
     const gitEnv = (gitAt === -1 ? scoped.raw : scoped.raw.slice(0, gitAt)).some(w => /(?:^|\s)GIT_(?:DIR|WORK_TREE)=/.test(w));
     // 頭を整えた語が、ほかの命令に渡した字（sh -c・xargs など）なら、中の cd はその中だけに効かせる。eval は今の shell に効く。
     const direct = scoped.commands.every(c => base(c[0]) === name);
@@ -363,8 +393,9 @@ export function dirCommands(command: string, cwd: string, env: DirEnv = {}): Dir
   }
   return found.map((p) => {
     const rest = p.words.slice(p.words.findIndex(w => base(w) === 'gh' || base(w) === 'git'));
-    if (base(rest[0]) !== 'git') return { words: p.words, dirs: p.st.here, literal: p.literal };
+    // GIT_DIR は gh の的（git の remote）も替える（gh が -R・URL・GH_REPO で名指せば、outbound.ts がそちらを的にする）。
     if (p.gitEnv || p.st.gitDir) return { words: p.words, dirs: undefined, literal: 'GIT_DIR・GIT_WORK_TREE の代入' };
+    if (base(rest[0]) !== 'git') return { words: p.words, dirs: p.st.here, literal: p.literal };
     const git = gitDirs(rest, p.st, env.home);
     return { words: p.words, dirs: git.dirs, literal: p.st.here === undefined ? p.literal : (git.literal ?? p.literal) };
   });

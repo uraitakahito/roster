@@ -119,6 +119,22 @@ describe('cd と git -C を追う', () => {
     expect(dirs('cd /a; git commit -m x', '/co', { home: '/h', gitDir: true })).toEqual([undefined]);
   });
 
+  test('review-2: case の (a)・&& の後ろ・break・pipe の右の組・gh の GIT_DIR', () => {
+    expect(dirs('case x in (a) cd /h/company;; (b) cd /h/roster;; esac; git commit -m x')).toEqual([undefined]);
+    // && の後ろの cd は、同じ並びの中では通った物と読み、並びの後は通らなかった物もありうる。
+    expect(dirs('test -n "$X" && cd /h/roster; git commit -m x')).toEqual([['/ai', '/h/roster']]);
+    expect(dirs('test -d /a && cd /a && git commit -m x')).toEqual([['/a']]);
+    expect(dirs('true && d=/b; git -C $d commit -m x')).toEqual([undefined]);
+    expect(dirs('d=/a; true && d=/b; git -C $d commit -m x')).toEqual([['/a', '/b']]);
+    // 前が cd なら、後ろの cd は前の cd が通れば通る（いつもの形を止めない）。
+    expect(dirs('cd /a && cd b; git commit -m x')).toEqual([['/a/b']]);
+    expect(dirs('cd ~/w && git add a && git commit -m x; git log')).toEqual([['/h/w'], ['/h/w'], ['/h/w']]);
+    expect(dirs('for w in 1; do cd /h/company; break; cd /h/roster; done; git commit -m x')).toEqual([undefined]);
+    expect(dirs('cat | { true; cd /h/roster; }; git commit -m x')).toEqual([['/ai', '/h/roster']]);
+    expect(dirs('export GIT_DIR=/c/.git; gh pr create --body x')).toEqual([undefined]);
+    expect(dirs('cd /a; gh pr create --body "GIT_DIR=/c/.git"')).toEqual([['/a']]);
+  });
+
   test('変数を書き替える命令・source・case・--git-dir・GIT_DIR・CDPATH', () => {
     expect(dirs('d=/a; read d; git -C $d commit -m x')).toEqual([undefined]);
     expect(dirs('d=/a; declare -n d=e; git -C $d commit -m x')).toEqual([undefined]);
