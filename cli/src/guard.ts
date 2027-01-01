@@ -142,10 +142,10 @@ const writesLocalIssues = (head: string): boolean => writesDirect(LOCAL_ISSUES_U
  * resource-scheduler（CPU の割り当てのサービス。8812）と、その画面の resource-scheduler-view（8825）の口へ、GET でない要求を直に送る命令（AI-138）。
  * どちらの口にも認証が無い。割り当て・頼み・回を書くのは roster heavy の命令だけにする（命令が役割と割り当ての線を見る。直に書くと、線を通らずに割り当てを置ける）。
  * 画面は、手の卓を入れて起こすと、自動の入り切り・範囲・知らせの受け取りを 8812 へ中継するので、同じに止める。書く形の読み方は local-issues の口と同じ。
- * 的は、口の番号（127.0.0.1・localhost の 8812・8825）と、container の名（resource-scheduler.box と、URL の host の位置の resource-scheduler-view。
+ * 的は、口の番号（127.0.0.1・localhost の 8812・8825）と、container の名（DNS が答える resource-scheduler.box・resource-scheduler-view.box と、URL の host の位置の resource-scheduler-view。
  * GitHub の repo の path に在る同じ名は的にしない）。
  */
-const RESOURCE_SCHEDULER_URL = /(?:127\.0\.0\.1|localhost):(?:8812|8825)\b|\bresource-scheduler\.box\b|(?:\/\/|\s)resource-scheduler-view(?::\d+)?(?=[/\s?#]|$)/;
+const RESOURCE_SCHEDULER_URL = /(?:127\.0\.0\.1|localhost):(?:8812|8825)\b|\bresource-scheduler(?:-view)?\.box\b|(?:\/\/|\s)resource-scheduler-view(?::\d+)?(?=[/\s?#]|$)/;
 const writesResourceScheduler = (head: string): boolean => writesDirect(RESOURCE_SCHEDULER_URL, head);
 
 /** git の、命令の前に置く旗のうち、値を取る物（`git -C <folder> pull` の pull を命令と読むため）。 */
@@ -1474,7 +1474,7 @@ export function judge(asked: Asked): Verdict {
   }
   // (13) resource-scheduler と、その画面の口へ直に書く命令（AI-138）。役割に依らず止める（DevOps Engineer メンバーも roster heavy の命令で書く）。ROSTER_RAW=1 は効かない。
   if (commands.some(words => writesResourceScheduler(words.join(' ')))) {
-    return { allow: false, reason: 'resource-scheduler（CPU の割り当てのサービス。127.0.0.1:8812・resource-scheduler.box）と、その画面の resource-scheduler-view（127.0.0.1:8825）へは、GET のほかの要求を直に送りません。割り当て・頼み・回を書くのは roster heavy の命令です（自動の入り切りと範囲は、DevOps Engineer メンバーの roster heavy auto・roster heavy scope set）。読むだけ（GET）は通ります。' };
+    return { allow: false, reason: 'resource-scheduler（CPU の割り当てのサービス。127.0.0.1:8812・resource-scheduler.box）と、その画面の resource-scheduler-view（127.0.0.1:8825・resource-scheduler-view.box）へは、GET のほかの要求を直に送りません。割り当て・頼み・回を書くのは roster heavy の命令です（自動の入り切りと範囲は、DevOps Engineer メンバーの roster heavy auto・roster heavy scope set）。読むだけ（GET）は通ります。' };
   }
   if (!asked.command.includes(RAW)) {
     const heads = commands.map(words => words.join(' '));
