@@ -340,7 +340,7 @@ cd </your/workspace>                       # roster start を打つ project の 
 - **clone の守りの宣言**（local-27）: 集めた folder（clone）の設定の守りの宣言のうち、組織の守り（控えと今の組織の設定。1 班の形なら project の folder の設定）に足りない物（`roster infra diff` と同じ照らし方。上の基盤の名で書く物は除く）があれば、一覧の頭に「⚠ 守りが効いていない宣言: <N> 件」の行を出し、clone と環境ごとに足りない数を注に出す（環境は足す `match` の数と、組織より厳しい手続き。`mcp` は足す `deny`・`protect` の数）。y で、**守りの欄だけ**（`match`・手続き・持ち主と、`mcp` の `deny`・`protect`）を足す（手続きは厳しい方。運びの欄 `start`・`healthz`・`healthzSeconds`・`ready`・`version` は、組織に無い環境でも書かない）。書く道は `roster infra adopt` と同じで、clone ごとに記録の行と書く前の控えが残る。
   - 書くのは、clean な clone の物だけ: origin の既定の branch（`origin/HEAD` の印）に居て、commit していない変更が無く、HEAD が origin の既定の branch と同じかその祖先（fetch はしない）。そうでない clone（既定の branch を読めない時も）は書かず、注に訳を出す。直してから `roster setup` を打ち直すか、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。
   - N・`--check`・書けない clone の時は、終わりの文にも「⚠ 守りが効いていない宣言: <N> 件」を出す。書く物が clean でない clone の物だけなら、`--check` は 10 にしない（setup の手で直せないため）。
-  - clone が `start` を書いた環境で、組織の宣言に `start` が無い物は、終わりの文に「運びの欄を取り込んでいない環境: <名>」を出す（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。
+  - clone が `start` を書いた環境で、組織の宣言に `start` が無い物は、終わりの文に「起動の設定（start・healthz・ready・version）をまだ取り込んでいない環境: <名>」を出す（段 9 では起動しない。roster が起きた後に、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。
 - **前の形（clone を並べた）から上げる時**（local-13 の段 5）: 前の「はじめる」は、roster の横に castlist・artifact-shelf・message-records・lightboard も clone し、その設定から守りの宣言を読ませていた。段 5 から roster は clone の `infra` を守りに読まないので、上げた後は、project の folder の設定に無い守りが効かない（`roster hello`・`roster start`・`roster infra list` の頭に、clone にだけ在って効いていない項の数の ⚠ が出る。組織の形の班でも、組織の設定に取り込み漏れた項があれば出る）。Claude Code の外の terminal で、次の順に打つ:
   1. `roster setup`（基盤の環境の守りの宣言と、clean な clone の守りの欄を、project の folder の設定に書く。上の 2 項）。
   2. `roster infra diff`（clone にだけ在る守りの宣言が残っていないかを見る）。
@@ -389,8 +389,8 @@ cd </your/workspace>
 
 - 行に「注: <月-日 時:分> に DevOps Engineer メンバーが止めた」が付いた物は、手入れの途中かもしれない。y は、注の付いた物も含めて止まっている物を全て起こす（選んで残す道は無い）。注があれば、TPM メンバーに聞いてから打つ。
 - 起こすだけの時は、y 1 つで済む。container system を起こした後に、作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度 `[y/N]` を聞く。
-- 一覧の後に「バージョンを上げる手順」が出ていても、`roster setup` はバージョンを上げない（手順の「打つ人」が打つ）。
-- 打つ人（DevOps Engineer メンバー）は、「バージョンを上げる手順」を、`roster setup --check` の出力のその項の頭から次の項の頭まで（いちばん下の項は出力の終わりまで）、切らずに読む。`grep | head`・`tail` で切らない（項の終わりの方に、取る・作り直す 1 行が出る。頭の数行だけを読んで 1 行を見落とした。台帳 #2644・t-f3pz）。
+- 一覧の後に「バージョンを上げる手順」が出ていても、`roster setup` はバージョンを上げない（手順の「実行する人」が実行する）。
+- 実行する人（DevOps Engineer メンバー）は、「バージョンを上げる手順」を、`roster setup --check` の出力のその項の頭から次の項の頭まで（いちばん下の項は出力の終わりまで）、切らずに読む。`grep | head`・`tail` で切らない（項の終わりの方に、取る・作り直す 1 行が出る。頭の数行だけを読んで 1 行を見落とした。台帳 #2644・t-f3pz）。
 - castlist が止まっていると、メンバーは名乗れず、guard が castlist に送る物（初めての登録・model と effort の変わり）のある shell の命令を止める（登録済みの session は止まらない）。先に起こす。
 
 ## セッションの台帳（castlist）

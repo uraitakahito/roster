@@ -174,7 +174,7 @@ const MESSAGE_RECORDS_PORT = '8806';
 /** --check の無い一覧の「打つ」の頭。y で、この命令が打つ物で、HUMAN が 1 つずつ写して打つ物ではない（t-5x4n・t-8xwt）。 */
 const ACTION_HEAD = 'y で打つ';
 /** 途中で止まった時の、終わりの 1 行。 */
-const REST_UNDONE = '後の手は打っていません。直してから、もう 1 度 roster setup を打ってください（済んだ手は在るので飛ばします）';
+const REST_UNDONE = '後の手は実行していない。直してから、もう 1 度 roster setup を実行する（済んだ手は在るので飛ばす）';
 
 /** 起こすだけの手か（container start・container system start）。作る手・sudo の手でない（container system を起こした後に聞き直すかを決める。t-8xwt）。 */
 const startsOnly = (a: Action): boolean => a.argv[0] === 'container' && (a.argv[1] === 'start' || (a.argv[1] === 'system' && a.argv[2] === 'start'));
@@ -673,7 +673,7 @@ function cloneNote(ctx: Context, rows: Row[], wrote: boolean): string[] {
   const run = missingSharedInfra(ctx) === undefined ? [] : runGaps(ctx, SETUP_INFRA);
   return [
     ...(left === 0 ? [] : [`⚠ 守りが効いていない宣言: ${left} 件（上の「⚠ 守りが効いていない宣言」の注。${pending === 0 ? '' : 'y で書く。'}${(r?.cloneLeft ?? 0) === 0 ? '' : '書かない clone の物は、clone を直してから roster setup か、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む'}）`]),
-    ...(run.length === 0 ? [] : [`運びの欄を取り込んでいない環境: ${run.join('・')}（段 9 は起こさない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）`]),
+    ...(run.length === 0 ? [] : [`起動の設定（start・healthz・ready・version）をまだ取り込んでいない環境: ${run.join('・')}（段 9 では起動しない。roster が起きた後に、持ち主の DevOps Engineer メンバーが roster infra adopt で取り込む）`]),
   ];
 }
 
@@ -905,7 +905,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const rows: Row[] = declarationRow(ctx);
   const version = exec(ctx, ['--version']);
   if (version.status !== 0) {
-    rows.push({ title: '0. Apple Container', state: '無い', actions: [], notes: [], blocked: 'container の命令がありません。Apple Container を入れてから（https://github.com/apple/container/releases の installer。管理者のパスワードを聞かれる）、もう 1 度 roster setup を打ってください' });
+    rows.push({ title: '0. Apple Container', state: '無い', actions: [], notes: [], blocked: 'container の命令がありません。Apple Container を入れてから（https://github.com/apple/container/releases の installer。管理者のパスワードを聞かれる）、もう 1 度 roster setup を実行する' });
     return { rows, deferred: false };
   }
   rows.push({ title: '0. Apple Container', state: `在る（${version.stdout.trim()}）`, actions: [], notes: [] });
@@ -931,13 +931,13 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const runs = serviceRuns(ctx, url);
   // 前の名で動かしている container（新しい名 → 前の名）。前の名は DNS で引けないので、それに名でつなぐ物を作っても、つながらない（review-5 の指摘 2）。
   const legacy = new Map<string, string>();
-  // 前の名のせいで後の段を作れない（roster が起きない）。バージョンを上げる手順の打つ人を HUMAN の素の手にする（local-27。ほかの止まりでは立てない）。
+  // 前の名のせいで後の段を作れない（roster が起きない）。バージョンを上げる手順の実行する人を HUMAN の素の手にする（local-27。ほかの止まりでは立てない）。
   let beforeRoster = false;
   const reaches = (...names: string[]) => (): string | undefined => {
     const found = names.find(n => legacy.has(n));
     if (found === undefined) return undefined;
     beforeRoster = true;
-    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「バージョンを上げる手順」で ${legacy.get(found)} を ${found} の名で起こし直してから（roster がまだ起きないので、打つのは HUMAN。Claude Code の外の terminal で）、もう 1 度 roster setup を打ってください`;
+    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「バージョンを上げる手順」で ${legacy.get(found)} を ${found} の名で起動し直してから（roster がまだ起きないので、実行するのは HUMAN。Claude Code の外の terminal で）、もう 1 度 roster setup を実行する`;
   };
   const services: Service[] = [
     { key: 'castlist', title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
@@ -948,7 +948,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       volume: 'roster-nats-data',
       pinned: 'nats',
       env: 'nats',
-      precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしています。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失います。roster の本体の checkout の cli/bin/roster で打ち直してください` : undefined,
+      precheck: () => isWorktree(ctx.root) ? `roster を worktree（${ctx.root}）から動かしている。NATS は roster の nats/ の設定を mount するので、worktree を消すと設定を失う。roster の本体の checkout の cli/bin/roster で実行し直す` : undefined,
       run: () => runs.nats,
     },
     { key: 'artifact-shelf', title: '5. artifact-shelf（ページの置き場）', name: 'artifact-shelf.box', volume: 'artifact-shelf-data-v1', pinned: 'artifact-shelf', env: 'artifact-shelf', precheck: reaches(CASTLIST_CONTAINER), run: () => runs['artifact-shelf'], base: pagesUrl(ctx.env) },
@@ -1244,12 +1244,12 @@ function requireProject(ctx: Context): string {
  */
 function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: boolean, deferred: boolean, held: boolean, upgrades: boolean }): string[] {
   return [
-    `${seen.creates ? '作る・起こす' : '起こす'}物があります。この folder（${ctx.project}）で次の 1 行を写して打ってください。一覧を見せて [y/N] を${seen.deferred ? '' : ' 1 度'}聞き、y で順に${seen.creates ? '作り・起こします' : '起こします'}（下の物を 1 つずつ打たなくてよい）:`,
+    `${seen.creates ? '作る・起動する' : '起動する'}物がある。この folder（${ctx.project}）で次の 1 行を写して実行する。一覧を見せて [y/N] を${seen.deferred ? '' : ' 1 度'}聞き、y で順に${seen.creates ? '作り・起動する' : '起動する'}（下の物を 1 つずつ実行しなくてよい）:`,
     `    ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`,
     // y は注の付いた物も一緒に起こす（選んで残す道は無い。review-1 の指摘 2）。
-    ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください'] : []),
+    ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起動する。先に TPM メンバーに聞いてから実行する'] : []),
     // setup はバージョンを上げない（review-1 の指摘 1）。
-    ...(seen.upgrades ? ['下の「バージョンを上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
+    ...(seen.upgrades ? ['下の「バージョンを上げる手順」は、この命令では実行しない（手順の「実行する人」が実行する）'] : []),
     '',
   ];
 }
@@ -1326,7 +1326,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       return { lines: [...v.lines, v.ok ? '全て在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false), ...(options.check ? fourKeysNote(ctx) : [])], status: v.ok ? 0 : 1 };
     }
     if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
-    if (blocked !== undefined && todo.length === 0 && !writing) return { lines: ['何も打っていません。上の「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
+    if (blocked !== undefined && todo.length === 0 && !writing) return { lines: ['何も実行していない。上の「止まる」を直してから、もう 1 度 roster setup を実行する'], status: 1 };
     if (startsAllowed && blocked === undefined && !held && !writing && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
     else {
       if (startsAllowed) ctx.print([`${ASK_AGAIN}のどれかが見つかったので、もう 1 度聞きます`]);
@@ -1396,12 +1396,12 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
         };
       }
     }
-    if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで打ちました。「止まる」を直してから、もう 1 度 roster setup を打ってください'], status: 1 };
+    if (blocked !== undefined) return { lines: ['上の「止まる」の行の前まで実行した。「止まる」を直してから、もう 1 度 roster setup を実行する'], status: 1 };
     if (!deferred) {
       const v = await verify(ctx, deps, url, legacy, declared, raised);
-      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通りません。上の「通らない」を見てください', ...absentNote(rows), ...ownersNote(rows), ...cloneNote(ctx, rows, true)], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '準備ができました。roster start で起こせます（組織があれば Director、無ければ TPM メンバー）' : '確かめが通らない。上の「通らない」を見る', ...absentNote(rows), ...ownersNote(rows), ...cloneNote(ctx, rows, true)], status: v.ok ? 0 : 1 };
     }
     // container system を起こした: 2〜9 を見て、起こすだけなら続けて打つ（ほかは、もう 1 度聞く）。
   }
-  return { lines: ['container system を起こしても、一覧が進みません。container system status を見てください'], status: 1 };
+  return { lines: ['container system を起動しても、一覧が進まない。container system status を見る'], status: 1 };
 }
