@@ -760,7 +760,7 @@ const hostArch = (): string => process.arch === 'x64' ? 'amd64' : process.arch;
 
 /**
  * 段 9 の、名が 1 つの環境の版を上げる 1 行（t-vrwz）。目当ての版:
- * - container の名が版の file を持つ名（PinnedName。heptascope）なら、その file の版と digest（registry は読まない）。
+ * - container の名が版の file を持つ名（PinnedName。heptascope・glossary-view）なら、その file の版と digest（registry は読まない）。
  *   動いている版が file より新しければ、1 行を出さず注だけ（下げる手順は出さない）。repo の tag が file より新しければ、file を先に上げる注。
  * - ほかは、宣言した repo の最も新しい release の tag と、registry のその tag の digest。版の注が出る時だけ registry を読む。
  * 1 行は今の container の inspect から組み（declared-run.ts）、組めなければ訳（値は含まない）と頁の注を出す。

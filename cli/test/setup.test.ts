@@ -2136,6 +2136,35 @@ describe('roster setup: 段 9 の版を上げる 1 行（t-vrwz）', () => {
       expect(w.printed.join('\n')).not.toContain('container run');
     });
   });
+
+  describe('版の file を持つ環境（glossary-view）', () => {
+    const pin = (ctx: Context, text: string): void => writeFileSync(join(ctx.root, '.glossary-view-version'), `${text}\n`);
+    const ENV = ['GLOSSARY_VIEW_LISTEN=0.0.0.0:8821', 'GLOSSARY_VIEW_UPSTREAM_URL=http://glossary-server.box:8080', PATH];
+    const view = (running: string, tags: string): ReturnType<typeof declaredUp> => declaredUp({ env: 'glossary-view', name: 'glossary-view', running, tags, c: configuration('glossary-view', `ghcr.io/uraitakahito/glossary-view:${running}`, ENV), image: imageOf('glossary-view', running, ['GLOSSARY_VIEW_LISTEN=0.0.0.0:8821', PATH]) });
+
+    test('動いている版が留めより古ければ、留めの版と digest で 1 行を出し、registry を読まない', async () => {
+      const { w, ctx, docker } = view('v0.1.0', 'v0.2.0\n');
+      pin(ctx, `v0.2.0@${D_NEW}`);
+      await setup(ctx, { check: true }, fakes());
+      expect(docker).toEqual([]);
+      const out = steps(w);
+      expect(out).toContain('  1. glossary-view  v0.1.0 → v0.2.0');
+      expect(out).toContain('     打つ人: DevOps Engineer メンバー（container の行の頭に roster infra run glossary-view -- を付けて打つ。TPM メンバーに頼む）');
+      expect(out).toContain('     手順: https://uraitakahito.github.io/roster/operations/ の「用語集の画面（glossary-view）」の「版を上げる」');
+      expect(out).toContain('     先に見る: glossary-server が、その版の要る版より古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）');
+      expect(out).toContain(`       container run -d --name glossary-view -p 127.0.0.1:8821:8821 -m 200M -c 1 -e GLOSSARY_VIEW_UPSTREAM_URL=http://glossary-server.box:8080 ghcr.io/uraitakahito/glossary-view:v0.2.0@${D_NEW}`);
+      expect(out.join('\n')).toContain('この repo の .glossary-view-version を前の版に戻す PR を先に入れてから');
+    });
+
+    test('repo の tag が留めより新しければ、留めを先に上げる注だけ（留めと同じ版で動いている時）', async () => {
+      const { w, ctx, docker } = view('v0.2.0', 'v0.3.0\n');
+      pin(ctx, `v0.2.0@${D_NEW}`);
+      await setup(ctx, { check: true }, fakes());
+      expect(docker).toEqual([]);
+      expect(w.printed).toContain('    注: glossary-view: repo の新しい版 v0.3.0。roster の留めはまだ v0.2.0（開発の docs の「glossary-view を上げる時」で roster の .glossary-view-version を上げてから）');
+      expect(w.printed.join('\n')).not.toContain('版を上げる手順');
+    });
+  });
 });
 
 describe('roster setup: 基盤の container の守りの宣言を、組織の設定に書く（local-13 の段 4）', () => {
