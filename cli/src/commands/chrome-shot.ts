@@ -25,6 +25,7 @@ import { type ChromeOps, type ChromeOptions, LIGHT_SHOT_WATCH_MS, precheck, prep
 export const SHOT_MAX = 6;
 /** 開いてからの待ちの既定と範囲（秒。共通の DevOps の「待ち 60 秒まで」）。 */
 export const SHOT_WAIT_DEFAULT = 15;
+/** 開いてからの待ちの上限（秒）。 */
 export const SHOT_WAIT_MAX = 60;
 /** 大きさを替えた後、撮るまでの待ち（秒。描き直しのため）。 */
 export const RESIZE_WAIT_SECONDS = 2;

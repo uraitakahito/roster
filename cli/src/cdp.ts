@@ -5,7 +5,9 @@ export const CDP_TIMEOUT_MS = 30_000;
 
 /** CDP の口。sessionId は Target.attachToTarget（flatten）で得た page の session。 */
 export interface Cdp {
+  /** 要求を送り、答えの result を返す（誤り・切れ・CDP_TIMEOUT_MS の越えは誤りで落ちる）。 */
   send(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<Record<string, unknown>>
+  /** 繋ぎを閉じる。 */
   close(): void
 }
 

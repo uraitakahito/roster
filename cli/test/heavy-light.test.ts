@@ -259,6 +259,17 @@ describe('本物の process group（runInGroup）', () => {
     expect(s).toMatchObject({ stopped: '止めの訳', signal: 'SIGTERM', stuck: [] });
   });
 
+  test('呼ぶ側の「終えた」の合図（done）では、group ごと片付けて、止めた訳を書かずに 0 で終える（roster chrome shot。local-102）', async () => {
+    const marker = `sleep 37.${process.pid}4`;
+    const done = new AbortController();
+    const running = runInGroup(['sh', '-c', `${marker} & ${marker}`], process.env, { limitMs: 60_000, everyMs: 50, check: () => undefined, done: done.signal }, ops);
+    setTimeout(() => done.abort(), 100);
+    const r = await running;
+    expect(r).toMatchObject({ status: 0, signal: null, stuck: [] });
+    expect(r.stopped).toBeUndefined();
+    expect(alive(marker)).toBe('');
+  });
+
   test('止めの合図を受けた子が後始末して 0 で終わっても、止めた回は 0 にしない', async () => {
     const r = await runInGroup(['sh', '-c', `trap 'exit 0' TERM; sleep 37.${process.pid}3 & wait`], process.env, { limitMs: 300, everyMs: 50, check: () => undefined }, ops);
     expect(r.stopped).toBe('0.3 秒を越えた');

@@ -102,6 +102,7 @@ describe('roster chrome shot（local-102）', () => {
     const f = shotOps();
     const q = quiet();
     const r = await chromeShot(ctx, ['--use-angle=metal', URL, 'file:///tmp/a.html'], { bin: '/x/chromium', sizes: ['1600x1000', '900x1400'], wait: 20, out }, f.ops);
+    const said = q.said();
     q.done();
     expect(r.status).toBe(0);
     const lines = r.stdout.trim().split('\n');
@@ -110,7 +111,7 @@ describe('roster chrome shot（local-102）', () => {
     expect(lines[1]).toBe(`写し: ${join(out, 'shot-1-900x1400.png')}（900x1400・${URL}・待ち ${RESIZE_WAIT_SECONDS} 秒）`);
     expect(lines[4]).toContain('Read で見て');
     expect(readFileSync(join(out, 'shot-2-900x1400.png'), 'utf8')).toBe('png!');
-    expect(q.said()).toContain('run_in_background');
+    expect(said).toContain('run_in_background');
     // 口 0・headless・旗は Chrome に渡り、初めは about:blank で起こす。上限は 5 分。
     expect(f.launched[0]?.args).toEqual(expect.arrayContaining(['--remote-debugging-port=0', '--use-angle=metal', 'about:blank']));
     expect(f.launched[0]?.args.some(a => a.startsWith('--headless'))).toBe(true);
@@ -247,7 +248,7 @@ describe('撮りの頁の種と profile の名', () => {
   test.each([
     ['http://127.0.0.1:8803/board', '8803/board'],
     ['http://localhost:8801/', '8801'],
-    ['file:///Users/x/a.html', 'file'],
+    ['file:///Users/me/a.html', 'file'],
     ['https://example.com/a/b', 'example.com/a'],
   ])('%s → %s', (url, kind) => {
     expect(pageKind(url)).toBe(kind);
