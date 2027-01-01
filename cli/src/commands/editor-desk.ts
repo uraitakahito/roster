@@ -18,8 +18,8 @@ export interface EditorAsk { n: number, id?: string, from: string, at: string, t
 
 /** 相談の一覧（番号の順）。 */
 export function readEditorAsks(ctx: Pick<Context, 'state'>): EditorAsk[] {
-  return ctx.state.list(DESK).filter(f => /^\d+\.jsonc$/.test(f)).flatMap((f) => {
-    const ask = ctx.state.read<EditorAsk>(`${DESK}/${f}`);
+  return ctx.state.list(DESK).filter(name => /^\d+$/.test(name)).flatMap((name) => {
+    const ask = ctx.state.read<EditorAsk>(`${DESK}/${name}.jsonc`);
     return ask === undefined ? [] : [ask];
   }).sort((a, b) => a.n - b.n);
 }
