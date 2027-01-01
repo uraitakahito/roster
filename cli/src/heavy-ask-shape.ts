@@ -1,6 +1,7 @@
 // 頼む命令（roster ask devops --heavy … --run "<流す命令の字>"）が、流す命令の字から、種と「軽い割り当てで流せる形か」を読む（AI-130 の段 11）。
 // 読み方は roster heavy run と同じ関数（字を語に分ける rawCommands・頭の代入の splitAssigns・種の readRun・軽い形の lightShape）なので、
 // 頼む時と流す時で読みが割れない（頼みが「軽い」と入ったのに、流す時に 76 で断られる、が起きない）。
+// 撮りの命令（roster chrome run・shot）は heavy run の型に無いので、流す時の roster chrome の判じに合わせて、ここで直に読む（local-102）。
 import { LIGHT_KINDS, type PERMIT_KINDS } from './heavy.ts';
 import { readRun } from './heavy-kind.ts';
 import { type LightFs, lightShape } from './heavy-light.ts';
