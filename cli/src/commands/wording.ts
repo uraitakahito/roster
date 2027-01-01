@@ -106,7 +106,10 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   const shown = part.files === full.files ? picked : pickFiles(part.files);
   const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));
-  if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: ask.n });
+  // 古い頼みの「替わった」は、新しい頼みが残ると決まってから書く（書き出しか送りが落ちて新しい頼みを消した時に、無い番号を指さない。review-8 の提案 1）。
+  const supersede = (): void => {
+    if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: ask.n });
+  };
   try {
     mkdirSync(dirname(ask.diff), { recursive: true });
     writeFileSync(ask.diff, text);
@@ -128,10 +131,12 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
       throw e;
     }
     patchWordingAsk(ctx, ask.n, { ask: sent.id });
+    supersede();
     out = [sent.note, `頼み: #${ask.n}（足した行 ${lines}・差分の file ${ask.diff}）`];
   }
   else {
     // 常駐は HUMAN が起こすので、命令は起こさない。頼みは残し（起きた時の名乗りで渡る）、班の TPM メンバーへ知らせる（TPM 側が Director・HUMAN へ伝える）。
+    supersede();
     const told = await reportNote(ctx, { text: `Managing Editor が起きていないので、文言の確かめの頼み #${ask.n}（${pull.url}）を渡せませんでした。頼みは残してあり、Managing Editor が起きた時の名乗りで渡ります。HUMAN に roster editor start で起こしてもらうよう伝えてください` });
     out = [`Managing Editor が起きていません。頼み #${ask.n} は残しました（起きた時の名乗りで渡る。足した行 ${lines}）`, ...told];
   }
