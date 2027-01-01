@@ -422,9 +422,11 @@ const overlapping = (permits: Permit[], start: number, length: number, held?: He
 /**
  * 軽い割り当てを、時刻の重なる割り当て（holding）と重ねてよいか（local-5。共通の DevOps の線 (2)・(4)）: 重なるのが 1 つだけ（2 つ目まで。2 つの割り当てのどちらとも
  * 重なる割り当ても 3 つ目に数える、締まる側）で、それが軽い割り当てで、別の Key で、始まりの秒が違う（後から始まった割り当てを 1 つに決めるため。review-3 の 2）。
+ * 手の道の置く判じだけが使う。名指しの割り当ては重ねてよい相手に数えない（手の道は名指しを置かないので、当たるのはサービスの道から残った行だけ。
+ * 手の道は相手の軽い形の外の回を見ないので、その上に重ねない。締まる側。local-91 の review-14 の提案 1）。
  */
 export const joinsLight = (holding: Permit[], key: string, start: number, kinds?: Permit['kinds']): boolean => holding.length === LIGHT_MAX - 1
-  && holding.every(p => joinable(p) && p.key !== key && Date.parse(p.from) !== start && !chromeClash(p.kinds, kinds));
+  && holding.every(p => p.light === true && p.key !== key && Date.parse(p.from) !== start && !chromeClash(p.kinds, kinds));
 
 /**
  * 撮りだけの割り当て（種 shot）と playwright の割り当ての組か（local-91 の B-2。共通の DevOps の D5）。どちらも Chrome を起こし、GPU は load に出ないので重ねない。

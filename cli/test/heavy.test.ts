@@ -731,14 +731,17 @@ describe('名指しの割り当て（--pair。local-91 の C）', () => {
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:30:00Z', project: 'web-capture', key: 't-a', what: 't-a の試験', pair: true, kinds: ['cargo'] }]);
   });
 
-  test('軽い割り当てか別の名指しの割り当て 1 つと重ね、名指しの無い割り当てとは重ねない', async () => {
+  test('手の道は、残った名指しの行の上に軽い割り当てを重ねず、その行の空く時刻を出す。名指しの無い割り当てとも重ねない', async () => {
+    // 手の道は相手の軽い形の外の回を見ないので、サービスの道から残った名指しの行は重ねてよい相手に数えない（local-91 の review-14 の提案 1）。
     const { ctx, file, base } = setup();
     pair(base, 't-a');
-    expect((await heavyPermit(ctx, 't-b', { what: 'b', minutes: 10, kind: ['vitest'], light: true, start: '2026-12-23T14:00:01Z' }, LOAD)).code).toBe(0);
+    const light = givePermit(base, { project: 'web-capture', key: 't-b', what: 'b', minutes: 10, kinds: ['vitest'], light: true, start: Date.parse('2026-12-23T14:00:01Z') }, () => new Date(NOW), undefined, LOAD);
+    expect(light).toMatchObject({ kind: 'busy', free: '2026-12-23T14:30:00Z' });
+    expect((await heavyPermit(ctx, 't-b', { what: 'b', minutes: 10, kind: ['vitest'], light: true, start: '2026-12-23T14:00:01Z' }, LOAD)).code).toBe(HEAVY_BUSY);
     expect(pair(base, 't-c', '2026-12-23T14:05:00Z').kind).toBe('busy');
     expect((await heavyPermit(ctx, 't-d', { what: 'd', minutes: 10, kind: ['cargo'], start: '2026-12-23T14:40:00Z' }, LOAD)).code).toBe(0);
     expect(pair(base, 't-e', '2026-12-23T14:45:00Z').kind).toBe('busy');
-    expect(rows(file)).toHaveLength(3);
+    expect(rows(file)).toHaveLength(2);
   });
 
   test('--pair は種が要り、種は --light と同じ。--light・--raw・--holds-pushes とは並べない。手の道の間は置かない', async () => {

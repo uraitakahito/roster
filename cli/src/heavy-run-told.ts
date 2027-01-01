@@ -30,6 +30,8 @@ export type Told =
   | { why: 'runsSpent', slot: Slot, total: number, limit: number }
   /** ほかの同じ種が流れている（lines は相手の行）。 */
   | { why: 'busyKind', count: number, lines: string[] }
+  /** playwright の前に、Chrome を起こすほかの物（撮りの回・roster chrome start の Chrome）が動いている（lines は相手の行。local-102）。 */
+  | { why: 'chromeBusy', lines: string[] }
   /** 前の割り当てが、いつまでを過ぎても空いていない（free は、遅くても空く時刻）。 */
   | { why: 'heldOver', before: { key: string, what: string, from: string, until: string, free: string }[] }
   /** 30 分の回数を使い切った（next は次に流せる時刻の ms）。 */
@@ -86,6 +88,12 @@ export function refusedOf(told: Told, { kind, what, retry, stamp }: ToldFor): Re
     case 'busyKind':
       return { go: false, code: RUN_BUSY, lines: [
         `ほかの ${kind} が ${told.count} 本流れています（手で流す同じ種は同時に ${HAND_LIMIT} 本まで）:`,
+        ...told.lines,
+        `終わってから打ち直してください。${wait('--queue', retry)}`,
+      ], busy: told.lines.join('\n') };
+    case 'chromeBusy':
+      return { go: false, code: RUN_BUSY, head: `roster heavy run: Chrome を起こすほかの物が動いているので、${every}`, lines: [
+        'Chrome を起こすほかの物が動いています（Chrome は撮りと playwright を通じて同時に 1 つ）:',
         ...told.lines,
         `終わってから打ち直してください。${wait('--queue', retry)}`,
       ], busy: told.lines.join('\n') };

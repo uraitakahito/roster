@@ -2,9 +2,9 @@
 // いつも keychain を読ませない旗を付け（src/chrome.ts）、profile は roster が作って片付ける。
 // 裏で起こした物は state の chrome.jsonl に、起こした行と止めた行を足していく（台帳 #402・#403・#404）。
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { checkChromeArgs, chromeArgs, DEVTOOLS_PORT_FILE, flagValue, normalizeChromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../chrome.ts';
 import type { Context } from '../context.ts';
 import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
@@ -152,7 +152,7 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
-  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts, gpu: readGpu },
+  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts, gpu: readGpu, chromes: (ctx, except) => startedChromeLines(ctx, realChromeOps, except) },
 };
 
 /** 起こした行・止めた行。 */
@@ -306,6 +306,46 @@ export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] 
   return all.filter((r): r is StartRecord => r.event === 'start')
     .filter(r => !stopped.has(`${r.pid} ${r.profile}`))
     .filter(r => usesProfile(ops.commandLine(r.pid) ?? '', r.profile));
+}
+
+/**
+ * host の全ての組織の記録を読む（組織ごとの状態の folder は、撮りと heavy run の記録・割り当ての folder（permitsDir）の下に並ぶ）。
+ * 読めない folder・行は飛ばす（数えの漏れより、ほかの組織の壊れた記録で撮りが止まる方を避ける）。
+ */
+function hostRecords(ctx: Pick<Context, 'state'>): ChromeRecord[] {
+  const root = dirname(ctx.state.dir);
+  let names: string[];
+  try {
+    names = readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+  }
+  catch {
+    return records(ctx);
+  }
+  return names.flatMap((name) => {
+    const file = join(root, name, CHROME_RECORD);
+    if (!existsSync(file)) return [];
+    try {
+      return readFileSync(file, 'utf8').split('\n').filter(l => l !== '').flatMap((l) => {
+        try {
+          return [JSON.parse(l) as ChromeRecord];
+        }
+        catch {
+          return [];
+        }
+      });
+    }
+    catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * roster chrome start で起こして、まだ動いている Chrome（host の全ての組織・全ての Key の物。except の Key の物は除く）の字（1 つ 1 行）。
+ * 撮りと playwright の heavy run が、起こす前に Chrome 1 つに数える（裏の Chrome は流れている回の記録に出ず、サービスも知らないので、host で見る）。
+ */
+export function startedChromeLines(ctx: Pick<Context, 'state'>, ops: ChromeOps, except?: string): string[] {
+  return aliveStarts(hostRecords(ctx), ops).filter(r => except === undefined || r.key !== except).map(r => `pid ${r.pid}（${r.key ?? '-'}・${r.at.slice(0, 19)}Z に起こした${r.until === undefined ? '' : `・${r.until.slice(0, 19)}Z に止める`}）`);
 }
 
 /** roster chrome start: 裏で起こし、pid・CDP の URL・profile・log を出す。 */

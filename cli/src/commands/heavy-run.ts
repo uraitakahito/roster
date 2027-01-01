@@ -87,6 +87,8 @@ export interface HeavyRunDeps {
   beat?: BeatSend
   /** サービスの裏の、聞き直しの待ちと時計（無ければ本物。試験で替える）。 */
   service?: Pick<ServiceDeps, 'sleep' | 'clock'>
+  /** roster chrome start で起こして、まだ動いている Chrome の字（1 つ 1 行）。playwright の前に Chrome 1 つに数える（無ければ数えない。local-102）。 */
+  chromes?: () => string[]
 }
 
 /** 軽い割り当ての内の回の、load と割り当ての見張りの間（ms。plan-3 の 2 章 5）。 */
@@ -238,8 +240,9 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   const realWorktree = realish(worktree, lightFs);
   type Decision = Refused | { go: true, start: RunStart, slot?: Permit };
   // process の照会（ps）は、記録の鍵を取る前に済ませて控える（鍵の中は file の読み書きだけにする。AI-130 の段 7）。見直すたびに控え直す。
-  const decide = (): Promise<Decision> => decideWith(snapProcs(deps.procs, recordsOf(runsDir).host.peekRuns(), ctx.now(), [deps.procs.self]));
-  const decideWith = (procs: HeavyRunDeps['procs']): Promise<Decision> => records.begin<Decision>(ctx.now, (runs) => {
+  // roster chrome start の裏の Chrome は、道に依らず host で数える（サービスは知らない。playwright だけ。鍵の外で読み、下の撮りの回の待ちと同じ所で見る）。
+  const decide = (): Promise<Decision> => decideWith(snapProcs(deps.procs, recordsOf(runsDir).host.peekRuns(), ctx.now(), [deps.procs.self]), kind === 'playwright' ? deps.chromes?.() ?? [] : []);
+  const decideWith = (procs: HeavyRunDeps['procs'], chromes: string[]): Promise<Decision> => records.begin<Decision>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
     const no = (told: Told): { rows: [], answer: Decision } => ({ rows: [], answer: refusedOf(told, { kind, what, retry: stamp(now.getTime() + RETRY_MINUTES * 60_000), stamp }) });
@@ -270,6 +273,10 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     if (slot !== undefined && use !== undefined && slot.runs !== undefined && use.total >= slot.runs) return no({ why: 'runsSpent', slot, total: use.total, limit: slot.runs });
     const busy = busyOf(kind, runs, now, { ...deps, procs }, lightish ? partner : undefined);
     if (busy.count >= HAND_LIMIT) return no({ why: 'busyKind', count: busy.count, lines: busy.lines });
+    // playwright は、流れている撮りの回が在れば待つ（Chrome は撮りと playwright を通じて同時に 1 つ。resource-scheduler の decide と同じ。local-102）。
+    const shots = kind === 'playwright' ? runs.starts.filter(s => s.kind === 'shot' && running(s, runs, now, procs)) : [];
+    if (shots.length > 0) return no({ why: 'chromeBusy', lines: shots.map(s => `  記録: ${s.key} の撮り ${s.command}（${s.at.slice(0, 19)}Z から）`) });
+    if (chromes.length > 0) return no({ why: 'chromeBusy', lines: [...chromes.map(l => `  roster chrome start の Chrome: ${l}`), '  止め忘れなら、roster chrome list で見て roster chrome stop <pid> で止める'] });
     // 別の Key の前の割り当てが、いつまでを過ぎても空いていない間（内の回が流れている）は、自分の割り当ての回を始めずに待つ
     // （軽い割り当てどうしは重ねてよいので除く。resource-scheduler の芯の HeldOver と同じ）。
     // 名指しの割り当ての内の回の上限（重なる間は PAIR_RUN_MINUTES 分。重ならない時の軽い形の外の回は、後に重なる相手の始まりまで）。
@@ -317,10 +324,12 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       ...(capped.cap === undefined ? {} : { cap: capped.cap }),
     };
     return { rows: [start], answer: { go: true, start, ...(slot === undefined ? {} : { slot }) } };
-  }, way => viaService(way, procs));
+  }, way => viaService(way, procs, chromes));
   // サービスの道の頼み方: host でしか分からない事（load・ps・作り物の在る無し・軽い割り当てで流せない形）を読んで BeginRun に渡し、
   // 答えを手の道と同じ形（終了コードと字）に直す。始めてよいと答えた回の始めの行は、host の控えに書く（AI-130 の段 9b）。
-  const viaService = async (way: ServiceWay, procs: HeavyRunDeps['procs']): Promise<Decision> => {
+  const viaService = async (way: ServiceWay, procs: HeavyRunDeps['procs'], chromes: string[]): Promise<Decision> => {
+    // roster chrome start の Chrome はサービスが知らないので、頼む前に見る（通ると、サービスが回の始まりを記すため。サービスの断りより前になる）。
+    if (chromes.length > 0) return refusedOf({ why: 'chromeBusy', lines: [...chromes.map(l => `  roster chrome start の Chrome: ${l}`), '  止め忘れなら、roster chrome list で見て roster chrome stop <pid> で止める'] }, { kind, what, retry: stamp(ctx.now().getTime() + RETRY_MINUTES * 60_000), stamp });
     const now = ctx.now();
     const load = deps.load();
     const host = recordsOf(runsDir).host;
@@ -438,6 +447,9 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       case 'runsSpent':
         return slot === undefined || r.total === undefined || r.limit === undefined ? undefined : { why: 'runsSpent', slot, total: r.total, limit: r.limit };
       case 'busyKind': {
+        // playwright の前に撮りが流れていると、サービスは busyKind で撮りの回を返す（種で見分ける。local-102）。
+        const shotRuns = (r.busyRuns ?? []).filter(s => s.kind === 'shot');
+        if (kind === 'playwright' && shotRuns.length > 0) return { why: 'chromeBusy', lines: shotRuns.map(s => `  記録: ${s.key ?? '?'} の撮り ${s.command ?? '?'}（${day(s.at) ?? '?'} から）`) };
         const recorded = (r.busyRuns ?? []).map(s => `  記録: ${s.key ?? '?'} の ${s.command ?? '?'}（${day(s.at) ?? '?'} から${overCapMark(s, now)}）`);
         const pids = r.busyPids ?? [];
         return { why: 'busyKind', count: Math.max(recorded.length, pids.length), lines: [...recorded, ...(pids.length > recorded.length ? [`  process: ${kind} の pid ${pids.join('・')}`] : [])] };
