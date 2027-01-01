@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, type Held, MAX_MINUTES, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
+import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
@@ -25,7 +25,7 @@ import { isTrunkServe, readRun, type RunKind, TRUNK_SERVE_REASON } from '../heav
 import { cargoMade, cargoProfileDir, cargoTarget, carriedLength, fingerprint, goneRuns, nodeModules, lastLength, snapProcs, type RunEnd, type RunProcs, running, type Runs, type RunStart, shortCount, slotUse, spentOf, stuckGuide, stuckText } from '../heavy-runs.ts';
 import type { ProcRow } from '../mail.ts';
 import { binaryUnder, cargoRuns, countHeavy } from '../push-wait.ts';
-import { heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
+import { capSeconds, heldUntil, holdOf, idleServer } from '../heavy-hold.ts';
 import { shellQuote } from '../shell.ts';
 import { keyOf, roleOf } from '../self.ts';
 import { recordsOf } from '../heavy-records.ts';
@@ -399,8 +399,9 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
   // サービスの断りの訳を、手の道と同じ形にする。slot は、判じに使った自分の割り当て。読めない形は undefined。
   // 待たせている回が 1 回の上限（軽い割り当ての内 5 分・Blender 10 分・ほか 60 分）を越えて流れ続けていれば、その印（固まった回を、10 分待って断るまで気づけないのを防ぐ）。
   const overCapMark = (s: ResourceScheduler.Run, now: Date): string => {
-    const cap = s.light === true ? LIGHT_RUN_SECONDS : s.kind === 'blender' ? BLENDER_RUN_SECONDS : MAX_MINUTES * 60;
-    return s.at !== undefined && now.getTime() - s.at.getTime() > cap * 1000 ? `。1 回の上限 ${String(cap / 60)} 分を越えて流れ続けている。固まっていないかを ${s.key ?? '?'} に確かめる（roster ask tpm）` : '';
+    // 上限は、割り当てを空けない時刻の判じ（heavy-hold.ts の capSeconds。止まりきる猶予を含む）と同じ物で見る。
+    const cap = capSeconds({ kind: s.kind as RunStart['kind'], ...(s.light === true ? { light: true as const } : {}) });
+    return s.at !== undefined && now.getTime() - s.at.getTime() > cap * 1000 ? `。1 回の上限 ${String(Math.floor(cap / 60))} 分を越えて流れ続けている。固まっていないかを ${s.key ?? '?'} に確かめる（roster ask tpm）` : '';
   };
   const toldOf = (r: ResourceScheduler.Refusal, slot: Permit | undefined, load: number, now: Date): Told | undefined => {
     const day = (d: Date | undefined): string | undefined => d === undefined ? undefined : stamp(d.getTime());
