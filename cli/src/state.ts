@@ -1,7 +1,7 @@
 // roster が持つ状態（TPM メンバーの宛先・メンバーの名簿・承認・送ったメッセージ）の置き場。
 // 組織（org.ts。組織が無ければ roster start を打った project）ごとに folder を分け、1 件 1 ファイルで書く（メンバーが同時に書いてもぶつからない）。
 // 1 件 1 ファイルは .jsonc（config.jsonc と同じ parseJsonc で読む）、足していく記録は 1 行 1 件の .jsonl。
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseJsonc } from './jsonc.ts';
@@ -92,6 +92,16 @@ export function projectStateDirsIn(base: string): string[] {
     .sort();
 }
 
+/** file の今の中身が text と同じか。無い・読めない時は違うとみなす（書く）。 */
+function sameText(file: string, text: string): boolean {
+  try {
+    return readFileSync(file, 'utf8') === text;
+  }
+  catch {
+    return false;
+  }
+}
+
 /** 状態の folder の中のファイルを、folder からの相対の名前で読み書きする。 */
 export class State {
   readonly dir: string;
@@ -112,12 +122,18 @@ export class State {
     }
   }
 
-  /** JSON（そのまま正しい JSONC）を書く。コメントは書かない（手で足したコメントは、書き直すと消える）。書きかけを読ませないように、隣に書いてから名前を替える。 */
+  /**
+   * JSON（そのまま正しい JSONC）を書く。コメントは書かない（手で足したコメントは、書き直すと消える）。書きかけを読ませないように、隣に書いてから名前を替える。
+   * 今の中身が書く字と同じなら、何もしない（一時の file を作って名を替えると、file の出来事が 3 つ起きる。見回りの印などは変わらないまま何度も書かれる。AI-142）。
+   * そのため、同じ中身の書きでは file の更新時刻は進まない（更新時刻で新しさを見る file は、このメソッドで書かない）。
+   */
   write(name: string, value: unknown): void {
     const file = join(this.dir, name);
+    const text = `${JSON.stringify(value, null, 2)}\n`;
+    if (sameText(file, text)) return;
     mkdirSync(dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
+    writeFileSync(tmp, text);
     renameSync(tmp, file);
   }
 
@@ -159,27 +175,5 @@ export class State {
     const file = join(this.dir, name);
     if (!existsSync(file)) return [];
     return readFileSync(file, 'utf8').split('\n').filter(l => l !== '').map(l => JSON.parse(l) as T);
-  }
-}
-
-/**
- * 古い名の状態（*.json）を *.jsonc に移す。folder の下まで見る。.jsonl と書きかけ（*.tmp）には触らない。
- * 両方あれば（古いコードの命令が移した後に書いた）新しい方を .jsonc に残す。
- * メンバーが同時に移して先を越された物（ENOENT）は無視する。命令は全て createContext でこれを通る。
- * 古い .json を書くバージョンはもう無いので、使う project のどれでも 1 度 roster を打った後は消してよい。
- */
-export function migrateLegacyJson(dir: string): void {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const legacy = join(entry.parentPath, entry.name);
-    const file = `${legacy}c`;
-    try {
-      if (existsSync(file) && statSync(file).mtimeMs >= statSync(legacy).mtimeMs) rmSync(legacy);
-      else renameSync(legacy, file);
-    }
-    catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
   }
 }

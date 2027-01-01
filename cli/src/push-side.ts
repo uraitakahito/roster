@@ -18,8 +18,8 @@ export const SIDE_LOAD_LIMIT = 20;
 
 /**
  * 子が結果を置く file の名（push の log の folder の中）。
- * 拡張子は .jsonc: 状態の folder の *.json は、どの roster の命令も起きる時に *.jsonc へ名を替える（state.ts の migrateLegacyJson）ので、
- * .json で置くと、流している間にほかのメンバーの命令が名を替え、親が結果を読めなくなる。
+ * 拡張子は .jsonc（状態の folder の 1 件 1 ファイルの形に揃える）。AI-142 までは、どの roster の命令も起きる時に状態の folder の *.json を
+ * *.jsonc へ名替えしたので、.json で置くと、流している間にほかのメンバーの命令が名を替え、親が結果を読めなくなった。
  */
 export const SIDE_FILE = 'side.jsonc';
 /** 親が子に渡す仕事の file の名。 */
