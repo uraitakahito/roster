@@ -141,7 +141,7 @@ export const readGate = (ctx: Pick<Context, 'state'>): WordingGate | undefined =
 /** 文言の merge 条件を替える。 */
 export const writeGate = (ctx: Pick<Context, 'state'>, gate: WordingGate): void => ctx.state.write(GATE_FILE, gate);
 
-/** merge 条件の答え。 */
+/** merge 条件を満たすかの答え。 */
 export type WordingJudge = { ok: true, ask: WordingAsk } | { ok: false, why: string };
 
 /**

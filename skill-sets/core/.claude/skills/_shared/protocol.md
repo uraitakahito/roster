@@ -254,7 +254,7 @@ PR の文言（自然な日本語か・専門用語を正しく使っている�
 2. **見て返す**（Managing Editor）: 判定のページを置き、`roster report wording` で返す。判定は「レビュー」と同じ 4 つ（Approved・Concerns・Needs changes・Not assessed）。判定と、判定が見た head が記録に残る（課題管理の課題には書かない。判定のページと `roster wording list` で見る）。
 3. **扱う**（課題のメンバー）: 判定のページを読み、指摘を自分で確かめてから扱う。Needs changes は直して見直しを頼む。**受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --wording <頼みの番号>` で上げる**（命令が頼みの番号・判定・判定のページ・PR を本文に足し、上げたことを頼みの記録に残す。`--wording` が受けるのは、自分の課題の、判定が Needs changes の頼みだけ。TPM メンバー → Director（`roster ask director`）→ Managing Editor（【ask-editor】）と上がる。横の道は作らない）。決まるまで、その PR は merge しない。Managing Editor が訳を受ければ `roster wording allow` で通す。
 
-**文言の merge 条件**: merge 条件が入っている間は、`roster pr merge`・`roster ship` が、その PR のいちばん新しい文言の確認の依頼を見る。頼みが無い・判定がまだ・Not assessed・Needs changes・判定が見た head と今の head が違う PR は、merge しない（Approved・Concerns・対象外・allow の記録なら通す）。
+**文言の merge 条件**: merge 条件が入っている間は、`roster pr merge`・`roster ship` が、その PR のいちばん新しい文言の確認の依頼を見る。依頼が無い・判定がまだ・Not assessed・Needs changes・判定が見た head と今の head が違う PR は、merge しない（Approved・Concerns・対象外・allow の記録なら通す）。
 
 - merge 条件を入れる・切る: `roster wording gate on|off|show`（状態の folder の `wording/gate.jsonc`。組織の全ての班に効く）。既定は切れている。替えるのは、HUMAN が自分の terminal で `--human "<言葉>"`、か Managing Editor が HUMAN の言葉を `--note` に添えて。
 - 判定を待たずに通す: `roster wording allow <頼みの番号>`（Managing Editor の `--note "<訳>"`、か HUMAN の terminal の `--human "<言葉>"`）。その頼みの head にだけ効き、後に commit が入れば、また止まる。通した頼みも、判定が無ければ「返していない」に残り、Managing Editor が後で字を見る。頼んだメンバーへの知らせは無い（`roster wording list` か merge の打ち直しで見る）。

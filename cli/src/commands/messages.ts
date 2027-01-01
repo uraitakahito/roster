@@ -1288,7 +1288,7 @@ export async function askTpm(ctx: Context, options: { text: string, waitingFor: 
 async function askTpmWording(ctx: Context, self: RoleRecord, options: { text: string, waitingFor: string, replyTo?: string, wording: number }, checked: string[]): Promise<string[]> {
   const ask = readWordingAsks(ctx).find(a => a.n === options.wording);
   if (ask === undefined || ask.key !== self.key) throw new TpmError(`--wording は、自分の課題（${self.key}）の文言の確認の依頼の番号にしてください（roster wording list で見る）`);
-  // merge 条件が見るのは、その PR のいちばん新しい頼み。古い頼みを上げると、Managing Editor の roster wording allow が断る（review-12 の提案 1）。
+  // merge 条件の確認で見るのは、その PR のいちばん新しい依頼。古い頼みを上げると、Managing Editor の roster wording allow が断る（review-12 の提案 1）。
   const later = readWordingAsks(ctx).find(a => a.n > ask.n && pullKey(a.url) === pullKey(ask.url));
   if (later !== undefined) throw new TpmError(`文言の確認 #${ask.n} の後に、同じ PR の頼み #${later.n} があります。上げるのは、いちばん新しい頼み（#${later.n}）の判定です。送っていません`);
   if (ask.verdict === undefined || ask.page === undefined) throw new TpmError(`文言の確認 #${ask.n} は、まだ判定が返っていません。送っていません`);

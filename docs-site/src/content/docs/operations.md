@@ -307,7 +307,7 @@ cd <組織か 1 班の project の folder>
 
 ### 文言の merge 条件を入れる・切る
 
-merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が効かない）。
+merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が入らない）。
 
 ```sh
 cd <組織か 1 班の project の folder>

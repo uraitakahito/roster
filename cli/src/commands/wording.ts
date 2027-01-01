@@ -90,7 +90,7 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   if (picked.kept.length === 0 && !truncated && picked.skipped.every(s => !s.unseen)) {
     const exempt = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: pr.base, diff: diffFile(ctx.state, n), lines: 0, print, exempt: true }));
     if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: exempt.n });
-    return [`見る字が無いので、対象外と記録しました（頼み #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の merge 条件も通る）`, ...notMine];
+    return [`見る字が無いので、対象外と記録しました（頼み #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の merge 条件も満たしたとする）`, ...notMine];
   }
   // 引き継ぎの元と、差分の起点は、見た判定（Approved・Concerns・Needs changes）の頼みだけ。Not assessed は「見ていない」ので飛ばす（review-7 の指摘 1）。
   const previous = mine.filter(a => a.verdict === 'approve' || a.verdict === 'concerns' || a.verdict === 'reject').at(-1);
@@ -238,7 +238,7 @@ export function wordingAllow(ctx: Context, n: number, options: { human?: string,
   const ask = readWordingAsks(ctx).find(a => a.n === n);
   if (ask === undefined) throw new TpmError(`文言の確認の依頼 #${n} がありません（roster wording list で見る）`);
   const later = readWordingAsks(ctx).find(a => a.n > n && sameTarget(a.url, ask.url));
-  if (later !== undefined) throw new TpmError(`頼み #${n} の後に、同じ PR の頼み #${later.n} があります。merge 条件が見るのは、いちばん新しい頼み（#${later.n}）です。そちらを名指してください`);
+  if (later !== undefined) throw new TpmError(`頼み #${n} の後に、同じ PR の頼み #${later.n} があります。merge 条件の確認で見るのは、いちばん新しい依頼（#${later.n}）です。そちらを名指してください`);
   patchWordingAsk(ctx, n, { allowed: { by: who.by, at: ctx.now().toISOString(), note: who.note } });
   return [`通した: 頼み #${n} ${ask.url}（見た head ${ask.head.slice(0, 12)} にだけ効く。後に commit が入れば、また止まる）`, `訳: ${who.note}`, 'Managing Editor は、後でこの PR の字を見直す（roster wording list に「通した」と出る）'];
 }
@@ -248,7 +248,7 @@ export function wordingGate(ctx: Context, state: string, options: { human?: stri
   if (state !== 'on' && state !== 'off' && state !== 'show') throw new TpmError('roster wording gate の後ろは on・off・show のどれかにしてください');
   if (state === 'show') {
     const gate = readGate(ctx);
-    return [gate === undefined ? '文言の merge 条件: 切れている（記録が無い。既定）' : `文言の merge 条件: ${gate.on ? '効いている' : '切れている'}（${gate.at}・${gate.by === 'human' ? 'HUMAN' : 'Managing Editor'}: ${gate.note}）`];
+    return [gate === undefined ? '文言の merge 条件: 切れている（記録が無い。既定）' : `文言の merge 条件: ${gate.on ? '入っている' : '切れている'}（${gate.at}・${gate.by === 'human' ? 'HUMAN' : 'Managing Editor'}: ${gate.note}）`];
   }
   const who = decider(ctx, options, 'roster wording gate');
   writeGate(ctx, { on: state === 'on', at: ctx.now().toISOString(), by: who.by, note: who.note });

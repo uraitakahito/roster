@@ -605,7 +605,7 @@ Managing Editor（役割 `managing-editor`。題は `Managing Editor`、名簿�
 | `roster ask wording --url <PR>` | 課題のメンバー | PR の head を読み、その head の差分を `wording/diffs/<番号>.patch` に書いて、【ask-wording】を送る。見直し・対象外・引き継ぎは `protocol.md` の「文言の確認」 |
 | `roster report wording --request <番号> --verdict <判定> --url <ページ> --summary <一言>` | Managing Editor | 判定と見た head を記録してから、【wording】を頼んだメンバーへ返す（送れなくても記録は残る） |
 | `roster wording list [--open]` | 誰でも | 頼みの一覧 |
-| `roster wording allow <番号> --note <訳>`／`--human <言葉>` | Managing Editor／HUMAN | その頼みの head にだけ、判定を待たずに文言の merge 条件を通す |
+| `roster wording allow <番号> --note <訳>`／`--human <言葉>` | Managing Editor／HUMAN | その頼みの head にだけ、判定を待たずに文言の merge 条件を満たしたとして通す |
 | `roster wording gate on\|off\|show` | Managing Editor（`--note`）／HUMAN（`--human`）／`show` は誰でも | 文言の merge 条件を入れる・切る・見る（`wording/gate.jsonc`。既定は切れている。組織の全ての班に効く） |
 | `roster report edit-request <本文>` | Managing Editor | 【edit-request】を組織の上の TPM 側の行へ（文言の直しの頼み。片道） |
 | `roster ask editor <本文>` | 組織の上の TPM 側の行 | 【ask-editor】を Managing Editor へ（相談。番号を先に取り、`wording/desk/` に記録する。送りが落ちたら消す） |
