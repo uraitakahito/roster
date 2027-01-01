@@ -601,7 +601,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade --clear', () => {
 
   test('印が無ければ 0', async () => {
     const { ctx, deps } = rig();
-    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['バージョンを上げる途中の印はありません'], status: 0 });
+    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['バージョンを上げる作業の印はありません'], status: 0 });
   });
 
   test('/healthz が 200 を返すまでは消さない。返せば消す', async () => {
@@ -610,7 +610,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade --clear', () => {
     const down: UpgradeDeps = { ...deps, get: () => Promise.resolve({ status: 0, body: Buffer.alloc(0) }) };
     expect((await castlistUpgradeClear(ctx, down)).status).toBe(UPGRADE_EXIT.refused);
     expect(readUpgradeMark(ctx)).toBeDefined();
-    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['バージョンを上げる途中の印を消した'], status: 0 });
+    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['バージョンを上げる作業の印を消した'], status: 0 });
     expect(readUpgradeMark(ctx)).toBeUndefined();
   });
 

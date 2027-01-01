@@ -512,10 +512,10 @@ export function pmStartLines(ctx: Pick<Context, 'root' | 'project'>): string[] {
   return [`cd ${shellQuote(ctx.project)} && ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`];
 }
 
-/** バージョンを上げる途中の印の file（roster castlist upgrade が state に書く。commands/castlist-upgrade.ts）。 */
+/** バージョンを上げる作業の印の file（roster castlist upgrade が state に書く。commands/castlist-upgrade.ts）。 */
 export const UPGRADE_MARK = 'castlist-upgrade.json';
 
-/** バージョンを上げる途中の印の中身。 */
+/** バージョンを上げる作業の印の中身。 */
 export interface UpgradeMark {
   /** 入れ替えを始めた時刻。 */
   startedAt: string
@@ -532,7 +532,7 @@ export interface UpgradeMark {
 /** リストアの手順（castlist の docs）。 */
 export const RESTORE_DOCS = `${CASTLIST_DOCS}run.html の「バックアップからリストアする」`;
 
-/** バージョンを上げる途中の印を読む（無い・読めなければ undefined）。 */
+/** バージョンを上げる作業の印を読む（無い・読めなければ undefined）。 */
 export function readUpgradeMark(ctx: Pick<Context, 'state'>): UpgradeMark | undefined {
   try {
     return ctx.state.read<UpgradeMark>(UPGRADE_MARK);
@@ -543,7 +543,7 @@ export function readUpgradeMark(ctx: Pick<Context, 'state'>): UpgradeMark | unde
 }
 
 /**
- * バージョンを上げる途中の印から、castlist が止まっている時に出す文（印が無い・見込みを過ぎた印なら undefined）。
+ * バージョンを上げる作業の印から、castlist が止まっている時に出す文（印が無い・見込みを過ぎた印なら undefined）。
  * 入れ替えの間は「待って打ち直す」、戻せない時は HUMAN がリストアする文（container start の 1 行は出さない）。
  */
 export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | undefined {
@@ -564,7 +564,7 @@ export function upgradeNotice(ctx: Pick<Context, 'state' | 'now'>): string | und
 
 /**
  * castlist が止まっている時の文。done はしなかった事、after は 1 行の後に続ける行。打つ 1 行は、それだけで 1 行に置く。
- * バージョンを上げる途中の印がある間は、HUMAN の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
+ * バージョンを上げる作業の印がある間は、HUMAN の 1 行の代わりに印の文を出す（入れ替えの最中に、要らない手を打たせない）。
  */
 export function downMessage(ctx: Pick<Context, 'root' | 'project' | 'state' | 'now'>, url: string, done: string, after: string[] = []): string {
   const notice = upgradeNotice(ctx);

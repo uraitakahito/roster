@@ -1278,7 +1278,7 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
   });
 });
 
-describe('castlist のバージョンを上げる途中の印（t-gbh2）', () => {
+describe('castlist のバージョンを上げる作業の印（t-gbh2）', () => {
   const url = 'http://127.0.0.1:8802';
   const mark = { startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:05:00.000Z', from: 'v4.1.0', to: 'v4.1.1' };
 

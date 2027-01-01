@@ -558,7 +558,7 @@ async function sendAll(ctx: Context, started: Started[]): Promise<string[]> {
   return notes;
 }
 
-/** `roster castlist upgrade --clear`: /healthz が 200 の時だけ、バージョンを上げる途中の印を消す（リストアの後）。 */
+/** `roster castlist upgrade --clear`: /healthz が 200 の時だけ、バージョンを上げる作業の印を消す（リストアの後）。 */
 export async function castlistUpgradeClear(ctx: Context, deps: UpgradeDeps = realDeps): Promise<UpgradeResult> {
   const refuse = (why: string): UpgradeResult => ({ lines: [`断った: ${why}`], status: UPGRADE_EXIT.refused });
   const url = castlistUrl(ctx);
@@ -567,8 +567,8 @@ export async function castlistUpgradeClear(ctx: Context, deps: UpgradeDeps = rea
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
   const may = judgeEnv(UPGRADE_ENV, upgradeEnv, whoOf(ctx), readApprovals(ctx.state, ctx.config.infra, ctx.project)[UPGRADE_ENV], ctx.now());
   if (!may.allow) return refuse(may.reason);
-  if (readUpgradeMark(ctx) === undefined) return { lines: ['バージョンを上げる途中の印はありません'], status: UPGRADE_EXIT.done };
+  if (readUpgradeMark(ctx) === undefined) return { lines: ['バージョンを上げる作業の印はありません'], status: UPGRADE_EXIT.done };
   if (!await healthy(deps, url, undefined)) return refuse(`castlist（${url}）の /healthz が 200 を返しません。リストアして起きてから打ち直してください`);
   ctx.state.remove(UPGRADE_MARK);
-  return { lines: ['バージョンを上げる途中の印を消した'], status: UPGRADE_EXIT.done };
+  return { lines: ['バージョンを上げる作業の印を消した'], status: UPGRADE_EXIT.done };
 }

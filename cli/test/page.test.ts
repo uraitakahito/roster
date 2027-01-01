@@ -243,7 +243,7 @@ describe('roster page put の送り手（sessionIssuer・sessionRef）', () => {
     expect(s.store.posts).toHaveLength(1);
   });
 
-  test('castlist のバージョンを上げる途中の印がある間の 503 は、打ち直しの代わりにバージョンを上げ終えるのを待つよう言う（t-gbh2）', async () => {
+  test('castlist のバージョンを上げる作業の印がある間の 503 は、打ち直しの代わりにバージョンを上げ終えるのを待つよう言う（t-gbh2）', async () => {
     const s = setup();
     s.store.sender = 'unreachable';
     const ctx = withSession(s.role);
