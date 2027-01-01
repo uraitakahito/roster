@@ -222,9 +222,19 @@ const RECIPES: Record<PinnedName, Recipe> = {
     restore: current => `この repo の .heptascope-version を前の版に戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
     first: 'castlist が、その版の要る版より古くないか（heptascope の CHANGELOG と同じ頁の「版を上げる」。古ければ castlist を先に上げる）',
   },
+
+  // 用語集の画面（setup の段 9 で、glossary-view の repo の宣言が起こす物。版と digest は .glossary-view-version。GLOSSARY-3）。
+  'glossary-view': {
+    docs: `${DOCS}/roster/operations/ の「用語集の画面（glossary-view）」の「版を上げる」`,
+    who: devops('glossary-view'),
+    backup: () => 'data は無いので、写しは要らない',
+    dns: false,
+    restore: current => `この repo の .glossary-view-version を前の版に戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
+    first: 'glossary-server が、その版の要る版より古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）',
+  },
 };
 
-/** 版の file を持つ物の、手で打つ決まり（段 9 の heptascope。command で上げる castlist は返さない）。 */
+/** 版の file を持つ物の、手で打つ決まり（段 9 の heptascope・glossary-view。command で上げる castlist は返さない）。 */
 export function handRecipe(name: PinnedName): HandRecipe | undefined {
   const recipe = RECIPES[name];
   return 'command' in recipe ? undefined : recipe;

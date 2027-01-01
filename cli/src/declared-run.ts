@@ -34,6 +34,8 @@ export const CARRY_ENV: Readonly<Record<string, readonly string[]>> = {
   'ghcr.io/uraitakahito/four-keys': ['FOUR_KEYS_LISTEN'],
   // App の id は数で、鍵は mount した folder の中（env は鍵の file の path だけ）。
   'ghcr.io/uraitakahito/actions-stopwatch': ['ACTIONS_STOPWATCH_LISTEN', 'ACTIONS_STOPWATCH_APP_ID', 'ACTIONS_STOPWATCH_APP_KEY_FILE'],
+  // 聞く先は glossary-server の口（鍵も token も持たない）。
+  'ghcr.io/uraitakahito/glossary-view': ['GLOSSARY_VIEW_LISTEN', 'GLOSSARY_VIEW_UPSTREAM_URL'],
   'ghcr.io/uraitakahito/heptascope': ['HEPTASCOPE_LISTEN', 'HEPTASCOPE_SOURCES', 'HEPTASCOPE_SOURCE_HOSTS', 'HEPTASCOPE_SOURCE_ALIASES', 'HEPTASCOPE_DEFAULT_SOURCE'],
 };
 

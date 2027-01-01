@@ -107,6 +107,13 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
   - 見出しの直後の平の段落（箇条・表・code・aside でない）が要約。60 字まで（画面の吹き出しの 1 行に収める）。詳しい説明は、その後の段落か箇条に書く。
   - agent type の定義（skill セットの `.claude/agents/`）を足した時と、Claude Code の版上げで組み込みの agent type が増えた時は、頁に節を足す（足し忘れと要約の長さは `check-skills.mjs` が止める。[skill の frontmatter](#skill-の-frontmatter)）。
 
+## glossary-view（用語集の画面）とのつなぎ
+
+用語集を見る画面は、別の repo [glossary-view](https://github.com/uraitakahito/glossary-view) にある（[glossary-view の docs](https://uraitakahito.github.io/glossary-view/)）。glossary-server の API を読むだけで、この repo の cli は glossary-view を呼ばない。この repo が持つのは、起こす版と、[運用](/operations/#用語集の画面glossary-view)の手引きと、lightboard の帯の link の頭（`cli/src/commands/setup.ts` の `GLOSSARY_VIEW_LINK`）だけ。
+
+- **合わせる版**: `.glossary-view-version` に、起こす glossary-view の版を `v<版>@<image の digest>` の形で書く（digest は glossary-view の release にある）。DevOps Engineer メンバーは、この版で起こす。`roster setup --check` も、この file を読み、動いている glossary-view が古ければ、この版と digest で作り直す 1 行を出す（`cli/src/images.ts`。1 行に写す env の名は `cli/src/declared-run.ts` の `CARRY_ENV`。試験は `cli/test/setup.test.ts` の「版の file を持つ環境（glossary-view）」）。
+- **glossary-view を上げる時**: glossary-view で release を出す（tag `v<版>` を `roster push --tag v<版>` で打つと、release の workflow が image を確かめて ghcr.io に置き、release を書く）→ この repo で `.glossary-view-version` を新しい版と digest にする PR を出す（digest は `roster image digest ghcr.io/uraitakahito/glossary-view:v<版>` で確かめる）→ [運用](/operations/#用語集の画面glossary-view)の「版を上げる」で container を作り直す。
+
 ## lightboard（画面のサーバー）とのつなぎ
 
 castlist・artifact-shelf・message-records などの画面をまとめるサーバー（Rust・WebAssembly・egui）は、別の repo [lightboard](https://github.com/uraitakahito/lightboard) にある（callboard の作り直し。web-capture の t-dex3 が作り、t-5f7p で callboard から入れ替えた）。castlist・artifact-shelf・message-records・actions-stopwatch を読むだけで（lightboard 1.17.0 から。1.16.1 までは four-keys も読んだ。AI-114）、この repo の cli は lightboard を呼ばない（lightboard は、人が browser で見る画面だけを持つ）。この repo が持つのは、起こす版と、`roster setup` の段 7 の行（`cli/src/board.ts` の表。名・口・環境変数の頭・入口の確かめ方）と、[運用](/operations/#画面のサーバーlightboard)の手引きだけ。
