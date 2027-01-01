@@ -270,6 +270,11 @@ describe('流す命令の字の読み（askShape）', () => {
     expect(read(run)).toEqual({ light: true, kind });
   });
 
+  test.each(['cargo check -p x', 'cargo build --target-dir /t/x', 'cargo test --target-dir /t/x'])('軽い形（cargo。自動の範囲に入る。local-91 の B-1）: %s', (run) => {
+    const withLock = askShape(run, { cwd: '/w/cli', env: {}, fs: () => ({ ...fs, exists: p => p === '/w/cli/Cargo.lock' }), splitAssigns });
+    expect(withLock).toEqual({ light: true, kind: 'cargo' });
+  });
+
   test.each([
     ['npx vitest run test/x.test.ts', 'vitest', /--maxWorkers/],
     ['npx vitest run --maxWorkers=8', 'vitest', /--maxWorkers/],

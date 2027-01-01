@@ -80,6 +80,15 @@ describe('軽い割り当ての形（lightShape）', () => {
     expect(cargo('cargo test', { CARGO_BUILD_TARGET_DIR: '/t/x' }).problem).toContain('CARGO_BUILD_TARGET_DIR');
   });
 
+  test('cargo の設定が略名（t・c・b）を [alias] に書いていれば、略名を断る。全ての名と、ほかの alias は通す（review-3 の 3）', () => {
+    const aliased = fsOf({ '/w/a/Cargo.lock': '', '/w/.cargo/config.toml': '[alias]\nc = "build --release"\nxt = "test -p x"\n' });
+    expect(cargo('cargo c', {}, '/w/a', aliased).problem).toContain('略名 c');
+    expect(cargo('cargo check', {}, '/w/a', aliased)).toEqual({ target: '/w/a/target' });
+    expect(cargo('cargo b', {}, '/w/a', aliased)).toEqual({ target: '/w/a/target' });
+    const dotted = fsOf({ '/w/a/Cargo.lock': '', '/home/.cargo/config.toml': 'alias.t = "test --release"\n' });
+    expect(cargo('cargo t', {}, '/w/a', dotted).problem).toContain('略名 t');
+  });
+
   test('上の folder か cargo の家の設定が target-dir を書いていれば断る。Cargo.lock も出力先も無ければ断る', () => {
     expect(cargo('cargo test', {}, '/w/a', fsOf({ '/w/a/Cargo.lock': '', '/w/.cargo/config.toml': '[build]\ntarget-dir = "/t"\n' })).problem).toContain('target-dir');
     expect(cargo('cargo test', {}, '/w/a', fsOf({ '/w/a/Cargo.lock': '', '/home/.cargo/config.toml': 'target-dir="/t"' })).problem).toContain('/home/.cargo/config.toml');
