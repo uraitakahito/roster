@@ -60,9 +60,9 @@ export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch:
   return { kept, skipped };
 }
 
-/** PR の本文のうち、見る行（空の行を除く）。 */
-function bodyOf(body: string | undefined): string[] {
-  return (body ?? '').split('\n').filter(l => l.trim() !== '');
+/** PR の本文のうち、見る行（行の終わりの空白と CR を落とし、空の行を除く。GitHub の画面で保存し直して行の終わりだけが替わっても、指紋が替わらない。review-17 の提案 2）。 */
+export function bodyOf(body: string | undefined): string[] {
+  return (body ?? '').split('\n').map(l => l.trimEnd()).filter(l => l !== '');
 }
 
 /** 差分の file の字と、足した行の数。PR の本文は、頭に足した行として載せる。 */

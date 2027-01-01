@@ -12,7 +12,7 @@ import { isAlive, readRole, type RoleRecord } from '../roster.ts';
 import { selfOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { addWordingAsk, diffFile, isOpenAsk, patchWordingAsk, readGate, readWordingAsks, writeGate, removeWordingAsk, WORDING_VERDICTS, type WordingAsk, type WordingVerdict } from '../wording.ts';
-import { addedPrint, COMPARE_FILE_LIMIT, diffText, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../wording-diff.ts';
+import { addedPrint, bodyOf, COMPARE_FILE_LIMIT, diffText, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../wording-diff.ts';
 import { notAuditor, reportNote, sender, showWait, toPeer, wait } from './messages.ts';
 import { isPageUrl } from './store.ts';
 
@@ -104,6 +104,8 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   const since = previous === undefined ? undefined : compare(ctx, pull, previous.head, pr.head);
   const inPr = new Set(full.files.map(f => f.filename));
   const part = since !== undefined && (since.status === 'ahead' || since.status === 'identical') ? { from: previous!.head, files: since.files.filter(f => inPr.has(f.filename)) } : { from: pr.base, files: full.files };
+  // head が同じで、本文も空にした時は、見る字が無い（review-17 の提案 1）。
+  if (previous !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0) throw new TpmError(`見る字がありません（file の字は前の頼み #${previous.n} と同じで、PR の本文が空）。頼んでいません。判定は #${previous.n} の ${WORDING_VERDICTS[previous.verdict!]} のままです`);
   const shown = part.files === full.files ? picked : pickFiles(part.files);
   const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));
