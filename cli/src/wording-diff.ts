@@ -32,10 +32,10 @@ export const addedLines = (patch: string): string[] => patch.split('\n').filter(
 /** patch の消した行の字（指紋にだけ入れる。消しただけで文の意味が替わる直しを、引き継がないため。review-7 の提案 7）。 */
 const removedLines = (patch: string): string[] => patch.split('\n').filter(l => l.startsWith('-')).map(l => l.slice(1));
 
-/** 見る file と、外した file（訳つき）に分ける。 */
 /** 見ない file 1 つ。unseen は、字が在りうるのに見られない（GitHub が差分の字を返さない）物（対象外にしない。review-9 の指摘 1）。 */
 export interface SkippedFile { filename: string, why: string, unseen: boolean }
 
+/** 見る file と、外した file（訳つき）に分ける。 */
 export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch: string })[], skipped: SkippedFile[] } {
   const kept: (CompareFile & { patch: string })[] = [];
   const skipped: SkippedFile[] = [];
