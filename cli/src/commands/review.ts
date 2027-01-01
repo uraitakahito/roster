@@ -8,7 +8,7 @@ import { actor } from '../evidence.ts';
 import { markAllowed } from './review-marks.ts';
 import { checkoutPull, removePlace, reviewGit } from '../review-place.ts';
 import { ensureImage, pruneReview, REVIEW_IMAGES, reviewRun, reviewServe, reviewStop, type ReviewImage, type RunOptions } from '../review-run.ts';
-import { CLIS } from '../protocol.ts';
+import { CLIS, isHumanDirect, ROLES } from '../protocol.ts';
 import { assertOwnTeam, isAlive, isRepoMember, isStaffKey, readRole, repoMemberKeys, requireRole, staffKey, subjectOfStaffKey, writeRole } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { sentLog } from '../renamed.ts';
@@ -113,7 +113,7 @@ export function reviewCli(ctx: Context, key: string, cli: string): string[] {
   if (isStaffKey(key)) throw new TpmError(`課題の Key を書いてください（${subjectOfStaffKey(key)}）。名指しは、課題のメンバーの行に書きます`);
   const member = requireRole(ctx, key);
   if (isRepoMember(member)) throw new TpmError(`${key} は repo のメンバーです（レビューは Tech Lead メンバーが見ます）。親の課題の Key を書いてください`);
-  if (member.role === 'auditor') throw new TpmError('Auditor には、レビューのメンバーが付きません');
+  if (isHumanDirect(member.role)) throw new TpmError(`${ROLES[member.role].label} には、レビューのメンバーが付きません`);
   member.reviewCli = named;
   writeRole(ctx, member);
   const staff = readRole(ctx, staffKey(key));

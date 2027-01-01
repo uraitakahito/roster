@@ -5,7 +5,9 @@ import { describe, expect, test } from 'vitest';
 import { missingCastlistWarning } from '../src/castlist.ts';
 import { auditStart } from '../src/commands/audit.ts';
 import { editorStart } from '../src/commands/editor.ts';
-import { dismiss, notify } from '../src/commands/messages.ts';
+import { askHuman, askTpm, dismiss, notify, reportDocFix, reportDone, reportEnd, reportMerged, reportNote } from '../src/commands/messages.ts';
+import { reviewCli } from '../src/commands/review.ts';
+import { askReview } from '../src/commands/staff.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign, close, roles } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
@@ -124,5 +126,28 @@ describe('Managing Editor の roster hello', () => {
   test('TPM メンバーが起きていなくても名乗れる', async () => {
     const w = await withEditor(false);
     expect(await hello(w.editor)).toContain('知らせの先（組織の上の TPM 側の行）: 無い（起きていない）');
+  });
+});
+
+describe('Managing Editor が打たない命令', () => {
+  test('PR・【done】・HUMAN への確認・レビューの頼み・知らせの命令は断る。問いは打てる', async () => {
+    const w = await withEditor();
+    const page = 'http://127.0.0.1:8801/-p/managing-editor/confirm-1.html';
+    for (const [command, run] of [
+      ['roster report done', () => reportDone(w.editor, { kind: 'result', summary: 's', remaining: 'なし', decisions: 'なし', points: [] })],
+      ['roster report end', () => reportEnd(w.editor, { prs: [], removed: [], left: 'なし' })],
+      ['roster report merged', () => reportMerged(w.editor, { pr: 'https://github.com/o/r/pull/7', note: 'x' })],
+      ['roster report doc-fix', () => reportDocFix(w.editor, { pr: 'https://github.com/o/r/pull/7', note: 'x' })],
+      ['roster ask human', () => askHuman(w.editor, { url: page, items: ['x'], waitingFor: 'x' })],
+      ['roster report note', () => reportNote(w.editor, { text: 'x' })],
+      ['roster ask review', () => askReview(w.editor, { url: 'https://github.com/o/r/pull/7', wait: 0 })],
+    ] as const) await expect(async () => await run(), command).rejects.toThrow(`Managing Editor は ${command} を打ちません。文言の判定と直しの頼みは`);
+    expect(w.posted('tpm')).toEqual([]);
+    expect((await askTpm(w.editor, { text: '方針の file の置き場を教えてほしい', waitingFor: '置き場' }))[0]).toBe('送った: 【ask-tpm】→ file:tpm（相手の手が空いた時に届く。送り直さない）');
+  });
+
+  test('roster review cli は Managing Editor の行を断る（レビューのメンバーが付かない）', async () => {
+    const w = await withEditor();
+    expect(() => reviewCli(w.tpm, 'managing-editor', 'codex')).toThrow('Managing Editor には、レビューのメンバーが付きません');
   });
 });

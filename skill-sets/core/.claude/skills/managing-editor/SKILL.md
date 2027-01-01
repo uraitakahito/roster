@@ -14,6 +14,7 @@ disable-model-invocation: true
 引数: `$ARGUMENTS`
 
 - `hello`: 下の 0 だけをして待つ（メンバーを起こした直後の、最初の入力）。
+- 何も無い（`/clear` の後に HUMAN が `/managing-editor` を打った時も）: 同じく 0 をして、HUMAN の言葉を待つ。
 
 ## 0. 名乗る（最初に必ず）
 

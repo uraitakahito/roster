@@ -804,11 +804,15 @@ export async function sender(ctx: Context): Promise<RoleRecord> {
   return self;
 }
 
+/** Managing Editor が打たない命令の断りに添える字（常駐の命令が足されたら、ここを替える。AI-141）。 */
+const EDITOR_INSTEAD = '文言の判定と直しの頼みは、Managing Editor の命令で出します（PR は出さず、HUMAN とは Managing Editor の居場所でじかに話す）';
+
 /**
  * 成果を PR や【done】で出さないメンバーが、打たない命令を止める。
- * Auditor は HUMAN へじかに報告する。Staff Engineer メンバーはレビューのページで返す（【end】を打てると、レビューが済んだだけで課題が済みになる）。
+ * Auditor は HUMAN へじかに報告する。Managing Editor は HUMAN とじかに話し、文言の判定を返す。Staff Engineer メンバーはレビューのページで返す（【end】を打てると、レビューが済んだだけで課題が済みになる）。
  */
 export function notAuditor(self: RoleRecord, command: string): void {
+  if (self.role === 'managing-editor') throw new TpmError(`Managing Editor は ${command} を打ちません。${EDITOR_INSTEAD}`);
   if (self.role === 'auditor') {
     throw new TpmError(`Auditor は ${command} を打ちません。監査の報告は roster report audit、HUMAN の決定は roster report decided で出してください（PR は出さず、HUMAN とは Audit の居場所でじかに話す）`);
   }
@@ -1209,11 +1213,12 @@ const DEVOPS_ADVICE = 'CPU負荷が高い試しを早く終えた時は、何も
 
 /**
  * 返事の要らない知らせを、班の TPM メンバーへ送る（【note】。t-9ncz）。状態は替えない（問いでないので、作業中のまま）。課題に記録は書かない。
- * 宛先は【incident】【ask-tpm】と同じ班の TPM メンバー（repo のメンバーからも）。TPM 側の行は requireSelf が断り、Auditor はここで断る。
+ * 宛先は【incident】【ask-tpm】と同じ班の TPM メンバー（repo のメンバーからも）。TPM 側の行は requireSelf が断り、Auditor と Managing Editor はここで断る。
  */
 export async function reportNote(ctx: Context, options: { text: string }): Promise<string[]> {
   const self = requireSelf(ctx);
   if (self.role === 'auditor') throw new TpmError('Auditor は roster report note を打ちません。監査の報告は roster report audit、HUMAN の決定は roster report decided で出してください');
+  if (self.role === 'managing-editor') throw new TpmError(`Managing Editor は roster report note を打ちません。${EDITOR_INSTEAD}`);
   if (options.text.trim() === '') throw new TpmError('知らせの本文を書いてください。送っていません');
   await sender(ctx);
   return [await toTpm(ctx, self, 'note', options.text)];
