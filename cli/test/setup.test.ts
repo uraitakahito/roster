@@ -787,6 +787,8 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     const from = out.indexOf('バージョンを上げる手順:');
     expect(out.slice(from)).toEqual([
       'バージョンを上げる手順:',
+      '  roster setup はバージョンを上げない。下の手順を 1 から順に実行する。',
+      '  実行する前に、それぞれの手順のページと CHANGELOG を読む。',
       '  image に latest の tag は無い（バージョンの tag だけ）。下に書いたバージョンと digest で取る。',
       '  1. lightboard  v0.9.0 → v1.43.0',
       '     実行する人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
@@ -1960,6 +1962,8 @@ describe('roster setup: 段 9 のバージョンを上げる 1 行（t-vrwz）',
     const image = `ghcr.io/uraitakahito/four-keys-view:v0.2.0@${D_NEW}`;
     expect(steps(w)).toEqual([
       'バージョンを上げる手順:',
+      '  roster setup はバージョンを上げない。下の手順を 1 から順に実行する。',
+      '  実行する前に、それぞれの手順のページと CHANGELOG を読む。',
       '  image に latest の tag は無い（バージョンの tag だけ）。下に書いたバージョンと digest で取る。',
       '  1. four-keys-view  v0.1.0 → v0.2.0',
       '     実行する人: DevOps Engineer メンバー（container の行の頭に roster infra run four-keys-view -- を付けて打つ。TPM メンバーに頼む）',
