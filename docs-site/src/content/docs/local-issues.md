@@ -3,7 +3,7 @@ title: ローカルの課題
 description: roster task の命令（ローカルの課題を足す・読む・結ぶ・上げる・外の課題の写しを取る・共有の課題の対）と、出してよい owner の一覧・外へ出す字の守り
 ---
 
-ローカルの課題は、HUMAN と AI だけが使う手元の課題の置き場。会話や頭の中にしか無かった細かい課題（先回りして片付けられる物・外の課題に書くまでもない物）を、番号 `local-N` で持つ。中身は [local-issues](https://uraitakahito.github.io/local-issues/)（別の repo の server。container `local-issues.box` の volume の SQLite。権限 600）が持ち、roster は生成した client で呼ぶだけで、課題の字を repo にも roster の状態の folder にも置かない。口と環境変数は [設定](/configuration/#ローカルの課題local-issues任意)。
+ローカルの課題は、HUMAN と AI だけが使う手元の課題の置き場。会話や頭の中にしか無かった細かい課題（先回りして片付けられる物・外の課題に書くまでもない物）を、番号 `local-N` で持つ。中身は [local-issues](https://uraitakahito.github.io/local-issues/)が持ち、roster は生成した client で呼ぶだけで、課題の字を repo にも roster の状態の folder にも置かない。口と環境変数は [設定](/configuration/#ローカルの課題local-issues任意)。
 
 ## 命令
 
