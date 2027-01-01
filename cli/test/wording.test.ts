@@ -88,7 +88,7 @@ describe('guard: Managing Editor の居場所のサブエージェント（段 3
   const tool = (name: string, input: Record<string, unknown>, agent?: { id: string, type: string }): string =>
     JSON.stringify({ tool_name: name, tool_input: input, ...(agent === undefined ? {} : { agent_id: agent.id, agent_type: agent.type }) });
 
-  test('agent type に依らず、Bash・Monitor・Edit・Write・NotebookEdit を全て止める（repo にも一時の folder にも書けない）', async () => {
+  test('agent type に依らず、用語集の読む口のほかの hook に届く道具を全て止める（shell・書く道具・MCP の書く口・外へ送る道具。review-5 の指摘 1）', async () => {
     const w = world();
     const me = as(w, 'managing-editor');
     for (const agent of [SUB, GENERAL]) {
@@ -98,16 +98,20 @@ describe('guard: Managing Editor の居場所のサブエージェント（段 3
         tool('Edit', { file_path: join(w.project, 'README.md') }, agent),
         tool('Write', { file_path: '/tmp/wording-1.html' }, agent),
         tool('NotebookEdit', { notebook_path: '/tmp/x.ipynb' }, agent),
+        tool('mcp__glossary-server__propose_term', { term: 'x' }, agent),
+        tool('mcp__artifact-shelf__put_page', { html: 'x' }, agent),
+        tool('SendMessage', { to: 'main', message: 'x' }, agent),
+        tool('Agent', { prompt: 'x' }, agent),
       ]) {
         expect(await guard(me, hook), `${agent.type} ${hook}`).toEqual({ allow: false, reason: expect.stringContaining('Managing Editor の居場所のサブエージェントは') as string });
       }
     }
   });
 
-  test('読む道具と用語集の読む口は通す。主の会話の Bash と、ほかの役のサブエージェントは、この守りに当てない', async () => {
+  test('用語集の読む口は通す（Read・Grep・Glob は hook に届かない）。主の会話の Bash と、ほかの役のサブエージェントは、この守りに当てない', async () => {
     const w = world();
     const me = as(w, 'managing-editor');
-    for (const name of ['Read', 'Grep', 'Glob', 'mcp__glossary-server__search_terms']) expect(editorSubagentVerdict('managing-editor', tool(name, {}, SUB)), name).toBeUndefined();
+    for (const name of ['mcp__glossary-server__get_term', 'mcp__glossary-server__search_terms']) expect(editorSubagentVerdict('managing-editor', tool(name, {}, SUB)), name).toBeUndefined();
     expect(await guard(me, tool('Bash', { command: 'roster hello' }))).toEqual({ allow: true });
     expect(editorSubagentVerdict('software-engineer', tool('Bash', { command: 'ls' }, GENERAL))).toBeUndefined();
     expect(editorSubagentVerdict('managing-editor', 'not json')).toBeUndefined();

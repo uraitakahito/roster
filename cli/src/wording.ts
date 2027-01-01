@@ -34,12 +34,16 @@ export function fromSubagent(stdin: string): boolean {
 /** 文言の方針の folder を書いてよいか: 役が Managing Editor で、主の会話（サブエージェントでない）の時だけ。 */
 export const writesWording = (role: string | undefined, stdin: string): boolean => role === 'managing-editor' && !fromSubagent(stdin);
 
-/** Managing Editor の居場所のサブエージェントに止める道具（shell を動かす道具と、file を書き替える道具）。 */
-export const EDITOR_SUBAGENT_DENIED = ['Bash', 'Monitor', 'Edit', 'Write', 'NotebookEdit'] as const;
+/**
+ * Managing Editor の居場所のサブエージェントに通す、guard の hook に届く道具（用語集の読む口だけ）。Read・Grep・Glob は hook の matcher に無いので、書かなくても通る。
+ * WebFetch・WebSearch も matcher に無いので、この守りでは止まらない（外へ書く道具ではない）。
+ */
+export const EDITOR_SUBAGENT_ALLOWED = ['mcp__glossary-server__get_term', 'mcp__glossary-server__search_terms'] as const;
 
 /**
- * Managing Editor の居場所のサブエージェント（hook の入力に agent_id が在る）の、shell と書く道具の呼びを止める答え（止めなければ undefined）。
- * agent type の値に依らない: 足したばかりの agent type は読み直すまで効かず、fork の skill は general-purpose（Bash・Edit・Write を持つ）で動くため（AI-141 の計画 3-2）。
+ * Managing Editor の居場所のサブエージェント（hook の入力に agent_id が在る）の、hook に届く道具の呼びを、通す物の表のほかは全て止める答え（止めなければ undefined）。
+ * shell（Bash・Monitor）・書く道具（Edit・Write・NotebookEdit）・MCP の書く口（用語集の propose_term など）・外へ送る道具（SendMessage・Agent・Workflow など）が止まる。
+ * agent type の値に依らない: 足したばかりの agent type は読み直すまで効かず、fork の skill は general-purpose（常駐の全ての道具を持つ）で動くため（AI-141 の計画 3-2・review-5 の指摘 1）。
  * wording-checker は Read・Grep・Glob と用語集の読む口だけを使うので、困らない。
  */
 export function editorSubagentVerdict(role: string | undefined, stdin: string): { allow: false, reason: string } | undefined {
@@ -51,8 +55,8 @@ export function editorSubagentVerdict(role: string | undefined, stdin: string): 
   catch {
     return undefined;
   }
-  if (typeof tool !== 'string' || !(EDITOR_SUBAGENT_DENIED as readonly string[]).includes(tool)) return undefined;
-  return { allow: false, reason: `Managing Editor の居場所のサブエージェントは、${tool} を使いません（${EDITOR_SUBAGENT_DENIED.join('・')} を全て止める。AI-141）。使えるのは Read・Grep・Glob と用語集の読む口だけです。渡された差分の file と方針の抜き書きを読み、判定の形で返してください。` };
+  if (typeof tool === 'string' && (EDITOR_SUBAGENT_ALLOWED as readonly string[]).includes(tool)) return undefined;
+  return { allow: false, reason: `Managing Editor の居場所のサブエージェントは、${typeof tool === 'string' ? tool : 'この道具'} を使いません（通すのは Read・Grep・Glob と用語集の読む口 ${EDITOR_SUBAGENT_ALLOWED.join('・')} だけ。AI-141）。渡された差分の file と方針の抜き書きを読み、判定の形で返してください。` };
 }
 
 /** 文言の方針の folder を書く手を止める時の訳。 */

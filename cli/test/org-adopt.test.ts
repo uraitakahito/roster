@@ -1,12 +1,12 @@
 // 組織の守りを書く道（org-adopt.ts。local-13 の段 2）: roster infra diff・adopt・log と、組織の守りの file への書き込みの止め。
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { composeRolesConfig } from '../src/config.ts';
 import { createContext } from '../src/context.ts';
 import { replaceNamed } from '../src/jsonc-edit.ts';
-import { githubOf, infraAdopt, infraDiff, infraHistoryDiff, infraLog, orgFileDenies, orgFiles, touchesOrgFiles, writesOrgFiles } from '../src/org-adopt.ts';
+import { githubOf, infraAdopt, infraDiff, infraHistoryDiff, infraLog, ORG_HISTORY, orgFileDenies, orgFiles, touchesOrgFiles, writesOrgFiles } from '../src/org-adopt.ts';
 import { guard } from '../src/commands/infra.ts';
 import { patchTargets } from '../src/guard.ts';
 import { orgStateDir } from '../src/org.ts';
@@ -240,6 +240,16 @@ describe('組織の守りの file への書き込みの止め', () => {
     expect(patchTargets(patch)).toEqual({ targets: [files.config], unreadable: false });
     expect(writesOrgFiles(patchTargets(patch).targets, ai(), files)).toBeDefined();
     expect(writesOrgFiles(['src/x.ts'], ai(), files)).toBeUndefined();
+  });
+
+  test('symlink の字で書いた、書く前の控えの folder の下のまだ無い file も当てる（在る親まで上って解く。AI-141 の review-5 の指摘 5）', () => {
+    const files = orgFiles(as('software-engineer', ai()))!;
+    const link = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-org-link-'))), 'state');
+    symlinkSync(dirname(files.good), link);
+    const fresh = join(link, ORG_HISTORY, '2027-01-02', 'config.jsonc');
+    expect(writesOrgFiles([fresh], ai(), files)).toBeDefined();
+    expect(touchesOrgFiles(`echo x > ${fresh}`, ai(), files)).toBeDefined();
+    expect(writesOrgFiles([join(link, 'other.jsonc')], ai(), files)).toBeUndefined();
   });
 
   test('hook の入力ごと: 組織の守りの file への apply_patch は、読むだけのメンバーにもほかのメンバーにも止め、一時の folder への apply_patch は通す（local-24）', async () => {
