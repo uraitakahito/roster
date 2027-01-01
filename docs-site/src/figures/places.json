@@ -7,7 +7,7 @@
     "drafted": true,
     "viewBox": [
       760,
-      606
+      720
     ]
   },
   "components": [
@@ -124,6 +124,20 @@
       ]
     },
     {
+      "id": "ctr_issues",
+      "type": "external",
+      "label": "local-issues",
+      "sublabel": "課題の番号",
+      "pos": [
+        580,
+        626
+      ],
+      "size": [
+        140,
+        54
+      ]
+    },
+    {
       "id": "gh_pr",
       "type": "external",
       "label": "PR と CI",
@@ -164,7 +178,8 @@
         "ctr_cast",
         "ctr_board",
         "ctr_shelf",
-        "ctr_tray"
+        "ctr_tray",
+        "ctr_issues"
       ],
       "pad": 32
     }
@@ -328,6 +343,28 @@
       "labelAt": [
         718,
         486
+      ]
+    },
+    {
+      "id": "c11",
+      "from": "mac_cli",
+      "to": "ctr_issues",
+      "label": "番号・照らす",
+      "fromSide": "right",
+      "toSide": "left",
+      "via": [
+        [
+          474,
+          197
+        ],
+        [
+          474,
+          653
+        ]
+      ],
+      "labelAt": [
+        508,
+        657
       ]
     }
   ]
