@@ -34,16 +34,26 @@ describe('軽い割り当ての形（lightShape）', () => {
     ['cargo +nightly test --target-dir /t/x', '/t/x'],
     ['cargo test --target-dir=../b/out', '/w/b/out'],
     ['cargo test -- --release', '/w/a/target'],
+    // check・debug の build（local-91 の B-1）。
+    ['cargo check -p x', '/w/a/target'],
+    ['cargo c --all-targets', '/w/a/target'],
+    ['cargo build', '/w/a/target'],
+    ['cargo b -p x --tests', '/w/a/target'],
+    ['cargo build --profile dev', '/w/a/target'],
   ])('%s は流し、出力先は %s', (cmd, target) => {
     expect(cargo(cmd)).toEqual({ target });
   });
 
   test.each([
-    ['cargo build', 'cargo test と cargo nextest run だけ'],
-    ['cargo clippy --all-targets', 'cargo test と cargo nextest run だけ'],
-    ['cargo test --release', 'debug の試験だけ'],
-    ['cargo test -r', 'debug の試験だけ'],
-    ['cargo test --profile release', 'debug の試験だけ'],
+    ['cargo clippy --all-targets', 'cargo check・cargo build（debug）だけ'],
+    ['cargo run', 'cargo check・cargo build（debug）だけ'],
+    ['cargo test --release', 'debug だけ'],
+    ['cargo test -r', 'debug だけ'],
+    ['cargo test --profile release', 'debug だけ'],
+    ['cargo build --release', 'debug だけ'],
+    ['cargo b -r', 'debug だけ'],
+    ['cargo check --profile release', 'debug だけ'],
+    ['cargo build -j 8', '1〜4'],
     ['cargo test --config build.target-dir="x"', '--config'],
     ['cargo test --manifest-path ../b/Cargo.toml', '--manifest-path'],
     ['cargo test --target-dir a --target-dir b', '1 度だけ'],

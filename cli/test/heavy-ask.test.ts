@@ -143,7 +143,7 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(await askHeavy(heavy.se, { ...OPTIONS, run: 'cargo build --release' }, heavy.deps)).toBe(0);
     expect(asked(heavy.seen)[0]?.body).toEqual(expect.objectContaining({ kinds: ['cargo'] }));
     expect(asked(heavy.seen)[0]?.body).not.toHaveProperty('light');
-    expect(heavy.lines[0]).toMatch(/^--run の字は、軽い割り当てで流せる形でない（.*cargo test と cargo nextest run だけ.*）。DevOps の判じに回る$/);
+    expect(heavy.lines[0]).toMatch(/^--run の字は、軽い割り当てで流せる形でない（.*debug だけ.*）。DevOps の判じに回る$/);
   });
 
   test('同じ Key の、列で待つ前の頼みは、頼む前に取り下げて 1 行出す。DevOps の判じを待つ頼みは取り下げず、在る事を出す（ほかの Key・置いた頼みは触らない）', async () => {
@@ -274,7 +274,8 @@ describe('流す命令の字の読み（askShape）', () => {
     ['npx vitest run test/x.test.ts', 'vitest', /--maxWorkers/],
     ['npx vitest run --maxWorkers=8', 'vitest', /--maxWorkers/],
     ['pnpm test', 'vitest', /./],
-    ['cargo build --release', 'cargo', /cargo test と cargo nextest run だけ/],
+    ['cargo build --release', 'cargo', /debug だけ/],
+    ['cargo clippy', 'cargo', /cargo check・cargo build（debug）だけ/],
     ['container build -t x .', 'image', /種 image は、軽い割り当ての種/],
   ])('軽い形でない（種は読める）: %s', (run, kind, problem) => {
     const shape = read(run);

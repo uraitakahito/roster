@@ -148,7 +148,7 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
   if (changing.length > 0) return { problem: `軽い割り当てでは、前置きで env か process の組を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
   const cmd = words.slice(at);
   if (kind === 'cargo') {
-    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い割り当ての cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い割り当てで）' };
+    if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い割り当ての cargo は、cargo を直に起こす cargo test・cargo nextest run・cargo check・cargo build（debug）だけです（wasm-pack・trunk・maturin などの包みは重い割り当てで）' };
     // `--` の後ろは試験の binary の引数なので見ない。
     const all = cmd.slice(1);
     const dashes = all.indexOf('--');
@@ -160,11 +160,12 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
     if (jobs.some(j => j === undefined || !/^[1-9]\d*$/.test(j) || Number(j) > LIGHT_CARGO_JOBS)) return { problem: `軽い割り当ての cargo の並べの数（-j・--jobs）は 1〜${LIGHT_CARGO_JOBS} の整数にしてください（今 ${jobs.join('・')}。書かなければ CARGO_BUILD_JOBS=${LIGHT_CARGO_JOBS}）` };
     const plain = rest.filter(w => !w.startsWith('-'));
     const sub = plain[0];
-    const test = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run');
-    if (!test) return { problem: `軽い割り当ての cargo は cargo test と cargo nextest run だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。build・clippy などは重い割り当てで）` };
-    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い割り当ての cargo は debug の試験だけです（--release・-r は重い割り当てで）' };
+    // 試験（test・nextest run）と、check・debug の build（local-91 の B-1。共通の DevOps の D1・D2: test と同じ重さの組で、形の縛りと線も同じ）。
+    const shaped = sub === 'test' || sub === 't' || (sub === 'nextest' && plain[1] === 'run') || sub === 'check' || sub === 'c' || sub === 'build' || sub === 'b';
+    if (!shaped) return { problem: `軽い割り当ての cargo は cargo test・cargo nextest run・cargo check・cargo build（debug）だけです（${['cargo', ...rest.slice(0, 2)].join(' ')}。clippy などは重い割り当てで）` };
+    if (rest.includes('--release') || rest.includes('-r')) return { problem: '軽い割り当ての cargo は debug だけです（--release・-r は重い割り当てで）' };
     const profiles = flagValues(rest, ['--profile']);
-    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い割り当ての cargo は debug の試験だけです（--profile ${profiles.join('・')} は重い割り当てで）` };
+    if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い割り当ての cargo は debug だけです（--profile ${profiles.join('・')} は重い割り当てで）` };
     if (env.CARGO_BUILD_TARGET_DIR !== undefined && env.CARGO_BUILD_TARGET_DIR !== '') return { problem: '軽い割り当ての cargo では CARGO_BUILD_TARGET_DIR を受けません（出力先を照らすため。--target-dir か CARGO_TARGET_DIR で書く）' };
     const configs = cargoConfigs(cwd, fs).filter(f => /target-dir/.test(fs.read(f) ?? ''));
     if (configs.length > 0) return { problem: `cargo の設定（${configs.join('・')}）が出力先（target-dir）を書いているので、軽い割り当てでは出力先を照らせません。重い割り当てで頼んでください` };
