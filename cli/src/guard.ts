@@ -373,7 +373,6 @@ const preservesWorkspaceEnv = (word: string): boolean => {
   return names.includes('ROSTER_ROLE') && names.includes('ROSTER_KEY');
 };
 
-
 /**
  * RUNNERS と shell の命令（at の位置）が、roster の script を動かすか。旗・旗の値・小命令の語を飛ばした初めの語を script と読む。
  * 字を動かす旗（`node -e`）が先にあれば動かさない。script の語が、また script を動かす道具なら、そこから読み直す（`npx tsx …/src/cli.ts`・`pnpm exec node …`。review-1 の指摘 3）。
@@ -442,7 +441,8 @@ function shellVariables(words: string[]): string[] | undefined {
     else if (/^-[a-zA-Z]*[adinNptu]$/.test(word)) {
       if (word.endsWith('a')) names.push(words[k + 1] ?? '');
       k += 1;
-    } else if (/^-[a-zA-Z]*a./.test(word)) names.push(word.slice(word.indexOf('a') + 1));
+    }
+    else if (/^-[a-zA-Z]*a./.test(word)) names.push(word.slice(word.indexOf('a') + 1));
   }
   return names;
 }
