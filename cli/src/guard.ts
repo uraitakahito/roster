@@ -1692,7 +1692,7 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * 前のバージョンが付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前のバージョンが起こしたメンバーのために残してある。何もしない）。
  * どのメンバーにも（TPM メンバーにも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
  * TPM メンバー（role を渡さない呼び出し。メンバーは run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
- * メンバー（role を渡す呼び出し）にだけ、手を止める時に起動時に読んだ物を照らして置き場に置く hook（roster reads sync。背景で動かす）を、待つ hook の後ろに付ける（local-114）。
+ * メンバー（role を渡す呼び出し）にだけ、起動時に読んだ物を、手を止める時に照らして置き場に置く hook（roster reads sync。背景で動かす）を、待つ hook の後ろに付ける（local-114）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。
  * 手を止めるたびの名乗り直し（mail claim --keep）も待たせる Stop の hook なので、同じく付ける（Codex CLI の Stop も。t-6294 review-4 の指摘 1）。
  * deny は、止める道具（設定の mcp 欄の deny から作った `mcp__<名>__<道具>`。mcp.ts の mcpDenies）。MEMBER_DENY（Chrome を操る道具・cloud へ送る道具）と合わせて

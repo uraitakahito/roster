@@ -803,7 +803,7 @@ guard を呼ぶ hook（PreToolUse）の matcher は、`Bash|Monitor`（読むだ
 
 同じ `--settings` で、メッセージを渡す hook（`roster mail claim`・`roster mail release`・`roster mail gate`・`roster mail wait`・`roster mail prompt`）も、どのメンバーにも、その後ろに付ける（[メッセージを NATS で配る道](#メッセージを-nats-で配る道)）。TPM メンバーにだけ、手を止める時に返事の言葉を数える hook（`roster reply-language check`）も付ける: 最後の返事の仮名と漢字が 2 割より少なければ、1 回だけ日本語で書き直させる（コードの枠と `` `…` `` の中・URL と path・`>` で写した原文は数えない。`` `…` `` で囲まない file の名と命令の名は数える。中身は[開発](/development/)）。前のバージョンが付けた `roster returned check` の hook は付けない。
 
-同じ `--settings` で、メンバー（TPM メンバーでない行）にだけ、手を止める時に起動時に読んだ物を照らす hook（`roster reads sync || true`。裏で動かす。`async`・timeout 120 秒。session を起こさない）も、待つ hook の後ろに付ける（local-114。[運用](/operations/#起動時に読んだ物の照らしroster-reads)の「roster reads」）。Codex CLI のメンバーには付けない。
+同じ `--settings` で、メンバー（TPM メンバーでない行）にだけ、起動時に読んだ物を、手を止める時に照らす hook（`roster reads sync || true`。裏で動かす。`async`・timeout 120 秒。session を起こさない）も、待つ hook の後ろに付ける（local-114。[運用](/operations/#起動時に読んだ物の照らしroster-reads)の「roster reads」）。Codex CLI のメンバーには付けない。
 
 #### Codex CLI のメンバーの hook
 

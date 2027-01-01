@@ -345,7 +345,7 @@ export const projectSlug = (cwd: string): string => cwd.replaceAll(/[^A-Za-z0-9]
 /** 前後と行の終わりの空白を落とす（記録の中身と disk の比べは、空白の差で古いにしない）。 */
 const squeeze = (text: string): string => text.split('\n').map(l => l.trimEnd()).join('\n').trim();
 
-/** 古いの比べに使う指紋（空白を落とした中身の SHA-256）。 */
+/** 古いかどうかの比べに使う指紋（空白を落とした中身の SHA-256）。 */
 export const contentHash = (text: string): string => createHash('sha256').update(squeeze(text)).digest('hex');
 
 /**
