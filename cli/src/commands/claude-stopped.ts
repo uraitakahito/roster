@@ -8,7 +8,7 @@ import { tailLines } from '../codex-usage.ts';
 import type { Context } from '../context.ts';
 import { dropFileLock } from '../file-lock.ts';
 import { addIncident, ledgerBlocked, type Incident } from '../incidents.ts';
-import { isTpmRole } from '../protocol.ts';
+import { HUMAN_DIRECT, isHumanDirect, isTpmRole, ROLES } from '../protocol.ts';
 import { openReviews } from '../reviews.ts';
 import { allRoles, HUMAN_BOSS, isAlive, isRepoMember, isStaffKey, readRole, relaunchHint, sweepsOrg, teamTpmOf, type RoleRecord } from '../roster.ts';
 import { shellQuote } from '../shell.ts';
@@ -296,7 +296,7 @@ export function handOf(ctx: Context, role: RoleRecord): string {
       ? `HUMAN に伝える（組織の上の行は、${relaunchHint(role)}。課題の命令では替えない）`
       : `HUMAN に伝え、Director が居場所を確かめる（居場所が消えていれば、${relaunchHint(role)}。課題の命令では替えない）`;
   }
-  if (role.role === 'auditor') return 'HUMAN に伝える（Auditor を起こし直すのは HUMAN の roster audit start）';
+  if (isHumanDirect(role.role)) return `HUMAN に伝える（${ROLES[role.role].label} を起こし直すのは HUMAN の ${HUMAN_DIRECT[role.role].start}）`;
   const subject = role.subject ?? '';
   if (isStaffKey(role.key)) {
     const open = openReviews(ctx, subject).filter(r => r.reviewer !== 'tech-lead');

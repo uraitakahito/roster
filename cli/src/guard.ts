@@ -3,9 +3,9 @@
 // (2) 連携と課題管理の道具の直打ち（roster を通さないと、記録と状態が抜ける）。
 // (3) メンバーが置き場のページと file を消す命令: 消す要求を直に送る curl と、置き場の CLI（artifact-shelf と message-records）の消す命令
 //     （消してよいのは TPM メンバーだけ。roster page delete・roster file delete もメンバーからは止まる）。
-// (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控え・台帳とほかの project の状態の folder の下への書き込み（Edit・Write・NotebookEdit）と、
+// (4) 読むだけのメンバー（Auditor・Staff Engineer メンバー・Managing Editor）が repo・設定・記録を変えること: project の folder・状態の folder・ページの控え・台帳とほかの project の状態の folder の下への書き込み（Edit・Write・NotebookEdit）と、
 //     git・gh の変える命令（どちらも見て勧めるだけで、直さない）。
-// (5) Auditor を起こす命令（roster audit start。起こすのは HUMAN）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは HUMAN。t-85wv）。
+// (5) HUMAN の直下の役を起こす命令（roster audit start・roster editor start。起こすのは HUMAN。AI-141）と、新しい環境の準備の命令（roster setup。--check のほか。打つのは HUMAN。t-85wv）。
 // (6) pattern で選んだ process に合図を送る命令（pkill・killall と、pid を名指さない kill。どのメンバーからも。台帳 #89・#92）。
 // (7) メンバーの素の git push（push は roster push で打つ。確かめを全て流し、通った時だけ push する。branch を消すだけの push は通す。t-fcp8・監査 audit-2 の R15）。
 // (8) Chrome・Chromium のバイナリを直に起こす命令と、open で Chrome を開く命令（旗があっても。起こすのは roster chrome。どのメンバーからも。台帳 #402・#403。guard-chrome.ts）。
@@ -58,6 +58,11 @@ const READ_ONLY: Partial<Record<RoleName, { name: string, instead: string, how: 
     name: 'Auditor ',
     instead: '直すことは、監査のページの勧告に書いてください（直すのは、HUMAN が通した後に振られたメンバー）。',
     how: '監査のページの file は一時の folder（$TMPDIR など）に書いて roster page put で置き、見つけた食い違いは監査のページに挙げてください。',
+  },
+  'managing-editor': {
+    name: 'Managing Editor ',
+    instead: '直すことは、文言の判定のページの指摘に書くか、組織の上の TPM 側の行（Director。組織でなければ TPM メンバー）に直しを頼んでください（直すのは、振られたメンバー）。',
+    how: '判定のページの file は一時の folder（$TMPDIR など）に書いて roster page put で置き、直すことは判定のページの指摘に書いてください。',
   },
   'staff-engineer': {
     name: 'Staff Engineer メンバー',
@@ -588,8 +593,9 @@ function pushesDefault(command: string): string[] | undefined {
   return undefined;
 }
 
-/** Auditor を起こす命令。HUMAN が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める。 */
+/** HUMAN の直下の役を起こす命令。HUMAN が自分の手で打つ物なので、TPM メンバーとメンバーが道具として打つのは止める（AI-141）。 */
 const AUDIT_START = /^roster audit start\b/;
+const EDITOR_START = /^roster editor start\b/;
 /** TPM 側の行を起こす命令（HUMAN が自分の terminal で打つ。部下の TPM メンバーは Director が roster assign --role tpm で起こす。t-wr54）。 */
 const ROSTER_START = /^roster start\b/;
 /** 命令の前で替えると、roster task が HUMAN の terminal と読み違える環境変数（AI の CLI の印と名簿の Key）。 */
@@ -697,7 +703,7 @@ const SENDS = /^roster (?:(?:ask|report|notify|answer|dismiss|assign|member|inst
 /** 命令の中に、roster の送る命令（ask・report・notify・answer・dismiss・assign・member・instruct・page put）があるか。単純な命令の頭だけを見る。 */
 export const sendsMessage = (command: string): boolean => splitCommands(command).some(words => SENDS.test(words.join(' ')));
 
-/** 命令の字のどこかにこれを書くと、道具の直打ちとページ・file を消す命令を通す（roster 自身の開発と試しのため。止めた訳は頭に書くよう勧める。環境の手続きと、読むだけのメンバーの守りと、Auditor を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
+/** 命令の字のどこかにこれを書くと、道具の直打ちとページ・file を消す命令を通す（roster 自身の開発と試しのため。止めた訳は頭に書くよう勧める。環境の手続きと、読むだけのメンバーの守りと、HUMAN の直下の役を起こす命令と、pattern で process に合図を送る命令と、メンバーの素の git push と、Chrome の直起こしと、merge の直打ちと、判定の守りを外す命令には効かない）。 */
 export const RAW = 'ROSTER_RAW=1';
 
 /** guard に聞く 1 件。打った命令と、決めるのに要る設定・承認・時刻。 */
@@ -1417,6 +1423,9 @@ export function judge(asked: Asked): Verdict {
   if (commands.some(words => AUDIT_START.test(words.join(' ')))) {
     return { allow: false, reason: 'Auditor を起こすのは HUMAN です。roster audit start は、HUMAN が自分の手で打ちます（Auditor は TPM メンバーの回し方も見るので、TPM メンバーとメンバーは起こさない）。' };
   }
+  if (commands.some(words => EDITOR_START.test(words.join(' ')))) {
+    return { allow: false, reason: 'Managing Editor を起こすのは HUMAN です。roster editor start は、HUMAN が自分の手で打ちます（Managing Editor は HUMAN の直下で、TPM メンバー・Director とメンバーは起こさない）。' };
+  }
   if (setsAllowedOwners(asked.command)) {
     return { allow: false, reason: '出してよい owner の一覧（外へ出す字を当てずに通す的）を変えるのは、HUMAN が自分の terminal で打つ roster task allow-owners だけです（守りを外す向きの変えを HUMAN の手に限るため。local-issues.box の中で動かす container exec・docker exec・podman exec も、DevOps Engineer メンバーを含めて止めます。状態を見るのは container logs・inspect と /healthz）。一覧を見るだけなら roster task owners。' };
   }
@@ -1590,7 +1599,7 @@ export function writeOf(stdin: string): WriteCall | undefined {
 export const writeLabel = (call: WriteCall): string => [call.tool, ...call.paths].join(' ');
 
 /**
- * MCP の道具の呼び出しを通すか。MCP の道具でなければ undefined。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、MCP の道具を使わない（外へ書く道具を、名で見分けられないため）。
+ * MCP の道具の呼び出しを通すか。MCP の道具でなければ undefined。読むだけのメンバー（Auditor・Staff Engineer メンバー・Managing Editor）は、MCP の道具を使わない（外へ書く道具を、名で見分けられないため）。
  * この道具で hook が呼ぶのは Codex CLI だけ（codexHooks）。Claude Code のメンバーは、渡す server と permissions.deny で絞る（run-role.ts の memberMcp）。
  */
 export function judgeMcp(stdin: string, role: RoleName | undefined): Verdict | undefined {
@@ -1647,7 +1656,7 @@ export interface Protected {
 }
 
 /**
- * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー）は、守る folder（project・状態・ページの控え・台帳とほかの project の状態）の下を書き替えない。
+ * file を書き替える道具を通すか。読むだけのメンバー（Auditor・Staff Engineer メンバー・Managing Editor）は、守る folder（project・状態・ページの控え・台帳とほかの project の状態）の下を書き替えない。
  * 書く先がいくつもあれば（apply_patch）、1 つでも下なら止める。書く先を読めない呼び出しも止める（疑わしければ止める）。ほかのメンバーと TPM メンバーは通す。
  */
 export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: Protected[], caseless = CASELESS_FS): Verdict {

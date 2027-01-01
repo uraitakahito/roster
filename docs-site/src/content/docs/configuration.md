@@ -26,7 +26,7 @@ description: 使う側の project に置く .claude/roles/config.jsonc（課題�
 | `castlist-frame` | castlist が frame（`GET /api/frames/usage`。castlist 5.1.0 から）に足す設定。`glossary-url`・`links`・`agent-docs-url`。roster が castlist を作る 1 行に `-e` で渡す。project の folder の設定だけが効く（下の「[castlist の frame に足す設定](#castlist-の-frame-に足す設定castlist-frame任意)」） | `-e` を付けない（castlist は、用語集の link・値からの link・agent type の解説を frame に書かない） |
 | `four-keys` | 開発の Four Keys（four-keys）の URL と、起こし直しを送る環境の名（`{ "url": …, "envs": [ … ] }`）。project の folder の設定だけが効く（下の「[開発の Four Keys（four-keys）](#開発の-four-keysfour-keys任意)」） | 起こし直しを送らない |
 | `board` | 画面のサーバー（`roster setup` が作る lightboard）を作る 1 行に渡す値。`exchanges-since`・`actions-stopwatch-url`・`sign-model-file`・`skins-dir`（`four-keys-url` と `github-mark-dir` は古い欄で、受けるが渡さない）。project の folder の設定だけが効く（下の「[画面のサーバーに渡す値](#画面のサーバーに渡す値board任意)」） | 返事の先を付け始めた時刻は作る時刻・任意の聞く先は渡さない |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Visual Designer メンバーは Opus 5.5・medium、Auditor は Fable 5.2・high、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor`・`managing-editor` | 起こすメンバーの `model`・`effort`・`permissionMode`・`compactWindow`（自動の圧縮の窓。200000 以上の整数を、字か数で書く。下の「[model などの既定の環境変数](#model-などの既定の環境変数任意)」）。メンバーを動かす CLI の `cli`（`claude` か `codex`）と、Codex の時だけ読む `codexModel`・`codexEffort`（下の「[メンバーを動かす CLI](#メンバーを動かす-clicli任意)」） | [環境変数](#model-などの既定の環境変数任意)、それも無ければ既定（Software Engineer メンバーと Tech Lead メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Visual Designer メンバーは Opus 5.5・medium、Auditor は Fable 5.2・high、Managing Editor は Opus 5.5・medium、どれも `bypassPermissions`。`compactWindow` はどのメンバーも空で、窓を渡さない） |
 
 ```jsonc
 {
@@ -101,7 +101,7 @@ ai/                               ← ここで roster start（設定は任意�
 | `infra` | **直下の folder の値は読まない**（local-13 の段 5）。守りの宣言の正は組織の設定（1 班の形なら project の folder 自身の設定）で、読むのは下の「[組織の守り](#組織の守り)」の層と project の folder 自身の設定だけ。repo の宣言は、`roster infra diff` が組織と比べ、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む。合わせ方は、環境の名前ごとに、同じ名前があれば `match` は足し、`guard` は厳しい方（厳しい順に human-only・ceo・tpm・free）にする。`start` は読んだ順に足して重ねを除き、`healthz`（`healthzSeconds` と組で）と `version` は先に書いた物、`ready` は名ごとに先に書いた物を使う（合わせた後に `start` の最後になった名と、roster の段かほかの環境が先に起こす名の `ready` は使わない）。`version` の tag は `version.repo` の GitHub の repo から読む。どこで打った命令にも効く。`roster infra list` と guard が止めた文に、宣言した設定が出る |
 | `mcp` | 名ごとに合わせる。同じ名は `deny` を足し（止める方へ寄せる）、`url`・`headersHelper`・`command`・`env`・`optIn`・`roles` のどれかが違えば止まる。`headersHelper`・`command`・`doc` は、宣言した設定の repo の root からの path なので、別の repo の同じ path は違う file になる。メンバーに渡す server は、今までどおり直下の folder からも読む（glossary の server は `headersHelper` が glossary の repo の中にあるので、渡す班は glossary の clone を残す）。同じ名の `deny`・`protect` も足して読み、組織の設定の守りだけの項と足し合わせる |
 | `skill-sets` | 全部を足す（project の folder が先、次に直下の folder を名前の順。重なりは除く）。TPM メンバー（`roster start`）にも、起こすメンバーにも効く |
-| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
+| `software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor`・`managing-editor` | 合わせない。**メンバーを起こす folder**（`roster assign --cwd`）の設定 > project の folder の設定 の順に、欄ごとに先に値がある物を使う。Auditor と Managing Editor は project の folder で起きるので、project の folder の設定だけ。`--cwd` の folder が別の project でも、効くのはこの欄だけで、ページ・台帳・記録は起こした TPM メンバーの project に入る（[運用の「project の境」](/operations/#ほかの-project-で使う)） |
 | `on-doc-mismatch` | 合わせない。PR の repo（`origin` が同じ folder）の設定 > project の folder の設定 > 既定 `report` の順に、先に値がある物を使う（厳しい方ではない）。どの folder の `origin` にも当たらない repo（集めていない repo・fork の PR）と、設定の無いために読み飛ばした folder の repo は、project の folder の値。repo の `fix` が、project の folder に書いた `report` を覆う時は、`roster hello` に ⚠ の行が出る |
 | `transport` | project の folder の設定だけ（直下の folder の値は読まない） |
 | `messages` | project の folder の設定だけ（直下の folder の値は読まない） |
@@ -219,7 +219,7 @@ container の命令の `--name`・`-v` の値に、変数（`$N`・`${N}`）・�
   - 守りを減らすのは `--remove` だけ（書いた名を元の守りの欄に揃え、元に無い名は、書いた時だけ組織から消す。`--all --remove` は元の名だけを揃え、ほかの repo から来た名は消さない。渡す server の `mcp` の項は消さず、`deny`・`protect` だけを空にする）。`--note` に、減らすと決めた Director の言葉（1 班の形では HUMAN の言葉）を書く。`--remove` の無い取り込みで守りが減る形になれば、書かない。
   - **`roster setup` の道**（local-27）: HUMAN の terminal の `roster setup` は、clean な clone（既定の branch に居て、変更も push していない commit も無い）の宣言のうち、組織の守りに足りない物の守りの欄だけを、同じ道（記録の行と書く前の控え）で足す。運びの欄は写さない（組織に無い環境でも書かない。運びの欄は、持ち主の DevOps Engineer メンバーが `roster infra adopt` で取り込む）。[運用](/operations/#新しい環境の準備roster-setup)の「clone の守りの宣言」。
   - 読む: `roster infra diff`（班の集めた設定（clone を含む）の守りの宣言のうち、組織に足りない物。repo の宣言を足した時に、取り込む物を見る）・`roster infra diff --history <時刻>`（書く前の控えと今の組織の設定の、守りの項の差）・`roster infra log [--since <時刻>]`（記録の行）。
-- **書き込みの止め**（段 2）: 組織の設定と、組織の状態の folder の `infra-good.jsonc`・`infra-changes.jsonl`・`infra-history/` は、持ち主の DevOps Engineer メンバーのほかは書けない。Bash の書き出し（`>` など）・`tee`・`sed -i`・`perl -i`・`cp` の先・`truncate` などが file そのものに当たる手と、`rm`・`mv`・`rmdir`・`find … -delete` などがそれらを含む folder に当たる手は guard が止める（語の中の `$HOME`・`$ROSTER_STATE` などは開き、glob は守りの file に照らし、同じ行の `cd` は追う）。Edit・Write の道具は settings の `permissions.deny` の `Edit(<path>)` が止め（Claude Code は Write の道具の手も `Edit(<path>)` で照らす。`Write(<path>)` の rule は当たらない）。guard が書く先も見るのは、Edit・Write の道具にも guard の hook が付く読むだけのメンバー（Auditor・Staff Engineer メンバー）と Codex CLI のメンバーだけ（Codex CLI の `apply_patch` は patch の字の `*** Update File:` などの行で見る）で、ほかのメンバーの Edit・Write の道具の手を止めるのは `permissions.deny` だけ。状態の folder のほかの file は止めない。HUMAN の terminal と、HUMAN が自分で起こした Claude Code には guard が無いので効かない。字を替えて書く手（script の中から書くなど）も止めきれないが、その時も控えが守り、減らした分は記録に残る。
+- **書き込みの止め**（段 2）: 組織の設定と、組織の状態の folder の `infra-good.jsonc`・`infra-changes.jsonl`・`infra-history/` は、持ち主の DevOps Engineer メンバーのほかは書けない。Bash の書き出し（`>` など）・`tee`・`sed -i`・`perl -i`・`cp` の先・`truncate` などが file そのものに当たる手と、`rm`・`mv`・`rmdir`・`find … -delete` などがそれらを含む folder に当たる手は guard が止める（語の中の `$HOME`・`$ROSTER_STATE` などは開き、glob は守りの file に照らし、同じ行の `cd` は追う）。Edit・Write の道具は settings の `permissions.deny` の `Edit(<path>)` が止め（Claude Code は Write の道具の手も `Edit(<path>)` で照らす。`Write(<path>)` の rule は当たらない）。guard が書く先も見るのは、Edit・Write の道具にも guard の hook が付く読むだけのメンバー（Auditor・Staff Engineer メンバー・Managing Editor）と Codex CLI のメンバーだけ（Codex CLI の `apply_patch` は patch の字の `*** Update File:` などの行で見る）で、ほかのメンバーの Edit・Write の道具の手を止めるのは `permissions.deny` だけ。状態の folder のほかの file は止めない。HUMAN の terminal と、HUMAN が自分で起こした Claude Code には guard が無いので効かない。字を替えて書く手（script の中から書くなど）も止めきれないが、その時も控えが守り、減らした分は記録に残る。
 - **戻す**: 取り込みは `roster infra adopt --remove` で戻す。急ぐ時は、HUMAN が Claude Code の外の terminal で、組織の設定と `infra-good.jsonc` の両方を `infra-history/<時刻>/` の物に写して戻す（組織の設定だけを戻すと、控えが残って「手で減らされた」と見られる）。この重ねを入れた PR を `git revert` しても戻せる（組織の状態の folder の `infra-good.jsonc` と `infra-changes.jsonl` は残っても読まれない）。
 
 ### push の前の確かめ（`push`）
@@ -331,7 +331,7 @@ TPM メンバーと、roster が起こす全てのメンバーに、MCP の serv
 
 ## メンバーを動かす CLI（`cli`・任意）
 
-メンバーの欄（`software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor`）に、そのメンバーを動かす CLI を書ける（AI-82）。書かなければ Claude Code。
+メンバーの欄（`software-engineer`・`tech-lead`・`devops-engineer`・`staff-engineer`・`visual-designer`・`auditor`・`managing-editor`）に、そのメンバーを動かす CLI を書ける（AI-82）。書かなければ Claude Code。Codex CLI で起こせるのは今は Staff Engineer メンバーだけで、ほかの欄に `codex` を書くと、起こす命令が断る（Managing Editor は、サブエージェントの守りが Codex に無いので Claude Code だけ。AI-141）。
 
 | 欄 | 値 | 書かなければ |
 |---|---|---|
@@ -375,9 +375,9 @@ shell の profile などで書くと、すべての project・すべてのメン
 | 順 | どこ | 効くメンバー |
 |---|---|---|
 | 1 | 命令の旗（`roster assign --model`・`roster assign --compact-window`・`roster audit start --compact-window` など。Sustaining Engineer メンバーは `.claude/dependabot/config.jsonc` に書いた欄を `/dependabot-triage` が旗にする） | その 1 回 |
-| 2 | `.claude/roles/config.jsonc` のメンバーの欄 | Software Engineer・Tech Lead・DevOps Engineer・Staff Engineer・Auditor |
+| 2 | `.claude/roles/config.jsonc` のメンバーの欄 | Software Engineer・Tech Lead・DevOps Engineer・Staff Engineer・Visual Designer・Auditor・Managing Editor |
 | 3 | 環境変数 `ROSTER_MODEL`・`ROSTER_EFFORT`・`ROSTER_PERMISSION_MODE`・`ROSTER_COMPACT_WINDOW` | すべて（TPM メンバーを含む。`ROSTER_COMPACT_WINDOW` は TPM メンバーを除く） |
-| 4 | コードの既定（TPM メンバー・Software Engineer メンバー・Tech Lead メンバー・Sustaining Engineer メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Visual Designer メンバーは Opus 5.5・medium、Auditor は Fable 5.2・high、どれも `bypassPermissions`。compactWindow はどれも空） | すべて |
+| 4 | コードの既定（TPM メンバー・Software Engineer メンバー・Tech Lead メンバー・Sustaining Engineer メンバーは Opus 5.5・medium、DevOps Engineer メンバーは Opus 5.5・low、Staff Engineer メンバーは Opus 5.5・high、Visual Designer メンバーは Opus 5.5・medium、Auditor は Fable 5.2・high、Managing Editor は Opus 5.5・medium、どれも `bypassPermissions`。compactWindow はどれも空） | すべて |
 
 ```sh
 # ~/.zshrc など

@@ -244,7 +244,7 @@ export interface SkippedFolder {
 }
 
 /** config.jsonc で既定を替えられるメンバー。 */
-const CONFIGURABLE_ROLES = ['software-engineer', 'tech-lead', 'devops-engineer', 'staff-engineer', 'visual-designer', 'auditor'] as const;
+const CONFIGURABLE_ROLES = ['software-engineer', 'tech-lead', 'devops-engineer', 'staff-engineer', 'visual-designer', 'auditor', 'managing-editor'] as const;
 const ROLE_FIELDS = ['model', 'effort', 'permissionMode', 'compactWindow'] as const;
 /** Codex で起こす時だけ読む欄（AI-82）。 */
 const CODEX_FIELDS = ['codexModel', 'codexEffort'] as const;

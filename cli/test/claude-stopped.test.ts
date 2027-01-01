@@ -327,6 +327,7 @@ describe('役割ごとの手（handOf）', () => {
     expect(handOf(s.tpm, as({ key: 'director', role: 'director', boss: 'ceo' }))).toContain('HUMAN に伝える（組織の上の行は、HUMAN が roster start で起こし直し');
     expect(handOf(s.tpm, as({ key: 'tpm/ai', role: 'tpm', boss: 'director', team: '/teams/ai' }))).toBe('HUMAN に伝え、Director が居場所を確かめる（居場所が消えていれば、Director が roster assign tpm/ai --role tpm --cwd /teams/ai で起こし直し。課題の命令では替えない）');
     expect(handOf(s.tpm, as({ key: 'audit', role: 'auditor' }))).toContain('HUMAN の roster audit start');
+    expect(handOf(s.tpm, as({ key: 'managing-editor', role: 'managing-editor' }))).toBe('HUMAN に伝える（Managing Editor を起こし直すのは HUMAN の roster editor start）');
     expect(handOf(s.tpm, as({ key: 'AI-8.web', role: 'software-engineer', subject: 'AI-8' }))).toContain('課題の Tech Lead メンバーに伝える（roster notify AI-8');
     expect(handOf(s.tpm, as({ key: 'AI-8.staff', role: 'staff-engineer', subject: 'AI-8' }))).toBe('返っていないレビューの頼みは無い。次の roster ask review が起こすので、今は手が要らない');
     // 課題に子（Staff・repo のメンバー）が居れば、close がそれらも閉じると添える。起こした folder が project と違えば --cwd を添える。

@@ -8,8 +8,8 @@ import { PUSH_LOG, type PushRecord } from './push.ts';
 import { sendFoundIncident } from './messages.ts';
 import { keyOf, selfOf } from '../self.ts';
 
-/** 揺れを探さない役割: 読むだけのメンバー（レビューのメンバー・Auditor。見張りは読むために打つ。メンバーの名で件を立てない）。 */
-const NOT_FINDERS = new Set(['staff-engineer', 'auditor']);
+/** 揺れを探さない役割: 読むだけのメンバー（レビューのメンバー・Auditor・Managing Editor。見張りは読むために打つ。メンバーの名で件を立てない）。 */
+const NOT_FINDERS = new Set(['staff-engineer', 'auditor', 'managing-editor']);
 
 /** この session で揺れを探すか: メンバーの session（$ROSTER_KEY がある）で、読むだけのメンバーでない時だけ。 */
 export function findsFlaky(ctx: Context): boolean {
@@ -19,7 +19,7 @@ export function findsFlaky(ctx: Context): boolean {
 }
 
 /**
- * 読むだけのメンバーの session か: 名簿の Key を持ち、役が Staff Engineer メンバーか Auditor（local-28）。
+ * 読むだけのメンバーの session か: 名簿の Key を持ち、役が Staff Engineer メンバー・Auditor・Managing Editor（local-28・AI-141）。
  * findsFlaky の逆ではない: 名簿の Key の無い session（HUMAN が自分で起こした Claude Code・人の terminal）は、読むだけのメンバーに数えない。
  */
 export function readsOnly(ctx: Context): boolean {

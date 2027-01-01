@@ -12,7 +12,7 @@ import { recordGateStop, recordWait } from '../evidence.ts';
 import { addIncident, foldIntoIncident, incidentLine, incidentType, INCIDENT_TYPES, ownIncidents, requireLedger, tagLines, type Incident } from '../incidents.ts';
 import { MAX_MINUTES, permitsDir, retryTime } from '../heavy.ts';
 import { recordAsk } from '../heavy-asks.ts';
-import { AUDIT_KEY, HEAVY_NO_HUMAN, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
+import { AUDIT_KEY, HEAVY_NO_HUMAN, isHumanDirect, HEAVY_TRIAL, HEAVY_WAIT, isTpmRole, message, ROLES, TPM_TITLE, WAIT, WAIT_CLOSE, WAIT_NEXT_BRIEF, WAIT_NEXT_BRIEF_LEAD, WAIT_MEMBER_CLOSE, type HeadingId, type WaitKind } from '../protocol.ts';
 import { assertOwnTeam, sweepsOrg, topTpm, isAlive, isRepoMember, ownAddress, readRole, repoMembers, requireRole, requireSelf, requireTpm, requireTpmSide, teamTpmOf, writeRole, type RoleRecord } from '../roster.ts';
 import { carriedReviews, clearCarry, latestReview, patchReview, pullKey, readReviews, reviewNote, VERDICTS } from '../reviews.ts';
 import { assertOwnPr } from '../own-pr.ts';
@@ -804,11 +804,15 @@ export async function sender(ctx: Context): Promise<RoleRecord> {
   return self;
 }
 
+/** Managing Editor が打たない命令の断りに添える字（常駐の命令が足されたら、ここを替える。AI-141）。 */
+const EDITOR_INSTEAD = '文言の判定と直しの頼みは、Managing Editor の命令で出します（PR は出さず、HUMAN とは Managing Editor の居場所でじかに話す）';
+
 /**
  * 成果を PR や【done】で出さないメンバーが、打たない命令を止める。
- * Auditor は HUMAN へじかに報告する。Staff Engineer メンバーはレビューのページで返す（【end】を打てると、レビューが済んだだけで課題が済みになる）。
+ * Auditor は HUMAN へじかに報告する。Managing Editor は HUMAN とじかに話し、文言の判定を返す。Staff Engineer メンバーはレビューのページで返す（【end】を打てると、レビューが済んだだけで課題が済みになる）。
  */
 export function notAuditor(self: RoleRecord, command: string): void {
+  if (self.role === 'managing-editor') throw new TpmError(`Managing Editor は ${command} を打ちません。${EDITOR_INSTEAD}`);
   if (self.role === 'auditor') {
     throw new TpmError(`Auditor は ${command} を打ちません。監査の報告は roster report audit、HUMAN の決定は roster report decided で出してください（PR は出さず、HUMAN とは Audit の居場所でじかに話す）`);
   }
@@ -1209,11 +1213,12 @@ const DEVOPS_ADVICE = 'CPU負荷が高い試しを早く終えた時は、何も
 
 /**
  * 返事の要らない知らせを、班の TPM メンバーへ送る（【note】。t-9ncz）。状態は替えない（問いでないので、作業中のまま）。課題に記録は書かない。
- * 宛先は【incident】【ask-tpm】と同じ班の TPM メンバー（repo のメンバーからも）。TPM 側の行は requireSelf が断り、Auditor はここで断る。
+ * 宛先は【incident】【ask-tpm】と同じ班の TPM メンバー（repo のメンバーからも）。TPM 側の行は requireSelf が断り、Auditor と Managing Editor はここで断る。
  */
 export async function reportNote(ctx: Context, options: { text: string }): Promise<string[]> {
   const self = requireSelf(ctx);
   if (self.role === 'auditor') throw new TpmError('Auditor は roster report note を打ちません。監査の報告は roster report audit、HUMAN の決定は roster report decided で出してください');
+  if (self.role === 'managing-editor') throw new TpmError(`Managing Editor は roster report note を打ちません。${EDITOR_INSTEAD}`);
   if (options.text.trim() === '') throw new TpmError('知らせの本文を書いてください。送っていません');
   await sender(ctx);
   return [await toTpm(ctx, self, 'note', options.text)];
@@ -2212,7 +2217,8 @@ export async function notifyMember(ctx: Context, lead: RoleRecord, member: RoleR
 /** この課題に続きは無い、と知らせる。handover はメンバーの交代（課題は続くので、メンバーは課題を閉じない）。 */
 export async function dismiss(ctx: Context, key: string, options: { handover: boolean, supersede?: boolean }): Promise<string[]> {
   requireTpmSide(ctx, 'roster dismiss');
-  if (readRole(ctx, key)?.role === 'auditor') throw new TpmError('Auditor に【dismiss】は送れません（Auditor は、HUMAN が起こし、閉じる）');
+  const direct = readRole(ctx, key)?.role;
+  if (isHumanDirect(direct)) throw new TpmError(`${ROLES[direct].label} に【dismiss】は送れません（${ROLES[direct].label} は、HUMAN が起こし、閉じる）`);
   if (isTpmRole(readRole(ctx, key)?.role)) throw new TpmError(`${key} は TPM 側の行（TPM メンバー・Director）です。【dismiss】は送れません（部下の TPM メンバーへの指示は roster instruct、閉じるのは roster close）`);
   assertOwnTeam(ctx, readRole(ctx, key), 'roster dismiss');
   // Staff Engineer メンバーは worktree も PR も持たないので、片付けのやりとり（【dismiss】と【end】）は要らない。

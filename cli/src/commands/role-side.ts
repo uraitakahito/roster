@@ -1,8 +1,9 @@
 // メンバー（TPM メンバーに起こされた Claude Code）が打つ命令。hello と inbox は TPM メンバーも打つ。
 import type { Context } from '../context.ts';
-import { memberModelStatus, ROLES, WAIT } from '../protocol.ts';
+import { isHumanDirect, memberModelStatus, ROLES, WAIT } from '../protocol.ts';
 import { isRepoMember, ownPort, readRole, requireSelf, requireTpm, subjectOf, writeRole, type RoleRecord } from '../roster.ts';
 import { auditorHello } from './audit.ts';
+import { editorHello } from './editor.ts';
 import { castlistHello, sweep } from './castlist.ts';
 import { mcpWarning, probeAll, memberServers } from '../mcp.ts';
 import { TpmError } from '../skill-sets.ts';
@@ -47,12 +48,13 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
   }
   const record = requireSelf(ctx);
   assertCodexHooked(ctx, record);
-  const tpm = record.role === 'auditor' ? undefined : requireTpm(ctx);
+  // HUMAN の直下の役（Auditor・Managing Editor）は TPM メンバーの下に居ないので、TPM メンバーが起きていなくても名乗れる。
+  const tpm = isHumanDirect(record.role) ? undefined : requireTpm(ctx);
   // MCP は、このメンバーに渡す server だけを確かめる（許していない optIn の server の headersHelper は動かさない）。
   const given = memberServers(ctx.config.mcp, record.mcp, record.role);
   // folders に書いたのに設定が無いので読み飛ばした folder も、頭に出す（t-3sew）。
   const greeting = [...await castlistHello(ctx), ...mcpWarning(ctx.config.mcp, await probeAll(given.servers, ctx.env)), ...orgWarnings(ctx.config), ...skippedWarnings(ctx.config)];
-  if (tpm === undefined) return [...greeting, ...auditorHello(ctx, record)];
+  if (tpm === undefined) return [...greeting, ...(record.role === 'managing-editor' ? editorHello(ctx, record) : auditorHello(ctx, record))];
   // 名乗りだけは、宛先を道具に聞いて名簿を直す（道具を起こし直して居場所を復元すると、宛先が替わる）。聞くのは、起こした時の宛先の口（設定の口と違うことがある。roster assign --on）。
   // 道具が答えなければ、起こした時に名簿に書いた宛先のまま進む。
   try {
