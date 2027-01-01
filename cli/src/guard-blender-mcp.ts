@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import type { ExecResult } from './exec.ts';
 import type { Verdict } from './guard.ts';
 import { BLENDER_NAMES } from './heavy-blender.ts';
-import { rawCommands, splitCommands } from './shell.ts';
+import { PREFIX_NAMES, rawCommands, splitCommands } from './shell.ts';
 
 /** 設定の mcp 欄の Blender の MCP の名（道具は `mcp__blender__<道具>`）。 */
 export const BLENDER_MCP = 'blender';
@@ -222,8 +222,8 @@ export function blenderPortCommand(command: string): boolean {
 
 /** MCP server の命令の名（uv tool で入れる物と、roster の scripts/blender-mcp）。 */
 const SERVER_NAME = 'blender-mcp';
-/** 後ろの語を動かす命令（旗の値を読み分けないので、後ろの語のどれかが blender-mcp なら起こすと見る）。 */
-const WRAPPERS = new Set(['sh', 'bash', 'zsh', 'dash', 'env', 'exec', 'nohup', 'time', 'command', 'uvx', 'npx', 'pipx', 'timeout', 'gtimeout', 'nice', 'caffeinate', 'stdbuf', 'xargs', 'sudo', '.', 'source']);
+/** 後ろの語を動かす命令（旗の値を読み分けないので、後ろの語のどれかが blender-mcp なら起こすと見る）。前置きの名は shell.ts の表から（local-68 の (1)）。 */
+const WRAPPERS: ReadonlySet<string> = new Set([...PREFIX_NAMES, 'sh', 'bash', 'zsh', 'dash', 'uvx', 'npx', 'pipx', '.', 'source']);
 /** 公式の package の名（python -m blmcp で server が起きる）。 */
 const SERVER_PACKAGE = 'blmcp';
 

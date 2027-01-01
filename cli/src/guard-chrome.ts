@@ -3,27 +3,12 @@
 // 起こす道を roster chrome 1 つにし、旗は roster chrome が付ける。guard.ts とは別の file に置く（同じ時に guard を直す課題とぶつかりにくく）。
 // 見るのは Bash の字だけ。script・node の child_process の中から起こす Chrome は見えない（守りは「うっかり」まで）。
 import { CHROME_NAMES, flagValue, normalizeChromeArgs } from './chrome.ts';
-import { rawCommands, scanCommand, shellQuote, splitCommands, SUBSTITUTED } from './shell.ts';
+import { prefixEnd, rawCommands, scanCommand, shellQuote, splitCommands, SUBSTITUTED } from './shell.ts';
 
 /** 変数への代入（CH=…）。 */
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
 /** 変数だけの語（`$CH`・`${CH}`）。 */
 const VARIABLE = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/;
-/**
- * 後ろの命令を動かす道具（頭がこれなら、その旗と値の後ろの語を道具として見る）と、値を取る旗・旗の後ろの語の数。
- * shell.ts が頭でだけ外す前置きの語（nohup・env など）も、包む道具の後ろや path つき（/usr/bin/env）で来るので、ここでも外す（review-5 の提案 4）。
- */
-const WRAPPERS: Readonly<Record<string, { valueFlags: ReadonlySet<string>, operands: number }>> = {
-  timeout: { valueFlags: new Set(['-s', '--signal', '-k', '--kill-after']), operands: 1 },
-  gtimeout: { valueFlags: new Set(['-s', '--signal', '-k', '--kill-after']), operands: 1 },
-  caffeinate: { valueFlags: new Set(['-t', '-w']), operands: 0 },
-  nohup: { valueFlags: new Set(), operands: 0 },
-  nice: { valueFlags: new Set(['-n']), operands: 0 },
-  env: { valueFlags: new Set(['-u', '-C', '-S', '-P']), operands: 0 },
-  arch: { valueFlags: new Set(['-arch']), operands: 0 },
-  sudo: { valueFlags: new Set(['-u', '-g', '-C', '-h', '-p']), operands: 0 },
-  exec: { valueFlags: new Set(['-a']), operands: 0 },
-};
 /**
  * 直に起こすのを止めるアプリの見分け方（Chrome と Blender が使う。Blender は guard-blender.ts。local-33）。
  * names は実行の file の名（path を外した名）、bundles は open -b の的の bundle id、text は頭が命令の置き換えだけの時に見る名、
@@ -55,18 +40,8 @@ function toolName(word: string): string {
 /** guard が止めた形。 */
 export type ChromeLaunch = { kind: 'direct', tool: string, path: string | undefined, args: string[] } | { kind: 'open', target: string };
 
-/** 単純な命令（語の並び）の、包む道具を（当たらなくなるまで繰り返して）外した道具の位置。代入（env の NAME=V）も外す。 */
-function toolIndex(words: string[]): number {
-  let i = 0;
-  for (;;) {
-    while (i < words.length && ASSIGNMENT.test(words[i] ?? '')) i += 1;
-    const wrapper = WRAPPERS[toolName(words[i] ?? '')];
-    if (wrapper === undefined) return i;
-    i += 1;
-    while (i < words.length && ((words[i] ?? '').startsWith('-') || ASSIGNMENT.test(words[i] ?? ''))) i += wrapper.valueFlags.has(words[i] ?? '') ? 2 : 1;
-    i += wrapper.operands;
-  }
-}
+/** 単純な命令（語の並び）の、包む道具（shell.ts の前置きの表。path つきも）を外した道具の位置。代入（env の NAME=V）も外す（local-68 の (1)。前は別の表を持った）。 */
+const toolIndex = (words: string[]): number => prefixEnd(words);
 
 /** open の命令の的がアプリか。的の字を返す（違えば undefined）。`--args` の後ろはアプリに渡す引数なので見ない。 */
 function openTarget(args: string[], app: AppSpec): string | undefined {

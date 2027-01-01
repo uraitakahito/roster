@@ -47,6 +47,13 @@ describe('claude・codex を起こす命令を止める（役割に依らず）'
     'exec claude -p x',
     'time claude -p x',
     'stdbuf -o L codex exec x',
+    // 前置きの表を shell.ts に寄せた（local-68 の (1)）: 表に無かった前置きと、字を動かす命令・略した長い旗。
+    'setsid claude -p x',
+    'taskset 0x1 claude -p x',
+    'sudo --us x claude -p x',
+    'watch -n 5 \'claude -p x\'',
+    'su -c \'claude -p x\'',
+    'script -q /dev/null codex exec x',
   ])('%s', (command) => {
     for (const role of [undefined, 'software-engineer', 'staff-engineer', 'devops-engineer'] as const) {
       const v = ask(command, role);

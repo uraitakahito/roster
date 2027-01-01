@@ -23,7 +23,10 @@ const RESERVED_WORDS = new Set(['!', '{', 'if', 'then', 'else', 'elif', 'do', 'w
  *   unsets は値の名の変数を消す旗（env の `-u`・arch の `-d`）、assigns は値が代入の旗（arch の `-e NAME=V`）、resets は既定で環境を絞る前置き
  *   （sudo の env_reset・doas）。preserves はその絞りを外す旗（sudo の `-E`・`--preserve-env`）、logins は外しても絞る旗（sudo の `-i`・`--login`）。
  * 旗の元は GNU coreutils・findutils・util-linux と macOS（BSD）の man。表に無い旗は値を取らないと読む（その値が命令の名になる）。
- * 入れない前置き（字を命令として動かす watch・su -c・script -c・sandbox-exec・flock -c）は docs の「すり抜ける物」。
+ * - longs: 長い旗の全て（値を取らない物も）。getopt_long と同じに、紛れの無い頭（`sudo --us`・`env --ignore`）をその旗と読む（local-68 の plan-2 の (3)）。
+ * - scripts: 値を shell の字として動かす旗（su の `-c`・flock の file の後ろの `-c`）。当たれば前置きでなく、字を動かす命令と読む（innerOf）。permutes は旗が
+ *   operand の後ろにも来る（su。getopt が並べ替える）。
+ * 字を動かす命令のうち、前置きでない物（watch・script）は innerOf が読む。
  */
 export interface Prefix {
   values: ReadonlySet<string>
@@ -38,25 +41,31 @@ export interface Prefix {
   resets?: true
   preserves?: ReadonlySet<string>
   logins?: ReadonlySet<string>
+  longs?: readonly string[]
+  scripts?: ReadonlySet<string>
+  permutes?: true
 }
 const PREFIX_COMMANDS: Readonly<Record<string, Prefix>> = {
-  sudo: { values: new Set(['-u', '-g', '-C', '-D', '-p', '-r', '-t', '-U', '-T', '-R', '-a', '-c', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--chroot', '--close-from', '--auth-type', '--login-class']), ambiguous: new Set(['-h']), resets: true, preserves: new Set(['-E', '--preserve-env']), logins: new Set(['-i', '--login']) },
+  sudo: { values: new Set(['-u', '-g', '-C', '-D', '-p', '-r', '-t', '-U', '-T', '-R', '-a', '-c', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--chroot', '--close-from', '--auth-type', '--login-class']), ambiguous: new Set(['-h']), resets: true, preserves: new Set(['-E', '--preserve-env']), logins: new Set(['-i', '--login']), longs: ['--askpass', '--auth-type', '--background', '--bell', '--chdir', '--chroot', '--close-from', '--command-timeout', '--edit', '--group', '--help', '--host', '--list', '--login', '--login-class', '--non-interactive', '--other-user', '--preserve-env', '--preserve-groups', '--prompt', '--remove-timestamp', '--reset-timestamp', '--role', '--set-home', '--shell', '--stdin', '--type', '--user', '--validate', '--version'] },
   doas: { values: new Set(['-u', '-C', '-a']), resets: true },
-  env: { values: new Set(['-u', '-C', '-P', '--unset', '--chdir']), split: new Set(['-S', '--split-string']), clears: new Set(['-i', '--ignore-environment']), unsets: new Set(['-u', '--unset']) },
-  nice: { values: new Set(['-n', '--adjustment']) },
-  timeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1 },
-  gtimeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1 },
-  xargs: { values: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '-J', '-R', '-S', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--process-slot-var']) },
+  env: { values: new Set(['-u', '-C', '-P', '--unset', '--chdir']), split: new Set(['-S', '--split-string']), clears: new Set(['-', '-i', '--ignore-environment']), unsets: new Set(['-u', '--unset']), longs: ['--block-signal', '--chdir', '--debug', '--default-signal', '--help', '--ignore-environment', '--ignore-signal', '--list-signal-handling', '--null', '--split-string', '--unset', '--version'] },
+  nice: { values: new Set(['-n', '--adjustment']), longs: ['--adjustment', '--help', '--version'] },
+  timeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1, longs: ['--foreground', '--help', '--kill-after', '--preserve-status', '--signal', '--verbose', '--version'] },
+  gtimeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1, longs: ['--foreground', '--help', '--kill-after', '--preserve-status', '--signal', '--verbose', '--version'] },
+  xargs: { values: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '-J', '-R', '-S', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--process-slot-var']), longs: ['--arg-file', '--delimiter', '--eof', '--exit', '--help', '--interactive', '--max-args', '--max-chars', '--max-lines', '--max-procs', '--no-run-if-empty', '--null', '--open-tty', '--process-slot-var', '--replace', '--show-limits', '--verbose', '--version'] },
   exec: { values: new Set(['-a']), clears: new Set(['-c']) },
-  time: { values: new Set(['-o', '-f', '--output', '--format']) },
+  time: { values: new Set(['-o', '-f', '--output', '--format']), longs: ['--append', '--format', '--help', '--output', '--portability', '--quiet', '--verbose', '--version'] },
   caffeinate: { values: new Set(['-t', '-w']) },
-  stdbuf: { values: new Set(['-i', '-o', '-e', '--input', '--output', '--error']) },
+  stdbuf: { values: new Set(['-i', '-o', '-e', '--input', '--output', '--error']), longs: ['--error', '--help', '--input', '--output', '--version'] },
   arch: { values: new Set(['-arch', '-e', '-d']), whole: true, assigns: new Set(['-e']), unsets: new Set(['-d']), clears: new Set(['-c']) },
-  setsid: { values: new Set() },
-  ionice: { values: new Set(['-c', '-n', '--class', '--classdata']) },
-  taskset: { values: new Set(), operands: 1 },
-  chrt: { values: new Set(['-T', '-P', '-D', '--sched-runtime', '--sched-period', '--sched-deadline']), operands: 1 },
-  flock: { values: new Set(['-w', '-E', '--timeout', '--conflict-exit-code']), operands: 1 },
+  setsid: { values: new Set(), longs: ['--ctty', '--fork', '--help', '--version', '--wait'] },
+  ionice: { values: new Set(['-c', '-n', '--class', '--classdata']), longs: ['--class', '--classdata', '--help', '--ignore', '--pgid', '--pid', '--uid', '--version'] },
+  taskset: { values: new Set(), operands: 1, longs: ['--all-tasks', '--cpu-list', '--help', '--pid', '--version'] },
+  chrt: { values: new Set(['-T', '-P', '-D', '--sched-runtime', '--sched-period', '--sched-deadline']), operands: 1, longs: ['--all-tasks', '--batch', '--deadline', '--fifo', '--help', '--idle', '--max', '--other', '--pid', '--reset-on-fork', '--rr', '--sched-deadline', '--sched-period', '--sched-runtime', '--verbose', '--version'] },
+  flock: { values: new Set(['-w', '-E', '-c', '--timeout', '--wait', '--conflict-exit-code', '--command']), operands: 1, scripts: new Set(['-c', '--command']), longs: ['--close', '--command', '--conflict-exit-code', '--exclusive', '--fcntl', '--help', '--nb', '--no-fork', '--nonblock', '--shared', '--timeout', '--unlock', '--verbose', '--version', '--wait'] },
+  // su は -c の字を動かす（util-linux・macOS）。`-`・`-l`・`--login` は環境を空にする。-c の無い su は命令を動かさない（operand の名は利用者）。
+  su: { values: new Set(['-c', '-g', '-G', '-s', '-w', '--command', '--session-command', '--group', '--supp-group', '--shell', '--whitelist-environment']), operands: 1, scripts: new Set(['-c', '--command', '--session-command']), clears: new Set(['-', '-l', '--login']), permutes: true, longs: ['--command', '--fast', '--group', '--help', '--login', '--preserve-environment', '--pty', '--session-command', '--shell', '--supp-group', '--version', '--whitelist-environment'] },
+  'sandbox-exec': { values: new Set(['-f', '-n', '-p', '-D']) },
   nohup: { values: new Set() },
   builtin: { values: new Set() },
   command: { values: new Set(), lookup: /^-[A-Za-z]*[vV]/ },
@@ -73,24 +82,31 @@ export const PREFIX_NAMES: ReadonlySet<string> = new Set(Object.keys(PREFIX_COMM
 
 /**
  * 前置きの旗 1 語の読み。kind: flag は値を取らない（くっ付いた値も含めて 1 語）、next は次の語が値、split は値が命令の字、ambiguous は読み分けられない。
- * opt は値を取った旗（`-u`・`--unset`。値を取る字に当たらなければ無い）、value はくっ付いた値、letters は短い旗で字ごとに見た所（値の字まで）。
+ * opt は値を取った旗（`-u`・`--unset`。値を取る字に当たらなければ無い）、value はくっ付いた値、letters は短い旗で字ごとに見た所（値の字まで）、long は長い旗の名
+ * （略した頭は、当たった旗の名に直す）。
  */
 export interface FlagRead {
   kind: 'flag' | 'next' | 'ambiguous' | 'split'
   opt?: string
   value?: string
   letters?: string
+  long?: string
 }
 
 /** 前置き prefix の旗 1 語 flag を読む（長い旗は `--name` と `--name=値`、短い旗は getopt と同じに字ごとに）。 */
 export function readFlag(prefix: Prefix, flag: string): FlagRead {
   if (flag.startsWith('--')) {
     const eq = flag.indexOf('=');
-    const name = eq === -1 ? flag : flag.slice(0, eq);
     const value = eq === -1 ? undefined : flag.slice(eq + 1);
-    if (prefix.split?.has(name) === true) return { kind: 'split', opt: name, ...(value === undefined ? {} : { value }) };
-    if (value !== undefined) return prefix.values.has(name) ? { kind: 'flag', opt: name, value } : { kind: 'flag' };
-    return prefix.values.has(name) ? { kind: 'next', opt: name } : prefix.ambiguous?.has(name) === true ? { kind: 'ambiguous', opt: name } : { kind: 'flag' };
+    const longs = longsOf(prefix, eq === -1 ? flag : flag.slice(0, eq));
+    const name = longs[0] ?? flag;
+    const long = { long: name };
+    // 紛れる頭（`sudo --h` は --help・--host）で、値を取る物と取らない物が混じれば、読み分けられない旗と同じに両方の読み（値が無い時）。
+    const valued = longs.filter(l => prefix.values.has(l));
+    if (value === undefined && valued.length > 0 && valued.length < longs.length) return { kind: 'ambiguous', opt: valued[0], ...long };
+    if (prefix.split?.has(name) === true) return { kind: 'split', opt: name, ...long, ...(value === undefined ? {} : { value }) };
+    if (value !== undefined) return prefix.values.has(name) ? { kind: 'flag', opt: name, value, ...long } : { kind: 'flag', ...long };
+    return prefix.values.has(name) ? { kind: 'next', opt: name, ...long } : prefix.ambiguous?.has(name) === true ? { kind: 'ambiguous', opt: name, ...long } : { kind: 'flag', ...long };
   }
   if (prefix.whole === true) return prefix.values.has(flag) ? { kind: 'next', opt: flag } : { kind: 'flag' };
   // getopt と同じに、字を頭から見る。値を取る字に当たったら、残りの字があればそれが値、無ければ次の語が値。
@@ -106,10 +122,21 @@ export function readFlag(prefix: Prefix, flag: string): FlagRead {
   return { kind: 'flag', letters: flag.slice(1) };
 }
 
+/**
+ * 長い旗の名 name が当たる旗（getopt_long と同じに、同じ名が在ればそれだけ、無ければ name で始まる物の全て）。longs の無い前置きと、どれにも当たらない名は、name のまま。
+ */
+function longsOf(prefix: Prefix, name: string): string[] {
+  const longs = prefix.longs;
+  if (longs === undefined || longs.includes(name) || prefix.values.has(name)) return [name];
+  const hits = longs.filter(l => l.startsWith(name));
+  return hits.length === 0 ? [name] : hits;
+}
+
 /** 旗の語（readFlag の読み）が、names のどれかの旗を含むか（長い旗は `=` の前の名、短い旗は字ごとに見た所の字）。 */
 export function flagIn(names: ReadonlySet<string> | undefined, word: string, read: FlagRead): boolean {
   if (names === undefined) return false;
-  if (word.startsWith('--')) return names.has(word.split('=')[0] ?? '');
+  if (word.startsWith('--')) return names.has(read.long ?? word.split('=')[0] ?? '');
+  if (word === '-') return names.has('-');
   // 字ごとに読まない前置き（arch）は、語の全体で当てる（`arch -c`。review-5 の指摘 4）。
   if (read.letters === undefined) return names.has(word);
   return [...(read.letters ?? '')].some(c => names.has(`-${c}`));
@@ -525,7 +552,8 @@ const unmarkAll = (words: string[]): string[] => words.map(word => word.replaceA
 
 /**
  * env -S の字を、env と同じに語に割る（GNU coreutils の env の split-string）。空白で切り、`'…'`・`"…"` の引用を外し、`\_` は空白（引用の外では語の切れ目）、
- * `\t`・`\n` などの印は字、語の頭の `#` から終わりは注。`\c`（残りの字を捨てる印）は、そこで割るのをやめる。`${VAR}` は字のまま残す（値は読めない）。
+ * `\t`・`\n` などの印は字、語の頭の `#` から終わりは注。`\c`（残りの字を捨てる印）は、そこで割るのをやめる。単引用の中の印は `\\` と `\'` だけ。`${VAR}` は字のまま残す
+ * （値は読めない）。
  */
 const ENV_ESCAPES: Readonly<Record<string, string>> = { _: ' ', t: '\t', n: '\n', r: '\r', f: '\f', v: '\v' };
 function envSplit(script: string): string[] {
@@ -550,7 +578,14 @@ function envSplit(script: string): string[] {
       word ??= '';
       continue;
     }
-    if (c === '\\' && quote !== '\'') {
+    // 単引用の中では、`\\` と `\'` だけが印（GNU env と同じ。ほかの `\` は字のまま。local-68 の plan-2 の (4)）。
+    if (c === '\\' && quote === '\'') {
+      const e = script[i + 1] ?? '';
+      if (e === '\\' || e === '\'') i += 1;
+      word = (word ?? '') + (e === '\\' || e === '\'' ? e : c);
+      continue;
+    }
+    if (c === '\\') {
       const e = script[i + 1] ?? '';
       i += 1;
       if (e === 'c') break;
@@ -568,11 +603,128 @@ function envSplit(script: string): string[] {
   return parts;
 }
 
-/** 単純な命令 1 つの頭を整える。sh -c と eval は、中の字を命令として読む。決めるのは印を除いた字で、返す語には印を残す。 */
-function head(given: string[], bodies: boolean): string[][] {
-  // env -S の字は、語に割って env の引数として読み直す（1 行に貼り直さない。review-2 の指摘 2）。
-  const words = openEnvSplit(given);
+/** 字を動かす命令の中（innerOf）: script は shell の字（here は今の shell で動く eval、clears は環境を空にして動かす `su -l -c`）、at は語のまま動かす命令の頭の位置。 */
+export type Inner = { script: string, here?: true, clears?: true } | { at: number };
+
+/** watch（procps）の旗。-d・--differences は値をくっ付けた時だけ取る（`-d=permanent`）。-x・--exec は、語をつながずに sh -c でなく語のまま動かす。 */
+const WATCH: Prefix = { values: new Set(['-n', '-q', '-s', '--interval', '--equexit', '--shotsdir']), longs: ['--beep', '--chgexit', '--color', '--differences', '--equexit', '--errexit', '--exec', '--help', '--interval', '--no-color', '--no-linewrap', '--no-rerun', '--no-title', '--precise', '--shotsdir', '--version'] };
+
+/** script の旗（util-linux の `-c 字` と、BSD・macOS の `-t 時間`・`-T 形`）。 */
+const SCRIPT: Prefix = { values: new Set(['-c', '-t', '-T', '-I', '-O', '-B', '-E', '-m', '-o', '--command', '--echo', '--log-in', '--log-io', '--log-out', '--log-timing', '--logging-format', '--output-limit']), longs: ['--append', '--command', '--echo', '--flush', '--force', '--help', '--log-in', '--log-io', '--log-out', '--log-timing', '--logging-format', '--output-limit', '--quiet', '--return', '--version'] };
+
+/**
+ * 前置きの命令（plain[k]）が、値を字として動かす旗（scripts。su の `-c`・flock の file の後ろの `-c`）を持つなら、その旗の語の位置。flock は旗・file の後ろの語だけを見る
+ * （後ろの命令の引数の `-c` を取り違えない）。su は旗を並べ替えるので、`--` までの全ての語を見る。
+ */
+function scriptFlagAt(plain: string[], k: number): number | undefined {
+  const prefix = prefixOf(plain[k]);
+  if (prefix?.scripts === undefined) return undefined;
+  let operands = prefix.operands ?? 0;
+  for (let i = k + 1; i < plain.length; i += 1) {
+    const word = plain[i] ?? '';
+    if (word === '--') return undefined;
+    if (word.startsWith('-') && word !== '-') {
+      const read = readFlag(prefix, word);
+      if (read.opt !== undefined && prefix.scripts.has(read.opt)) return i;
+      if (read.kind === 'next') i += 1;
+      continue;
+    }
+    if (word === '-') continue;
+    if (operands > 0) operands -= 1;
+    else if (prefix.permutes !== true) return undefined;
+  }
+  return undefined;
+}
+
+/** 前置きの命令（words[k]。印は除いて見る）が、字を動かす旗（su -c・flock … -c）で動くか。そうなら前置きとして辿らず、innerOf で中を読む（guard の walkPrefix も使う）。 */
+export const takesScript = (words: string[], k: number): boolean => scriptFlagAt(unmarkAll(words), k) !== undefined;
+
+/**
+ * 命令（words[at] が名。印の残った語）が字を命令として動かすなら、その中（local-68 の plan-2 の (3)。前は sh -c・eval だけを開き、watch・su -c などはすり抜けた）。
+ * eval は語をつないだ字、shell（sh など）は `-c` の字、su・flock は -c の字、watch は -x の無い時はつないだ字（sh -c で動かす）・-x の時は語のまま、
+ * script は util-linux の `-c` の字か、BSD・macOS の file の後ろの語のまま。頭を整える head() と、guard の役割と Key の替えの判じが使う。
+ */
+export function innerOf(words: string[], at: number): Inner | undefined {
   const plain = unmarkAll(words);
+  const name = plain[at]?.split('/').at(-1) ?? '';
+  if (name === 'eval') return { script: words.slice(at + 1).join(' '), here: true };
+  if (SHELLS.has(name)) {
+    const c = plain.findIndex((w, k) => k > at && /^-[a-z]*c[a-z]*$/.test(w));
+    const script = c === -1 ? undefined : words[c + 1];
+    return script === undefined ? undefined : { script };
+  }
+  const prefix = prefixOf(plain[at]);
+  const flag = scriptFlagAt(plain, at);
+  if (prefix !== undefined && flag !== undefined) {
+    const script = readFlag(prefix, plain[flag] ?? '').value === undefined ? words[flag + 1] : readFlag(prefix, words[flag] ?? '').value;
+    const clears = plain.slice(at + 1).some(w => w.startsWith('-') && flagIn(prefix.clears, w, readFlag(prefix, w)));
+    return script === undefined ? undefined : { script, ...(clears ? { clears: true as const } : {}) };
+  }
+  if (name === 'watch') return watchInner(words, plain, at);
+  if (name === 'script') return scriptInner(words, plain, at);
+  return undefined;
+}
+
+/** watch の中（innerOf）。短い旗は getopt と同じに字ごとに読み、-d の後ろの字は -d の値（`-dx` の x は -x でない）。 */
+function watchInner(words: string[], plain: string[], at: number): Inner | undefined {
+  let exec = false;
+  let i = at + 1;
+  for (; i < plain.length && (plain[i] ?? '').startsWith('-'); i += 1) {
+    const word = plain[i] ?? '';
+    if (word === '--') {
+      i += 1;
+      break;
+    }
+    if (word.startsWith('--')) {
+      const read = readFlag(WATCH, word);
+      if (read.long === '--exec') exec = true;
+      if (read.kind === 'next') i += 1;
+      continue;
+    }
+    for (let j = 1; j < word.length; j += 1) {
+      const c = word[j] ?? '';
+      if (c === 'x') exec = true;
+      if (c === 'd') break;
+      if (WATCH.values.has(`-${c}`)) {
+        if (j === word.length - 1) i += 1;
+        break;
+      }
+    }
+  }
+  if (i >= words.length) return undefined;
+  return exec ? { at: i } : { script: words.slice(i).join(' ') };
+}
+
+/** script の中（innerOf）。util-linux は `-c 字`（旗は並べ替える）、BSD・macOS は旗と file の後ろの語を命令として動かす（`script -q /dev/null roster setup`）。 */
+function scriptInner(words: string[], plain: string[], at: number): Inner | undefined {
+  for (let i = at + 1; i < plain.length; i += 1) {
+    const word = plain[i] ?? '';
+    if (word === '--') break;
+    if (!word.startsWith('-')) continue;
+    const read = readFlag(SCRIPT, word);
+    if (read.opt === '-c' || read.opt === '--command') {
+      const script = read.value === undefined ? words[i + 1] : readFlag(SCRIPT, words[i] ?? '').value;
+      return script === undefined ? undefined : { script };
+    }
+    if (read.kind === 'next') i += 1;
+  }
+  let i = at + 1;
+  for (; i < plain.length && (plain[i] ?? '').startsWith('-'); i += 1) {
+    if (plain[i] === '--') {
+      i += 1;
+      break;
+    }
+    if (readFlag(SCRIPT, plain[i] ?? '').kind === 'next') i += 1;
+  }
+  // file の後ろに語が在れば、それが命令。
+  return i + 1 < words.length ? { at: i + 1 } : undefined;
+}
+
+/**
+ * 前置きの並び（頭の代入・予約語・前置きの命令と旗と operand）を辿った、後ろの命令の名の位置（at）。在り処を見るだけの `command -v x` は command の位置。
+ * 読み分けられない旗（sudo -h）は choose が決める: value は次の語を値と読む、flag は値でないと読む、split は辿るのをやめてその旗の位置（split）を返す（head() が両方の読みを読む）。
+ */
+function walkHead(plain: string[], choose: (k: number) => 'value' | 'flag' | 'split'): { at: number, split?: number } {
   let k = 0;
   for (;;) {
     while (k < plain.length && ASSIGNMENT.test(plain[k] ?? '')) k += 1;
@@ -581,7 +733,7 @@ function head(given: string[], bodies: boolean): string[][] {
       continue;
     }
     const prefix = prefixOf(plain[k]);
-    if (prefix === undefined) break;
+    if (prefix === undefined || takesScript(plain, k)) return { at: k };
     const at = k;
     let lookup = false;
     // 旗と旗の値を飛ばす。`--` で旗が終わる。
@@ -594,29 +746,46 @@ function head(given: string[], bodies: boolean): string[][] {
       if (prefix.lookup?.test(flag) === true) lookup = true;
       const read = readFlag(prefix, flag);
       if (read.kind === 'next') k += 1;
-      else if (read.kind === 'ambiguous' && !(plain[k + 1] ?? '-').startsWith('-')) {
-        // 値と読む形と、値を取らないと読む形の両方を読む。次の語が旗なら値でないので分けない（重ねた `-h -h …` で読みの数が増えない。review-2 の指摘 1）。
-        // 値を取らない側は、その旗を値の無い旗（`-`）に置き換えて読み直す（同じ所でまた分けない）。
-        return [...head([...words.slice(0, k), ...words.slice(k + 2)], bodies), ...head([...words.slice(0, k), '-', ...words.slice(k + 1)], bodies)];
+      else if (read.kind === 'ambiguous') {
+        const chosen = choose(k);
+        if (chosen === 'split') return { at: k, split: k };
+        if (chosen === 'value') k += 1;
       }
     }
     // 在り処を見るだけの `command -v x` は後ろを動かさないので、command を命令の名のまま残す。
-    if (lookup) {
-      k = at;
-      break;
-    }
+    if (lookup) return { at };
     k += prefix.operands ?? 0;
   }
+}
+
+/**
+ * 単純な命令（語の並び）の、前置きの並びを辿った後ろの命令の名の位置（guard-cli・guard-chrome の道具の見分けが使う。local-68 の (1)。前は guard ごとに別の表を持った）。
+ * 読み分けられない旗（sudo -h）は、次の語が前置きの名か旗なら値でない、ほかは値と読む。
+ */
+export function prefixEnd(words: readonly string[]): number {
+  const plain = unmarkAll([...words]);
+  return walkHead(plain, k => (prefixOf(plain[k + 1]) !== undefined || (plain[k + 1] ?? '-').startsWith('-') ? 'flag' : 'value')).at;
+}
+
+/** 単純な命令 1 つの頭を整える。sh -c と eval は、中の字を命令として読む。決めるのは印を除いた字で、返す語には印を残す。 */
+function head(given: string[], bodies: boolean): string[][] {
+  // env -S の字は、語に割って env の引数として読み直す（1 行に貼り直さない。review-2 の指摘 2）。
+  const words = openEnvSplit(given);
+  const plain = unmarkAll(words);
+  const walked = walkHead(plain, k => ((plain[k + 1] ?? '-').startsWith('-') ? 'flag' : 'split'));
+  if (walked.split !== undefined) {
+    // 読み分けられない旗（sudo -h）: 値と読む形と、値を取らないと読む形の両方を読む。次の語が旗なら値でないので分けない（重ねた `-h -h …` で読みの数が増えない。
+    // review-2 の指摘 1）。値を取らない側は、その旗を値の無い旗（`-`）に置き換えて読み直す（同じ所でまた分けない）。
+    const k = walked.split;
+    return [...head([...words.slice(0, k), ...words.slice(k + 2)], bodies), ...head([...words.slice(0, k), '-', ...words.slice(k + 1)], bodies)];
+  }
+  const k = walked.at;
   const rest = plain.slice(k);
   const name = rest[0]?.split('/').at(-1);
   // 命令の名が置き換えだけの語（`$(…) args`）は、名を読めないので命令に数えない（前からの形）。
   if (name === undefined || name === '') return [];
-  // sh -c と eval の中の字は、印の残った語から読む（中の語の途中の置き換えにも印を残す。決めるのは印を除いた字。review-4 の指摘 2）。
-  if (name === 'eval') return splitCommandsMarked(words.slice(k + 1).join(' '), bodies);
-  if (SHELLS.has(name)) {
-    const c = rest.findIndex(w => /^-[a-z]*c[a-z]*$/.test(w));
-    const script = c === -1 ? undefined : words[k + c + 1];
-    if (script !== undefined) return splitCommandsMarked(script, bodies);
-  }
+  // sh -c・eval などの中の字は、印の残った語から読む（中の語の途中の置き換えにも印を残す。決めるのは印を除いた字。review-4 の指摘 2）。
+  const inner = innerOf(words, k);
+  if (inner !== undefined) return 'script' in inner ? splitCommandsMarked(inner.script, bodies) : head(words.slice(inner.at), bodies);
   return [[name, ...words.slice(k + 1)]];
 }
