@@ -218,6 +218,9 @@ describe('roster ask wording と roster report wording', () => {
     expect(sent?.text).toContain(`文言の確かめ #1（判定: Needs changes。${page}・${PR}）を受けない: 用語集の字に合わせた`);
     expect(readWordingAsks(w.se)[0]?.escalatedAt).toBeDefined();
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 9 })).rejects.toThrow(/自分の課題/);
+    answerPr(w, HEAD2, [doc('直した字')]);
+    await askWording(w.se, { url: PR });
+    await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 1 })).rejects.toThrow(/同じ PR の頼み #2 があります/);
   });
 
   test('Not assessed は引き継がず、差分の起点にもしない（base からの全てを渡す。review-7 の指摘 1）', async () => {
