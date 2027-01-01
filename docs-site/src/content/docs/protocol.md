@@ -608,7 +608,8 @@ Managing Editor（役割 `managing-editor`。題は `Managing Editor`、名簿�
 | `roster wording allow <番号> --note <訳>`／`--human <言葉>` | Managing Editor／HUMAN | その頼みの head にだけ、判定を待たずに文言の門を通す |
 | `roster wording gate on\|off\|show` | Managing Editor（`--note`）／HUMAN（`--human`）／`show` は誰でも | 文言の門を入れる・切る・見る（`wording/gate.jsonc`。既定は切れている。組織の全ての班に効く） |
 | `roster report edit-request <本文>` | Managing Editor | 【edit-request】を組織の上の TPM 側の行へ（文言の直しの頼み。片道） |
-| `roster ask editor <本文>` | 組織の上の TPM 側の行 | 【ask-editor】を Managing Editor へ（相談。`wording/desk.jsonl` に記録） |
+| `roster ask editor <本文>` | 組織の上の TPM 側の行 | 【ask-editor】を Managing Editor へ（相談。番号を先に取り、`wording/desk/` に記録する。送りが落ちたら消す） |
+| `roster ask tpm <本文> --waiting-for <何を> --wording <番号>` | 課題のメンバー | 文言の判定（Needs changes）を受けずに上げる（上げ先 Y の入口）。頼みの番号・判定・判定のページ・PR を本文に足し、上げた時刻を頼みの記録に残す |
 | `roster report editor-answer <本文> [--request <番号>]` | Managing Editor | 【editor-answer】を、相談した行へ返事の先を付けて返す |
 
 - 文言の判定は課題管理の課題には書かない（「レビュー」の記録と違う）。判定のページと `roster wording list` で見る。
@@ -680,7 +681,7 @@ guard は、メンバーが打つ命令の文字列を、実行の前に調べ�
 | 置き場のページと file を消す命令 | 置き場への `curl -X DELETE`・`artifact-shelf` の消す命令 | メンバー | `roster ask tpm` で、消す URL と訳を送って頼む |
 | 読むだけのメンバーが repo・設定・記録を変えること | `git commit`・`gh pr comment`・project の folder への Edit | Staff Engineer メンバー・Auditor・Managing Editor | レビューの指摘・監査の勧告・文言の判定に書く。Managing Editor の直しの頼みは `roster report edit-request` |
 | 文言の方針の folder を書く手 | 状態の folder の `wording/` への Edit・`echo … > …/wording/policy.md` | Managing Editor の主の会話のほか（その subagent も・TPM も） | Managing Editor に伝える（HUMAN は Managing Editor の居場所でじかに） |
-| 文言の門を外す・替える命令 | `roster wording allow 3 --note …`・`roster wording gate off …` | Managing Editor のほか（メンバー・TPM・Director） | 判定を受けない時は `roster ask tpm` で上げる（TPM → Director → Managing Editor）。HUMAN は自分の terminal で `--human` |
+| 文言の門を外す・替える命令 | `roster wording allow 3 --note …`・`roster wording gate off …` | Managing Editor のほか（メンバー・TPM・Director） | 判定を受けない時は `roster ask tpm --wording <番号>` で上げる（TPM → Director → Managing Editor）。HUMAN は自分の terminal で `--human` |
 | Managing Editor の subagent の道具 | 用語集の書く口 `propose_term`・ほかの MCP の道具・`Bash`・`SendMessage`・`Agent` | Managing Editor の居場所の subagent | 渡された差分と方針の抜き書きを読み、判定の形で返す |
 | 素の `git push` | `git push origin <branch>` | メンバー | `roster push`（branch を消す push は通す） |
 | ローカルの課題の字を、出してよい owner でない repo・gist へ出す命令（local-issues が応えない時は、外へ出る命令を全て） | 本文に `local-12` を書いた `gh pr create --body-file b.md`・`git commit -F m.txt`・`gh gist create`・TPM の、出してよい owner でない repo への素の `git push` | メンバー・TPM | 字を除いて打ち直す。TPM は `roster push` |

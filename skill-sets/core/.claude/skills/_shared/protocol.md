@@ -252,7 +252,7 @@ PR の文言（自然な日本語か・専門用語を正しく使っている�
    - **対象外**: 見る字が無い PR（足した行が lock・画像・版の字だけ）は、対象外と記録し、Managing Editor を通さない（PR の本文も見ない）。GitHub が差分の字を返さない file が在る PR と、file の数が GitHub の上限に達した PR は、対象外にしない。
    - Managing Editor が起きていなければ、頼みは残り（起きた時の名乗りで渡る）、班の TPM メンバーへ【note】で知らせが行く。
 2. **見て返す**（Managing Editor）: 判定のページを置き、`roster report wording` で返す。判定は「レビュー」と同じ 4 つ（Approved・Concerns・Needs changes・Not assessed）。判定と、判定が見た head が記録に残る（課題管理の課題には書かない。判定のページと `roster wording list` で見る）。
-3. **扱う**（課題のメンバー）: 判定のページを読み、指摘を自分で確かめてから扱う。Needs changes は直して見直しを頼む。**受けない時は、自分で決めず、訳と案を付けて `roster ask tpm` で上げる**（TPM メンバー → Director（`roster ask director`）→ Managing Editor（【ask-editor】）と上がる。横の道は作らない）。Managing Editor が訳を受ければ `roster wording allow` で通す。
+3. **扱う**（課題のメンバー）: 判定のページを読み、指摘を自分で確かめてから扱う。Needs changes は直して見直しを頼む。**受けない時は、自分で決めず、`roster ask tpm "<受けない訳・案とお勧め>" --waiting-for "<何を>" --wording <頼みの番号>` で上げる**（命令が頼みの番号・判定・判定のページ・PR を本文に足し、上げたことを頼みの記録に残す。`--wording` が受けるのは、自分の課題の、判定が Needs changes の頼みだけ。TPM メンバー → Director（`roster ask director`）→ Managing Editor（【ask-editor】）と上がる。横の道は作らない）。決まるまで、その PR は merge しない。Managing Editor が訳を受ければ `roster wording allow` で通す。
 
 **文言の門**: 門が効いている間は、`roster pr merge`・`roster ship` が、その PR のいちばん新しい文言の確かめの頼みを見る。頼みが無い・判定がまだ・Not assessed・Needs changes・判定が見た head と今の head が違う PR は、merge しない（Approved・Concerns・対象外・allow の記録なら通す）。
 
@@ -270,7 +270,7 @@ PR の文言（自然な日本語か・専門用語を正しく使っている�
 | 縦に任せる | HUMAN → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。組織（設定の欄 `org` が真の project）では、HUMAN と班の TPM メンバーの間に Director（組織の上の TPM 側の行。skill `/director`）が入り、班の TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは HUMAN に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして HUMAN への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
 | 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）HUMAN | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
-| 文言を確かめる | 課題のメンバー ⇄ Managing Editor（組織に 1 人） | 【ask-wording】と【wording】がじかに届く。判定を受けない時は、TPM メンバー → Director → Managing Editor（【ask-editor】）と上げる（上の「文言の確かめ」） |
+| 文言を確かめる | 課題のメンバー ⇄ Managing Editor（組織に 1 人） | 【ask-wording】と【wording】がじかに届く。判定を受けない時は、`roster ask tpm --wording <番号>` で TPM メンバー → Director → Managing Editor（【ask-editor】）と上げる（上の「文言の確かめ」） |
 
 別の課題のメンバーどうし・DevOps Engineer メンバーとの横の道は無い（TPM メンバーを通る。【ask-tpm】【ask-devops】）。同じ課題の repo のメンバーどうしも、じかには話さない（Tech Lead メンバーを通る。【ask-lead】）。
 
