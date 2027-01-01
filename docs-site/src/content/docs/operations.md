@@ -491,9 +491,9 @@ pagetray の 0.8.x から 1.0.0 へは、API と移行の SQL が全て替わり
 
 `castlist`・`castlist-upgrade`・`castlist-migrate`・`nats`・`artifact-shelf`・`pagetray`・`lightboard`・`builder`・`review`・`container-system`
 
-ほかに、写す元に在れば写す名が 10 個ある（`OPTIONAL_SHARED_INFRA`。local-13 の段 5 から、写す元の folder 自身の設定（と組織の守り）に在る物だけで、無くても写す元を探すのを止めない。2026-12-25 t-sgnw。`four-keys-view` は 2026-12-26 AI-114、`token-usage-view` は 2026-12-26 AI-118、`local-issues` は 2026-12-26 AI-119、`local-issues-view` は 2026-12-26 AI-121）。写す元に無い名は、`roster start --verbose` が出す。
+ほかに、写す元に在れば写す名が 9 個ある（`OPTIONAL_SHARED_INFRA`。local-13 の段 5 から、写す元の folder 自身の設定（と組織の守り）に在る物だけで、無くても写す元を探すのを止めない。2026-12-25 t-sgnw。`four-keys-view` は 2026-12-26 AI-114、`token-usage-view` は 2026-12-26 AI-118、`local-issues` は 2026-12-26 AI-119、`local-issues-view` は 2026-12-26 AI-121。`openmetadata` は、用語集の道具を glossary-server に替えて止めたので 2027-01 に外した）。写す元に無い名は、`roster start --verbose` が出す。
 
-`heptascope`・`actions-stopwatch`・`four-keys`・`openmetadata`・`authzdesk`・`stopwatch-view`・`four-keys-view`・`token-usage-view`・`local-issues`・`local-issues-view`
+`heptascope`・`actions-stopwatch`・`four-keys`・`authzdesk`・`stopwatch-view`・`four-keys-view`・`token-usage-view`・`local-issues`・`local-issues-view`
 
 **持ち主**（t-sgnw）: 写す時、手続きが「TPM メンバーに相談」「HUMAN の承認」の名には、写す元の宣言の `owner`（持ち主の project。共有の環境なら engineering）を写す（写す元の宣言に `owner` が無ければ書かない。手続きは写す元の物で見るので、写す先が「HUMAN だけ」に厳しくした名にも持ち主を書く。2026-12-25 t-sgnw の plan-13）。持ち主でない project の DevOps Engineer メンバーがその環境に手を打つと、guard が断る（t-sgnw の段 3 から。前の段 1 は断らずに `owner-guard.jsonl` に書くだけだった。[設定](/configuration/#環境の持ち主)）。写しの持ち主が写す元と違えば、`roster start` は古い名として警告し、`w` で写す元の宣言の持ち主に書き替える。
 

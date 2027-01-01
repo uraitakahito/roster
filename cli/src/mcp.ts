@@ -346,7 +346,7 @@ const SERVER_TIMEOUT_MS = 5_000;
 
 /**
  * headersHelper の stderr の行を警告に写す前に、token らしい字を伏せる（Bearer の後・JWT の形の 3 つの組・40 字以上の英数字と _ - の並び）。
- * file の名（openmetadata-reader-token など）は伏せない（つながらない時に、どの file を置くかが分かるように）。
+ * file の名は伏せない（つながらない時に、どの file を置くかが分かるように）。
  * headersHelper の決まりは「stderr に値を出さない」だが、set -x などで出てしまった時に、HUMAN の terminal とメンバーの会話に写さないため。
  */
 export const redact = (line: string): string => line
