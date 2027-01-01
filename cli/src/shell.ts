@@ -19,6 +19,9 @@ const RESERVED_WORDS = new Set(['!', '{', 'if', 'then', 'else', 'elif', 'do', 'w
  * - split: 値が命令の字の旗（env -S）。字を語に割り、旗の所に差し込んで env として読み直す（中に env の旗と代入も書ける）。
  * - lookup: 後ろの命令を動かさずに在り処を見るだけの旗（command -v・-V・-pv）。
  * - whole: 短い旗を字ごとに読まない（arch の `-arch`・`-x86_64`）。
+ * - 環境の替え（guard の walkPrefix が役割と Key の替えを読む。local-68 の review-4 の指摘 2・3）: clears は環境を空にする旗（env の `-i`・exec の `-c`）、
+ *   unsets は値の名の変数を消す旗（env の `-u`・arch の `-d`）、assigns は値が代入の旗（arch の `-e NAME=V`）、resets は既定で環境を絞る前置き
+ *   （sudo の env_reset・doas）。preserves はその絞りを外す旗（sudo の `-E`・`--preserve-env`）、logins は外しても絞る旗（sudo の `-i`・`--login`）。
  * 旗の元は GNU coreutils・findutils・util-linux と macOS（BSD）の man。表に無い旗は値を取らないと読む（その値が命令の名になる）。
  * 入れない前置き（字を命令として動かす watch・su -c・script -c・sandbox-exec・flock -c）は docs の「すり抜ける物」。
  */
@@ -29,20 +32,26 @@ export interface Prefix {
   split?: ReadonlySet<string>
   lookup?: RegExp
   whole?: true
+  clears?: ReadonlySet<string>
+  unsets?: ReadonlySet<string>
+  assigns?: ReadonlySet<string>
+  resets?: true
+  preserves?: ReadonlySet<string>
+  logins?: ReadonlySet<string>
 }
 const PREFIX_COMMANDS: Readonly<Record<string, Prefix>> = {
-  sudo: { values: new Set(['-u', '-g', '-C', '-D', '-p', '-r', '-t', '-U', '-T', '-R', '-a', '-c', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--chroot', '--close-from', '--auth-type', '--login-class']), ambiguous: new Set(['-h']) },
-  doas: { values: new Set(['-u', '-C', '-a']) },
-  env: { values: new Set(['-u', '-C', '-P', '--unset', '--chdir']), split: new Set(['-S', '--split-string']) },
+  sudo: { values: new Set(['-u', '-g', '-C', '-D', '-p', '-r', '-t', '-U', '-T', '-R', '-a', '-c', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--chroot', '--close-from', '--auth-type', '--login-class']), ambiguous: new Set(['-h']), resets: true, preserves: new Set(['-E', '--preserve-env']), logins: new Set(['-i', '--login']) },
+  doas: { values: new Set(['-u', '-C', '-a']), resets: true },
+  env: { values: new Set(['-u', '-C', '-P', '--unset', '--chdir']), split: new Set(['-S', '--split-string']), clears: new Set(['-i', '--ignore-environment']), unsets: new Set(['-u', '--unset']) },
   nice: { values: new Set(['-n', '--adjustment']) },
   timeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1 },
   gtimeout: { values: new Set(['-s', '-k', '--signal', '--kill-after']), operands: 1 },
   xargs: { values: new Set(['-n', '-L', '-P', '-s', '-I', '-E', '-d', '-a', '-J', '-R', '-S', '--max-args', '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--process-slot-var']) },
-  exec: { values: new Set(['-a']) },
+  exec: { values: new Set(['-a']), clears: new Set(['-c']) },
   time: { values: new Set(['-o', '-f', '--output', '--format']) },
   caffeinate: { values: new Set(['-t', '-w']) },
   stdbuf: { values: new Set(['-i', '-o', '-e', '--input', '--output', '--error']) },
-  arch: { values: new Set(['-arch', '-e', '-d']), whole: true },
+  arch: { values: new Set(['-arch', '-e', '-d']), whole: true, assigns: new Set(['-e']), unsets: new Set(['-d']) },
   setsid: { values: new Set() },
   ionice: { values: new Set(['-c', '-n', '--class', '--classdata']) },
   taskset: { values: new Set(), operands: 1 },
@@ -94,6 +103,13 @@ export function readFlag(prefix: Prefix, flag: string): FlagRead {
     if (prefix.ambiguous?.has(opt) === true) return { kind: rest === '' ? 'ambiguous' : 'flag', opt, letters, ...taken };
   }
   return { kind: 'flag', letters: flag.slice(1) };
+}
+
+/** 旗の語（readFlag の読み）が、names のどれかの旗を含むか（長い旗は `=` の前の名、短い旗は字ごとに見た所の字）。 */
+export function flagIn(names: ReadonlySet<string> | undefined, word: string, read: FlagRead): boolean {
+  if (names === undefined) return false;
+  if (word.startsWith('--')) return names.has(word.split('=')[0] ?? '');
+  return [...(read.letters ?? '')].some(c => names.has(`-${c}`));
 }
 
 /**

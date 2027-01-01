@@ -999,6 +999,17 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `env -iu ROSTER_ROLE ${R}`,
     `env -0i ${R}`,
     `env -0u ROSTER_KEY ${R}`,
+    // 環境を空にする・替える env のほかの旗（review-4 の指摘 2）と、既定で環境を絞る sudo・doas（指摘 3）。
+    `exec -c ${R}`,
+    `arch -e ROSTER_ROLE= ${R}`,
+    `arch -d ROSTER_ROLE ${R}`,
+    `sudo ${R}`,
+    `sudo -u root ${R}`,
+    `sudo -iE ${R}`,
+    `sudo --preserve-env=PATH ${R}`,
+    `doas ${R}`,
+    // 表に無い旗の後ろの前置き（headWord は shell.ts の表で見る。指摘 4）。
+    `sudo -E stdbuf -o0 env -u ROSTER_ROLE ${R}`,
     // 前から止めていた形（変わらない）。
     `env -u ROSTER_ROLE ${R}`,
     `env -uROSTER_ROLE ${R}`,
@@ -1015,6 +1026,11 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `env -S 'FOO=1 ${R}'`,
     `setsid ${R}`,
     `env -u ROSTER_ROLEX ${R}`,
+    `sudo -E ${R}`,
+    `sudo --preserve-env ${R}`,
+    `sudo --preserve-env=ROSTER_ROLE,ROSTER_KEY ${R}`,
+    `exec -a foo ${R}`,
+    `arch -e FOO=1 ${R}`,
   ])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
@@ -1024,8 +1040,9 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     ['taskset 0x1 roster x', 2, false],
     ['flock -w 5 /tmp/l roster x', 4, false],
     ['timeout -k 5 60 roster x', 4, false],
-    ['sudo -iu bun roster x', 3, false],
-    ['sudo -h host roster x', 3, false],
+    ['sudo -iu bun roster x', 3, true],
+    ['sudo -h host roster x', 3, true],
+    ['sudo -E -u bun roster x', 4, false],
     ['env -iu FOO roster x', 3, true],
     ['env -0u ROSTER_ROLE roster x', 3, true],
     ['env --unset=ROSTER_KEY roster x', 2, true],

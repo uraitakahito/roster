@@ -48,8 +48,17 @@ describe('軽い割り当ての形（lightShape）', () => {
     ['cargo test --manifest-path ../b/Cargo.toml', '--manifest-path'],
     ['cargo test --target-dir a --target-dir b', '1 度だけ'],
     ['wasm-pack test', 'cargo を直に起こす'],
+    // 環境を替える前置き（local-68 の review-4 の指摘 1。walkPrefix が arch・doas を辿るようになっても通さない）。
+    ['arch -e CARGO_TARGET_DIR=/tmp/x cargo test', '前置きで env を替える'],
+    ['arch -e CARGO_BUILD_JOBS=64 cargo test', '前置きで env を替える'],
+    ['doas cargo test', '前置きで env を替える'],
+    ['exec -c cargo test', '前置きで env を替える'],
   ])('%s は断る（%s）', (cmd, why) => {
     expect(cargo(cmd).problem).toContain(why);
+  });
+
+  test.each(['nice -n 5 cargo test', 'timeout 600 cargo test', 'stdbuf -o0 cargo test', 'taskset 0x1 cargo test'])('環境を替えない前置きは通す: %s', (cmd) => {
+    expect(cargo(cmd)).toEqual({ target: '/w/a/target' });
   });
 
   test('env の出力先: CARGO_TARGET_DIR は受け、--target-dir と違えば断る。CARGO_BUILD_TARGET_DIR は断る', () => {

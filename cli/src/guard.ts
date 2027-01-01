@@ -40,7 +40,7 @@ import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import { agentCliReason, launchesAgentCli } from './guard-cli.ts';
 import type { RoleName } from './protocol.ts';
-import { openEnvSplit, prefixOf, rawCommands, readFlag, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
+import { flagIn, openEnvSplit, prefixOf, rawCommands, readFlag, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
 import type { State } from './state.ts';
 
 /** 手元の builder（buildkit）の環境の名（この repo の設定と、ほかの project へ写す SHARED_INFRA の名）。 */
@@ -320,8 +320,12 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
   let k = 0;
   for (; k < words.length && ASSIGNMENT.test(words[k] ?? ''); k += 1) if (namesWorkspaceEnv(words[k] ?? '')) sets = true;
   for (let prefix = prefixOf(words[k]); prefix !== undefined; prefix = prefixOf(words[k])) {
+    // env の旗は表で全て読めるので、表に無い旗の後ろの語を値と読まない。
     const env = baseName(words[k]) === 'env';
     let operands = prefix.operands ?? 0;
+    // 既定で環境を絞る前置き（sudo・doas）は、絞りを外す旗（sudo -E）が無ければ替えと読む（review-4 の指摘 3）。
+    let preserved = false;
+    let login = false;
     for (k += 1; k < words.length; k += 1) {
       const word = words[k] ?? '';
       if (ASSIGNMENT.test(word)) {
@@ -334,8 +338,13 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
       }
       if (word.startsWith('-')) {
         const read = readFlag(prefix, word);
-        if (env && (word === '-' || word === '--ignore-environment' || (!word.startsWith('--') && (read.letters ?? '').includes('i')))) sets = true;
-        if (env && (read.opt === '-u' || read.opt === '--unset') && WORKSPACE_ENV.test((read.kind === 'next' ? words[k + 1] : read.value) ?? '')) sets = true;
+        const value = read.kind === 'next' ? words[k + 1] : read.value;
+        // 環境を空にする旗（env の -i・-・exec の -c）と、変数を消す・書く値の旗（env の -u・arch の -d・arch の -e。review-4 の指摘 2）。
+        if ((env && word === '-') || flagIn(prefix.clears, word, read)) sets = true;
+        if (read.opt !== undefined && prefix.unsets?.has(read.opt) === true && WORKSPACE_ENV.test(value ?? '')) sets = true;
+        if (read.opt !== undefined && prefix.assigns?.has(read.opt) === true && namesWorkspaceEnv(value ?? '')) sets = true;
+        if (flagIn(prefix.preserves, word, read)) preserved = !word.includes('=') || preservesWorkspaceEnv(word);
+        if (flagIn(prefix.logins, word, read)) login = true;
         // 読み分けられない旗（sudo -h）は、次の語が命令の名になる語でなければ値と読む。
         if (read.kind === 'next' || read.kind === 'split' || (read.kind === 'ambiguous' && !headWord(words[k + 1]) && !(words[k + 1] ?? '-').startsWith('-'))) k += 1;
         continue;
@@ -350,9 +359,16 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
       if (/^\d+(?:\.\d+)?[smhd]?$/.test(word) || (prev.startsWith('-') && prev !== '--' && readFlag(prefix, prev).opt === undefined)) continue;
       break;
     }
+    if (prefix.resets === true && (!preserved || login)) sets = true;
   }
   return { at: k, sets };
 }
+
+/** `--preserve-env=<名,…>` が、役割と Key の変数を両方とも残すか。 */
+const preservesWorkspaceEnv = (word: string): boolean => {
+  const names = (word.split('=')[1] ?? '').split(',');
+  return names.includes('ROSTER_ROLE') && names.includes('ROSTER_KEY');
+};
 
 /** shell の命令（`sh -c '<字>'`）の、-c の字。 */
 function shellScript(words: string[], at: number): string | undefined {
@@ -1381,7 +1397,7 @@ export function judge(asked: Asked): Verdict {
     return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・CEO の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
   }
   if (asked.role !== undefined && spoofsWorkspace(asked.command)) {
-    return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i と、export・unset で替えると、メンバーの物でない役割と Key で動きます。' };
+    return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i・exec -c・arch -e・arch -d と、export・unset で替えると、メンバーの物でない役割と Key で動きます（sudo（-E の無い形）・doas も環境を絞り、役割と Key の無い roster を動かします）。' };
   }
   // メンバーの push は roster push で（t-fcp8）。ROSTER_RAW=1 でも外さない（確かめを外す道にしない）。役割の無い session（CEO の terminal・TPM メンバー。TPM メンバーは repo を触らない）には効かない。
   const bare = asked.role === undefined ? undefined : pushesBare(asked.command);
