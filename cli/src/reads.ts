@@ -2,6 +2,7 @@
 // 役ごとの読むはずの物と照らす。ここは純粋な関数だけ（file を読む・置き場に送るのは commands/reads.ts）。
 // 読む行は型で決めた物だけ（attachment の instructions・nested_memory・invoked_skills、system の compact_boundary、isMeta の skill の頭、Read・Bash の呼びと結果）。
 // HUMAN の email が入る session_context の行は読まない。
+import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { shortenHome } from './home.ts';
 
@@ -10,8 +11,8 @@ export type InstructionType = string;
 
 /** 記録から抜いた出来事 1 つ。at は記録の時刻（ISO の字）、uuid は記録の行の id（圧縮の後も残した行かを見るため）。 */
 export type Observed =
-  | { kind: 'instructions', at: string, uuid: string, files: { path: string, type: InstructionType, content: string }[] }
-  | { kind: 'nested', at: string, uuid: string, path: string, content: string }
+  | { kind: 'instructions', at: string, uuid: string, files: { path: string, type: InstructionType, content: string, hash?: string }[] }
+  | { kind: 'nested', at: string, uuid: string, path: string, content: string, hash?: string }
   | { kind: 'skill', at: string, uuid: string, dir: string }
   | { kind: 'invoked-skills', at: string, uuid: string, names: string[] }
   | { kind: 'read', at: string, uuid: string, path: string, start: number, count: number, total: number }
@@ -305,8 +306,14 @@ export interface ReadRow {
   /** missing の訳: 'no-file'（file が無い）・'after-compact'（圧縮の前に読んだが、後に読み直していない）。 */
   reason?: 'no-file' | 'after-compact'
   readAt?: string
+  /** 読んだ時の写しの URL（置き場の file。依頼書はページの URL）。roster reads sync が足す。 */
+  copy?: string
+  /** 写しを置かなかった訳（secret: 秘密の形に当たった）。 */
+  copyNote?: 'secret'
   /** 照らしに使った中身の指紋の元（instructions・nested の読んだ時の中身。写しを置く時に使う）。出す JSON には入れない。 */
   content?: string
+  /** 読んだ時の中身の指紋（contentHash。写しの名と、置いた写しを引く鍵）。出す JSON には入れない。 */
+  hash?: string
 }
 
 /** 照らしの結果。 */
@@ -338,6 +345,22 @@ export const projectSlug = (cwd: string): string => cwd.replaceAll(/[^A-Za-z0-9]
 /** 前後と行の終わりの空白を落とす（記録の中身と disk の比べは、空白の差で古いにしない）。 */
 const squeeze = (text: string): string => text.split('\n').map(l => l.trimEnd()).join('\n').trim();
 
+/** 古いの比べに使う指紋（空白を落とした中身の SHA-256）。 */
+export const contentHash = (text: string): string => createHash('sha256').update(squeeze(text)).digest('hex');
+
+/**
+ * 控えに持つ形にする（読んだ中身を指紋に替える。増えた所だけを読む時に、前の出来事を持ち越すため）。
+ * Bash の命令の字は 2,000 字で切る（照らしに使うのは path の語だけ）。
+ */
+export function withoutContent(observed: Observed[]): Observed[] {
+  return observed.map((o) => {
+    if (o.kind === 'instructions') return { ...o, files: o.files.map(f => ({ path: f.path, type: f.type, content: '', hash: f.hash ?? contentHash(f.content) })) };
+    if (o.kind === 'nested') return { ...o, content: '', hash: o.hash ?? contentHash(o.content) };
+    if (o.kind === 'bash') return { ...o, command: o.command.slice(0, 2000) };
+    return o;
+  });
+}
+
 /** 読んだ行の範囲を重ね、数える。 */
 function coveredLines(ranges: [number, number][], total: number): number {
   const seen = new Set<number>();
@@ -361,23 +384,25 @@ export function judge(input: JudgeInput): Reads {
   const lastIndex = last === undefined ? -1 : observed.indexOf(last);
   const kept = new Set(last?.preserved ?? []);
   const live = (o: Observed, i: number): boolean => i > lastIndex || kept.has(o.uuid);
-  const loaded = new Map<string, { at: string, type: string, content: string, live: boolean }>();
-  const nested = new Map<string, { at: string, content: string }>();
+  const loaded = new Map<string, { at: string, type: string, content: string, hash: string, live: boolean }>();
+  const nested = new Map<string, { at: string, content: string, hash: string }>();
+  /** 行に付ける、読んだ時の中身（控えから読んだ出来事は中身を持たない）と指紋（写しの鍵）。 */
+  const body = (got: { content: string, hash: string }): Pick<ReadRow, 'content' | 'hash'> => ({ ...got.content === '' ? {} : { content: got.content }, hash: got.hash });
   const skillDirs = new Map<string, { at: string, live: boolean }>();
   const skillNamesSeen = new Map<string, { at: string, live: boolean }>();
   observed.forEach((o, i) => {
     const l = live(o, i);
-    if (o.kind === 'instructions') for (const f of o.files) loaded.set(f.path, { at: o.at, type: f.type, content: f.content, live: l || loaded.get(f.path)?.live === true });
-    else if (o.kind === 'nested' && l) nested.set(o.path, { at: o.at, content: o.content });
+    if (o.kind === 'instructions') for (const f of o.files) loaded.set(f.path, { at: o.at, type: f.type, content: f.content, hash: f.hash ?? contentHash(f.content), live: l || loaded.get(f.path)?.live === true });
+    else if (o.kind === 'nested' && l) nested.set(o.path, { at: o.at, content: o.content, hash: o.hash ?? contentHash(o.content) });
     else if (o.kind === 'skill') skillDirs.set(normalize(o.dir), { at: o.at, live: l || skillDirs.get(normalize(o.dir))?.live === true });
     else if (o.kind === 'invoked-skills') for (const n of o.names) skillNamesSeen.set(n, { at: o.at, live: l || skillNamesSeen.get(n)?.live === true });
   });
   const rows: ReadRow[] = [];
   const short = (p: string): string => shortenHome(p);
-  const stale = (path: string, readAt: string, content?: string): boolean => {
+  const stale = (path: string, readAt: string, hash?: string): boolean => {
     const now = disk(path);
     if (now === undefined) return false;
-    if (content !== undefined) return squeeze(now.text) !== squeeze(content);
+    if (hash !== undefined) return contentHash(now.text) !== hash;
     const at = Date.parse(readAt);
     return Number.isFinite(at) && now.mtimeMs > at;
   };
@@ -389,7 +414,7 @@ export function judge(input: JudgeInput): Reads {
         rows.push({ ...base, ...got === undefined ? disk(e.path) === undefined ? { reason: 'no-file' } : {} : { reason: 'after-compact', readAt: got.at } });
         continue;
       }
-      rows.push({ ...base, mark: stale(e.path, got.at, got.content) ? 'stale' : 'ok', readAt: got.at, content: got.content });
+      rows.push({ ...base, mark: stale(e.path, got.at, got.hash) ? 'stale' : 'ok', readAt: got.at, ...body(got) });
       continue;
     }
     if (e.kind === 'skill') {
@@ -453,13 +478,13 @@ export function judge(input: JudgeInput): Reads {
     if (expectedPaths.has(path) || !got.live) continue;
     if (got.type === 'AutoMem') {
       const slug = /\/projects\/([^/]+)\/memory\//.exec(path)?.[1];
-      rows.push({ mark: slug !== undefined && otherSlugs.has(slug) ? 'extra' : 'other', kind: 'memory', path: short(path), readAt: got.at, content: got.content });
+      rows.push({ mark: slug !== undefined && otherSlugs.has(slug) ? 'extra' : 'other', kind: 'memory', path: short(path), readAt: got.at, ...body(got) });
     }
-    else rows.push({ mark: 'other', kind: 'instructions', path: short(path), readAt: got.at, content: got.content });
+    else rows.push({ mark: 'other', kind: 'instructions', path: short(path), readAt: got.at, ...body(got) });
   }
   for (const [path, got] of nested) {
     if (expectedPaths.has(path) || loaded.has(path)) continue;
-    rows.push({ mark: 'repo', kind: 'nested', path: short(path), readAt: got.at, content: got.content });
+    rows.push({ mark: 'repo', kind: 'nested', path: short(path), readAt: got.at, ...body(got) });
   }
   rows.sort((a, b) => ORDER.indexOf(a.mark) - ORDER.indexOf(b.mark));
   return {
@@ -496,8 +521,9 @@ export function importsOf(text: string, file: string, home: string): { path: str
 export const publicReads = (reads: Reads): Reads => ({
   ...reads,
   rows: reads.rows.map((row) => {
-    const { content, ...rest } = row;
+    const { content, hash, ...rest } = row;
     void content;
+    void hash;
     return rest;
   }),
 });

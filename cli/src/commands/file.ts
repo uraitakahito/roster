@@ -114,7 +114,7 @@ export function sizeText(f: FileRecord): string {
  * 置き場に file を 1 つ送る。置けたら記録を、番号を名指して使われていたら 'taken' を返す。ほかは止まる（送り手を付けた要求の 503・422 は senderRefused の文）。
  * contentType は送る Content-Type（無ければ拡張子の種類。縮めた物を入れる時は image/webp）。
  */
-async function postFile(ctx: Context, file: string, ext: string, query: URLSearchParams, contentType = FILE_TYPES[ext] ?? ''): Promise<FileRecord | 'taken'> {
+export async function postFile(ctx: Context, file: string, ext: string, query: URLSearchParams, contentType = FILE_TYPES[ext] ?? ''): Promise<FileRecord | 'taken'> {
   const r = await pagesRequest(ctx, { op: 'CreateFile', query, file, contentType });
   if (r.code === '201') return JSON.parse(r.body) as FileRecord;
   if (r.code === '409') return 'taken';

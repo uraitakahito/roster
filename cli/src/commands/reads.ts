@@ -1,15 +1,22 @@
 // roster reads show: メンバーが起動時に読んだ物を、役ごとの読むはずの物と照らして出す（local-114。照らしの関数は reads.ts）。
-// メンバーは自分の物を、TPM メンバーは --key で名簿の行の物を見る。置き場には送らない（送るのは後の段の roster reads sync）。
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+// メンバーは自分の物を、TPM メンバーは --key で名簿の行の物を見る（show は置き場に送らない）。roster reads sync は、自分の物を照らして置き場に置く（Stop の hook と roster hello が呼ぶ）。
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, normalize } from 'node:path';
 import type { Context } from '../context.ts';
 import { TpmError } from '../skill-sets.ts';
-import { importsOf, judge, observe, publicReads, type DiskFile, type Expected, type Mark, type Reads } from '../reads.ts';
+import { dropFileLock, tryFileLock } from '../file-lock.ts';
+import { shortenHome } from '../home.ts';
+import { contentHash, importsOf, judge, observe, publicReads, withoutContent, type DiskFile, type Expected, type Mark, type Observed, type Reads } from '../reads.ts';
+import { secretLines } from '../secrets.ts';
+import { keyOf, roleOf } from '../self.ts';
+import { currentSession } from '../session.ts';
 import { allRoles, readRole, requireSelf, type RoleRecord } from '../roster.ts';
 import { protocolPath, skillPaths } from '../skill-paths.ts';
-import { lastSessionOf } from './castlist.ts';
-import { inStore, pagesDir } from './store.ts';
+import { lastSessionOf, readSession } from './castlist.ts';
+import { findFiles, postFile } from './file.ts';
+import { inStore, pageKey, pagesDir, pagesUrl, selfAddress, sender } from './store.ts';
 
 /** disk の file（無い時・読めない時・file でない時は undefined）。 */
 export function diskFile(path: string): DiskFile | undefined {
@@ -139,4 +146,154 @@ export function readsShow(ctx: Context, options: ReadsShowOptions = {}): string[
   if (record === undefined) throw new TpmError(`名簿に ${options.key ?? ''} がありません`);
   const reads = readsOf(ctx, record);
   return options.json === true ? [JSON.stringify(publicReads(reads), null, 2)] : readsLines(reads);
+}
+
+/** roster reads sync の控え（状態の folder の `reads/<session>.json`）。 */
+interface SyncState {
+  /** 会話の記録の、読み終えた byte の位置。 */
+  offset: number
+  /** それまでに抜いた出来事（読んだ中身は指紋に替えてある）。 */
+  observed: Observed[]
+  /** 写しの指紋（reads.ts の contentHash）→ 置き場の URL（秘密の形に当たった物は secret）。 */
+  copies: Record<string, string>
+  /** 前に置いた reads.json の指紋（照らした時刻を除いた中身の）。同じなら置き直さない。 */
+  last: string
+}
+
+/** 写しを置く、project の共通の Key（メンバーの Key の file を消しても、ほかのメンバーの写しが消えないように）。 */
+export const COPY_KEY = 'reads';
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+const safeName = (id: string): string => id.replaceAll(/[^A-Za-z0-9._-]/g, '_');
+
+/** 会話の記録の offset から後の、終わった行（改行まで）を読む。記録が縮んでいたら（作り直し）初めから読む。 */
+function readFrom(path: string, offset: number): { lines: unknown[], offset: number, restarted: boolean } {
+  const size = statSync(path).size;
+  const from = offset > size ? 0 : offset;
+  if (size === from) return { lines: [], offset: from, restarted: from !== offset };
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.alloc(size - from);
+    readSync(fd, buf, 0, buf.length, from);
+    const end = buf.lastIndexOf(0x0A);
+    if (end < 0) return { lines: [], offset: from, restarted: from !== offset };
+    const text = buf.subarray(0, end + 1).toString('utf8');
+    const lines = text.split('\n').flatMap((line) => {
+      if (line.trim() === '') return [];
+      try {
+        return [JSON.parse(line) as unknown];
+      }
+      catch {
+        return [];
+      }
+    });
+    return { lines, offset: from + end + 1, restarted: from !== offset };
+  }
+  finally {
+    closeSync(fd);
+  }
+}
+
+/** 字を一時の file に書いて置き場に送る（置けたら URL）。 */
+async function putText(ctx: Context, key: string, name: string, text: string): Promise<string | undefined> {
+  const dir = mkdtempSync(join(tmpdir(), 'roster-reads-'));
+  try {
+    const file = join(dir, name);
+    writeFileSync(file, text);
+    const ext = name.slice(name.lastIndexOf('.') + 1);
+    const query = new URLSearchParams({ project: basename(ctx.state.dir), key: pageKey(key), name, role: roleOf(ctx.env) ?? 'unknown', workspace: selfAddress(ctx), ...sender(ctx) });
+    const record = await postFile(ctx, file, ext, query);
+    return record === 'taken' ? undefined : `${pagesUrl(ctx.env)}${record.path}`;
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * 読んだ時の写しを置く（中身の指紋ごとに 1 つ。共通の Key の下に `read-<指紋の頭 12 字>.txt`）。前に置いた物・置き場に在る物はその URL を使う。
+ * 中身は家の folder を ~ に縮めてから置き、秘密の形に当たれば置かずに secret にする。中身が無い（控えから読んだ出来事）時は、置き場に在る物だけを使う。
+ */
+async function copyOf(ctx: Context, state: SyncState, hash: string, content: string | undefined): Promise<{ copy?: string, copyNote?: 'secret' }> {
+  const known = state.copies[hash];
+  if (known === 'secret') return { copyNote: 'secret' };
+  if (known !== undefined) return { copy: known };
+  const text = content === undefined ? undefined : shortenHome(content);
+  if (text !== undefined && secretLines(text).length > 0) {
+    state.copies[hash] = 'secret';
+    return { copyNote: 'secret' };
+  }
+  const stem = `read-${hash.slice(0, 12)}`;
+  const found = await findFiles(ctx, new URLSearchParams({ project: basename(ctx.state.dir), key: COPY_KEY, q: stem, limit: '1' }));
+  const url = found[0] !== undefined ? `${pagesUrl(ctx.env)}${found[0].path}` : text === undefined ? undefined : await putText(ctx, COPY_KEY, `${stem}.txt`, text);
+  if (url !== undefined) state.copies[hash] = url;
+  return url === undefined ? {} : { copy: url };
+}
+
+/** 写しを付ける行（読んだ物）。 */
+const COPIED = new Set<Mark>(['ok', 'partial', 'stale', 'extra', 'repo', 'other']);
+
+/**
+ * `roster reads sync`: 自分の会話の記録の増えた所を読み、照らして、結果（`reads.json`）と読んだ時の写しを置き場に置く（Stop の hook と roster hello が呼ぶ）。
+ * - メンバーでない・記録の控えが無い・Codex CLI の会話・鍵が取れない（ほかの sync が動いている）時は、何もせずに終わる。
+ * - 照らした結果が前に置いた物と同じなら置かない。置き場か castlist が応えない時は、控えの「前に置いた物」を替えずに終わる（次の sync で置き直す）。
+ * - 誤りで止まらない（hook が手を止めるのを妨げない）。出す行は、何をしたかの 1 行。
+ */
+export async function readsSync(ctx: Context): Promise<string[]> {
+  const key = keyOf(ctx.env);
+  const record = key === undefined ? undefined : readRole(ctx, key);
+  const sid = currentSession(ctx.env)?.id;
+  if (record === undefined || sid === undefined) return [];
+  const session = readSession(ctx, sid);
+  if (session?.cli === 'codex' || session?.transcript === undefined || !existsSync(session.transcript)) return [];
+  const lockDir = join(ctx.state.dir, 'reads');
+  mkdirSync(lockDir, { recursive: true });
+  const held = tryFileLock(join(lockDir, `${safeName(sid)}.lock`), { staleMs: 120_000, at: Date.now(), now: () => Date.now() });
+  if (held === undefined) return ['照らし: ほかの sync が動いているので、何もしない'];
+  try {
+    const stateFile = `reads/${safeName(sid)}.json`;
+    const before = ctx.state.read<SyncState>(stateFile) ?? { offset: 0, observed: [], copies: {}, last: '' };
+    const chunk = readFrom(session.transcript, before.offset);
+    const observed = [...chunk.restarted ? [] : before.observed, ...observe(chunk.lines)];
+    const leads = record.role === 'tpm' || record.role === 'director';
+    const reads = judge({
+      observed,
+      expected: expectedOf(ctx, record, session.transcript),
+      home: homedir(),
+      otherRoleDirs: leads ? [] : allRoles(ctx).filter(r => r.role === 'tpm' || r.role === 'director').map(r => r.cwd),
+      disk: diskFile,
+      pageFile: url => pageFileOf(ctx.env, url),
+      now: ctx.now(),
+    });
+    const state: SyncState = { ...before, copies: { ...before.copies } };
+    const expected = expectedOf(ctx, record, session.transcript);
+    try {
+      for (const row of reads.rows) {
+        if (row.kind === 'brief') {
+          if (row.url !== undefined && row.mark !== 'missing') row.copy = row.url;
+          continue;
+        }
+        if (!COPIED.has(row.mark)) continue;
+        // 記録に中身の在る物（指示の file）はその中身を、Read・Bash で読んだ物（SKILL.md・protocol.md）は照らした時の disk を写す。
+        const disk = row.kind === 'skill' || row.kind === 'protocol' ? diskFile(expected.find(e => shortenHome(e.path) === row.path)?.path ?? '')?.text : undefined;
+        const hash = row.hash ?? (disk === undefined ? undefined : contentHash(disk));
+        if (hash !== undefined) Object.assign(row, await copyOf(ctx, state, hash, row.content ?? disk));
+      }
+      const out = publicReads(reads);
+      const sig = sha256(JSON.stringify({ ...out, checkedAt: '' }));
+      if (sig !== before.last) {
+        const url = await putText(ctx, record.key, 'reads.json', `${JSON.stringify({ ...out, session: sid, key: record.key, role: record.role }, null, 2)}\n`);
+        if (url !== undefined) state.last = sig;
+      }
+    }
+    catch (e) {
+      // 置き場・castlist が応えない: 控えを書き替えない（次の sync が同じ所を読み直し、読んだ中身から写しを置ける）。
+      return [`照らし: 置き場に置けなかった（${(e as Error).message.split('\n')[0] ?? ''}）。次に手を止めた時に置き直す`];
+    }
+    ctx.state.write(stateFile, { ...state, offset: chunk.offset, observed: withoutContent(observed) });
+    return [state.last === before.last ? '照らし: 変わりが無いので置かなかった' : `照らし: ${reads.ring.read} / ${reads.ring.expected} を置いた`];
+  }
+  finally {
+    dropFileLock(held);
+  }
 }
