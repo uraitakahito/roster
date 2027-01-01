@@ -806,10 +806,10 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
       '  2. castlist  v2.3.1 → v7.4.0',
       '     実行する人: DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「セッションの台帳（castlist）」の「castlist のバージョンを上げる」',
-      '     先に: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
+      '     先に済ませること: callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
       '       hexascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る',
-      '     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
-      '     先に: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
+      '     先に済ませること: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
+      '     先に済ませること: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
       '       heptascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る',
       '     打つ（写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ）:',
       '       roster castlist upgrade',
@@ -1157,7 +1157,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     await setup(ctx, { check: true }, fakes());
     const out = w.printed.join('\n');
     expect(out).toContain('  1. castlist  v4.1.1 → v7.4.0');
-    expect(out).toContain('     先に: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）\n');
+    expect(out).toContain('     先に済ませること: callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）\n');
     expect(out).toContain('       hexascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る');
     expect(out).toContain('     先に試すこと: ');
     expect(out).toContain('       注意（元に戻せない）: 5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。');
@@ -1172,7 +1172,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     const out = w.printed.join('\n');
     expect(out).toContain('  1. castlist  v4.0.0 → v7.4.0');
     expect(out).toContain('     確認が通ったらすぐに: hexascope を v0.30.0 に、castlist の直後に替える');
-    expect(out).toContain('     先に: callboard を v5.1.0 以上');
+    expect(out).toContain('     先に済ませること: callboard を v5.1.0 以上');
     expect(out).toContain('       注意（元に戻せない）: 5.0.0 は');
     expect(out).not.toMatch(/0008|v0\.29\.0/);
   });
@@ -1183,7 +1183,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     await setup(ctx, { check: true }, fakes());
     const out = w.printed;
     expect(out).toContain('  1. castlist  v5.2.0 → v7.4.0');
-    expect(out.filter(l => l.startsWith('     先に: '))).toEqual(['     先に: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）']);
+    expect(out.filter(l => l.startsWith('     先に済ませること: '))).toEqual(['     先に済ませること: heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）']);
     expect(out).toContain('       heptascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る');
     expect(out.filter(l => l.includes('戻せない: '))).toEqual([
       '       注意（元に戻せない）: 6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
@@ -1200,7 +1200,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     w.answers.set('container inspect castlist.box', box('castlist.box', 'running', 'ghcr.io/uraitakahito/castlist:v2.5.0'));
     await setup(ctx, { check: true }, fakes());
     expect(w.printed.filter(l => l.includes('hexascope は roster setup が見ない。今のバージョンは'))).toHaveLength(1);
-    expect(w.printed.filter(l => l.startsWith('     先に: '))).toHaveLength(3);
+    expect(w.printed.filter(l => l.startsWith('     先に済ませること: '))).toHaveLength(3);
   });
 
   test('写して打つ 1 行は、語ごとに引用符を付ける（-e の値に空白・; があっても割れない）', async () => {
