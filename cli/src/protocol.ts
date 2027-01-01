@@ -57,6 +57,8 @@ export const COMMANDS = [
   'dismiss',
   'review list',
   'wording list',
+  'wording allow',
+  'wording gate',
   'review checkout',
   'review git',
   'review clean',

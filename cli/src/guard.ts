@@ -292,6 +292,10 @@ function mergesDirect(words: string[], command: string): string[] | undefined {
 const allowsReview = (words: string[]): boolean =>
   !TEXT_TOOLS.has(words[0] ?? '') && words.some((w, i) => rosterScript(w) && words[i + 1] === 'review' && words[i + 2] === 'allow');
 
+/** 単純な命令の中の roster が、文言の門を外す・替える命令（`roster wording allow`・`roster wording gate on|off`）か（AI-141 の段 5）。`gate show` は読むだけなので当てない。 */
+const bypassesWording = (words: string[]): boolean =>
+  !TEXT_TOOLS.has(words[0] ?? '') && words.some((w, i) => rosterScript(w) && words[i + 1] === 'wording' && (words[i + 2] === 'allow' || (words[i + 2] === 'gate' && words[i + 3] !== 'show')));
+
 /** roster の命令が役割と課題を見分ける環境変数（命令の前で替えると、メンバーの物でない役割と Key で動く）。 */
 const WORKSPACE_ENV = /^ROSTER_(?:ROLE|KEY)$/;
 /** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。`let` は式の中の名（`ROSTER_KEY+=1`・`ROSTER_KEY++`）で、値を書く read・printf -v・getopts は shellVariables で見る。 */
@@ -1475,6 +1479,10 @@ export function judge(asked: Asked): Verdict {
   // (10) 判定の守りを外す命令（役割の有るメンバーだけ。役割は hook の process の物で見るので、命令の前の ROSTER_ROLE= では外れない）。
   if (asked.role !== undefined && commands.some(allowsReview)) {
     return { allow: false, reason: 'roster review allow は、役割の無い session（TPM メンバー・HUMAN の terminal）だけが打ちます。上げた「Needs changes」は、roster ask tpm --review <番号> で TPM メンバーに上げてください。' };
+  }
+  // (10) の続き: 文言の門を外す・替える命令は、Managing Editor のほか（課題のメンバー・TPM メンバー・Director）を止める。HUMAN の terminal（hook が無い）は止めない（AI-141 の段 5）。
+  if (asked.role !== 'managing-editor' && commands.some(bypassesWording)) {
+    return { allow: false, reason: 'roster wording allow と roster wording gate on・off は、Managing Editor（--note）か、HUMAN が自分の terminal で（--human）打ちます。文言の判定を受けない時は、roster ask tpm で訳と案を上げてください（TPM メンバー・Director から Managing Editor へ伝わる）。' };
   }
   if (asked.role !== undefined && spoofsWorkspace(asked.command)) {
     return { allow: false, reason: '役割と Key はメンバーの物を使ってください。roster の命令は役割と Key を環境変数（ROSTER_ROLE・ROSTER_KEY）で見分けるので、命令の前の ROSTER_ROLE=・ROSTER_KEY=・env -u・env -i・exec -c・arch -e・arch -d と、export・unset で替えると、メンバーの物でない役割と Key で動きます（sudo（-E の無い形）・doas も環境を絞り、役割と Key の無い roster を動かします）。' };
