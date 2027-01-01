@@ -51,7 +51,7 @@
   "mcp": {
     // 公式の Blender MCP（AI-136）。HUMAN が画面の Blender で待ち受けを始めた間だけ、Visual Designer がその Blender の場面を問い、一手ずつ直す。
     // 渡すのは、Director が roster assign … --role visual-designer --mcp blender で許したメンバーだけ（optIn・roles）。
-    // 起こす file は scripts/blender-mcp（決まった版 1.0.2 を 127.0.0.1:9876 へ向けて起こす。入れるのは DevOps）。
+    // 起こす file は scripts/blender-mcp（決まったバージョン 1.0.2 を 127.0.0.1:9876 へ向けて起こす。入れるのは DevOps）。
     // deny: *_for_cli の 6 つは MCP の server が heavy run の外で blender --background を起こし、render_*_to_path の 2 つは HUMAN の画面の Blender で描くので消す
     // （描きは CLI の roster heavy run に残す）。呼びの見張り（待ち受けの確かめ・code の照らし・確かめた道具だけを通す）は guard（cli/src/guard-blender-mcp.ts）。
     // 名は blender で決めてある（guard は mcp__blender__* だけを見張る。別の名にすると黙って見張りが外れる）。

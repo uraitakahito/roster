@@ -176,7 +176,7 @@ export interface Lines {
      */
     blenderRunSeconds: number | undefined;
     /**
-     * 名指しの割り当ての、重なる間に始めた回の長さの上限（分）。無ければ 10（0.6.0 で足した欄。前の版の呼ぶ側の組には無い）。
+     * 名指しの割り当ての、重なる間に始めた回の長さの上限（分）。無ければ 10（0.6.0 で足した欄。前のバージョンの呼ぶ側の組には無い）。
      * @public
      */
     pairRunMinutes?: number | undefined;

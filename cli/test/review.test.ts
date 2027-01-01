@@ -407,7 +407,7 @@ describe('時系列の行き違いの印（じかの 2 通）', () => {
     expect(collect(w.tpm, 'AI-8').find(e => e.what.includes(`（id ${answered}）`))?.notes.filter(n => n.startsWith('行き違い'))).toEqual([]);
   });
 
-  test('前の版が TPM メンバーへ送った【ask-review】（じかの印の無い行）は、今までどおり「同じ Key で向きが逆」で数える', async () => {
+  test('前のバージョンが TPM メンバーへ送った【ask-review】（じかの印の無い行）は、今までどおり「同じ Key で向きが逆」で数える', async () => {
     const w = await started();
     const line = (at: string, heading: string, from: string, to: string, id: string): void => w.tpm.state.append('log.jsonl', { at: `2026-11-20T${at}.000Z`, key: 'AI-8', heading, from, to, text: `【${heading}】x`, id, delivered: false });
     line('13:00:00', 'ask-review', SE_TITLE, 'file:tpm', 'old-ask');
@@ -827,7 +827,7 @@ describe('見た commit・まとめた頼み・軽い見方・review allow（t-p
     expect(two).toMatchObject({ n: 2, url: PR, light: true });
     expect(three).toMatchObject({ n: 3, url: PR2, light: true, brief: two?.brief, ask: two?.ask });
     const html = readFileSync((await pagePath(w.tpm, two?.brief ?? ''))[0] ?? '', 'utf8');
-    expect(html).toContain('頼み #2・頼み #3は、軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分。超えていれば普段の見方）。');
+    expect(html).toContain('頼み #2・頼み #3は、軽い見方でよい（バージョンを上げる変更・CHANGELOG・文書・lock だけの差分。超えていれば普段の見方）。');
   });
 
   test('Staff は --review で PR ごとに返せる。名指さずに返すと、まだ返していない頼みにだけ書く', async () => {

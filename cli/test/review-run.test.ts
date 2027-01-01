@@ -80,7 +80,7 @@ describe('レビューの container（t-n4j9 の段 3）', () => {
     expect(runArgs(ctx, 'AI-8', 'castlist', 'i', { name: 'n', kind: 'run', memory: '4G', detach: false, command: ['echo', 'a b'] }).at(-1)).toBe('echo \'a b\'');
   });
 
-  test('image の種類は作業の木の file で決め、名は Containerfile の中身の hash で版を持つ', () => {
+  test('image の種類は作業の木の file で決め、名は Containerfile の中身の hash でバージョンを持つ', () => {
     const { ctx } = setup();
     expect(imageFor(workTree(ctx, 'AI-8', 'castlist'))).toBe('rust');
     // 一番上に無ければ 1 つ下を見る（roster の cli/）。

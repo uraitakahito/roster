@@ -23,7 +23,7 @@ export interface GetHealthCommandInput extends GetHealthInput {}
 export interface GetHealthCommandOutput extends GetHealthOutput, __MetadataBearer {}
 
 /**
- * 動いているかと、artifact-shelf の版。
+ * 動いているかと、artifact-shelf のバージョン。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

@@ -28,7 +28,7 @@ const MIN_SCALE = 0.3;
 /** 文書に style が無い時の色の変数（_shared/figures.md の「色の変数」の写し。そちらを替えたら、ここも揃える）。 */
 const DEFAULT_STYLE = ':root{--bg:#fff;--fg:#1f2328;--mute:#59636e;--line:#d1d9e0;--card:#f6f8fa;--a:#1f6feb;--ok:#1a7f37;--mid:#bf8700;--ng:#cf222e}@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--mute:#9198a1;--line:#3d444d;--card:#151b23;--a:#4493f8;--ok:#3fb950;--mid:#d29922;--ng:#f85149}}body{background:var(--bg);color:var(--fg)}svg text{fill:var(--fg);font-family:inherit}';
 
-/** roster figure setup: Archify を版を固定して取って置く。 */
+/** roster figure setup: Archify をバージョンを固定して取って置く。 */
 export function figureSetup(ctx: Context): string[] {
   return setupArchify(ctx);
 }

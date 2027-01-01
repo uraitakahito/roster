@@ -268,8 +268,8 @@ declare const BeginRunCommand_base: {
  * falls outside of the modeled or documented constraints.
  *
  * @throws {@link LinesMismatch} (client fault)
- *  線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側の版が古いか新しい。
- * 値を替えた版を入れた時は、DevOps が `PutLines` で覚えた組を替える。
+ *  線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側のバージョンが古いか新しい。
+ * 値を替えたバージョンを入れた時は、DevOps が `PutLines` で覚えた組を替える。
  *
  * @throws {@link ManualMode} (client fault)
  *  「手の道の間」なので、書かない（環境の受け持ちが、判じを host の file の仕組みへ切り替えている）。

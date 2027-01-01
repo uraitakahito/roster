@@ -300,7 +300,7 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
     ['git commit -m "a" -m "bash で container stop callboard"', []],
     ['grep -rn "container stop callboard" docs', []],
     ['rg -- "-v castlist-data" .', []],
-    ['roster ask devops --what "container stop pagetray" --why "版を上げる"', []],
+    ['roster ask devops --what "container stop pagetray" --why "バージョンを上げる"', []],
     ['container run --name smoke-callboard img', []],
     // 語で当たる物。
     ['container stop callboard', ['callboard']],
@@ -2589,7 +2589,7 @@ describe('宣言に無い動詞で、環境の名を的にする命令（t-d37r�
     'container export castlist.box > out.tar',
     'container clean castlist.box',
     'container stop -- castlist.box',
-    // 知らない動詞（版が上がって足された物）。
+    // 知らない動詞（バージョンが上がって足された物）。
     'container frobnicate castlist.box',
     // volume の群の、読むだけでない動詞。
     'container volume create castlist-data-v1',

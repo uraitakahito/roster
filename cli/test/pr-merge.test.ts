@@ -44,7 +44,7 @@ describe('judgeMerge（判じる表）', () => {
     ['見直しの判定待ち（前の Approved があっても）', [review(1, { verdict: 'approve', head: H1 }), review(2)], expect.stringMatching(/^レビュー #2 の判定がまだです/) as string],
     ['Needs changes を TPM メンバーが進めると決めた（allowed）', [review(1, { verdict: 'reject', head: H1, escalatedAt: '2026-11-20T12:10:00.000Z', allowed: { by: 'tpm', at: '2026-11-20T12:20:00.000Z', note: '指摘は範囲の外' } })], '通す #1'],
     ['allowed でも、見た後に commit が入れば止まる', [review(1, { verdict: 'reject', head: H2, allowed: { by: 'tpm', at: '2026-11-20T12:20:00.000Z', note: 'x' } })], 'レビューの後に commit が入った（見た 5d6e7f8・今 1a2b3c4）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
-    ['見た commit が無い（push があった・前の版の頼み）', [review(1, { verdict: 'approve' })], 'レビュー #1 が見た commit の記録がありません（頼んだ後に push があったか、前の版の頼み）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
+    ['見た commit が無い（push があった・前のバージョンの頼み）', [review(1, { verdict: 'approve' })], 'レビュー #1 が見た commit の記録がありません（頼んだ後に push があったか、前のバージョンの頼み）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
     ['見た commit が今の head と違う', [review(1, { verdict: 'approve', head: H2 })], 'レビューの後に commit が入った（見た 5d6e7f8・今 1a2b3c4）。見直しを頼んでください（直しや rebase だけなら --light で足りる）。merge していません'],
     ['ほかの PR の頼みは見ない', [review(1, { url: PR2, verdict: 'approve', head: H1 })], expect.stringMatching(/^この PR のレビューの頼みがありません/) as string],
   ] as [string, Review[], string][])('%s', (_name, reviews, want) => {

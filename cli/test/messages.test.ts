@@ -908,15 +908,15 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     await expect(dismiss(w.tpm, 't-x7k2', { handover: false })).rejects.toThrow(/【done】が返っていない依頼書: brief-4/);
   });
 
-  test('#58 の形: 前の版（cmux が運んだ頃）の依頼書で、時刻を書かずに覚えた物は、送った時刻に見せた物として、後の【done】で済む。shown/ は、もう書き替えない', async () => {
+  test('#58 の形: 前のバージョン（cmux が運んだ頃）の依頼書で、時刻を書かずに覚えた物は、送った時刻に見せた物として、後の【done】で済む。shown/ は、もう書き替えない', async () => {
     const w = await started();
     await reportDone(w.se, { kind: 'result', summary: '1 つ目', remaining: 'なし', decisions: 'なし', points: [] });
-    // 前の版の行（carrier が無い）と、前の版が時刻を書かずに覚えた見せた物
+    // 前のバージョンの行（carrier が無い）と、前のバージョンが時刻を書かずに覚えた見せた物
     w.tpm.state.append('log.jsonl', { at: '2026-11-20T12:00:30.000Z', key: 't-x7k2', heading: 'brief', from: 'Technical Program Manager', to: 'file:1', text: `【brief】${B4}`, id: 'old-b4', settle: 'none' });
     w.tpm.state.write('shown/file-1.jsonc', ['old-b4']);
     w.se.now = at(60);
     await reportDone(w.se, { kind: 'result', summary: 'brief-4', remaining: 'なし', decisions: 'なし', points: [] });
-    // 今の版が見せた物は、渡した記録に残す（shown/ には書かない）
+    // 今のバージョンが見せた物は、渡した記録に残す（shown/ には書かない）
     w.se.now = at(90);
     w.hold('file:1');
     await w.send('file:1', 'Technical Program Manager', '【notify】受け取った');
@@ -956,7 +956,7 @@ describe('入口の検査: TPM メンバーが送って済んでいない物（d
     await reportDone(w.role('t-x7k2', 'file:1', { ROSTER_LAUNCH: 'launch-old' }), { kind: 'result', summary: '前の起こし', remaining: 'なし', decisions: 'なし', points: [] });
     await expect(assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0 })).rejects.toThrow(/【done】が返っていない依頼書: brief-4/);
     await reportDone(now, { kind: 'result', summary: 'brief-4', remaining: 'なし', decisions: 'なし', points: [] });
-    // 前の版の roster hello の打ち直しで、名乗った時刻が【done】より後に動いた名簿の行（2026-12-26 の DevOps の行）
+    // 前のバージョンの roster hello の打ち直しで、名乗った時刻が【done】より後に動いた名簿の行（2026-12-26 の DevOps の行）
     w.pass(60_000);
     writeRole(w.tpm, { ...requireRole(w.tpm, 't-x7k2'), helloAt: w.tpm.now().toISOString() });
     expect(await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: B5, wait: 0 })).toEqual(['送った: 【brief】→ file:1（相手の手が空いた時に届く。送り直さない）']);

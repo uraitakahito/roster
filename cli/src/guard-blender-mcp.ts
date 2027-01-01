@@ -4,7 +4,7 @@
 // (c) execute_blender_code の code の頭に、開いている作品を照らす 2 行を求め、保存は <作品>/out/mcp/ の新しい file への写し（copy=True）だけを通し、
 //     今の file への上書き・開き替え・設定の書き込み・書き出しの字を断る、
 // (d) 描き（bpy.ops.render）の字を断る（描きは CLI で、CPU の割り当ての内）。
-// 通す道具は、読むだけ・画面を写すだけ・視点を動かすだけと確かめた物（READ_TOOLS）と execute_blender_code だけ（設定の deny の書き漏らし・版上げで増えた道具も断る）。
+// 通す道具は、読むだけ・画面を写すだけ・視点を動かすだけと確かめた物（READ_TOOLS）と execute_blender_code だけ（設定の deny の書き漏らし・バージョンを上げて増えた道具も断る）。
 // 作品の folder は組織の folder（findOrg）の designs/<課題の Key>。
 // どれも字の検査なので、書き方を替えれば回れる（うっかりを止める守り）。呼びは、道具の名と tool_input の欄の名だけを blender-mcp.jsonl に残す（code や作品の中身は残さない）。
 // Bash から 9876 に繋ぐ字も止める（blenderPortCommand。guard.ts の judge が見る）。
@@ -24,7 +24,7 @@ const PREFIX = `mcp__${BLENDER_MCP}__`;
 const CODE_TOOL = 'execute_blender_code';
 /**
  * 照らさずに通す道具: 公式の repo（commit dbbf836）の mcp/blmcp/tools/ で、決まった中身を問うだけ・画面を写すだけ（一時の folder だけに書く）・
- * 視点を動かすだけと読んだ物。ここに無い道具（*_for_cli の 6 つ・render_*_to_path の 2 つ・版上げで増えた物）は、設定の deny に書き漏らしても断る。
+ * 視点を動かすだけと読んだ物。ここに無い道具（*_for_cli の 6 つ・render_*_to_path の 2 つ・バージョンを上げて増えた物）は、設定の deny に書き漏らしても断る。
  */
 const READ_TOOLS = new Set([
   'get_blendfile_summary_datablocks',
@@ -229,7 +229,7 @@ const SERVER_PACKAGE = 'blmcp';
 
 /**
  * Bash の命令が、Blender の MCP の server（blender-mcp）を起こすか（頭の語か、包む命令・uv tool run・uv run の後ろの語）。
- * 起こした server は Claude Code の外で道具を出すので、optIn・roles・deny と guard の照らしを回れる（AI-136 の段 1 の review-7 の指摘 1）。版・入れた所を見るのは roster mcp check と uv tool list。
+ * 起こした server は Claude Code の外で道具を出すので、optIn・roles・deny と guard の照らしを回れる（AI-136 の段 1 の review-7 の指摘 1）。バージョン・入れた所を見るのは roster mcp check と uv tool list。
  */
 export function blenderServerCommand(command: string): boolean {
   // sh -c '…' の字のような空白を含む語は、命令の名でなく字なので見ない（中の命令は splitCommands が分けて見る）。
@@ -250,7 +250,7 @@ export function blenderServerCommand(command: string): boolean {
 }
 
 /** Bash から blender-mcp を起こす命令を止めた訳。 */
-export const BLENDER_SERVER_REASON = `Blender の MCP の server（${SERVER_NAME}）を Bash から起こす命令は止めます。Claude Code の外で道具を出すので、許し（roster assign --mcp ${BLENDER_MCP}）・役の限り・止める道具と、guard の照らしを回れるためです（AI-136）。Blender は、許された Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります。つながるかは roster mcp check、入った版は uv tool list で見ます`;
+export const BLENDER_SERVER_REASON = `Blender の MCP の server（${SERVER_NAME}）を Bash から起こす命令は止めます。Claude Code の外で道具を出すので、許し（roster assign --mcp ${BLENDER_MCP}）・役の限り・止める道具と、guard の照らしを回れるためです（AI-136）。Blender は、許された Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります。つながるかは roster mcp check、入ったバージョンは uv tool list で見ます`;
 
 /** Bash で 9876 に繋ぐ字を止めた訳。 */
 export const BLENDER_PORT_REASON = `Blender の MCP の口（127.0.0.1:${BLENDER_MCP_PORT}）に Bash から繋ぐ命令は止めます。口に認証が無く、HUMAN の Blender に Python を流せるためです。Blender は、Director が許した Visual Designer メンバーが MCP の道具（mcp__${BLENDER_MCP}__*）で触ります（AI-136）。待ち受けを見るだけなら lsof ${LSOF_ARGS.join(' ')}`;

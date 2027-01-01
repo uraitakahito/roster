@@ -1,5 +1,5 @@
 // roster castlist upgrade（t-gbh2 plan-3 の案 B）。container と HTTP と DNS は偽物で、本物の castlist には触らない。
-// sqlite3 は本物を使う（写しの読み・移行の数え）。偽の container の run が、写しの DB に移行の行を書く（新しい版が起きる時に移行を当てるのに当たる）。
+// sqlite3 は本物を使う（写しの読み・移行の数え）。偽の container の run が、写しの DB に移行の行を書く（新しいバージョンが起きる時に移行を当てるのに当たる）。
 // HTTP は UpgradeDeps に偽物を入れる（test/fake-castlist.ts は Smithy の偽物で、/api/backup の raw の binary を返せないため）。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
@@ -58,24 +58,24 @@ function makeDb(file: string, rows: number): void {
   ].join(''));
 }
 
-/** 新しい版が起きる時に当てる移行 0010。 */
+/** 新しいバージョンが起きる時に当てる移行 0010。 */
 const migrate = (file: string): void => sqlite(file, 'CREATE TABLE IF NOT EXISTS extra (id INTEGER); INSERT OR IGNORE INTO _sqlx_migrations VALUES (10, 1);');
 
 /** roster を動かす環境の様子。 */
 interface Scene {
-  /** 新しい版は移行 0010 を持つ。 */
+  /** 新しいバージョンは移行 0010 を持つ。 */
   migration?: boolean
   /** 落ちる container の命令（`container` の後の字）。 */
   fails?: string[]
-  /** 本物を作り直した後の /healthz（既定は新しい版で 200）。 */
+  /** 本物を作り直した後の /healthz（既定は新しいバージョンで 200）。 */
   afterHealth?: 'new' | 'down'
-  /** 写しの試しの /healthz（既定は新しい版で 200）。 */
+  /** 写しの試しの /healthz（既定は新しいバージョンで 200）。 */
   trialHealth?: 'new' | 'down'
   /** 名（DNS）が新しい IP を返す（既定は返す）。 */
   dns?: boolean
   /** 本物の DB を、作り直した後に空にする（行が減る）。 */
   lose?: boolean
-  /** 前の版で戻した後の /healthz（既定は前の版で 200）。 */
+  /** 前のバージョンで戻した後の /healthz（既定は前のバージョンで 200）。 */
   backHealth?: 'old' | 'down'
   /** この container の命令（`container` の後の字の頭）が返った所で、signal を受けたとして abort を呼ぶ。 */
   abortAfter?: string
@@ -92,7 +92,7 @@ interface Rig {
   seen: { mark?: UpgradeMark, notice?: string, aborted?: { result: UpgradeResult, acts: string[] } }
 }
 
-/** 試験用の roster の repo（版の file だけ）。 */
+/** 試験用の roster の repo（バージョンの file だけ）。 */
 function fakeRoot(): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-upgrade-root-')));
   for (const name of ['castlist', 'artifact-shelf', 'message-records', 'nats']) copyFileSync(join(repo, `.${name}-version`), join(root, `.${name}-version`));
@@ -213,7 +213,7 @@ describe('writeBackup: 写しを本人だけが読める形で作る（t-9z75）
   });
 });
 
-describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', () => {
+describe.skipIf(noSqlite)('roster castlist upgrade: 移行無しでバージョンを上げる', () => {
   test('--dry-run は写しで試すまでで止め、castlist.box に触らずに 0', async () => {
     const { ctx, deps, acts, home } = rig();
     const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
@@ -255,18 +255,18 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
       ['castlist-upgrade', 'devops-engineer', 'rm castlist.box', 0, 'v4.1.0', 'v7.4.0'],
       ['castlist-upgrade', 'devops-engineer', 'run -d', 0, 'v4.1.0', 'v7.4.0'],
     ]);
-    // 入れ替えの間は印があり、ほかのメンバーの 503 の文が「版を上げています」になる。
+    // 入れ替えの間は印があり、ほかのメンバーの 503 の文が「バージョンを上げています」になる。
     expect(seen.mark).toEqual({ startedAt: '2026-11-20T12:00:00.000Z', until: '2026-11-20T12:10:00.000Z', from: 'v4.1.0', to: 'v7.4.0', pid: process.pid });
-    expect(seen.notice).toContain('DevOps Engineer メンバーが castlist の版を上げています（v4.1.0 → v7.4.0。見込み 2026-11-20T12:10:00.000Z）');
+    expect(seen.notice).toContain('DevOps Engineer メンバーが castlist のバージョンを上げています（v4.1.0 → v7.4.0。見込み 2026-11-20T12:10:00.000Z）');
     expect(readUpgradeMark(ctx)).toBeUndefined();
     // 確かめの写し（-after.db）は消し、前の写しだけが残る。
     expect(readdirSync(join(home, BACKUP_DIR)).filter(f => f.startsWith('castlist-backup-'))).toEqual([expect.stringMatching(/^castlist-backup-20261120T120000Z\.db$/)]);
   });
 
-  test('infra.jsonl に書いた行を、four-keys の backfill が新しい版の起こし直し 1 件として読む', async () => {
+  test('infra.jsonl に書いた行を、four-keys の backfill が新しいバージョンの起こし直し 1 件として読む', async () => {
     const { ctx, deps } = rig();
     expect((await castlistUpgrade(ctx, {}, deps)).status).toBe(UPGRADE_EXIT.done);
-    // 送るのは設定の four-keys の envs に名指した環境だけ（local-27 の段 B）。版上げの環境の名は castlist-upgrade。
+    // 送るのは設定の four-keys の envs に名指した環境だけ（local-27 の段 B）。バージョンを上げる環境の名は castlist-upgrade。
     const named = { ...ctx, env: { ...ctx.env, ROSTER_FOUR_KEYS_URL: 'http://127.0.0.1:1' }, config: { ...ctx.config, fourKeysEnvs: ['castlist-upgrade'] } };
     const r = await backfill(named, { dryRun: true });
     expect(r.lines).toEqual([expect.stringContaining(pinnedImage(ctx.root, 'castlist')), '送る物 1 件（送っていない）']);
@@ -277,7 +277,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
     w.answers.set('container inspect castlist.box', running('castlist.box', pinnedImage(ctx.root, 'castlist'), [PATH]));
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.done);
-    expect(r.lines).toEqual(['上げる版はありません（castlist.box はもう v7.4.0）']);
+    expect(r.lines).toEqual(['上げるバージョンはありません（castlist.box はもう v7.4.0）']);
     expect(acts()).toEqual([]);
   });
 
@@ -295,7 +295,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
     expect(w.calls.filter(c => c.cmd === 'dig')).toEqual([]);
   });
 
-  test('名が 3 分の内に新しい IP を返さなければ 12（上げた版は動いたまま）', async () => {
+  test('名が 3 分の内に新しい IP を返さなければ 12（上げたバージョンは動いたまま）', async () => {
     const { w, ctx, deps } = rig({ dns: false });
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.dns);
@@ -304,8 +304,8 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行の無い版上げ', (
   });
 });
 
-describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', () => {
-  test('--dry-run は 20 で、承認の 1 行（版と移行の番号）を出す。castlist.box に触らない', async () => {
+describe.skipIf(noSqlite)('roster castlist upgrade: 移行を伴ってバージョンを上げる', () => {
+  test('--dry-run は 20 で、承認の 1 行（バージョンと移行の番号）を出す。castlist.box に触らない', async () => {
     const { ctx, deps, acts } = rig({ migration: true });
     const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
@@ -321,7 +321,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     const { ctx, deps, acts } = rig({ migration: true }, { config: { castlist: CASTLIST, infra: CONSULT_INFRA } });
     const r = await castlistUpgrade(ctx, { dryRun: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
-    expect(r.lines.at(-1)).toBe('移行があります（v7.4.0 0010。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください');
+    expect(r.lines.at(-1)).toBe('移行があります（v7.4.0 0010。当てた後は前のバージョンへ戻せない。戻すのは写しから）。バージョンと移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください');
     expect(touches(acts())).toEqual([]);
   });
 
@@ -366,16 +366,16 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     expect(touches(acts())).toEqual([]);
   });
 
-  test('承認の note に移行の番号が無ければ 20（別の版上げの承認を使い回さない）', async () => {
+  test('承認の note に移行の番号が無ければ 20（別のバージョンを上げる承認を使い回さない）', async () => {
     const { ctx, deps, acts } = rig({ migration: true });
-    writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v7.4.0 の版上げ' });
+    writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v7.4.0 にバージョンを上げる' });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
     expect(r.status).toBe(UPGRADE_EXIT.needsApproval);
-    expect(r.lines.at(-1)).toContain('承認の note（v7.4.0 の版上げ）に、版と移行の番号（v7.4.0 0010）が全て語として入っていません');
+    expect(r.lines.at(-1)).toContain('承認の note（v7.4.0 にバージョンを上げる）に、バージョンと移行の番号（v7.4.0 0010）が全て語として入っていません');
     expect(touches(acts())).toEqual([]);
   });
 
-  test('--migrate と、版と番号を持つ承認があれば上げて 0。infra.jsonl に移行の番号を残す', async () => {
+  test('--migrate と、バージョンと番号を持つ承認があれば上げて 0。infra.jsonl に移行の番号を残す', async () => {
     const { ctx, deps } = rig({ migration: true });
     writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'PM 承認 v7.4.0 0010' });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
@@ -384,7 +384,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     expect(infraLines(ctx).every(l => JSON.stringify(l.migrations) === '["0010"]')).toBe(true);
   });
 
-  test('上げた後に /healthz が応えなければ、戻さずに止めて 11。印は残り、次の版上げを断り、503 の文がリストアを頼む', async () => {
+  test('上げた後に /healthz が応えなければ、戻さずに止めて 11。印は残り、次のバージョンを上げる命令を断り、503 の文がリストアを頼む', async () => {
     const { ctx, deps, acts } = rig({ migration: true, afterHealth: 'down' });
     writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T13:00:00Z', note: 'v7.4.0 0010' });
     const r = await castlistUpgrade(ctx, { migrate: true }, deps);
@@ -396,7 +396,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
     expect(upgradeNotice(ctx)).toContain(RESTORE_DOCS);
     const again = await castlistUpgrade(ctx, {}, deps);
     expect(again.status).toBe(UPGRADE_EXIT.refused);
-    expect(again.lines.at(-1)).toMatch(/前の版上げ（v4\.1\.0 → v7\.4\.0）が戻せずに止まっています/);
+    expect(again.lines.at(-1)).toMatch(/前回のバージョンを上げる作業（v4\.1\.0 → v7\.4\.0）が戻せずに止まっています/);
   });
 
   test('上げた後に行が減ったら、移行があれば戻さずに 11（container は動いたまま）', async () => {
@@ -410,7 +410,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 移行のある版上げ', (
 });
 
 describe.skipIf(noSqlite)('roster castlist upgrade: 戻す', () => {
-  test('新しい版の run が落ちたら、前の image で作り直して 10。印は消す', async () => {
+  test('新しいバージョンの run が落ちたら、前の image で作り直して 10。印は消す', async () => {
     const { ctx, deps, acts } = rig({ fails: [`run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(fakeRoot(), 'castlist')}`] });
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.rolledBack);
@@ -444,7 +444,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 戻す', () => {
     expect(readUpgradeMark(ctx)).toBeUndefined();
   });
 
-  test('前の版で作り直しても /healthz が応えなければ、戻せないとして 11', async () => {
+  test('前のバージョンで作り直しても /healthz が応えなければ、戻せないとして 11', async () => {
     const { ctx, deps } = rig({ afterHealth: 'down', backHealth: 'down' });
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.stuck);
@@ -461,7 +461,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 戻す', () => {
     expect(touches(seen.aborted?.acts ?? []).slice(-3)).toEqual(['stop castlist.box', 'rm castlist.box', `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`]);
   });
 
-  test('移行のある版でも、新しい版の run の前に signal を受けたら、前の image で作り直して 10（review-6 の指摘 2）', async () => {
+  test('移行のあるバージョンでも、新しいバージョンの run の前に signal を受けたら、前の image で作り直して 10（review-6 の指摘 2）', async () => {
     const { ctx, deps, seen } = rig({ migration: true, abortAfter: 'rm castlist.box' });
     writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T15:00:00.000Z', note: 'v7.4.0 0010' });
     await castlistUpgrade(ctx, { migrate: true }, deps);
@@ -469,7 +469,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 戻す', () => {
     expect(touches(seen.aborted?.acts ?? []).at(-1)).toBe(`run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${OLD_REF}`);
   });
 
-  test('移行のある版で、新しい版の run の後に signal を受けたら、戻さずに戻せない印を書いて 11', async () => {
+  test('移行のあるバージョンで、新しいバージョンの run の後に signal を受けたら、戻さずに戻せない印を書いて 11', async () => {
     const root = fakeRoot();
     const newRun = `run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1 ${pinnedImage(root, 'castlist')}`;
     const { ctx, deps, seen } = rig({ migration: true, abortAfter: newRun });
@@ -479,7 +479,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 戻す', () => {
     expect(touches(seen.aborted?.acts ?? []).at(-1)).toBe(newRun);
   });
 
-  test.each([false, true])('確かめが通った後（名を待つ間）に signal を受けたら、上げた版を残して 12。戻せない印も書かない（移行 %s。review-6 の指摘 1）', async (migration) => {
+  test.each([false, true])('確かめが通った後（名を待つ間）に signal を受けたら、上げたバージョンを残して 12。戻せない印も書かない（移行 %s。review-6 の指摘 1）', async (migration) => {
     const { ctx, deps, seen } = rig({ migration, abortAfter: 'inspect castlist.box' });
     if (migration) writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: '2026-11-20T15:00:00.000Z', note: 'v7.4.0 0010' });
     await castlistUpgrade(ctx, { migrate: migration }, deps);
@@ -510,7 +510,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 断る（castlist.box に触
     expect(w.calls).toEqual([]);
   });
 
-  test('環境 castlist-upgrade の持ち主でない project の DevOps なら、版上げも --clear も断る（t-sgnw の段 3）', async () => {
+  test('環境 castlist-upgrade の持ち主でない project の DevOps なら、バージョンを上げる命令も --clear も断る（t-sgnw の段 3）', async () => {
     const config = { castlist: CASTLIST, infra: { ...INFRA, 'castlist-upgrade': { ...INFRA['castlist-upgrade'], owner: 'someone-else' } } };
     const { ctx, deps, w } = rig({}, { config });
     const r = await castlistUpgrade(ctx, {}, deps);
@@ -578,7 +578,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 断る（castlist.box に触
     expect(acts()).toEqual([]);
   });
 
-  test('写しで新しい版が起きなければ断り、試しの container を消す', async () => {
+  test('写しで新しいバージョンが起きなければ断り、試しの container を消す', async () => {
     const { ctx, deps, acts } = rig({ trialHealth: 'down' });
     const r = await castlistUpgrade(ctx, {}, deps);
     expect(r.status).toBe(UPGRADE_EXIT.refused);
@@ -601,7 +601,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade --clear', () => {
 
   test('印が無ければ 0', async () => {
     const { ctx, deps } = rig();
-    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['版上げの印はありません'], status: 0 });
+    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['バージョンを上げる途中の印はありません'], status: 0 });
   });
 
   test('/healthz が 200 を返すまでは消さない。返せば消す', async () => {
@@ -610,7 +610,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade --clear', () => {
     const down: UpgradeDeps = { ...deps, get: () => Promise.resolve({ status: 0, body: Buffer.alloc(0) }) };
     expect((await castlistUpgradeClear(ctx, down)).status).toBe(UPGRADE_EXIT.refused);
     expect(readUpgradeMark(ctx)).toBeDefined();
-    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['版上げの印を消した'], status: 0 });
+    expect(await castlistUpgradeClear(ctx, deps)).toEqual({ lines: ['バージョンを上げる途中の印を消した'], status: 0 });
     expect(readUpgradeMark(ctx)).toBeUndefined();
   });
 
@@ -623,7 +623,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade --clear', () => {
 });
 
 describe('noteCovers', () => {
-  test('版と増えた移行の番号（4 桁）が、全て空白で割った語として入っていること', () => {
+  test('バージョンと増えた移行の番号（4 桁）が、全て空白で割った語として入っていること', () => {
     expect(noteCovers('v4.2.0 0010 0011', 'v4.2.0', [10, 11])).toBe(true);
     expect(noteCovers('PM 承認 v4.2.0 0010', 'v4.2.0', [10])).toBe(true);
     expect(noteCovers('v4.2.0 0010', 'v4.2.0', [10, 11])).toBe(false);
@@ -641,7 +641,7 @@ describe.skipIf(noSqlite)('roster castlist upgrade: 設定の castlist-frame（H
   const RUN = 'run -d --name castlist.box -p 127.0.0.1:8802:8080 -v castlist-data-v1:/data -m 200M -c 1';
   const GIVEN = '渡す設定（-e。設定の castlist-frame）: CASTLIST_FRAME_GLOSSARY_URL・CASTLIST_FRAME_AGENT_DOCS_URL';
 
-  test('初めて渡す時（今の container に -e が無い）: 試しと新しい版に -e で渡し、下見に名を出す', async () => {
+  test('初めて渡す時（今の container に -e が無い）: 試しと新しいバージョンに -e で渡し、下見に名を出す', async () => {
     const { ctx, deps, acts } = rig({}, { config });
     const dry = await castlistUpgrade(ctx, { dryRun: true }, deps);
     expect(dry.status).toBe(UPGRADE_EXIT.done);

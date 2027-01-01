@@ -106,12 +106,12 @@ export async function call<O>(url: string, deps: ServiceDeps, what: string, send
   const began = deps.clock();
   let retried = false;
   for (;;) {
-    const sent: Sent<O> = await sendOnce(() => deps.make(url), send, { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: `resource-scheduler がこの操作（${what}）を持たない（resource-scheduler の版が古い）` });
+    const sent: Sent<O> = await sendOnce(() => deps.make(url), send, { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: `resource-scheduler がこの操作（${what}）を持たない（resource-scheduler のバージョンが古い）` });
     if (sent.kind === 'ok') return { out: sent.out, retried };
     const down = sent.kind === 'down' || sent.code === 503;
     if (!down) {
       if (sent.type === 'ManualMode') throw new TpmError(`${what}をしていません: resource-scheduler が「手の道の間」と答えましたが、host の道の印はサービスの道のままです（切り替えの途中か、印とサービスが食い違っている）。DevOps Engineer メンバーに知らせてください（roster ask devops）`);
-      if (sent.type === 'LinesMismatch') throw new TpmError(`${what}をしていません: この roster の線の値の組が、resource-scheduler の覚えた組と違います（roster の版が替わった）。DevOps Engineer メンバーに知らせてください（roster ask devops。覚えた組を替えるのは DevOps）`);
+      if (sent.type === 'LinesMismatch') throw new TpmError(`${what}をしていません: この roster の線の値の組が、resource-scheduler の覚えた組と違います（roster のバージョンが替わった）。DevOps Engineer メンバーに知らせてください（roster ask devops。覚えた組を替えるのは DevOps）`);
       throw new ServiceRefused(`${what}をしていません: resource-scheduler が断りました（${sent.code} ${sent.message}）`, sent.code);
     }
     if (deps.clock() - began + SERVICE_RETRY_MS > SERVICE_WAIT_MS) {
@@ -176,7 +176,7 @@ export async function rereadPermits(dir: string, make: ServiceDeps['make'], now:
 export function serviceRecords(dir: string, url: string, host: HostRecords, deps: ServiceDeps): HeavyRecords {
   const api = resourceSchedulerApi();
   const notYet = (what: string): never => {
-    throw new TpmError(`この版の roster は、サービスの道で${what}操作をまだ持ちません（AI-130 の段 9b の続きで足す）。サービスの道の印（DevOps Engineer メンバーが置く）が、この版より先に置かれています。DevOps Engineer メンバーに知らせてください（roster ask devops）`);
+    throw new TpmError(`このバージョンの roster は、サービスの道で${what}操作をまだ持ちません（AI-130 の段 9b の続きで足す）。サービスの道の印（DevOps Engineer メンバーが置く）が、このバージョンより先に置かれています。DevOps Engineer メンバーに知らせてください（roster ask devops）`);
   };
   // 判じる呼びの前に、控え（届いていない回の終わり・素の回）を先に送る。送れなくても、呼びは続ける。
   const flush = async (): Promise<void> => {

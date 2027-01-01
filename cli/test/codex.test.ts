@@ -37,7 +37,7 @@ describe('メンバーを起こす CLI', () => {
     writeFileSync(join(home, 'auth.json'), '{}');
     expect(Object.keys(CODEX_SKILL_SWAPS)).toEqual(['staff-engineer']);
     for (const role of ROLE_NAMES.filter(r => r !== 'staff-engineer')) {
-      expect(() => assertCliReady('codex', role, { CODEX_HOME: home })).toThrow(new RegExp(`${role} を Codex で起こす設定ですが、この版の roster が Codex で起こせるのは Staff Engineer メンバーだけです。メンバーは起こしていません。設定の ${role}\\.cli を消してください`));
+      expect(() => assertCliReady('codex', role, { CODEX_HOME: home })).toThrow(new RegExp(`${role} を Codex で起こす設定ですが、このバージョンの roster が Codex で起こせるのは Staff Engineer メンバーだけです。メンバーは起こしていません。設定の ${role}\\.cli を消してください`));
     }
   });
 
@@ -177,12 +177,12 @@ describe('codex を呼ぶ引数', () => {
     expect(() => codexArgs(record, { writable: [], mcp: ['a.b'], env: {} })).toThrow(/外せない名の MCP の server があります: a\.b/);
   });
 
-  test('版の警告: 確かめた版より新しい時だけ 1 行', () => {
+  test('バージョンの警告: 確かめたバージョンより新しい時だけ 1 行', () => {
     expect(versionWarning(`codex-cli ${CODEX_TESTED}`)).toBeUndefined();
     expect(versionWarning('codex-cli 0.178.9')).toBeUndefined();
     expect(versionWarning('codex-cli 0.99.0')).toBeUndefined();
     expect(versionWarning('読めない字')).toBeUndefined();
-    expect(versionWarning('codex-cli 0.179.1')).toMatch(/警告: Codex CLI の版（0\.179\.1）が、roster が動きを確かめた版（0\.179\.0）より新しい/);
+    expect(versionWarning('codex-cli 0.179.1')).toMatch(/警告: Codex CLI のバージョン（0\.179\.1）が、roster が動きを確かめたバージョン（0\.179\.0）より新しい/);
     expect(versionWarning('codex-cli 0.180.0')).toBeDefined();
     expect(versionWarning('codex-cli 1.0.0')).toBeDefined();
   });

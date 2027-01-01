@@ -10,7 +10,7 @@ import { pagesRequest, reason, sender, type Reply } from './store.ts';
 
 /** 写しの記録の file（状態の folder の中）。 */
 export const MESSAGE_RECORD_FAILURES_FILE = 'message-record-failures.jsonl';
-/** AI-110 までの、写しの記録の file の名（前の版が書いた行を、打ち直しが読む）。 */
+/** AI-110 までの、写しの記録の file の名（前のバージョンが書いた行を、打ち直しが読む）。 */
 export const OLD_MESSAGE_RECORD_FAILURES_FILE = 'message-records.jsonl';
 
 /** 写しの記録の 1 行: 写せなかった回と、送り手を付けずに置いた回。 */
@@ -73,10 +73,10 @@ function refusal(r: Reply): string {
  * 送った記録 1 行を置き場に置く。残す物が無ければ（置けた）undefined、あれば写しの記録に残す欄を返す（投げない）。
  * 状態は、cmux が運んだ行は carried（「ほかの道具で運んだ」。届いたかは置き場に書かない）、NATS で運んだ行（carrier が nats）は waiting（届くのを待っている）。
  * 送り手・受け手の名は、メンバーの Key（TPM メンバーは tpm）。置き場の記録の名は初めの値から替わらないので、替わる居場所の題でなく Key で書く。
- * 送り手の組の無い前の版の行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
+ * 送り手の組の無い前のバージョンの行は居場所の題、届くメンバーの分からない行は宛先の字に落とす。どちらも PARTY_MAX 字までに切り、空なら写さない。
  * id の形が置き場の決まりに合わない時は、字を替えずに、写さない。Key・返事の先は、形が合う時だけ付ける。
  * 道の欄（routeId・causeId・causeBy・ceoInputAt。pagetray 4.2.0 から）も、形が合う時だけ写す。4.2.0 より前の置き場は、知らない欄を読み捨てる（置けて、欄だけが無い）。
- * outside の行に道の id は書かない（置き場が 400 で断る。route.ts もそう作るが、前の版の行の写し直しで混ざらないよう、ここでも外す）。
+ * outside の行に道の id は書かない（置き場が 400 で断る。route.ts もそう作るが、前のバージョンの行の写し直しで混ざらないよう、ここでも外す）。
  * relayedAt は、【ask-human】の行に後から書き足す時だけ（{@link copyRelayed}）。
  * 送り手の付随する id は、ページを置く時と同じ（store.ts の sender）。それを置き場が castlist に聞けない（503）・castlist に登録が無いと断った（400 の /sessionRef）時は、
  * 付随する id を外して 1 度だけ置き直す（送り手が空の記録になる）。

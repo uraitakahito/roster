@@ -176,7 +176,7 @@ describe('サービスの道: 割り当てを置く・読む・消す', () => {
   test('読む: サービスの今の割り当てで、host の控えを置き換える（古い行・読めない行は消え、書き直した時刻が残る）', async () => {
     const w = world(true);
     givePermit(w.shadow, { project: 'ai', key: 't-live', what: 'build', minutes: 30 }, w.now);
-    writeFileSync(w.file, '<!-- 頭 -->\n- 2026-12-23T13:00:00Z 〜 2026-12-23T16:00:00Z | ai | t-stale | 古い版が書いた行\n読めない行\n');
+    writeFileSync(w.file, '<!-- 頭 -->\n- 2026-12-23T13:00:00Z 〜 2026-12-23T16:00:00Z | ai | t-stale | 古いバージョンが書いた行\n読めない行\n');
     expect(permitsCopiedAt(w.base)).toBeUndefined();
     const lines = await heavyList(w.ctx, LOAD);
     expect(lines.join('\n')).toContain('t-live');

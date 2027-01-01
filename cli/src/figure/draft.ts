@@ -176,7 +176,7 @@ export function flowMeaning(json: FigureJson, fixed: ReadonlySet<string>): strin
 
 /**
  * 位置の欄（図の意味を変えない欄）。Archify v3.3.2 の schemas/workflow.schema.json の nodes・edges の欄から選んだ。
- * 箱の width・height は命令が字から決めるので入れない。版を上げたら、schema と照らして揃える。
+ * 箱の width・height は命令が字から決めるので入れない。バージョンを上げたら、schema と照らして揃える。
  */
 export const PLACEMENT_FIELDS: Readonly<Record<'nodes' | 'edges', readonly string[]>> = {
   nodes: ['col', 'yOffset'],

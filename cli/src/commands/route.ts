@@ -34,7 +34,7 @@ export const routeFields = (route: Route): Pick<Sent, 'routeId' | 'causeId' | 'c
 
 /**
  * 前の行の道に入る。前の行が道に入らない送り（outside）なら、返事も道に入らない（例:【dismiss】への【end】）。
- * 前の行が見つからない・道の欄の無い前の版の行なら、道の id は付けない（後から推して埋めない）。
+ * 前の行が見つからない・道の欄の無い前のバージョンの行なら、道の id は付けない（後から推して埋めない）。
  */
 function follow(parent: Sent | undefined, by: CauseBy, causeId?: string): Route {
   if (by === 'reply' && parent?.causeBy === 'outside') return { causeBy: 'outside' };
@@ -80,7 +80,7 @@ export const CAUSE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const RELAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * まだ開いている問いか: この版の後に送った行（道の欄 causeBy を持つ。前の版の行は、応えたかを記録から決められない）で、期限の内にあり、
+ * まだ開いている問いか: このバージョンの後に送った行（道の欄 causeBy を持つ。前のバージョンの行は、応えたかを記録から決められない）で、期限の内にあり、
  * どの行の返事の先にもなっておらず、送った後にそのメンバーへ【dismiss】が出ていない（片付けた課題の問いは閉じた物と読む）。
  */
 function stillOpen(log: Sent[], now: number, windowMs: number): (row: Sent) => boolean {
@@ -121,7 +121,7 @@ export function chooseCause(ctx: Pick<Context, 'state'>, flags: CauseFlags, cand
     const id = flags.for;
     const parent = sentLog(ctx.state).find(l => l.id === id);
     if (parent === undefined) throw new TpmError(`--for の ${id} は、送った記録（log.jsonl）にありません。id を確かめて打ち直してください。送っていません`);
-    // 道を開いた頼み（道の欄の無い前の版の行も）は、その id が道の id（前の版の頼みは、全て元の頼みの無い頼み）。
+    // 道を開いた頼み（道の欄の無い前のバージョンの行も）は、その id が道の id（前のバージョンの頼みは、全て元の頼みの無い頼み）。
     const route = parent.routeId === undefined && parent.causeBy === undefined && OPENERS.has(parent.heading) && parent.replyTo === undefined
       ? { routeId: parent.id, causeId: id, causeBy: 'named' as const }
       : follow(parent, 'named', id);

@@ -8,15 +8,15 @@
 #                            違えば exit 1。定義は取りに行かない（入れてある物を digest で見る）
 # 要る物: curl（8.1 から。取り損ねの host を出すため）・unzip・jq・shasum か sha256sum・node と cli/node_modules（pnpm install。tsc と、client が引く @smithy/* など）。
 # Smithy の CLI は JRE を同梱しているので、Java は要らない。
-# 生成器の版は cli/gen/smithy-build.json に書く。そこに名指した Maven の物は、公開から 2 日たっていなければ使わない
+# 生成器のバージョンは cli/gen/smithy-build.json に書く。そこに名指した Maven の物は、公開から 2 日たっていなければ使わない
 # （pnpm の minimumReleaseAge に合わせた物。名指した物だけを見て、それが引く物は見ない）。
-# 作り方は message-records（前の名 pagetray）の ci/gen.sh に倣う（Smithy の CLI の版と digest も同じ。cache の folder は roster 用に分ける）。
+# 作り方は message-records（前の名 pagetray）の ci/gen.sh に倣う（Smithy の CLI のバージョンと digest も同じ。cache の folder は roster 用に分ける）。
 # 作るのは cli/gen/build（git は無視）。macOS の bash（3.2）でも動く書き方にする。
 set -euo pipefail
 
 SMITHY_VERSION=1.74.1
 # release の digest（https://github.com/smithy-lang/smithy/releases/tag/1.74.1）。
-# 版は smithy-build.json の trait の package（smithy-aws-traits など）と同じにする。上げる時は 2 か所と digest を一緒に替える。
+# バージョンは smithy-build.json の trait の package（smithy-aws-traits など）と同じにする。上げる時は 2 か所と digest を一緒に替える。
 sha_for() {
   case "$1" in
     darwin-aarch64) echo ebb5e931936aa503055b4620c4981319f2b060656482553ada0151235ff0f1ac ;;
@@ -28,7 +28,7 @@ sha_for() {
 }
 # 取る定義を固める所。ここだけに書く。1 行に 1 つの file:
 #   <repo> <release の tag（か commit）> <repo の中の path> <SHA-256> [<この file の service から作る client の shape id>]
-# 2 つ目の欄は、raw.githubusercontent.com の path に入れる ref。ふつうは release の tag。release の前の版を試す間だけ、PR の head の commit を書いてよい
+# 2 つ目の欄は、raw.githubusercontent.com の path に入れる ref。ふつうは release の tag。release の前のバージョンを試す間だけ、PR の head の commit を書いてよい
 # （digest で中身を固めるのは同じ）。
 # 取った file は cli/gen/model/<repo>/ に置く。5 つ目の欄がある行ごとに、client を cli/gen/<repo>-client/ に作る。
 # 上げる・足す時は行を替えて gen.sh を流し、取った定義と作り直した client を同じ commit に入れる。
@@ -100,7 +100,7 @@ have_files=$(cd "$copies" && find . -type f | sed 's|^\./||' | sort)
 clients=$(defs | while read -r repo tag path want service; do [ -z "$service" ] || echo "$repo=$service"; done)
 [ -n "$clients" ] || ng "DEFS に client を作る行（5 つ目の欄）が無い"
 
-# 2. Smithy の CLI を取る（版と digest を確かめ、cache に置く）。
+# 2. Smithy の CLI を取る（バージョンと digest を確かめ、cache に置く）。
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)
 [ "$arch" = arm64 ] && arch=aarch64
@@ -163,7 +163,7 @@ unzip -q -o "$zip" -d "$cache"
 [ -x "$smithy" ] || ng "Smithy の CLI の zip に bin/smithy が無い"
 
 # 3. 生成器（Maven の物）が、公開から 2 日たっているか。
-# 依存は JSON として読む（.maven.dependencies）。どれも group:artifact:版 の形でなければ断る。
+# 依存は JSON として読む（.maven.dependencies）。どれも group:artifact:バージョン の形でなければ断る。
 # 公開の時刻は増えないので、一度 2 日を越えたと見た物は、cache に印を置き、次からは Maven Central に聞かない
 # （CI の見張りの試しで何度も流すと、Maven Central が 429 で断ることがあった。#211）。
 now=$(date -u +%s)
@@ -254,7 +254,7 @@ writeFileSync(out, JSON.stringify(c, null, 2) + "\n");
 
 # 5. client ごとに、生成した TS を tsc で build し、入れる物（src・package.json・dist-cjs・dist-types）だけを揃える。
 # 生成器が作るほかの物（yarn の script の設定・api-extractor・vitest・test/ の protocol の試験・dist-* を無視する .gitignore）は入れない。
-# build は cli/ の中で打つので、tsc（cli/node_modules の版）も client が引く @smithy/* も、roster の lockfile の版になる。
+# build は cli/ の中で打つので、tsc（cli/node_modules のバージョン）も client が引く @smithy/* も、roster の lockfile のバージョンになる。
 # 生成した package.json には "type" が無い（commonjs）ので、tsc は CJS を書き出し、拡張子の無い import も通る。
 bad=0
 for pair in $clients; do

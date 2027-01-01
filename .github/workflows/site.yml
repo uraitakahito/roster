@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # pnpm の版は docs-site/package.json の packageManager を読む（root に package.json は無い）
+      # pnpm のバージョンは docs-site/package.json の packageManager を読む（root に package.json は無い）
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: docs-site/package.json

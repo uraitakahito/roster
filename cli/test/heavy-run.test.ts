@@ -744,7 +744,7 @@ describe('CPU の割り当ての種と回数（t-mjns 段 2）', () => {
   test('per30 を使い切ったら 76 で断り、次に流せる時刻を出す（数が per30 を越えていても合う）', async () => {
     const { ctx, base, worktree } = setup();
     await permit(ctx, 't-x7k2', { per30: '2' });
-    // 30 分の内に 3 回（前の版で流れた回などで per30 を越えている）。次は 2 番目に古い回（20 分前）の 30 分後 = 10 分後。
+    // 30 分の内に 3 回（前のバージョンで流れた回などで per30 を越えている）。次は 2 番目に古い回（20 分前）の 30 分後 = 10 分後。
     seed(base, [inSlot(worktree, 25), inSlot(worktree, 20), inSlot(worktree, 5), inSlot(worktree, 40)]);
     const f = fake(worktree);
     expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_SPENT);

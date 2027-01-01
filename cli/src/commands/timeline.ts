@@ -30,14 +30,14 @@ interface Sent {
   to: string
   text: string
   id: string
-  /** 前の版の行だけ（送った後 2 秒の内に届いたのを見たか）。 */
+  /** 前のバージョンの行だけ（送った後 2 秒の内に届いたのを見たか）。 */
   delivered?: boolean
   replyTo?: string
   /** メンバーからメンバーへじかに送った行（レビューの頼みと判定）。 */
   peer?: true
-  /** 送ったメンバー（TPM メンバーは tpm）。前の版の行には無い。 */
+  /** 送ったメンバー（TPM メンバーは tpm）。前のバージョンの行には無い。 */
   sender?: { key: string }
-  /** 届くメンバー。前の版の行には無い。 */
+  /** 届くメンバー。前のバージョンの行には無い。 */
   recipient?: { key: string }
   /** メンバーを起こす時の依頼書で渡した頼みの行（メッセージとしては送っていない）。 */
   launch?: true
@@ -76,7 +76,7 @@ const cut = (text: string): string => text.length > TEXT_LIMIT ? `${text.slice(0
 function seenNote(m: Sent, seen: Seen | undefined, returned: Set<string>): string {
   if (returned.has(m.id)) return '届け違いで返した（宛先のメンバーは見ていない。roster returned show）';
   if (m.launch === true) return 'メンバーを起こす時の依頼書で渡した頼み（メッセージとしては送っていない）';
-  // 後ろ半分は、前の版の行が送った時に「まだ届いていない」と書いた時だけ（今の版の行は、送る時に見ない）。
+  // 後ろ半分は、前のバージョンの行が送った時に「まだ届いていない」と書いた時だけ（今のバージョンの行は、送る時に見ない）。
   if (seen === undefined) return `届いた時刻: 分からない${m.delivered === false ? '（送った時は、まだ届いていない）' : ''}`;
   if (seen.by === 'legacy') return '送った時に届いた';
   if (seen.by === 'shown') return `見た: ${hms(seen.at)}（${seconds(m.at, seen.at)} 秒後。届く前に roster が見せた）`;
@@ -117,12 +117,12 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
       ...(m.replyTo === undefined ? [] : [`返事の先: ${m.replyTo}`]),
     ];
     // 行き違い: これが届く（見せた時刻の方が早ければ、見る）前に、相手が送ったメッセージ。相手は、送り手と受け手の組で見る。じかの物は、記録の行の印（peer）で見分ける
-    // （見出しでは見ない。前の版の【ask-review】【review】は TPM メンバーとの間の物で、今までどおり「同じ Key で向きが逆」で数える）。
+    // （見出しでは見ない。前のバージョンの【ask-review】【review】は TPM メンバーとの間の物で、今までどおり「同じ Key で向きが逆」で数える）。
     // メンバーと TPM メンバーの間の物は、同じ Key で向きが逆の物。じかの物（レビューの頼みと判定）は、課題のメンバーと、その Staff Engineer メンバーの間の、逆向きのじかの物。
     // じかの物を「同じ Key で向きが逆」で数えると、課題のメンバーが続けて TPM メンバーへ送った物や、TPM メンバーからの【notify】まで相手の物に数えてしまう。
     if (arrived !== undefined) {
       // じかの物の相手は、送り手と受け手のメンバーの組で見る（repo のメンバー ⇄ Tech Lead メンバーのレビューも、課題のメンバー ⇄ Staff Engineer メンバーも）。
-      // 組の欄の無い前の版の行は、Key の形（<Key> ⇄ <Key>.staff）で見る。
+      // 組の欄の無い前のバージョンの行は、Key の形（<Key> ⇄ <Key>.staff）で見る。
       const back = (o: Sent): boolean => m.sender !== undefined && m.recipient !== undefined && o.sender !== undefined && o.recipient !== undefined
         ? o.sender.key === m.recipient.key && o.recipient.key === m.sender.key
         : o.key === counterpart(m.key);
@@ -133,7 +133,7 @@ export function collect(ctx: Context, key: string, window?: { from: string, to: 
       if (crossed.length > 0) notes.push(`行き違い: これ${seen?.by === 'shown' ? 'を見る' : 'が届く'}前に、相手が ${crossed.length} 件送った（${crossed.map(o => `【${o.heading}】${hms(o.at)}`).join('・')}）`);
     }
     // 列は、送ったメンバーで決める（Tech Lead メンバーが repo のメンバーへ送った【brief】【dismiss】を、TPM メンバーの列に入れない）。
-    // 送り手の欄の無い前の版の行は、見出しの向きで決める（メンバーからなら行の Key、TPM メンバーからなら TPM メンバーの列）。
+    // 送り手の欄の無い前のバージョンの行は、見出しの向きで決める（メンバーからなら行の Key、TPM メンバーからなら TPM メンバーの列）。
     const from = direction(m.heading);
     const member = m.sender?.key ?? (from === 'role' ? m.key : from === 'tpm' ? 'tpm' : undefined);
     return { at: m.at, kind: 'メッセージ', who: m.from, what: `${cut(m.text)}（id ${m.id}）`, notes, ...(m.id === triggerId ? { trigger: true } : {}), ...(member === undefined ? {} : { member }) };

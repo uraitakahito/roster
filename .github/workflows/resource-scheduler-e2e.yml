@@ -16,7 +16,7 @@ jobs:
     # runner が黙って固まった job を、既定の 6 時間は待たない（上限は step でなく job に付ける。nats-e2e.yml と同じ訳）。
     timeout-minutes: 10
     env:
-      # 当てる版（共有の環境で動かす版に合わせて、版と digest を一緒に上げる。digest は resource-scheduler の release に在る）。
+      # 当てるバージョン（共有の環境で動かすバージョンに合わせて、バージョンと digest を一緒に上げる。digest は resource-scheduler の release に在る）。
       RESOURCE_SCHEDULER_VERSION: 0.4.0
       RESOURCE_SCHEDULER_IMAGE: ghcr.io/uraitakahito/resource-scheduler@sha256:78f964c6c8787c046b50e2a17c215dcdddb62dfdbd154e07106a93bd5dccc558
     steps:
@@ -33,7 +33,7 @@ jobs:
         run: |
           docker run -d --pull=never --name=e2e-scheduler -p 127.0.0.1:8822:8080 "$RESOURCE_SCHEDULER_PULLED"
           for _ in $(seq 1 40); do curl -fsS http://127.0.0.1:8822/healthz >/dev/null 2>&1 && break; sleep 0.5; done
-          # 起きた物の版が、書いた版と同じか（字のまま比べる）。
+          # 起きた物のバージョンが、書いたバージョンと同じか（字のまま比べる）。
           curl -fsS http://127.0.0.1:8822/healthz | grep -F "\"version\":\"$RESOURCE_SCHEDULER_VERSION\""
       - uses: pnpm/action-setup@v6
         with:

@@ -64,9 +64,9 @@ roster hello
 
 メンバーを起こす前に、**repo の境の取り決め**を 1 枚のページ（`roster page put <file> --kind plan`）に書く。repo のメンバーは、これを読んで、互いを待たずに進める。
 
-- repo ごとに: 何を出すか（API・命令・file の形・版）・何を受けるか・いつまでに固めるか。
+- repo ごとに: 何を出すか（API・命令・file の形・バージョン）・何を受けるか・いつまでに固めるか。
 - 名（欄の名・path・環境変数）は、字のとおりに書く。「後で決める」を残さない（残すと、メンバーが待つか、食い違う）。
-- 共有の物（共有の環境・ほかの repo の設定・版の tag）を、誰が・いつ変えるか。
+- 共有の物（共有の環境・ほかの repo の設定・バージョンの tag）を、誰が・いつ変えるか。
 - 取り決めを変える時は、ページを置き直し、関わるメンバーに `roster member notify <名> "<変えた所と URL>"` で知らせる。
 
 ## 4. repo のメンバーを起こす・依頼書を渡す
@@ -130,7 +130,7 @@ repo のメンバーの `roster ask review` は、あなたに【ask-review】�
 
 ## 7. 合わせる（repo をまたぐ PR）
 
-repo ごとの実装が済んだら、またぐ合わせ（切り替え・版を上げる PR・またぐ試験）を自分でする。
+repo ごとの実装が済んだら、またぐ合わせ（切り替え・バージョンを上げる PR・またぐ試験）を自分でする。
 
 - **repo を変えるときは git worktree で作業する。**置き場所は repo の決まり（`CLAUDE.md` など）に従い、無ければ `<repo の親>/<repo の名前>-worktrees/<branch の / を - に>`。branch は `roster hello` が返す「外へ書く名」の行の branch の頭で付ける（対の課題は `<外へ書く名の頭>/<段>`。例 `abc-12/impl`。行が無ければ `<課題の Key を小文字に>/<段>`。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。本体の checkout は動かさない。
 - PR は main から切った branch で出し、PR の題と commit の題の頭に外へ書く名（行が無ければ課題の Key）。`local-N` の番号は社の repo に書かない（protocol.md の「共有の環境」の「ローカルの課題の字を外へ写さない」）。push は `roster push` で打つ（素の `git push` は guard が止める。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。**あなたの PR は、Staff Engineer メンバーにレビューを頼む**（`roster ask review --url <PR の URL>`）。判定が届くまで merge しない（判定の後に commit を足したら、見直しを頼み、返るまで）。文言の merge 条件が入っている間は、文言の確認も `roster ask wording --url <PR の URL>` で頼む（`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2 の「文言の確認」。repo のメンバーの PR も、そのメンバーが頼む）。判定が届いたら `roster ship <PR の URL> [--merge|--squash|--rebase]` を裏で起こして自分で merge し（方法の旗は、repo が方法をいくつも許す時に要る。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。CI が全て通った時だけ merge し、main の workflow まで待つ）、0・31 で終わったら `roster report merged` を打つ。PR を出した時の CI は自分で待たず、`roster watch pr <PR の URL>` を裏で起こして手を止める（見直しの頼みでは起こさず、判定を受けて直す時は push の前に `--timeout 0` で 1 度見る。`${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2。`roster report merged` も main の workflow を見て、結果を本文に足す。終了コードごとの次の手と、落ちた時に skill `ship-read` で読むことは `${CLAUDE_SKILL_DIR}/../software-engineer/SKILL.md` の 2）。CI・試験がたまに落ちて流し直した時は、必ず台帳に書く（protocol.md の「たまに落ちる試験」）。

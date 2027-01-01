@@ -24,7 +24,7 @@ declare const PutLinesCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * 覚えている線の値の組を替える（DevOps が、値を替えた版を入れた時に呼ぶ）。
+ * 覚えている線の値の組を替える（DevOps が、値を替えたバージョンを入れた時に呼ぶ）。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

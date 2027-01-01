@@ -1,8 +1,8 @@
 #!/bin/sh
-# 公式の Blender MCP の server（blender-mcp）を、決まった版で、HUMAN の Blender の待ち受け（127.0.0.1:9876）へ向けて起こす（AI-136）。
+# 公式の Blender MCP の server（blender-mcp）を、決まったバージョンで、HUMAN の Blender の待ち受け（127.0.0.1:9876）へ向けて起こす（AI-136）。
 # .claude/roles/config.jsonc の mcp.blender が command に書く。Claude Code が MCP の server として起こし、標準入出力で話す（Bash からは起こさない。guard (14) が止める）。
 # 入れるのは DevOps（uv tool install で、公式の repo の commit dbbf836 の mcp/。docs-site の運用のページの「Blender の MCP」）。
-# 入っていない・版が違う時は、訳を標準エラーに出して 1 で終わる（roster mcp check は「つながらない」と出す）。
+# 入っていない・バージョンが違う時は、訳を標準エラーに出して 1 で終わる（roster mcp check は「つながらない」と出す）。
 set -eu
 
 want=1.0.2
@@ -17,7 +17,7 @@ if [ ! -x "$py" ] || [ ! -x "$bin" ]; then
 fi
 got=$("$py" -I -c 'import importlib.metadata as m; print(m.version("blender-mcp"))' 2>/dev/null) || got=''
 if [ "$got" != "$want" ]; then
-  echo "scripts/blender-mcp: 入っている blender-mcp の版が ${got:-（読めない）} です（${want} が要る。${dir}）。版を上げるのは別の課題なので、DevOps に ${want} を入れ直すよう頼んでください" >&2
+  echo "scripts/blender-mcp: 入っている blender-mcp のバージョンが ${got:-（読めない）} です（${want} が要る。${dir}）。バージョンを上げるのは別の課題なので、DevOps に ${want} を入れ直すよう頼んでください" >&2
   exit 1
 fi
 

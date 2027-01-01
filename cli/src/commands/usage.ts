@@ -28,7 +28,7 @@
 //   前は送り足し（roster castlist interval-backfill）の分。どちらが先に書いても書き替えない（境は file ごとに 1 つ）。
 //   ただし、写しが短くなって頭から読み直した時は、読み直した所（0）まで下げる（読み直したリクエストを生きた送りが送るため。前の中身はもう無いので、送り足しと重ならない）。
 // - gapPending: 送るリクエストの間隔と cache の行（id・送り手の時刻・本文）。使用量の pending を書くのと同じ控えの書き込みで書く（files を進める前に）。
-//   使用量の行を送った後に送り、castlist がこの口を持たない版（404。4.0.0 より前）・応えない・混んでいるなら、残して次の回に送る
+//   使用量の行を送った後に送り、castlist がこの口を持たないバージョン（404。4.0.0 より前）・応えない・混んでいるなら、残して次の回に送る
 //   （使用量の行の送りは止めず、送れた使用量の行の数も替えない）。1 回に送るのは GAP_SEND_MAX 行まで（残りは次の回）。
 //
 // 中の失敗（503 を除く 5xx。castlist は DB の誤りの多くを 500 で返す）を受けた行は、その行だけを残して次の行へ進む（t-smmy）:
@@ -126,7 +126,7 @@ export interface UsageState {
   unpriced?: Record<string, string>
 }
 
-/** 取り込み 1 回の結果。sent は送った行の数。old は、castlist がまだ数の口を持たない版。 */
+/** 取り込み 1 回の結果。sent は送った行の数。old は、castlist がまだ数の口を持たないバージョン。 */
 export type Pushed = { kind: 'ok', sent: number } | { kind: 'none' } | { kind: 'down' } | { kind: 'busy' } | { kind: 'old' };
 
 /** 片付けが判じた時刻の控え。 */
@@ -174,7 +174,7 @@ function configDir(env: NodeJS.ProcessEnv): string {
 
 /**
  * セッションの写しの path。セッションの控えに在ればそれ（そのセッションの hook が書く）、無ければ Claude Code の置き場の `projects/<セッションが始まった folder>/<session の id>.jsonl` を探す
- * （前の版で始まったセッション・控えに path の無いセッション。写しは、セッションが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
+ * （前のバージョンで始まったセッション・控えに path の無いセッション。写しは、セッションが始まった folder ごとに別の folder に入る）。見つからなければ undefined。
  * Codex CLI の会話は、控えに無ければ Codex の置き場（`$CODEX_HOME`。無ければ探さない）の下を、会話の id で探す（Claude Code の置き場は見ない）。
  */
 export function transcriptOf(ctx: Pick<Context, 'env'>, record: Pick<UsageSessionRecord, 'session' | 'transcript' | 'cli'>): string | undefined {
@@ -360,7 +360,7 @@ interface Round {
 interface Item {
   key: string
   put: () => Promise<Reply>
-  /** 404 を口の無い版とみなすか（使用量は pending の初めの行だけ、間はどの行も）。 */
+  /** 404 を口の無いバージョンとみなすか（使用量は pending の初めの行だけ、間はどの行も）。 */
   old: boolean
   /** 断られた行（形の誤り・同じ id で違う本文）を記録する。 */
   refuse: (reply: Extract<Reply, { kind: 'refused' }>) => void
@@ -398,7 +398,7 @@ async function sendOne(round: Round, item: Item): Promise<'ok' | Stop> {
 /**
  * 行を 1 つ送る。回の初めから 5xx が STREAK_MAX 行続いたら、まだ 5xx を受けていない行を 1 つ確かめに送る
  * （間の行が先: 使用量の行の続きなら、別の口・別の表に書く間の行の方が、同じ訳で落ちにくい。無ければ pending の残りの行）。
- * 間の口を持たない版（404）なら、pending の残りの行で確かめる。確かめも 5xx か、確かめの行が無ければ failing。
+ * 間の口を持たないバージョン（404）なら、pending の残りの行で確かめる。確かめも 5xx か、確かめの行が無ければ failing。
  */
 async function sendItem(round: Round, item: Item): Promise<'ok' | Stop> {
   const step = await sendOne(round, item);
@@ -449,7 +449,7 @@ const fresh = (gap: PendingGap): boolean => (gap.attempts ?? 0) === 0;
 /**
  * 控えた pending を送る。送り終えたら、5xx で残した行を retry に移し、読んだ所（files・ids・gapLast）を進める。
  * n には pending の行を全て足す（retry に移した行の id も使ったので、次の回の新しい行と重ねない）。送れた行の数を返す。
- * 途中でやめたら、控えは今のまま（口の無い版なら、pending を捨てる。次の回に読み直す）。
+ * 途中でやめたら、控えは今のまま（口の無いバージョンなら、pending を捨てる。次の回に読み直す）。
  */
 async function sendPending(ctx: Context, url: string, round: Round, wait?: () => number): Promise<number | Stop> {
   const { state } = round;
@@ -482,7 +482,7 @@ async function sendPending(ctx: Context, url: string, round: Round, wait?: () =>
 /**
  * 使用量の行を済ませた後の送り: 間の attempts が 0 の行 → retry（使用量の 5xx の行）→ 間の attempts が 1 以上の行（間は合わせて GAP_SEND_MAX 行まで）。
  * 前に 5xx を受けた行を後に回すので、まだ送っていない行が先に出る。送れた行を控えから外し、5xx の行は残す。
- * 間の口の無い版（404）なら、間の残りは全て残す（retry は送る）。応えない・混んでいる・5xx の続きなら、そこでやめる。
+ * 間の口の無いバージョン（404）なら、間の残りは全て残す（retry は送る）。応えない・混んでいる・5xx の続きなら、そこでやめる。
  */
 async function sendRest(ctx: Context, url: string, round: Round, wait?: () => number): Promise<'ok' | Stop> {
   const { state } = round;
@@ -778,7 +778,7 @@ export function sweepOrder(ctx: Pick<Context, 'state'>, from?: string): string[]
 }
 
 /**
- * まだ送っていないセッションを、全て取り込む。budgetMs を過ぎたら、残りは次の回（done は false・next は次に回るセッション）。castlist が応えない・古い版なら、そこでやめる。
+ * まだ送っていないセッションを、全て取り込む。budgetMs を過ぎたら、残りは次の回（done は false・next は次に回るセッション）。castlist が応えない・古いバージョンなら、そこでやめる。
  * 1 つの送りを待つのも、残りの時間まで（castlist が繋がりを受けたまま答えない時に、上限を越えて待たない）。
  */
 export async function sweepUsage(ctx: Context, url: string, budgetMs: number, from?: string): Promise<{ sent: number, done: boolean, next?: string, stopped?: 'down' | 'busy' | 'old' }> {
@@ -797,7 +797,7 @@ export async function sweepUsage(ctx: Context, url: string, budgetMs: number, fr
 
 /**
  * TPM メンバーの側の片付け（TPM メンバーが名乗る時と、送る命令を打つ時に呼ぶ）。1 時間に 1 度、まだ送っていないセッションを全て取り込む。
- * 長く続く TPM メンバーのセッション・終わる時の hook が届かなかったセッション・前の版で始まったセッションを、ここで拾う。
+ * 長く続く TPM メンバーのセッション・終わる時の hook が届かなかったセッション・前のバージョンで始まったセッションを、ここで拾う。
  * 送れずに控えた仕事の出来事（work/pending.jsonc）も、同じ回に送り直す（commands/work.ts の flushWork）。
  * メッセージの片付け（tidyMail）とは別に判じる（写しの遅れの条件に依らない）。誤りでも、何も出さずに終わる（呼んだ命令を止めない）。
  * 全て取り込めた時は 1 時間後まで聞かない。時間の上限で残った分は、次の命令で、止めたセッションから続ける。castlist が答えない・混んでいる時は、5 分待つ。
@@ -832,7 +832,7 @@ export async function tidyUsage(ctx: Context, options: { force?: boolean } = {})
     // 送れずに控えた待ち（wait-send.ts。t-5f7p）も送り直す（同じ id・本文。替えてから 24 時間を過ぎた物は送らずに消す）。
     if (swept.stopped !== 'down' && swept.stopped !== 'busy') await flushWaits(ctx, url, WAIT_BUDGET_MS).catch(() => undefined);
     const at = ctx.now().toISOString();
-    // 全て回った・古い版の castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
+    // 全て回った・古いバージョンの castlist（上がるまで何度聞いても同じ）: 1 時間待つ。
     if (swept.done || swept.stopped === 'old') ctx.state.write(CHECK_FILE, { at } satisfies UsageCheck);
     // castlist が答えない・混んでいる: 続けて聞かず、少し待つ（TPM メンバーの命令のたびに、送りの時間切れを待たないため）。
     else if (swept.stopped !== undefined) ctx.state.write(CHECK_FILE, { at: checked?.at ?? at, retryAt: new Date(ctx.now().getTime() + USAGE_RETRY_MS).toISOString(), ...(swept.next === undefined ? {} : { next: swept.next }) } satisfies UsageCheck);
@@ -889,7 +889,7 @@ function untold(state: UsageState, modelUnreadable: boolean): Map<MarkReason, nu
 function markText(reason: MarkReason, hits: { name: string, n: number }[]): string {
   const names = hits.slice(0, MARK_NAMES_MAX).map(h => (reason === 'model' ? h.name : `${h.name}（${h.n}${reason === 'none' ? ' turn' : ' 行'}）`)).join('・');
   const sessions = `セッション ${hits.length}: ${names}${hits.length > MARK_NAMES_MAX ? `・ほか ${hits.length - MARK_NAMES_MAX}` : ''}`;
-  const why = 'Codex CLI の版が上がって、記録の形が替わった見込み';
+  const why = 'Codex CLI のバージョンが上がって、記録の形が替わった見込み';
   if (reason === 'model') return `Codex CLI のメンバーの model と effort を、会話の記録（rollout）から読めなかった（${sessions}）。castlist には model 不明と出る。${why}`;
   if (reason === 'none') return `Codex CLI の会話の記録（rollout）に、turn が ${NO_USAGE_TURNS} つ以上終わったのに、使った量の行が 1 つも無い（${sessions}）。その会話のトークンの数は castlist に無い。${why}（行の種類の名）`;
   return `Codex CLI の会話の記録（rollout）の使った量の行で、${UNREAD_NAMES[reason]}を読めなかった（${sessions}）。その行のトークンの数は castlist へ送っていない（0 としても送らない）。${why}`;
@@ -897,7 +897,7 @@ function markText(reason: MarkReason, hits: { name: string, n: number }[]): stri
 
 /**
  * Codex CLI の会話の記録の読めない所（取り込みが控えに残した数と、guard がセッションの控えに残した model 不明の印）を、台帳に書いて知らせる（AI-82）。
- * 1 回につき、訳ごとに 1 件（当たったセッションの名を並べる。版上げで形が替わると、その後の会話が全て当たるため）。書けてから、セッションごとに知らせた所を控える
+ * 1 回につき、訳ごとに 1 件（当たったセッションの名を並べる。バージョンを上げて形が替わると、その後の会話が全て当たるため）。書けてから、セッションごとに知らせた所を控える
  * （書けなければ控えずに誤りで終わり、次の回にもう 1 度書く）。控えを書くので、セッションごとの鍵を取る（取れないセッションは、次の回）。
  * 読めなかった行・使った量の行が無い・model を読めないは、どれもセッションごと（読めなかった行は訳ごと）に 1 度だけ。
  * castlist には聞かない（仕事の出来事は、鍵を外した後に、書けた件をまとめて 1 度送る。送りは中で誤りを呑む）。台帳が使えない間（移している間）は何もしない。知らせの行を返す。
@@ -988,8 +988,8 @@ export async function usageCheck(ctx: Context, options: { from?: string, to?: st
   const now = ctx.now().getTime();
   const given = { to: new Date(options.to ?? now - USAGE_CHECK_EVERY_MS), from: options.from === undefined ? undefined : new Date(options.from) };
   if (Number.isNaN(given.to.getTime()) || (given.from !== undefined && Number.isNaN(given.from.getTime()))) return ['--from・--to は、読める時刻（2026-11-27T00:00:00Z など）にしてください'];
-  // 窓の端は、時の境（UTC）に揃える。castlist の行は UTC の時をまたがず（今は 10 分の枠ごと。前の版の行は 1 時間ごと）、窓に入るかは
-  // 行の終わりの時刻で決まるので、時の途中で切ると、端の行（前の版の 1 時間の行）が、記録の側と castlist の側で食い違う。
+  // 窓の端は、時の境（UTC）に揃える。castlist の行は UTC の時をまたがず（今は 10 分の枠ごと。前のバージョンの行は 1 時間ごと）、窓に入るかは
+  // 行の終わりの時刻で決まるので、時の途中で切ると、端の行（前のバージョンの 1 時間の行）が、記録の側と castlist の側で食い違う。
   const to = hourOf(given.to);
   const from = hourOf(given.from ?? new Date(to.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000));
   if (to.getTime() - from.getTime() > WINDOW_DAYS * 24 * 60 * 60 * 1000) return [`窓（--from から --to）は ${WINDOW_DAYS} 日までにしてください`];

@@ -60,7 +60,7 @@
 // 22. dist/agents.json が読めない・形（version 1・page・agents の name と url と summary）が違う・page が頁「agent type」
 //     （astro.config.ts の site ＋ base ＋ /agents/）でない・items（どのデータにも使える形）と agents（前の形）の中身が違う・items の text.en（任意）が字でない・要約が
 //     AGENT_SUMMARY_MAX 字を超える・skill セットの agent type の定義の名、BUILTIN_AGENTS、AGENT_DOCS_EXTRA のどれかが
-//     JSON に無い（agent type の定義を足した時と、Claude Code の版上げで組み込みが増えた時の書き足し忘れ。画面は「解説なし」になる）
+//     JSON に無い（agent type の定義を足した時と、Claude Code のバージョンを上げて組み込みが増えた時の書き足し忘れ。画面は「解説なし」になる）
 //
 // skill の fork の決まり（12〜15 の続き）:
 //
@@ -136,7 +136,7 @@ const FIELDS = new Set([
 ]);
 
 // 16. agent type の定義の欄。Claude Code 2.1.332 の中の、agent type の定義の欄の並べ（JSON の定義の prompt を除く）に、
-// .md の frontmatter を読む所が読む color を足した物。omitClaudeMd（CLAUDE.md を読まない）は文書に無く、版の中にだけある
+// .md の frontmatter を読む所が読む color を足した物。omitClaudeMd（CLAUDE.md を読まない）は文書に無く、バージョンの中にだけある
 const AGENT_FIELDS = new Set([
   "name",
   "description",
@@ -158,7 +158,7 @@ const AGENT_FIELDS = new Set([
   "color",
 ]);
 // 18. 読むだけの subagent と、止める道具。Claude Code 2.1.332 の Agent tool の説明の Explore の行
-// 「All tools except …」から写した。版が上がると組み込みの並べが増えうるので、版上げの時に見直す
+// 「All tools except …」から写した。バージョンが上がると組み込みの並べが増えうるので、バージョンを上げる時に見直す
 const READ_ONLY_AGENTS = new Set(["Explore", "audit-reader"]);
 // 21. file を手で書かせない subagent（tools の欄で道具を絞る）と、渡さない道具
 const WRITE_FREE_AGENTS = new Set([

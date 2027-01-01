@@ -5,7 +5,7 @@
 import { CLIS } from './protocol.ts';
 import { prefixEnd, rawCommands, shellQuote, splitCommands } from './shell.ts';
 
-/** AI の CLI の package の名（npx・pnpm dlx などで、名で打つ形。`@版` 付きも）。 */
+/** AI の CLI の package の名（npx・pnpm dlx などで、名で打つ形。`@バージョン` 付きも）。 */
 const CLI_PACKAGES = /^@(?:anthropic-ai\/claude-code|openai\/codex)(?:@.*)?$/;
 /** package の bin を名で動かす道具（初めの語が bin か package）。 */
 const DIRECT_RUNNERS = new Set(['npx', 'pnpx', 'bunx']);
@@ -109,4 +109,4 @@ export function launchesAgentCli(command: string): string[] | undefined {
 
 /** 止める訳。 */
 export const agentCliReason = (words: string[]): string =>
-  `メンバーの shell から Claude Code・Codex CLI を起こさないでください（${words.join(' ')}）。起こした CLI は roster の guard の外で動き、外へ出す字の守り（ローカルの課題の字を会社の repo へ出さない）が効きません。手分けは subagent（Agent の道具）でします。新しいメンバーは TPM メンバーが roster assign で起こします。版や MCP の一覧を見るだけの命令（claude --version・claude mcp list・codex --version・codex login status など）は通します。`;
+  `メンバーの shell から Claude Code・Codex CLI を起こさないでください（${words.join(' ')}）。起こした CLI は roster の guard の外で動き、外へ出す字の守り（ローカルの課題の字を会社の repo へ出さない）が効きません。手分けは subagent（Agent の道具）でします。新しいメンバーは TPM メンバーが roster assign で起こします。バージョンや MCP の一覧を見るだけの命令（claude --version・claude mcp list・codex --version・codex login status など）は通します。`;

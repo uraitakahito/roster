@@ -240,7 +240,7 @@ describe('roster heavy permit', () => {
     expect((await heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10 }, LOAD)).code).toBe(HEAVY_BUSY);
   });
 
-  test('前の版で書いた、何をに縦棒を含む行は、読み直しても何をの欄に残る（今は --what の「 | 」を断る。t-7pju）', () => {
+  test('前のバージョンで書いた、何をに縦棒を含む行は、読み直しても何をの欄に残る（今は --what の「 | 」を断る。t-7pju）', () => {
     const { base, file } = setup();
     writeFileSync(file, `${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:10:00Z | web-capture | t-x7k2 | clippy | build\n`);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:10:00Z', project: 'web-capture', key: 't-x7k2', what: 'clippy | build' }]);
@@ -544,7 +544,7 @@ describe('push を待たせる印（--holds-pushes。t-7pju）', () => {
     expect(readPermits(base).permits[0]?.holdsPushes).toBeUndefined();
   });
 
-  test('印の付いた行は、ほかの許しを書き直しても残る（前の版の読み手も「何を」の続きに読み、そのまま書く形）', async () => {
+  test('印の付いた行は、ほかの許しを書き直しても残る（前のバージョンの読み手も「何を」の続きに読み、そのまま書く形）', async () => {
     const { ctx, file } = setup();
     await heavyPermit(ctx, 't-e2e', { what: 'e2e 一式', minutes: 20, holdsPushes: true }, LOAD);
     await heavyPermit(ctx, 't-x7k2', { what: 'build', minutes: 10, start: '2026-12-23T14:30:00Z' }, LOAD);
@@ -565,7 +565,7 @@ describe('push を待たせる印（--holds-pushes。t-7pju）', () => {
 });
 
 describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () => {
-  // 前の版の readPermits の読み方（印を行の終わりの字で見分け、ほかは「何を」に読む）。前の版の roster が欄を書いた行を読んでも、印を読み落とさないことを見る。
+  // 前のバージョンの readPermits の読み方（印を行の終わりの字で見分け、ほかは「何を」に読む）。前のバージョンの roster が欄を書いた行を読んでも、印を読み落とさないことを見る。
   const ROW = /^- (\S+) 〜 (\S+) \| (.*?) \| (.*?) \| (.*)$/;
   const oldRead = (line: string) => {
     const what = ROW.exec(line)?.[5] ?? '';
@@ -583,7 +583,7 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T15:00:00Z | web-capture | t-x7k2 | capture-deck の cargo test | kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T15:00:00Z', project: 'web-capture', key: 't-x7k2', what: 'capture-deck の cargo test', kinds: ['cargo'], runs: 15, per30: 8, raw: true, holdsPushes: true }]);
     expect((await heavyList(ctx, LOAD))[1]).toContain('| kind=cargo runs=15 per30=8 | 素で打つ | push を待たせる');
-    // 前の版の読み手は、欄を「何を」の続きに読み、印は全て読める。
+    // 前のバージョンの読み手は、欄を「何を」の続きに読み、印は全て読める。
     expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 'capture-deck の cargo test | kind=cargo runs=15 per30=8', raw: true, holds: true });
   });
 
@@ -633,7 +633,7 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
 });
 
 describe('軽い割り当て（--light。local-5）', () => {
-  /** 前の版の readPermits の読み方（終わりの段が欄なら欄、印は行の終わりの字。ほかは「何を」）。 */
+  /** 前のバージョンの readPermits の読み方（終わりの段が欄なら欄、印は行の終わりの字。ほかは「何を」）。 */
   const oldRead = (line: string) => {
     const body = /^- \S+ 〜 \S+ \| .*? \| .*? \| (.*)$/.exec(line)?.[1] ?? '';
     const cut = body.lastIndexOf(' | ');
@@ -643,7 +643,7 @@ describe('軽い割り当て（--light。local-5）', () => {
   const light = (ctx: Context, key: string, over: { start?: string, minutes?: number, kind?: string[] } = {}, load = LOAD) =>
     heavyPermit(ctx, key, { what: `${key} の試験`, minutes: over.minutes ?? 30, kind: over.kind ?? ['cargo'], light: true, ...(over.start === undefined ? {} : { start: over.start }) }, load);
 
-  test('印は「何を」と欄の間に書き、読む時は light と読む。前の版は印を「何を」の続きに読み、欄は読める（重い割り当てとして重ねない）', async () => {
+  test('印は「何を」と欄の間に書き、読む時は light と読む。前のバージョンは印を「何を」の続きに読み、欄は読める（重い割り当てとして重ねない）', async () => {
     const { ctx, file, base } = setup();
     const r = await light(ctx, 't-a');
     expect(r.code).toBe(0);
@@ -651,7 +651,7 @@ describe('軽い割り当て（--light。local-5）', () => {
     expect(rows(file)).toEqual(['- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | t-a の試験 | 軽い | kind=cargo']);
     expect(readPermits(base).permits).toEqual([{ from: '2026-12-23T14:00:00Z', until: '2026-12-23T14:30:00Z', project: 'web-capture', key: 't-a', what: 't-a の試験', light: true, kinds: ['cargo'] }]);
     expect(oldRead(rows(file)[0] ?? '')).toEqual({ what: 't-a の試験 | 軽い', limits: 'kind=cargo' });
-    // 種と回数の欄の在る行も、前の版が読んで書き直した字（「何を」 | 欄）は元の行と同じ（印を落とさない）。
+    // 種と回数の欄の在る行も、前のバージョンが読んで書き直した字（「何を」 | 欄）は元の行と同じ（印を落とさない）。
     await heavyPermit(ctx, 't-b', { what: 'b', minutes: 10, kind: ['vitest'], runs: '2', light: true, start: '2026-12-23T14:00:01Z' }, LOAD);
     const row = rows(file)[1] ?? '';
     expect(row).toBe('- 2026-12-23T14:00:01Z 〜 2026-12-23T14:10:01Z | web-capture | t-b | b | 軽い | kind=vitest runs=2');

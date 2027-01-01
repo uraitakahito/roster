@@ -246,7 +246,7 @@ export function markPassed(ctx: Context, name: Recipient, ids: string[]): void {
 export interface WaiterMark {
   pid: number
   started: string
-  /** 構えた時の hook の入力の transcript_path（会話の記録）。前の版の印には無い（無い印は、切れたかを見分けない）。 */
+  /** 構えた時の hook の入力の transcript_path（会話の記録）。前のバージョンの印には無い（無い印は、切れたかを見分けない）。 */
   transcript?: string
   /** 待つ者が自分から終わった時刻（渡した・待ち直した。exit 2 の道）。止める合図で終わった時は書かない。 */
   ended?: string

@@ -1,5 +1,5 @@
-// 版が違う container を上げる手順（t-q6sq）。roster setup は版を上げない（setup.ts の決め #3）。
-// 版が違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
+// バージョンが違う container を上げる手順（t-q6sq）。roster setup はバージョンを上げない（setup.ts の決め #3）。
+// バージョンが違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
 // 頁は公開の docs（GitHub Pages）だけを指す（ほかの環境・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
 import { MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT, SKINS_MOUNT } from './board.ts';
 import { pinnedImage, readPinned, type PinnedName } from './images.ts';
@@ -14,11 +14,11 @@ export interface Running {
   reference: string
   /** 今の container の環境変数（`K=V`）。 */
   env: string[]
-  /** 使っている image の版（tag か、image の label から）。読めなければ undefined。 */
+  /** 使っている image のバージョン（tag か、image の label から）。読めなければ undefined。 */
   version?: string
   /** image の既定の環境変数（`K=V`）。読めなければ undefined。 */
   imageEnv?: string[]
-  /** 止まっている（写しを取るには、先に今の版のまま起こす）。 */
+  /** 止まっている（写しを取るには、先に今のバージョンのまま起こす）。 */
   stopped?: boolean
   /**
    * 今の container の mount（container inspect の configuration.mounts を declared-run.ts の mountFlag で読んだ物。local-62）。value は `-v` の値で、
@@ -31,7 +31,7 @@ export interface Running {
 export interface DeclaredUpgrade {
   /** 見出しに出す名（環境の名）。 */
   label: string
-  /** 目当ての版（repo の release の tag か、版の file）。 */
+  /** 目当てのバージョン（repo の release の tag か、バージョンの file）。 */
   version: string
   /** 取って起こす image の参照（`<image>:<tag>@sha256:…`）。 */
   image: string
@@ -52,7 +52,7 @@ export interface TargetBase {
 }
 
 /**
- * 段 3〜8 の物は pinned（版の file）で、段 9 の物は declared で上げる。
+ * 段 3〜8 の物は pinned（バージョンの file）で、段 9 の物は declared で上げる。
  * 段 9 の run は組み終えた 1 行（env は許す名だけ。setup.ts の declaredRun）で、carryRun を通さない（今の container の env と mount を足さない）。
  */
 export type Target = (TargetBase & { pinned: PinnedName, declared?: undefined }) | (TargetBase & { pinned?: undefined, declared: DeclaredUpgrade });
@@ -81,7 +81,7 @@ export interface HandRecipe {
   docs: string
   /** 打つ人（「TPM に相談」の手続き）。 */
   who: string
-  /** 版を上げる前の写し（無ければ、data の在り処の一言）。 */
+  /** バージョンを上げる前の写し（無ければ、data の在り処の一言）。 */
   backup: (base: string | undefined) => string[] | string
   /** ほかの container から名（.box）で引かれるか（作り直した後、DNS に新しい IP が載るまで待つ）。 */
   dns: boolean
@@ -94,9 +94,9 @@ export interface HandRecipe {
    * 後の段を作れない時）は、HUMAN が素の命令で打つ短い行を出す（local-27）。fromVolume・fromDb は前の volume と中の DB の file の名、toDb は新しい DB の file の名。
    */
   moved?: { from: string, docs: string, why: string, fromVolume: string, fromDb: string, toDb: string }
-  /** 作り直す前に、ほかの物の版を見る一言（heptascope の castlist の要る版）。 */
+  /** 作り直す前に、ほかの物のバージョンを見る一言（heptascope の castlist の要るバージョン）。 */
   first?: string
-  /** 今の container に在っても写さない -e の名（前の名の鍵で、作り直す 1 行が新しい鍵を渡す物（AI-110）と、新しい版が読まなくなった物（AI-114））。 */
+  /** 今の container に在っても写さない -e の名（前の名の鍵で、作り直す 1 行が新しい鍵を渡す物（AI-110）と、新しいバージョンが読まなくなった物（AI-114））。 */
   retired?: string[]
   /** 今の container に在っても写さない mount の行き先（設定から作る 1 行が決める物。local-62）。 */
   retiredMounts?: string[]
@@ -122,9 +122,9 @@ const devops = (env: string): string => `DevOps Engineer メンバー（containe
  * メンバーは roster が起きるまで居ないので、HUMAN が素の命令で打つ（guard は HUMAN の terminal に効かない）。素の手は infra.jsonl に残らない。
  */
 const HUMAN_BEFORE_ROSTER = 'HUMAN（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）';
-/** 「版を上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
-export const NO_LATEST = 'image に latest の tag は無い（版の tag だけ）。下の版と digest で取る';
-const rerun = (current: string): string => `前の版（${current}）を image にして、同じ 1 行で起こし直す`;
+/** 「バージョンを上げる手順」の頭の 1 行（local-27。latest で取ろうとして落ちた）。 */
+export const NO_LATEST = 'image に latest の tag は無い（バージョンの tag だけ）。下のバージョンと digest で取る';
+const rerun = (current: string): string => `前のバージョン（${current}）を image にして、同じ 1 行で起こし直す`;
 // 置き場の写し（ページ・メッセージの本文が全て入る）は、repo ごとの folder（無ければ 700）に、umask 077 で 600 で作る
 // （castlist の hand.backup と同じ形。各 repo の run.md の「DB の写しを取る」も同じ。t-9z75）。
 const ownBackup = (name: string, url: string): string[] => [
@@ -135,16 +135,16 @@ const ownBackup = (name: string, url: string): string[] => [
 
 const RECIPES: Record<PinnedName, Recipe> = {
   'castlist': {
-    docs: `${DOCS}/roster/operations/ の「セッションの台帳（castlist）」の「castlist の版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「セッションの台帳（castlist）」の「castlist のバージョンを上げる」`,
     who: 'DevOps Engineer メンバー（roster castlist upgrade。TPM メンバーに頼む）',
     command: 'roster castlist upgrade',
     how: '写し・写しでの試し・作り直し・名を待つ・確かめは命令がする。先に --dry-run で下見し、20（移行がある）なら、出た 1 行の手続き（環境 castlist-migrate）の後に --migrate を付けて打つ',
     hand: {
-      docs: `${DOCS}/castlist/run.html の「版を上げる」`,
+      docs: `${DOCS}/castlist/run.html の「バージョンを上げる」`,
       who: 'HUMAN（自分の端末で打つ。メンバーは打てない）',
       // curl が落ちたら sqlite3 を動かさない（無い file を、sqlite3 は空の DB として開く。review-1 の指摘 3）。
-      // 数えるのは表 events（castlist の初めの移行 0001 から、どの版でも同じ名。castlist の手順の頁と同じ数え方）。
-      // 名の替わる表（4.x までの actors が 5.0.0 から sessions）を名指すと、写しを取る今の版によっては落ちる（t-4qug）。
+      // 数えるのは表 events（castlist の初めの移行 0001 から、どのバージョンでも同じ名。castlist の手順の頁と同じ数え方）。
+      // 名の替わる表（4.x までの actors が 5.0.0 から sessions）を名指すと、写しを取る今のバージョンによっては落ちる（t-4qug）。
       // 写しの中身はメンバーの作業の記録なので、置き場の folder（無ければ 700）に、本人だけが読める形（umask 077 で 600）で作る。
       // 命令（roster castlist upgrade の writeBackup）と同じ置き場（t-9z75）。
       backup: base => [
@@ -154,30 +154,30 @@ const RECIPES: Record<PinnedName, Recipe> = {
       ],
       dns: true,
       restore: current => `移行が当たる前なら、${rerun(current)}。当たった後は、写し（~/castlist-backups/castlist-backup-<日時>.db）から戻す（同じ頁の「バックアップからリストアする」）`,
-      trial: '写しを別の folder に置き、新しい版をその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
+      trial: '写しを別の folder に置き、新しいバージョンをその写しで別の口に起こして、移行が流れて数が前と同じかを見る（手順の頁の 3。試しの物は消す）',
     },
   },
   'nats': {
-    docs: `${DOCS}/roster/operations/ の「メッセージキュー（NATS）」の「版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「メッセージキュー（NATS）」の「バージョンを上げる」`,
     who: devops('nats'),
     backup: () => 'data は volume（roster-nats-data）に残るので、写しは要らない',
     dns: false,
     restore: rerun,
   },
   'artifact-shelf': {
-    docs: `${DOCS}/artifact-shelf/run.html の「版を上げる」`,
+    docs: `${DOCS}/artifact-shelf/run.html の「バージョンを上げる」`,
     who: devops('artifact-shelf'),
     backup: base => ownBackup('artifact-shelf', base ?? 'http://127.0.0.1:8801'),
     dns: true,
-    restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
+    restore: current => `${rerun(current)}（移行が足されたバージョンなら、取った写しから戻す。同じ頁）`,
   },
   // メッセージの記録（4.x までの名 pagetray。AI-110 で 5.0.0 から名を替えた）。環境の名は、前の名の物を片付けるまで pagetray のまま。
   'message-records': {
-    docs: `${DOCS}/message-records/run.html の「版を上げる」`,
+    docs: `${DOCS}/message-records/run.html の「バージョンを上げる」`,
     who: devops('pagetray'),
     backup: base => ownBackup('message-records', base ?? 'http://127.0.0.1:8806'),
     dns: true,
-    restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁）`,
+    restore: current => `${rerun(current)}（移行が足されたバージョンなら、取った写しから戻す。同じ頁）`,
     moved: {
       from: 'pagetray.box',
       docs: `${DOCS}/roster/operations/ の「メッセージの記録（message-records）」の「pagetray.box から入れ替える」`,
@@ -189,7 +189,7 @@ const RECIPES: Record<PinnedName, Recipe> = {
   },
   // 画面のサーバー（t-5f7p の P3 で callboard から入れ替えた。setup の段 7 が作る。board.ts）。
   'lightboard': {
-    docs: `${DOCS}/roster/operations/ の「画面のサーバー（lightboard）」の「版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「画面のサーバー（lightboard）」の「バージョンを上げる」`,
     who: devops('lightboard'),
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
@@ -209,46 +209,46 @@ const RECIPES: Record<PinnedName, Recipe> = {
       `(umask 077 && curl -fsS -o "$B" ${base}/api/backup) && sqlite3 "$B" 'select count(*) from issues'`,
     ],
     dns: false,
-    restore: current => `${rerun(current)}（移行が足された版なら、取った写しから戻す。同じ頁の「控えから戻す」）`,
+    restore: current => `${rerun(current)}（移行が足されたバージョンなら、取った写しから戻す。同じ頁の「控えから戻す」）`,
     // 出してよい owner の一覧の初めの値（一覧の行が無い時だけ入る）。作る 1 行と同じく、作り直す 1 行にも写さない（serviceRuns の注）。
     retired: ['LOCAL_ISSUES_ALLOWED_OWNERS'],
   },
-  // 使用量を見る画面（setup の段 9 で、heptascope の repo の宣言が起こす物。版と digest は .heptascope-version。t-vrwz）。
+  // 使用量を見る画面（setup の段 9 で、heptascope の repo の宣言が起こす物。バージョンと digest は .heptascope-version。t-vrwz）。
   'heptascope': {
-    docs: `${DOCS}/roster/operations/ の「使用量を見る画面（heptascope）」の「版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「使用量を見る画面（heptascope）」の「バージョンを上げる」`,
     who: devops('heptascope'),
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
-    restore: current => `この repo の .heptascope-version を前の版に戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
-    first: 'castlist が、その版の要る版より古くないか（heptascope の CHANGELOG と同じ頁の「版を上げる」。古ければ castlist を先に上げる）',
+    restore: current => `この repo の .heptascope-version を前のバージョンに戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
+    first: 'castlist が、そのバージョンの要るバージョンより古くないか（heptascope の CHANGELOG と同じ頁の「バージョンを上げる」。古ければ castlist を先に上げる）',
   },
 
-  // 用語集の画面（setup の段 9 で、glossary-view の repo の宣言が起こす物。版と digest は .glossary-view-version。GLOSSARY-3）。
+  // 用語集の画面（setup の段 9 で、glossary-view の repo の宣言が起こす物。バージョンと digest は .glossary-view-version。GLOSSARY-3）。
   'glossary-view': {
-    docs: `${DOCS}/roster/operations/ の「用語集の画面（glossary-view）」の「版を上げる」`,
+    docs: `${DOCS}/roster/operations/ の「用語集の画面（glossary-view）」の「バージョンを上げる」`,
     who: devops('glossary-view'),
     backup: () => 'data は無いので、写しは要らない',
     dns: false,
-    restore: current => `この repo の .glossary-view-version を前の版に戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
-    first: 'glossary-server が、その版の要る版より古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）',
+    restore: current => `この repo の .glossary-view-version を前のバージョンに戻す PR を先に入れてから、${rerun(current)}（同じ頁の「戻す」）`,
+    first: 'glossary-server が、そのバージョンの要るバージョンより古くないか（glossary-view の CHANGELOG。古ければ glossary-server を先に上げる）',
   },
 };
 
-/** 版の file を持つ物の、手で打つ決まり（段 9 の heptascope・glossary-view。command で上げる castlist は返さない）。 */
+/** バージョンの file を持つ物の、手で打つ決まり（段 9 の heptascope・glossary-view。command で上げる castlist は返さない）。 */
 export function handRecipe(name: PinnedName): HandRecipe | undefined {
   const recipe = RECIPES[name];
   return 'command' in recipe ? undefined : recipe;
 }
 
 /**
- * 段 9 の、版の file を持たない物の決まり（t-vrwz）。頁は宣言の version.docs。写しは repo ごとに違うので頁を指すだけ。
+ * 段 9 の、バージョンの file を持たない物の決まり（t-vrwz）。頁は宣言の version.docs。写しは repo ごとに違うので頁を指すだけ。
  * dns は、ほかの container が名で引く物（.box で終わる名）。
  */
 export function declaredRecipe(d: { env: string, docs: string, data: boolean, dns: boolean }): HandRecipe {
   return {
     docs: d.docs,
     who: devops(d.env),
-    // 写しは配列で返す（止まっている時に「先に今の版のまま起こす」の行を、段 3〜8 と同じく出すため）。
+    // 写しは配列で返す（止まっている時に「先に今のバージョンのまま起こす」の行を、段 3〜8 と同じく出すため）。
     backup: () => d.data
       ? [`手順の頁（${d.docs}）の写しの手順で取る（写し方は repo ごとに違い、roster は持たない）`]
       : 'data は無いので、写しは要らない',
@@ -257,14 +257,14 @@ export function declaredRecipe(d: { env: string, docs: string, data: boolean, dn
   };
 }
 
-/** 越える時に知らせる版（読む側を先に上げる・戻せない移行）。castlist の CHANGELOG の 3.0.0 から。 */
+/** 越える時に知らせるバージョン（読む側を先に上げる・戻せない移行）。castlist の CHANGELOG の 3.0.0 から。 */
 interface Milestone {
   version: string
   /** 先に上げる読む側。 */
   readers?: string
   /** 戻せない訳。 */
   irreversible?: string
-  /** 先に上げる読む側の版の見方（roster setup が見ない物）。 */
+  /** 先に上げる読む側のバージョンの見方（roster setup が見ない物）。 */
   check?: string
   /** 上げた直後に替える読む側（roster setup が見ない物）。 */
   after?: string
@@ -274,56 +274,56 @@ const MILESTONES: Partial<Record<PinnedName, Milestone[]>> = {
   'castlist': [{
     version: '3.0.0',
     readers: 'callboard を v4.1.0 以上・hexascope を v0.20.0 以上にしてから（3.0.0 は使用量の前の名を外す）',
-    irreversible: '3.0.0 は起きる時に移行 0004 を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-    check: 'hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+    irreversible: '3.0.0 は起きる時に移行 0004 を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
+    check: 'hexascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る',
   }, {
     version: '3.1.0',
-    irreversible: '3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '3.1.0 は起きる時に移行 0005（仕事の出来事の表 work を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '3.2.0',
-    irreversible: '3.2.0 は起きる時に移行 0006（リクエストの間隔と cache の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '3.2.0 は起きる時に移行 0006（リクエストの間隔と cache の表 cache_gaps）と 0007（道具の呼びの表 tool_events）を当てる（どちらも表を足すだけ）。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '4.0.0',
-    irreversible: '4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-    after: `hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）`,
+    irreversible: '4.0.0 は起きる時に移行 0008（表 cache_gaps の名を request_intervals に替える）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
+    after: `hexascope を v0.29.0 と新しい設定（HEXASCOPE_SOURCES・HEXASCOPE_SOURCE_HOSTS の名を request-intervals に替え、HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals を足す）に、castlist の直後に替える（DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope のバージョンを上げない）`,
   }, {
     version: '4.1.0',
-    after: `hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope の版を上げない）`,
+    after: `hexascope を v0.30.0 に、castlist の直後に替える（4.1.0 は道具の呼びとリクエストの間隔の frame の列を session に替えたので、それまで hexascope はこの 2 つの表を使用量と結べない。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（hexascope）」。roster setup は hexascope のバージョンを上げない）`,
   }, {
     version: '5.0.0',
     readers: 'callboard を v5.1.0 以上・artifact-shelf を v1.1.0 以上・message-records（前の名 pagetray）を v3.1.0 以上・hexascope を v0.30.0 以上にしてから（5.0.0 は 4.1.0 で非推奨にした前の名の操作と欄を消す）',
-    irreversible: '5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
-    check: 'hexascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+    irreversible: '5.0.0 は起きる時に移行 0009（表と列の名をセッションの名に替える）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
+    check: 'hexascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る',
   }, {
     version: '6.0.0',
     readers: 'heptascope を v0.35.0 以上にしてから（6.0.0 は frame の受け渡しの名を heptascope/1 に替える。0.34.x までの hexascope はその frame を断り、データが出ない）',
-    check: 'heptascope は roster setup が見ない。今の版は curl -s http://127.0.0.1:8804/healthz の version で見る',
+    check: 'heptascope は roster setup が見ない。今のバージョンは curl -s http://127.0.0.1:8804/healthz の version で見る',
   }, {
     version: '6.1.0',
-    irreversible: '6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '6.1.0 は起きる時に移行 0010（セッションに列 cli、使用量に列 effort_id を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '6.2.0',
-    irreversible: '6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '6.2.0 は起きる時に移行 0011（待ちの表 waits を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '6.4.0',
-    irreversible: '6.4.0 は起きる時に移行 0012（使用量に長い入力の割増の列 3 つを足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '6.4.0 は起きる時に移行 0012（使用量に長い入力の割増の列 3 つを足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '6.5.0',
-    irreversible: '6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '6.5.0 は起きる時に移行 0013（待ちの表 waits を作り直して、種類の CHECK に新しい種類を足す。前の行はそのまま写す）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }, {
     version: '7.0.0',
-    after: `heptascope を v0.40.0 に、castlist と間を空けずに続けて替える（7.0.0 は frame の列の欄 agg を aggregate に替える。heptascope 0.40.0 が先なら、castlist が 7.0.0 になるまで castlist のデータソースは読めない。castlist が先なら、heptascope が 0.40.0 になるまで、0.39.x は比・最大の列を違う値で出す。上げた後、開いている heptascope の画面は読み込み直す。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（heptascope）」。roster setup は heptascope の版を上げない）`,
+    after: `heptascope を v0.40.0 に、castlist と間を空けずに続けて替える（7.0.0 は frame の列の欄 agg を aggregate に替える。heptascope 0.40.0 が先なら、castlist が 7.0.0 になるまで castlist のデータソースは読めない。castlist が先なら、heptascope が 0.40.0 になるまで、0.39.x は比・最大の列を違う値で出す。上げた後、開いている heptascope の画面は読み込み直す。DevOps Engineer メンバーに頼む。${DOCS}/roster/operations/ の「使用量を見る画面（heptascope）」。roster setup は heptascope のバージョンを上げない）`,
   }, {
     version: '7.3.0',
-    irreversible: '7.3.0 は起きる時に移行 0014（セッションに外へ書く名の列 external_key を足すだけ）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '7.3.0 は起きる時に移行 0014（セッションに外へ書く名の列 external_key を足すだけ）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }],
   'local-issues': [{
     version: '0.3.0',
-    irreversible: '0.3.0 は起きる時に移行 0002（課題に対・親・読めない印の欄を足す）を当てる。当てた後は、0.2.1 までの版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '0.3.0 は起きる時に移行 0002（課題に対・親・読めない印の欄を足す）を当てる。当てた後は、0.2.1 までのバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }],
   'message-records': [{
     version: '5.1.0',
-    irreversible: '5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前の版で同じ volume を開けない（戻すのは写しからだけ）',
+    irreversible: '5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）',
   }],
 };
 
@@ -338,28 +338,28 @@ export function compare(a: string, b: string): number {
   return 0;
 }
 
-/** 今の版から roster の版へ上げる時に越える版（今の版が読めなければ、全て越えると読む）。 */
+/** 今のバージョンから roster のバージョンへ上げる時に越えるバージョン（今のバージョンが読めなければ、全て越えると読む）。 */
 function crossed(name: PinnedName, current: string | undefined, target: string): Milestone[] {
   return (MILESTONES[name] ?? []).filter(m => compare(m.version, target) <= 0 && (current === undefined || compare(current, m.version) < 0));
 }
 
-/** 目当ての版（段 3〜8 は版の file、段 9 は declared）。 */
+/** 目当てのバージョン（段 3〜8 はバージョンの file、段 9 は declared）。 */
 const targetVersion = (root: string, t: Target): string => t.pinned === undefined ? t.declared.version : readPinned(root, t.pinned).version;
 
-/** 越える版（段 9 の物は roster が持たない）。 */
+/** 越えるバージョン（段 9 の物は roster が持たない）。 */
 const marksOf = (root: string, t: Target): Milestone[] => t.pinned === undefined ? [] : crossed(t.pinned, t.running.version, targetVersion(root, t));
 
-/** 参照の tag の版（`…:v1.2.3`・`nats:2.15.3`。digest だけの参照は undefined）。 */
+/** 参照の tag のバージョン（`…:v1.2.3`・`nats:2.15.3`。digest だけの参照は undefined）。 */
 export function tagVersion(reference: string): string | undefined {
   const last = (reference.split('/').at(-1) ?? '').split('@')[0] ?? '';
   const tag = last.includes(':') ? last.slice(last.indexOf(':') + 1) : '';
   return /^v?\d/.test(tag) ? (tag.startsWith('v') ? tag : `v${tag}`) : undefined;
 }
 
-/** 注に出す今の版（読めなければ参照そのもの）。 */
+/** 注に出す今のバージョン（読めなければ参照そのもの）。 */
 export const shownVersion = (r: Running): string => r.version ?? (r.reference || '不明');
 
-/** 一覧と見出しに出す今の版（版が同じで digest だけが違う時は、そう書く。review-1 の指摘 5）。 */
+/** 一覧と見出しに出す今のバージョン（バージョンが同じで digest だけが違う時は、そう書く。review-1 の指摘 5）。 */
 const shownFrom = (root: string, t: Target): string => t.running.version === targetVersion(root, t) ? `${shownVersion(t.running)}（digest が違う: ${t.running.reference || '不明'}）` : shownVersion(t.running);
 
 /**
@@ -381,7 +381,7 @@ export function extraMounts(run: string[], r: Pick<Running, 'mounts'>, retired: 
 /**
  * 新しい名で作る 1 行に、今の container の値を写す（local-62 までの名 carryEnv）。
  * -e: 1 行の -e を今の値にし、今の container が足した -e も写す。fixed は、設定が値を決める -e の名（castlist の castlist-frame）で、
- * 今の値に替えない（設定が勝つ）。retired は、今の container に在っても写さない -e の名（前の名の鍵（AI-110）と、新しい版が読まなくなった物（AI-114））。
+ * 今の値に替えない（設定が勝つ）。retired は、今の container に在っても写さない -e の名（前の名の鍵（AI-110）と、新しいバージョンが読まなくなった物（AI-114））。
  * image の既定の env が読めなければ、足した -e は写さない（unread）。
  * -v: 今の container の mount のうち、1 行の -v に同じ行き先が無く、retiredMounts にも無い物を写す（行き先が同じなら 1 行が勝つ。volume の名と
  * 設定の folder は roster が決める）。残った写せない mount と、mount の欄が読めない時は unmounted（足さずに、手で足す一言を出す）。
@@ -404,18 +404,18 @@ export function carryRun(run: string[], image: string, r: Running, fixed: string
   return { argv: at < 0 ? [...argv, ...added] : [...argv.slice(0, at), ...added, ...argv.slice(at)], unread, unmounted };
 }
 
-/** 上げる順に並べる（setup の段の順＝呼ばれる側が先。読む側を先に上げる版を越える物は、後ろへ）。 */
+/** 上げる順に並べる（setup の段の順＝呼ばれる側が先。読む側を先に上げるバージョンを越える物は、後ろへ）。 */
 function ordered(root: string, targets: Target[]): Target[] {
   const late = (t: Target): boolean => marksOf(root, t).some(m => m.readers !== undefined);
   return [...targets.filter(t => !late(t)), ...targets.filter(late)];
 }
 
-/** 一覧の行の注（版が違う）。 */
+/** 一覧の行の注（バージョンが違う）。 */
 export function versionNote(root: string, t: Target, index: number): string {
   const target = targetVersion(root, t);
   return t.pinned === undefined
-    ? `新しい版が在る（今 ${shownFrom(root, t)}・目当て ${target}）。下の「版を上げる手順」の ${index + 1}`
-    : `版が違う（今 ${shownFrom(root, t)}・roster は ${target}）。下の「版を上げる手順」の ${index + 1}`;
+    ? `新しいバージョンが在る（今 ${shownFrom(root, t)}・目当て ${target}）。下の「バージョンを上げる手順」の ${index + 1}`
+    : `バージョンが違う（今 ${shownFrom(root, t)}・roster は ${target}）。下の「バージョンを上げる手順」の ${index + 1}`;
 }
 
 /**
@@ -439,7 +439,7 @@ function refusedWhy(t: Target): string | undefined {
 }
 
 /**
- * 版が違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。
+ * バージョンが違う物を、上げる順に並べ、手順の行を組む。番号は返す順の物を一覧の注に使う。
  * dns は、container の名を引く DNS の番地を引く（setup.ts の dnsAddress。「待つ」の行を出す時だけ呼ぶ）。
  * beforeRoster は、setup が前の名のせいで後の段を作れない（roster が起きない）時。手で打つ物の打つ人を HUMAN の素の手にし、前の名からの入れ替えは
  * 短い行を出す（local-27。ほかの止まりでは替えない）。
@@ -447,7 +447,7 @@ function refusedWhy(t: Target): string | undefined {
 export function upgradeSteps(root: string, targets: Target[], dns: () => Read<string>, beforeRoster = false): { order: Target[], lines: string[] } {
   if (targets.length === 0) return { order: [], lines: [] };
   const order = ordered(root, targets);
-  const lines = ['', '版を上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:', `  ${NO_LATEST}`];
+  const lines = ['', 'バージョンを上げる手順（この命令は上げない。上から順に。打つ前に、手順の頁と CHANGELOG を見る）:', `  ${NO_LATEST}`];
   order.forEach((t, i) => {
     const recipe = t.pinned === undefined ? t.declared.recipe : RECIPES[t.pinned];
     const image = t.pinned === undefined ? t.declared.image : pinnedImage(root, t.pinned);
@@ -465,7 +465,7 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
     if (!('command' in hand) && hand.first !== undefined) lines.push(`     先に見る: ${hand.first}`);
     if (moved !== undefined) {
       lines.push(`     ${moved.why}`);
-      // 前の名からの入れ替えも、版の file の版で起こすので、越える戻せない移行を言う（local-27 の review-1 の指摘 2）。
+      // 前の名からの入れ替えも、バージョンの file のバージョンで起こすので、越える戻せない移行を言う（local-27 の review-1 の指摘 2）。
       for (const m of marks) if (m.irreversible !== undefined) lines.push(`     ↑ 戻せない: ${m.irreversible}`);
       if (beforeRoster) lines.push(...movedSteps(moved, t, image));
       return;
@@ -475,13 +475,13 @@ export function upgradeSteps(root: string, targets: Target[], dns: () => Read<st
       if (m.readers === undefined) continue;
       const before = order.slice(0, i).filter(o => o.pinned !== undefined && m.readers?.includes(o.pinned)).map(o => `${o.pinned} は上の ${order.indexOf(o) + 1}`);
       lines.push(`     先に: ${m.readers}${before.length > 0 ? `。${before.join('・')}` : ''}`);
-      // 版をいくつも越える時、同じ見方は 1 度だけ出す。
+      // バージョンをいくつも越える時、同じ見方は 1 度だけ出す。
       if (m.check !== undefined && !checks.has(m.check)) {
         checks.add(m.check);
         lines.push(`       ${m.check}`);
       }
     }
-    if (t.running.version === undefined) lines.push('     今の版が読めない（image の label が無い）。途中の版の CHANGELOG も見る');
+    if (t.running.version === undefined) lines.push('     今のバージョンが読めない（image の label が無い）。途中のバージョンの CHANGELOG も見る');
     if ('command' in hand) {
       lines.push(`     打つ（${hand.how}）:`);
       lines.push(`       ${hand.command}`);
@@ -579,15 +579,15 @@ export function movedSteps(moved: NonNullable<HandRecipe['moved']>, t: Target, i
 function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string, marks: Milestone[], dns: () => Read<string>): void {
   // 段 9 の物は組み終えた 1 行（env は許す名だけ）なので、今の container の env を足さない（t-vrwz）。
   const { argv, unread, unmounted } = t.declared === undefined ? carryRun(t.run, image, t.running, t.given, recipe.retired, recipe.retiredMounts) : { argv: t.run, unread: false, unmounted: false };
-  // 順は各物の docs の「版を上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
+  // 順は各物の docs の「バージョンを上げる」と同じ: 取る（digest の確かめ）→ 写し → 作り直す → 待つ → 確かめる。
   lines.push('     取る（digest で名指すので、合わなければ落ちる）:');
   lines.push(`       container image pull ${image}`);
   const backup = recipe.backup(t.base);
   if (typeof backup === 'string') lines.push(`     ${backup}`);
   else {
-    // 止まっている server からは写しが取れない（review-1 の指摘 3）。今の版のまま起こしてから取る。
+    // 止まっている server からは写しが取れない（review-1 の指摘 3）。今のバージョンのまま起こしてから取る。
     if (t.running.stopped === true) {
-      lines.push('     今は止まっているので、写しを取るために、先に今の版のまま起こす:');
+      lines.push('     今は止まっているので、写しを取るために、先に今のバージョンのまま起こす:');
       lines.push(`       container start ${shellQuote(t.running.name)}`);
     }
     lines.push('     写しを取る（落ちたら、先へ進まない）:');
@@ -607,7 +607,7 @@ function handSteps(lines: string[], recipe: HandRecipe, t: Target, image: string
   lines.push(`       ${argv.map(shellQuote).join(' ')}`);
   for (const m of marks) if (m.irreversible !== undefined) lines.push(`       ↑ 戻せない: ${m.irreversible}`);
   if (recipe.dns) {
-    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど、長くて 3 分。container list の ${t.name} の IP が出るまで 10 秒ほどおきに打ち直す。3 分を過ぎても版は戻さず、roster ask tpm）:`);
+    lines.push(`     待つ（ほかの container から名で引けるまで。1 分ほど、長くて 3 分。container list の ${t.name} の IP が出るまで 10 秒ほどおきに打ち直す。3 分を過ぎてもバージョンは戻さず、roster ask tpm）:`);
     const address = dns();
     if (address.kind === 'ok') lines.push(`       dig +short @${address.value} ${t.name}`);
     else {

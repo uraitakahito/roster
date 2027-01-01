@@ -69,7 +69,7 @@ export interface UsageRow {
   fromAt: string
   toAt: string
   model: string
-  /** まとめた API リクエストの effort。分からなければ無い（castlist 6.1.0 より前の版の roster が控えた行にも無い）。 */
+  /** まとめた API リクエストの effort。分からなければ無い（castlist 6.1.0 より前のバージョンの roster が控えた行にも無い）。 */
   effort?: string
   agent?: string
   speed: string
@@ -94,7 +94,7 @@ export interface UsageRow {
   /**
    * 長い入力の割増（castlist 6.4.0 から。t-6pqc）: 長い入力の値段で数えた API リクエストの数と、割増で余分になった額
    * （{@link longExtraCostMicroUsd} の和）。値段の表に在る model の行だけに在り（割増の無い model は 0 と 0）、表に無い model の行には無い
-   * （境が在るかも分からないので、「分からない」を欄無しで表す）。前の版の roster が控えた行にも無い。
+   * （境が在るかも分からないので、「分からない」を欄無しで表す）。前のバージョンの roster が控えた行にも無い。
    */
   longRequestCount?: number
   longExtraCostMicroUsd?: number
@@ -344,7 +344,7 @@ export function parseLine(line: string, agent?: string): Parsed | undefined {
  * - skip は、前に数えた応答の id。読みを 2 回に分けた時に、切れ目をまたいだ応答を 2 度数えないためと、
  *   同じセッションの、ほかの写し（resume・fork で写された行を持つ file）で数えた応答を 2 度数えないため。応答の id は応答ごとに 1 つなので、写しの形に依らずに除ける。
  * - 時刻は UTC の字に揃える。読めない時刻の行は飛ばす。
- * - JSON でない行・形の違う行は飛ばす（写しの形は Claude Code の版で変わる）。
+ * - JSON でない行・形の違う行は飛ばす（写しの形は Claude Code のバージョンで変わる）。
  */
 export function readRequests(lines: Iterable<string>, options: { agent?: string, skip?: ReadonlySet<string> } = {}): Reading {
   const seen = new Set<string>(options.skip ?? []);

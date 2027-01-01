@@ -11,7 +11,7 @@ import type { Port } from './transport/types.ts';
 import { keyOf, rowKeyOf, tpmRoleOf } from './self.ts';
 import { WIRE_HUMAN } from './wire-names.ts';
 
-/** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前の版で書いた行には無い。 */
+/** 名簿の 1 行（`roles/` の 1 ファイル）。メンバー 1 人の役割・居場所・受けている依頼書。compactWindow（RoleSettings）は省ける欄で、前のバージョンで書いた行には無い。 */
 export interface RoleRecord extends RoleSettings {
   key: string
   /**
@@ -26,7 +26,7 @@ export interface RoleRecord extends RoleSettings {
   addDirs: string[]
   /** いちばん新しい依頼書の URL。 */
   brief?: string
-  /** 起こしたときに渡した依頼書の URL（メンバーは roster hello で受ける）。前の版で起こしたメンバーには、この欄が無い（そのメンバーの最初の依頼書は、済んでいない物に数えない）。 */
+  /** 起こしたときに渡した依頼書の URL（メンバーは roster hello で受ける）。前のバージョンで起こしたメンバーには、この欄が無い（そのメンバーの最初の依頼書は、済んでいない物に数えない）。 */
   firstBrief?: string
   /** 起こしたときに渡した依頼書と一言の PR の今の状態の 1 行（pr-now.ts。roster hello が出す。PR の URL が無ければ欄を書かない。続きの【brief】で消す）。 */
   prNow?: string
@@ -49,7 +49,7 @@ export interface RoleRecord extends RoleSettings {
   helloAt?: string
   /**
    * Code Mode で起こすメンバー（roster assign --code-mode）。真なら roster run-role が CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を渡す。
-   * 偽のメンバーには欄を書かない（前の版の行と同じ形）。castlist の印 tpm.code-mode は、この欄で on・off になる（AI-60）。
+   * 偽のメンバーには欄を書かない（前のバージョンの行と同じ形）。castlist の印 tpm.code-mode は、この欄で on・off になる（AI-60）。
    */
   codeMode?: boolean
   /** 起こしの id（castlist を設定した時に、roster assign・roster audit start が起こすたびに作る UUID。roster run-role が $ROSTER_LAUNCH にする）。 */
@@ -78,10 +78,10 @@ export interface RoleRecord extends RoleSettings {
   members?: number
   /**
    * 行が属する班（project の folder の realpath。t-wr54）。設定・課題管理・infra の持ち主は、この班の物を読む。
-   * roster start と roster assign が書く。前の版の行には無い（無ければ組織の project）。
+   * roster start と roster assign が書く。前のバージョンの行には無い（無ければ組織の project）。
    */
   team?: string
-  /** じかの上の行の Key（内の名 ceo なら HUMAN の直下。wire-names.ts。roster start が ceo、roster assign が打った行の Key を書く。t-wr54）。前の版の行には無い。 */
+  /** じかの上の行の Key（内の名 ceo なら HUMAN の直下。wire-names.ts。roster start が ceo、roster assign が打った行の Key を書く。t-wr54）。前のバージョンの行には無い。 */
   boss?: string
   /** TPM 側の行だけ: 名乗った居場所の印（口が環境変数から読む物。herdr は `<session>/<terminal の番号>`）。 */
   seat?: string
@@ -206,7 +206,7 @@ export function topTpm(ctx: Pick<Context, 'state'>): RoleRecord | undefined {
 }
 
 /**
- * 行の班の TPM 側の行: boss をたどって最初の TPM 側の行（TPM 側の行なら自分）。たどれない行（boss の無い前の版の行・行の無い session）は、組織の上の TPM 側の行。
+ * 行の班の TPM 側の行: boss をたどって最初の TPM 側の行（TPM 側の行なら自分）。たどれない行（boss の無い前のバージョンの行・行の無い session）は、組織の上の TPM 側の行。
  * 無ければ undefined。
  */
 export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role' | 'boss'>): RoleRecord | undefined {
@@ -222,7 +222,7 @@ export function teamTpmOf(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role'
 
 /**
  * 行が、この session の打てる班の物か（t-wr54 の決め事 11）。部下の TPM メンバー（役 tpm）には自分の班の行だけで、Director と、行の無い session（HUMAN の terminal）には、全ての行。
- * 行の班が無い（前の版の行）時は打てる物と見る。
+ * 行の班が無い（前のバージョンの行）時は打てる物と見る。
  */
 export const inOwnTeam = (ctx: Context, record: Pick<RoleRecord, 'team'>): boolean =>
   record.team === undefined || tpmRoleOf(ctx.env) !== 'tpm' || resolve(record.team) === resolve(ctx.project);
@@ -258,7 +258,7 @@ export function requireTpm(ctx: Context, record?: Pick<RoleRecord, 'key' | 'role
 const START_HINT = 'HUMAN が roster start で起こし直し';
 
 /**
- * 宛先の無い TPM 側の行を、誰が起こし直すか（local-6）: 上の行（boss が HUMAN・boss の無い前の版の行）は HUMAN の roster start、
+ * 宛先の無い TPM 側の行を、誰が起こし直すか（local-6）: 上の行（boss が HUMAN・boss の無い前のバージョンの行）は HUMAN の roster start、
  * Director の部下の班の TPM メンバーは Director の roster assign（tpm-side.ts の subordinateTeam と同じ形）。行が無ければ、どちらかを決められないので両方。
  */
 export function relaunchHint(row: Pick<RoleRecord, 'key' | 'boss' | 'team' | 'cwd'> | undefined): string {

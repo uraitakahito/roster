@@ -442,7 +442,7 @@ export function chromeList(ctx: Context, ops: ChromeOps = realChromeOps): string
   const key = keyOf(ctx.env);
   const alive = aliveStarts(records(ctx), ops).filter(r => key === undefined || r.key === key);
   if (alive.length === 0) return ['動いている Chrome は無い'];
-  return alive.map(r => `pid ${r.pid}  CDP http://127.0.0.1:${r.port}  ${r.at}${r.until === undefined ? '（時限無し。前の版で起こした物）' : `（${r.until} に止める）`}  profile ${r.profile}${key === undefined ? `  Key ${r.key ?? '-'}` : ''}`);
+  return alive.map(r => `pid ${r.pid}  CDP http://127.0.0.1:${r.port}  ${r.at}${r.until === undefined ? '（時限無し。前のバージョンで起こした物）' : `（${r.until} に止める）`}  profile ${r.profile}${key === undefined ? `  Key ${r.key ?? '-'}` : ''}`);
 }
 
 /**

@@ -1,6 +1,6 @@
-// roster castlist upgrade: castlist の版を `.castlist-version` の版に上げる（t-gbh2 plan-3 の案 B）。打つのは DevOps Engineer メンバー（環境 castlist-upgrade。TPM に相談）。
-// 写しを取り、写しで新しい版を試してから、本物を作り直す。移行（_sqlx_migrations の増え）がある時は、--migrate と環境 castlist-migrate の手続き（castlist の宣言は TPM に相談。t-2ysq）が要る。
-// 終了コード: 0 = 上げた・上げる版が無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに --migrate が無い（HUMAN の承認の環境なら、承認が無い・note が合わない）。
+// roster castlist upgrade: castlist のバージョンを `.castlist-version` のバージョンに上げる（t-gbh2 plan-3 の案 B）。打つのは DevOps Engineer メンバー（環境 castlist-upgrade。TPM に相談）。
+// 写しを取り、写しで新しいバージョンを試してから、本物を作り直す。移行（_sqlx_migrations の増え）がある時は、--migrate と環境 castlist-migrate の手続き（castlist の宣言は TPM に相談。t-2ysq）が要る。
+// 終了コード: 0 = 上げた・上げるバージョンが無い／1 = 断った（何も触っていない）／10 = 戻した／11 = 戻せない／12 = 名（DNS）が引けない／20 = 移行があるのに --migrate が無い（HUMAN の承認の環境なら、承認が無い・note が合わない）。
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -31,9 +31,9 @@ import { keyOf, type roleOf } from '../self.ts';
 /** 終了コード。needsApproval（20）は、移行があって先へ進めない時（--migrate が無い・環境の手続きを満たさない）。 */
 export const UPGRADE_EXIT = { done: 0, refused: 1, rolledBack: 10, stuck: 11, dns: 12, needsApproval: 20 } as const;
 
-/** 版上げを打つ環境（TPM に相談）。 */
+/** バージョンを上げる命令を打つ環境（TPM に相談）。 */
 export const UPGRADE_ENV = 'castlist-upgrade';
-/** 移行を通す環境（castlist の宣言は TPM に相談。HUMAN の承認で宣言した時は、承認の note に版と増えた移行の番号が全て要る）。 */
+/** 移行を通す環境（castlist の宣言は TPM に相談。HUMAN の承認で宣言した時は、承認の note にバージョンと増えた移行の番号が全て要る）。 */
 export const MIGRATE_ENV = 'castlist-migrate';
 
 /** 写しで試す container の名。 */
@@ -104,7 +104,7 @@ export interface UpgradeResult {
 /** DB の写しを読んだ物。 */
 interface DbStats {
   rows: number
-  /** _sqlx_migrations の済んだ版（小さい順）。 */
+  /** _sqlx_migrations の済んだバージョン（小さい順）。 */
   versions: number[]
 }
 
@@ -113,7 +113,7 @@ const bare = (v: string): string => v.replace(/^v/, '');
 const pad = (n: number): string => String(n).padStart(4, '0');
 
 /**
- * sqlite3 で写しを読む（integrity_check・全表の行の数の合計（_sqlx_migrations を除く）・済んだ移行の版）。読めなければ訳。
+ * sqlite3 で写しを読む（integrity_check・全表の行の数の合計（_sqlx_migrations を除く）・済んだ移行のバージョン）。読めなければ訳。
  * castlist の DB は WAL の形で、止まった後は -shm が無く -readonly では開けない（sqlite3 の 14）。ふつうに開くと macOS の
  * sqlite3 は閉じた後も -wal・-shm を残すので、一時の folder に写して（-wal があればそれも）開き、folder ごと消す。
  */
@@ -148,11 +148,11 @@ function readDbAt(ctx: Pick<Context, 'exec'>, file: string): DbStats | string {
   const migrations = sql('SELECT version FROM _sqlx_migrations WHERE success = 1 ORDER BY version;');
   if (migrations.status !== 0) return `_sqlx_migrations が読めません: ${migrations.stderr.trim()}`;
   const versions = migrations.stdout.split('\n').map(s => s.trim()).filter(s => s !== '').map(Number);
-  if (versions.some(v => !Number.isInteger(v))) return `_sqlx_migrations の版が数でない: ${migrations.stdout.trim()}`;
+  if (versions.some(v => !Number.isInteger(v))) return `_sqlx_migrations のバージョンが数でない: ${migrations.stdout.trim()}`;
   return { rows, versions };
 }
 
-/** 承認の note が、版と増えた移行の番号（4 桁）を全て同じ字の語で持つか。 */
+/** 承認の note が、バージョンと増えた移行の番号（4 桁）を全て同じ字の語で持つか。 */
 export function noteCovers(note: string | undefined, to: string, added: number[]): boolean {
   const words = new Set((note ?? '').split(/\s+/).filter(w => w !== ''));
   return words.has(to) && added.every(n => words.has(pad(n)));
@@ -206,7 +206,7 @@ export async function castlistUpgrade(ctx: Context, options: { dryRun?: boolean,
   const migrateEnv = ctx.config.infra[MIGRATE_ENV];
   if (options.migrate === true && migrateEnv === undefined) return refuse(`設定の infra に環境 ${MIGRATE_ENV} がありません（--migrate は、その環境の承認で移行を通す）`);
   const mark = readUpgradeMark(ctx);
-  if (mark?.stuck !== undefined) return refuse(`前の版上げ（${mark.from} → ${mark.to}）が戻せずに止まっています。HUMAN が写し（${mark.stuck.backup}）からリストアした後に roster castlist upgrade --clear で印を消してください（${RESTORE_DOCS}）`);
+  if (mark?.stuck !== undefined) return refuse(`前回のバージョンを上げる作業（${mark.from} → ${mark.to}）が戻せずに止まっています。HUMAN が写し（${mark.stuck.backup}）からリストアした後に roster castlist upgrade --clear で印を消してください（${RESTORE_DOCS}）`);
 
   mkdirSync(ctx.state.dir, { recursive: true });
   const lock = join(ctx.state.dir, 'castlist-upgrade.lock');
@@ -257,9 +257,9 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   if (!box.value.running) return refuse(`container ${name} が動いていません（起こすのは HUMAN）`);
   const reference = box.value.reference;
   const to = readPinned(ctx.root, 'castlist').version;
-  if (sameImage(ctx.root, 'castlist', reference)) return { lines: [...lines, `上げる版はありません（${name} はもう ${to}）`], status: UPGRADE_EXIT.done };
+  if (sameImage(ctx.root, 'castlist', reference)) return { lines: [...lines, `上げるバージョンはありません（${name} はもう ${to}）`], status: UPGRADE_EXIT.done };
   const image = inspectImage(ctx, reference);
-  // 動いている container の参照は digest だけのことがあるので、版は image の label から読む（review-5 の提案 8）。
+  // 動いている container の参照は digest だけのことがあるので、バージョンは image の label から読む（review-5 の提案 8）。
   const fromVersion = image.version ?? tagVersion(reference);
   const from = fromVersion ?? reference;
   const imageEnv = image.env;
@@ -302,7 +302,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
   const trial = await tryOnCopy(ctx, deps, backup, url, to);
   if (typeof trial === 'string') return refuse(`写しで ${to} が起きません: ${trial}`);
   if (trial.rows < before.rows) return refuse(`写しで試した後に行が減りました（${before.rows} → ${trial.rows}）`);
-  if (maxOf(trial) < maxOf(before)) return refuse(`写しで試した後に移行の版が下がりました（${pad(maxOf(before))} → ${pad(maxOf(trial))}）`);
+  if (maxOf(trial) < maxOf(before)) return refuse(`写しで試した後に移行のバージョンが下がりました（${pad(maxOf(before))} → ${pad(maxOf(trial))}）`);
   const added = trial.versions.filter(v => v > maxOf(before));
   lines.push(`写しで試した: 起きた（移行 ${added.length === 0 ? '無し' : added.map(pad).join('・')}）`);
 
@@ -317,7 +317,7 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
     const may = migrateEnv === undefined ? { allow: false, reason: `環境 ${MIGRATE_ENV} がありません` } : judgeEnv(MIGRATE_ENV, migrateEnv, s.who, approval, ctx.now());
     if (!may.allow) return { lines: [...lines, `断った（何も変えていない）: ${may.reason}`], status: UPGRADE_EXIT.needsApproval };
     if (migrateEnv?.guard === 'human' && !noteCovers(approval?.note, to, added)) {
-      return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、版と移行の番号（${note}）が全て語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
+      return { lines: [...lines, `断った（何も変えていない）: 承認の note（${approval?.note ?? '無し'}）に、バージョンと移行の番号（${note}）が全て語として入っていません。TPM メンバーに承認を書き直してもらってください`], status: UPGRADE_EXIT.needsApproval };
     }
   }
   if (options.dryRun === true) return { lines: [...lines, '下見: 移行は無いので、roster castlist upgrade で上げられます'], status: UPGRADE_EXIT.done };
@@ -329,12 +329,12 @@ async function upgradeLocked(ctx: Context, options: { dryRun?: boolean, migrate?
 /** 移行がある時に出す、次の手の 1 行（環境 castlist-migrate の手続きで替える。t-2ysq）。 */
 export function migrateAsk(guard: InfraEnv['guard'] | undefined, note: string): string {
   if (guard === 'human') return `移行があります。HUMAN の承認を TPM メンバーに頼み（roster infra approve ${MIGRATE_ENV} --minutes 60 --note "${note}"）、承認の後に roster castlist upgrade --migrate を打ってください`;
-  if (guard === 'tpm' || guard === 'free') return `移行があります（${note}。当てた後は前の版へ戻せない。戻すのは写しから）。版と移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
+  if (guard === 'tpm' || guard === 'free') return `移行があります（${note}。当てた後は前のバージョンへ戻せない。戻すのは写しから）。バージョンと移行の番号を TPM メンバーに返して相談し、答えの後に roster castlist upgrade --migrate を打ってください`;
   // HUMAN だけ・宣言が無い時は、--migrate が通らないので、相談を勧めない。
   return `移行があります（${note}）。環境 ${MIGRATE_ENV} の手続き（roster infra list）を見て、TPM メンバーに返してください`;
 }
 
-/** 写しの DB を別の folder に置き、別の名と口で新しい版を起こして /healthz を待ち、止めてから読み直す。 */
+/** 写しの DB を別の folder に置き、別の名と口で新しいバージョンを起こして /healthz を待ち、止めてから読み直す。 */
 async function tryOnCopy(ctx: Context, deps: UpgradeDeps, backup: string, url: string, to: string): Promise<DbStats | string> {
   // 前の回の残り（落ちた回の片付け漏れ）を消す。無ければ落ちるが、見ない。
   ctx.exec('container', ['stop', TRY_CONTAINER], { timeout: 60_000 });
@@ -359,7 +359,7 @@ async function tryOnCopy(ctx: Context, deps: UpgradeDeps, backup: string, url: s
   }
 }
 
-/** /healthz が 200 で、版が to（to が無ければ版を見ない）になるまで、HEALTH_SECONDS 秒（と 1 秒ごとの回の数）の内で待つ。 */
+/** /healthz が 200 で、バージョンが to（to が無ければバージョンを見ない）になるまで、HEALTH_SECONDS 秒（と 1 秒ごとの回の数）の内で待つ。 */
 async function waitHealth(ctx: Pick<Context, 'sleep' | 'now'>, deps: UpgradeDeps, base: string, to: string | undefined): Promise<boolean> {
   const end = ctx.now().getTime() + HEALTH_SECONDS * 1000;
   for (let i = 0; i < HEALTH_SECONDS && (i === 0 || ctx.now().getTime() < end); i++) {
@@ -388,14 +388,14 @@ interface Plan {
   reference: string
   target: string
   from: string
-  /** 前の版（label か tag から。読めなければ undefined で、戻した後の /healthz は版を見ない）。 */
+  /** 前のバージョン（label か tag から。読めなければ undefined で、戻した後の /healthz はバージョンを見ない）。 */
   fromVersion: string | undefined
   to: string
   backup: string
   before: DbStats
   trial: DbStats
   added: number[]
-  /** 前の container の -e（image の既定でない行）。戻しは、設定の今の値でなく、これで作り直す（設定の値が悪くて新しい版が起きない時に、戻しまで起きなくなるのを避ける）。 */
+  /** 前の container の -e（image の既定でない行）。戻しは、設定の今の値でなく、これで作り直す（設定の値が悪くて新しいバージョンが起きない時に、戻しまで起きなくなるのを避ける）。 */
   env: string[]
 }
 
@@ -407,8 +407,8 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
   const started: Started[] = [];
   let keepMark = false;
   // どこまで進んだか（signal の時の扱いを分ける。review-6 の指摘 1・2）。
-  // untouched: 触る前・down: 前の版を止めた（新しい版はまだ起こしていない。移行は当たっていない）・
-  // up: 新しい版の run を打った（移行が当たりうる）・verified: 新しい版の確かめが通った（後は名を待つだけ）。
+  // untouched: 触る前・down: 前のバージョンを止めた（新しいバージョンはまだ起こしていない。移行は当たっていない）・
+  // up: 新しいバージョンの run を打った（移行が当たりうる）・verified: 新しいバージョンの確かめが通った（後は名を待つだけ）。
   let stage: 'untouched' | 'down' | 'up' | 'verified' = 'untouched';
   // container の手を打ち、infra.jsonl に 1 行書く（戻しの run・start も）。動き始めた run は four-keys に送る。
   const act = (args: string[]): boolean => {
@@ -429,11 +429,11 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     ctx.state.write(UPGRADE_MARK, { ...mark, stuck: { backup: p.backup } } satisfies UpgradeMark);
     return { lines: [...lines, `戻せません。HUMAN に写し（${p.backup}）からのリストアを頼んでください（${RESTORE_DOCS}）。リストアの後に roster castlist upgrade --clear で印を消します`], status: UPGRADE_EXIT.stuck };
   };
-  // 戻した container が前の版で起きたかを見る（起きなければ戻せない。review-5 の提案 7）。
+  // 戻した container が前のバージョンで起きたかを見る（起きなければ戻せない。review-5 の提案 7）。
   const settle = async (ok: boolean): Promise<UpgradeResult> => {
     if (!ok) return stuck();
     if (await waitHealth(ctx, deps, url, p.fromVersion)) return rolledBack();
-    lines.push(`戻した ${name} の /healthz が ${HEALTH_SECONDS} 秒の内に ${p.fromVersion ?? '前の版'} で 200 を返しません`);
+    lines.push(`戻した ${name} の /healthz が ${HEALTH_SECONDS} 秒の内に ${p.fromVersion ?? '前のバージョン'} で 200 を返しません`);
     return stuck();
   };
   // 前の image で作り直す（run が落ちた時と、確かめが落ちた時の戻し）。
@@ -442,8 +442,8 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     act(['rm', name]);
     return act(oldRun);
   };
-  // 途中で殺された時（deps.trap）。触る前なら何も変えていない。確かめが通った後は、上げた版を残す（戻すと、写しの後の記録を失う
-  // リストアを頼ませうる）。新しい版を起こす前なら、移行があっても前の版で作り直せる。起こした後は、移行が無ければ作り直し、あれば戻せない。
+  // 途中で殺された時（deps.trap）。触る前なら何も変えていない。確かめが通った後は、上げたバージョンを残す（戻すと、写しの後の記録を失う
+  // リストアを頼ませうる）。新しいバージョンを起こす前なら、移行があっても前のバージョンで作り直せる。起こした後は、移行が無ければ作り直し、あれば戻せない。
   const abort = (): UpgradeResult => {
     lines.push('途中で止められました（signal）');
     if (stage === 'untouched') {
@@ -452,7 +452,7 @@ async function replace(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan): Pro
     }
     if (stage === 'verified') {
       ctx.state.remove(UPGRADE_MARK);
-      return { lines: [...lines, `上げた版は動いています（名の確かめは止められた。dig +short @${p.dns} ${name} で確かめる）`], status: UPGRADE_EXIT.dns };
+      return { lines: [...lines, `上げたバージョンは動いています（名の確かめは止められた。dig +short @${p.dns} ${name} で確かめる）`], status: UPGRADE_EXIT.dns };
     }
     if ((stage === 'up' && p.added.length > 0) || !rollback()) return stuck();
     ctx.state.remove(UPGRADE_MARK);
@@ -501,7 +501,7 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   const fail = async (why: string): Promise<UpgradeResult> => {
     lines.push(`上げた後の確かめが落ちました: ${why}`);
     if (p.added.length === 0) return await rollback();
-    // 移行が済んだかもしれない DB は前の版で読めないので戻さない。応えない container は止めて残す（HUMAN がリストアする）。
+    // 移行が済んだかもしれない DB は前のバージョンで読めないので戻さない。応えない container は止めて残す（HUMAN がリストアする）。
     ctx.exec('container', ['stop', name], { timeout: 120_000 });
     return stuck();
   };
@@ -513,7 +513,7 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
   rmSync(after, { force: true });
   if (typeof stats === 'string') return await failUp(stats);
   if (stats.rows < p.before.rows) return await failUp(`行が減りました（${p.before.rows} → ${stats.rows}）`);
-  if (maxOf(stats) !== maxOf(p.trial)) return await failUp(`移行の版が写しの試しと違います（試し ${pad(maxOf(p.trial))}・本物 ${pad(maxOf(stats))}）`);
+  if (maxOf(stats) !== maxOf(p.trial)) return await failUp(`移行のバージョンが写しの試しと違います（試し ${pad(maxOf(p.trial))}・本物 ${pad(maxOf(stats))}）`);
   lines.push(`上げた: ${name} は ${p.to}（行 ${stats.rows}・移行 ${pad(maxOf(stats))} まで）`);
   verified();
 
@@ -525,7 +525,7 @@ async function verify(ctx: Context, deps: UpgradeDeps, s: Shared, p: Plan, rollb
     if (r.status === 0 && r.stdout.split('\n').map(l => l.trim()).includes(ip)) return { lines: [...lines, `名: ${name} → ${ip}`], status: UPGRADE_EXIT.done };
     await ctx.sleep(2000);
   }
-  return { lines: [...lines, `名 ${name} が 3 分の内に新しい IP（${ip}）を返しません。上げた版は動いています。名を引く側（container の中から castlist.box を呼ぶ物）が繋がらなければ、roster ask tpm で知らせてください`], status: UPGRADE_EXIT.dns };
+  return { lines: [...lines, `名 ${name} が 3 分の内に新しい IP（${ip}）を返しません。上げたバージョンは動いています。名を引く側（container の中から castlist.box を呼ぶ物）が繋がらなければ、roster ask tpm で知らせてください`], status: UPGRADE_EXIT.dns };
 
   // healthz は通った後の落ち（container は動いている。移行があれば止めずに残す）。
   async function failUp(why: string): Promise<UpgradeResult> {
@@ -558,7 +558,7 @@ async function sendAll(ctx: Context, started: Started[]): Promise<string[]> {
   return notes;
 }
 
-/** `roster castlist upgrade --clear`: /healthz が 200 の時だけ、版上げの印を消す（リストアの後）。 */
+/** `roster castlist upgrade --clear`: /healthz が 200 の時だけ、バージョンを上げる途中の印を消す（リストアの後）。 */
 export async function castlistUpgradeClear(ctx: Context, deps: UpgradeDeps = realDeps): Promise<UpgradeResult> {
   const refuse = (why: string): UpgradeResult => ({ lines: [`断った: ${why}`], status: UPGRADE_EXIT.refused });
   const url = castlistUrl(ctx);
@@ -567,8 +567,8 @@ export async function castlistUpgradeClear(ctx: Context, deps: UpgradeDeps = rea
   if (upgradeEnv === undefined) return refuse(`設定の infra に環境 ${UPGRADE_ENV} がありません（roster infra list で見る）`);
   const may = judgeEnv(UPGRADE_ENV, upgradeEnv, whoOf(ctx), readApprovals(ctx.state, ctx.config.infra, ctx.project)[UPGRADE_ENV], ctx.now());
   if (!may.allow) return refuse(may.reason);
-  if (readUpgradeMark(ctx) === undefined) return { lines: ['版上げの印はありません'], status: UPGRADE_EXIT.done };
+  if (readUpgradeMark(ctx) === undefined) return { lines: ['バージョンを上げる途中の印はありません'], status: UPGRADE_EXIT.done };
   if (!await healthy(deps, url, undefined)) return refuse(`castlist（${url}）の /healthz が 200 を返しません。リストアして起きてから打ち直してください`);
   ctx.state.remove(UPGRADE_MARK);
-  return { lines: ['版上げの印を消した'], status: UPGRADE_EXIT.done };
+  return { lines: ['バージョンを上げる途中の印を消した'], status: UPGRADE_EXIT.done };
 }

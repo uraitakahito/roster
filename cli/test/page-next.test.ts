@@ -1,4 +1,4 @@
-// 置き場の道（ページ・file・返事の状態・レビューの印・版）を、生成した artifact-shelf の client で新しい API に送る道（AI-36 の段 6c。AI-59 の段 7 で pagetray の client から替えた）。
+// 置き場の道（ページ・file・返事の状態・レビューの印・バージョン）を、生成した artifact-shelf の client で新しい API に送る道（AI-36 の段 6c。AI-59 の段 7 で pagetray の client から替えた）。
 // Context の clients.artifactShelf に、偽の HTTP の handler（next-fake.ts）を持つ client を差し込み、送った道と引数を見て、決まりの形（restJson1）で答える。
 // 出す物（URL・表・--json）の形を見る。ページの本文と file の中身（GET /<project>/<Key>/…）は URL の手の道なので curl のまま（偽の置き場が答える）。
 // curl で置き場の API（/api/…）を呼ばないことも見る。本物の置き場には触らない。
@@ -142,7 +142,7 @@ describe('artifact-shelf の client の守り', () => {
     }
   }, 20_000);
 
-  test('NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない置き場）は、版が合わないと言う', async () => {
+  test('NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない置き場）は、バージョンが合わないと言う', async () => {
     for (const answer of [{ status: 404, type: 'UnknownOperationException', body: '知らない道' }, { status: 404, raw: '' }]) {
       const s = setup(() => answer);
       expect(await thrown(() => pageList(s.tpm, {}))).toMatch(/^置き場が一覧を返しませんでした（404）: 置き場が、この roster の呼ぶ操作を持たない/);
@@ -311,7 +311,7 @@ describe('返事の状態（SetReplyState）と返事待ちの一覧（ListPages
     return undefined;
   };
 
-  test('roster page reply --on review は、版を /healthz で見て、PUT …/pages/<番号>/reply に本文 {state, on} で送る。HUMAN の時は on を書かない', async () => {
+  test('roster page reply --on review は、バージョンを /healthz で見て、PUT …/pages/<番号>/reply に本文 {state, on} で送る。HUMAN の時は on を書かない', async () => {
     const s = setup(replied);
     expect(await pageReply(s.tpm, [url(s)], { waiting: true, on: 'review' })).toEqual([`レビュー待ちにした: ${url(s)}`]);
     expect(s.seen.map(r => [r.method, r.path, r.body])).toEqual([

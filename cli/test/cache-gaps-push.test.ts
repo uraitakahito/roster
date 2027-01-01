@@ -88,7 +88,7 @@ async function launched(): Promise<{ tpm: Context, se: Context, project: string,
 /** 中の失敗（DB の誤り）。 */
 const FAIL = { status: 500, type: 'InternalServerError', body: '中の失敗' };
 
-/** リクエストの間隔と cache の口を持たない版（4.0.0 より前。前の道 /api/cache-gaps/ だけを持つ 3.3 も、新しい道は 404）に見立てる。 */
+/** リクエストの間隔と cache の口を持たないバージョン（4.0.0 より前。前の道 /api/cache-gaps/ だけを持つ 3.3 も、新しい道は 404）に見立てる。 */
 const oldCastlist = (): void => {
   fake.intercept = seen => seen.path.startsWith('/api/request-intervals/') ? { status: 404, type: 'UnknownOperationException', body: '知らない道' } : undefined;
 };
@@ -160,7 +160,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
     ]);
   });
 
-  test('リクエストの間隔と cache の口を持たない版（404）: 使用量の行は送り、リクエストの間隔と cache の行だけを gapPending に残す。版が上がった後の回に送る', async () => {
+  test('リクエストの間隔と cache の口を持たないバージョン（404）: 使用量の行は送り、リクエストの間隔と cache の行だけを gapPending に残す。バージョンが上がった後の回に送る', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l5a', '2026-11-20T10:00:00.000Z', 9000) + line('l5b', '2026-11-20T10:05:00.000Z', 9000));
     oldCastlist();
@@ -278,7 +278,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
   test('写しが短くなって頭から読み直した時は、gapFrom を 0 に下げ、読み直したリクエストも送る', async () => {
     const { se, transcript } = await launched();
     writeFileSync(transcript, line('l9a', '2026-11-20T10:00:00.000Z', 9000) + line('l9b', '2026-11-20T10:05:00.000Z', 9000) + line('l9c', '2026-11-20T10:10:00.000Z', 9000));
-    // 生きた数えを入れる前の版で読み終えた控え（境は今の大きさになる）。
+    // 生きた数えを入れる前のバージョンで読み終えた控え（境は今の大きさになる）。
     se.state.write(`usage/${SID}.jsonc`, { session: SID, files: { [transcript]: statSync(transcript).size }, ids: ['l9a', 'l9b', 'l9c'], n: 3 });
     await pushUsage(se, fake.url, SID);
     expect(readUsageState(se, SID).gapFrom).toEqual({ [transcript]: statSync(transcript).size });
@@ -291,7 +291,7 @@ describe('生きた送り（使用量の取り込みと同じ読みの回）', (
 });
 
 describe('送り足し（roster castlist interval-backfill）', () => {
-  /** 生きた数えを入れる前の版で、写しを size バイトまで読んだ控え（gapFrom・gapLast が無い）。 */
+  /** 生きた数えを入れる前のバージョンで、写しを size バイトまで読んだ控え（gapFrom・gapLast が無い）。 */
   const beforeUpgrade = (se: Context, transcript: string, counted: string[]): void => {
     se.state.write(`usage/${SID}.jsonc`, { session: SID, files: { [transcript]: statSync(transcript).size }, ids: counted, n: counted.length });
   };
@@ -375,7 +375,7 @@ describe('送り足し（roster castlist interval-backfill）', () => {
     expect(ids(seen())).toEqual(['g-b4b']);
   });
 
-  test('控えた行を送る（打ち直すまでに値段の表が替わっても、前と同じ本文）。行の無い前の版の控えは、作り直した行を送る', async () => {
+  test('控えた行を送る（打ち直すまでに値段の表が替わっても、前と同じ本文）。行の無い前のバージョンの控えは、作り直した行を送る', async () => {
     const { tpm, se, transcript } = await launched();
     writeFileSync(transcript, line('b6a', '2026-11-20T10:00:00.000Z', 9000) + line('b6b', '2026-11-20T10:05:00.000Z', 0, 9000));
     beforeUpgrade(se, transcript, ['b6a', 'b6b']);
@@ -392,21 +392,21 @@ describe('送り足し（roster castlist interval-backfill）', () => {
     const r = await cacheBackfill({ ...tpm, now: () => new Date('2026-11-20T12:30:00.000Z') }, { yes: true });
     expect(r.sent).toEqual({ created: 1, same: 0, refused: 0, notSent: 0 });
     expect(seen().map(x => [(x.body as { writeCostMicroUsd: number }).writeCostMicroUsd, Date.parse((x.body as { sentAt: string }).sentAt)])).toEqual([[12345, Date.parse(store?.items['g-b6b']?.sentAt ?? '')]]);
-    // 行の無い控え（前の版）: 作り直した行を送り、控えに行を足す（castlist に在るのは 12345 の本文なので、ここでは 409）。
+    // 行の無い控え（前のバージョン）: 作り直した行を送り、控えに行を足す（castlist に在るのは 12345 の本文なので、ここでは 409）。
     tpm.state.write(CACHE_BACKFILL_FILE, { items: { 'g-b6b': { sentAt: store?.items['g-b6b']?.sentAt } } });
     const old = await cacheBackfill(tpm, { yes: true });
     expect(old.sent).toEqual({ created: 0, same: 0, refused: 1, notSent: 0 });
     expect(tpm.state.read<Store>(CACHE_BACKFILL_FILE)?.items['g-b6b']?.row?.writeCostMicroUsd).toBe(9000 * 8);
   });
 
-  test('リクエストの間隔と cache の口を持たない版（404）なら、そこで止めて status 1。控えの行は積んだまま残り、口のある版で前の時刻のまま送る', async () => {
+  test('リクエストの間隔と cache の口を持たないバージョン（404）なら、そこで止めて status 1。控えの行は積んだまま残り、口のあるバージョンで前の時刻のまま送る', async () => {
     const { tpm, se, transcript } = await launched();
     writeFileSync(transcript, line('b5a', '2026-11-20T10:00:00.000Z', 9000) + line('b5b', '2026-11-20T10:05:00.000Z', 9000));
     beforeUpgrade(se, transcript, ['b5a', 'b5b']);
     oldCastlist();
     const r = await cacheBackfill(tpm, { yes: true });
     expect(r.status).toBe(1);
-    expect(r.lines.at(-1)).toContain('リクエストの間隔と cache の口を持たない版（404');
+    expect(r.lines.at(-1)).toContain('リクエストの間隔と cache の口を持たないバージョン（404');
     type Store = { items: Record<string, { sentAt: string, row?: { gapMs: number } }> };
     const kept = tpm.state.read<Store>(CACHE_BACKFILL_FILE)?.items['g-b5b'];
     expect(kept?.row?.gapMs).toBe(300_000);

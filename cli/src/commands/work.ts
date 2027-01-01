@@ -1,13 +1,13 @@
 // 仕事の出来事（レビューを返した・依頼書を終えた・merge した・台帳の件を起こした）を、castlist の仕事の表（PutWork。castlist 3.1.0 から）へ送る（t-ytmq）。
 // 送るのは、roster report review・roster report done・roster report merged・roster report incident の 4 つの命令だけ。
-// castlist を設定していなければ何もしない。送れなくても、呼んだ命令は止めない（castlist が止まっている・古い版でも、命令の仕事は済ませる）。
+// castlist を設定していなければ何もしない。送れなくても、呼んだ命令は止めない（castlist が止まっている・古いバージョンでも、命令の仕事は済ませる）。
 //
 // 控え（状態の folder）:
 // - work/pending.jsonc: 送る前に書く、送る行（id・送り手の時刻・本文・試した回数・初めて控えた時刻）。送れた行は消す。送れなかった行は残し、
 //   TPM メンバーの側の 1 時間に 1 度の片付け（usage.ts の tidyUsage）が、同じ id と同じ送り手の時刻で送り直す
 //   （castlist は、同じ id で同じ本文なら 200、違えば 409。本文の写しに送り手の時刻も入る）。
-//   残すのは、castlist が応えない・混んでいる・中の失敗（5xx）・仕事の口を持たない版（404）・by のセッションを引けない（400 の ref-not-found）時。
-//   レビューの行で、頼んだメンバーの session が分からない物（この版より前の頼み）も、by の無いまま残し、送り直す時に引き直す。
+//   残すのは、castlist が応えない・混んでいる・中の失敗（5xx）・仕事の口を持たないバージョン（404）・by のセッションを引けない（400 の ref-not-found）時。
+//   レビューの行で、頼んだメンバーの session が分からない物（このバージョンより前の頼み）も、by の無いまま残し、送り直す時に引き直す。
 //   試した回数が MAX_ATTEMPTS に達した・初めて控えてから MAX_AGE_MS を過ぎた行は、諦めて work-refused.jsonl に移す（控えが際限なく育たないように）。
 // - work/pending.lock: 控えの鍵。同時に書くメンバーが、互いの行を消さないように。
 //   work/pending.lock.reclaim: 残った鍵を外す権利（一度に 1 つの process だけが外す。作りは file-lock.ts）。
@@ -59,7 +59,7 @@ export interface PendingWork {
   queuedAt?: string
 }
 
-/** 送り 1 つの結果。sent は送れた（200・201）、kept は控えに残す、refused は断られた・諦めた（控えから外す）。stop は、続けて送っても通らない（応えない・古い版）。 */
+/** 送り 1 つの結果。sent は送れた（200・201）、kept は控えに残す、refused は断られた・諦めた（控えから外す）。stop は、続けて送っても通らない（応えない・古いバージョン）。 */
 type Outcome = { kind: 'sent' } | { kind: 'kept', stop: boolean, tried: boolean } | { kind: 'refused', code?: number, error: string, reason?: 'unresolved' | 'expired' };
 
 /** 送り直しの結果。unresolved は、残った行のうち by の無いレビューの行。 */
@@ -139,7 +139,7 @@ export const refNotFound = (error: string): boolean => error.includes('鍵の付
 function outcomeOf(reply: Reply): Outcome {
   if (reply.kind === 'ok') return { kind: 'sent' };
   if (reply.kind === 'down' || reply.kind === 'busy') return { kind: 'kept', stop: true, tried: true };
-  // 仕事の口を持たない版（404）: castlist の版が上がるまで残す。
+  // 仕事の口を持たないバージョン（404）: castlist のバージョンが上がるまで残す。
   if (reply.code === 404) return { kind: 'kept', stop: true, tried: true };
   // by のセッションを、まだ castlist が知らない（登録の前に送った）: 後で通りうるので残す。
   if (reply.code === 400 && refNotFound(reply.error)) return { kind: 'kept', stop: false, tried: true };
@@ -155,8 +155,8 @@ const secondsLeft = (deadline: number): number => Number.isFinite(deadline) ? Ma
 const namesReview = (text: string | undefined, n: number): boolean => new RegExp(`(?:^|[\\s:])#${n}(?!\\d)`).test(text ?? '');
 
 /**
- * レビューの行の by（頼んだメンバーの session）を引く。頼みの記録に在ればそれ（この版から roster ask review が書く）。
- * 無ければ（前の版の頼み）、その頼みを名指す【ask-review】の送った記録の行のうち、いちばん古い物（頼んだ回の行）の送り手の起こしの id と、
+ * レビューの行の by（頼んだメンバーの session）を引く。頼みの記録に在ればそれ（このバージョンから roster ask review が書く）。
+ * 無ければ（前のバージョンの頼み）、その頼みを名指す【ask-review】の送った記録の行のうち、いちばん古い物（頼んだ回の行）の送り手の起こしの id と、
  * その行の時刻で、castlist に、その起こし（ラベル tpm.launch）でその時刻に稼働していたセッションの Claude Code の session id を聞く。
  * 頼みの ask は、Staff Engineer メンバーを起こし直すと新しい行に替わり、その行の送り手は頼んだメンバーの今の起こしなので、頼んだ時刻とは組まない。
  * 古い行が見つからなければ、ask の行（の時刻）を使う。引けなければ none、castlist が応えなければ down、混んでいれば（503）busy。後で記録から送り足す命令も使う。
@@ -221,7 +221,7 @@ async function settle(ctx: Context, results: { item: PendingWork, outcome: Outco
   await editPending(ctx, items => items.filter(i => !done.has(i.id)).map(i => kept.get(i.id) ?? i));
 }
 
-/** 行を順に送る（by の分かっている行を先に）。応えない・古い版なら、そこでやめる。deadline は、行ごとの締め（行の送りの前に呼ぶ）。 */
+/** 行を順に送る（by の分かっている行を先に）。応えない・古いバージョンなら、そこでやめる。deadline は、行ごとの締め（行の送りの前に呼ぶ）。 */
 async function sendAll(ctx: Context, url: string, items: PendingWork[], deadline: () => number, stopAt: number): Promise<{ item: PendingWork, outcome: Outcome }[]> {
   const reads = workReads(ctx);
   const ordered = [...items.filter(i => i.body.by !== undefined), ...items.filter(i => i.body.by === undefined)];
@@ -255,7 +255,7 @@ export async function sendWork(ctx: Context, items: PendingWork[]): Promise<void
 
 /**
  * 控えに残った行を、同じ id と送り手の時刻で送り直す（TPM メンバーの側の片付けと、roster castlist usage から）。
- * castlist が応えない・古い版なら、そこでやめる。budgetMs を過ぎたら、残りは次の回（1 つの要求を待つのも、残りの時間まで）。
+ * castlist が応えない・古いバージョンなら、そこでやめる。budgetMs を過ぎたら、残りは次の回（1 つの要求を待つのも、残りの時間まで）。
  */
 export async function flushWork(ctx: Context, url: string, budgetMs: number = WORK_BUDGET_MS): Promise<Flushed> {
   const deadline = Date.now() + budgetMs;

@@ -109,7 +109,7 @@ export interface WordingAsk {
   escalatedAt?: string
   /** 返る前に PR の head が替わり、新しい依頼に替わった時の、新しい依頼の番号（返していない依頼の一覧に出さない）。 */
   superseded?: number
-  /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない依頼（merge 条件は満たしたとする。常駐が後で一覧で見る）。 */
+  /** 見る足した行が無い（lock・画像・バージョンの字だけ）ので、判定を待たない依頼（merge 条件は満たしたとする。常駐が後で一覧で見る）。 */
   exempt?: true
   /** 判定を待たずに通すと決めた記録（roster wording allow。その依頼の head にだけ効く）。 */
   allowed?: WordingAllowed

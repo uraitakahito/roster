@@ -75,8 +75,8 @@ class InternalError extends ResourceSchedulerServiceException_1.ResourceSchedule
 }
 exports.InternalError = InternalError;
 /**
- * 線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側の版が古いか新しい。
- * 値を替えた版を入れた時は、DevOps が `PutLines` で覚えた組を替える。
+ * 線の値の組が、resource-scheduler の覚えた組と違う。呼ぶ側のバージョンが古いか新しい。
+ * 値を替えたバージョンを入れた時は、DevOps が `PutLines` で覚えた組を替える。
  * @public
  */
 class LinesMismatch extends ResourceSchedulerServiceException_1.ResourceSchedulerServiceException {

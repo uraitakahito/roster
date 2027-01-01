@@ -34,7 +34,7 @@ export const REVIEW_IMAGES = { node: 'node.Containerfile', rust: 'rust.Container
 /** image の種類。 */
 export type ReviewImage = keyof typeof REVIEW_IMAGES;
 
-/** image の名（Containerfile の中身の hash を版にする。中身が替われば、次に流す時に作り直す）。 */
+/** image の名（Containerfile の中身の hash をバージョンにする。中身が替われば、次に流す時に作り直す）。 */
 export function imageName(ctx: Context, kind: ReviewImage): string {
   const file = join(ctx.root, 'review', 'images', REVIEW_IMAGES[kind]);
   const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
@@ -164,7 +164,7 @@ interface LockNote {
   name: string
 }
 
-/** 印の中身を読む。読めなければ（前の版の、中身を書く前に切られた lock など）undefined。 */
+/** 印の中身を読む。読めなければ（前のバージョンの、中身を書く前に切られた lock など）undefined。 */
 function readNote(text: string): LockNote | undefined {
   try {
     const note = JSON.parse(text) as Partial<LockNote>;

@@ -51,7 +51,7 @@ export function judgeMerge(reviews: Review[], url: string, pr: PrView): MergeJud
     case 'concerns':
       break;
   }
-  if (latest.head === undefined) return no(`レビュー #${latest.n} が見た commit の記録がありません（頼んだ後に push があったか、前の版の頼み）。${AGAIN}`);
+  if (latest.head === undefined) return no(`レビュー #${latest.n} が見た commit の記録がありません（頼んだ後に push があったか、前のバージョンの頼み）。${AGAIN}`);
   if (latest.head !== pr.headRefOid) return no(`レビューの後に commit が入った（見た ${latest.head.slice(0, 7)}・今 ${pr.headRefOid.slice(0, 7)}）。${AGAIN}`);
   return { ok: true, review: latest };
 }

@@ -4,7 +4,7 @@ exports.GetHealthCommand = void 0;
 const commandBuilder_1 = require("../commandBuilder");
 const schemas_0_1 = require("../schemas/schemas_0");
 /**
- * 動いているかと、artifact-shelf の版。
+ * 動いているかと、artifact-shelf のバージョン。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

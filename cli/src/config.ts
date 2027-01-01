@@ -21,7 +21,7 @@ export type Transport = typeof TRANSPORTS[number];
 
 /**
  * メンバーどうしのメッセージを配る道。nats（NATS JetStream）だけ。書いても書かなくても同じ（いつも NATS で配る）。
- * 前の版の cmux（連携の道具がそのまま運ぶ道）は外した。書いてあれば、設定の誤りにする（messagesField）。
+ * 前のバージョンの cmux（連携の道具がそのまま運ぶ道）は外した。書いてあれば、設定の誤りにする（messagesField）。
  */
 export const MESSAGE_ROUTES = ['nats'] as const;
 /** メッセージを配る道の名前。 */
@@ -61,7 +61,7 @@ export interface InfraEnv {
   healthzSeconds?: number
   /** start の物ごとの「受け付けたか」の見方（container の名 → 見方）。書いた物が受け付けるまで、start で後ろの物を起こさない（t-gc23）。 */
   ready?: Record<string, ReadyProbe>
-  /** roster setup が版を比べる container と、版を上げる頁（t-cqm7）。repo は合わせた時に、宣言した設定の folder が入る。 */
+  /** roster setup がバージョンを比べる container と、バージョンを上げる頁（t-cqm7）。repo は合わせた時に、宣言した設定の folder が入る。 */
   version?: DeclaredVersion
   /** 宣言した設定の呼び名（合わせた設定でだけ付く。sourceLabel の字）。 */
   from?: string[]
@@ -89,15 +89,15 @@ export interface ReadyProbe {
   seconds: number
 }
 
-/** 版を比べる宣言（infra の環境の version の欄）。 */
+/** バージョンを比べる宣言（infra の環境の version の欄）。 */
 export interface DeclaredVersion {
-  /** 版を読む container（同じ環境の start に在る名）。 */
+  /** バージョンを読む container（同じ環境の start に在る名）。 */
   container: string
-  /** 版を上げる頁（https の URL）。 */
+  /** バージョンを上げる頁（https の URL）。 */
   docs: string
-  /** 新しい版の tag を読む repo の folder（宣言した設定の folder。composeRolesConfig が入れる）。 */
+  /** 新しいバージョンの tag を読む repo の folder（宣言した設定の folder。composeRolesConfig が入れる）。 */
   repo?: string
-  /** 新しい版の tag を読む GitHub の repo（設定の欄 version.repo に書いた owner/repo。git の repo でない組織の設定のため。local-13）。 */
+  /** 新しいバージョンの tag を読む GitHub の repo（設定の欄 version.repo に書いた owner/repo。git の repo でない組織の設定のため。local-13）。 */
   github?: string
 }
 
@@ -126,7 +126,7 @@ export interface BoardSettings {
   /** actions-stopwatch の聞く先（`actions-stopwatch-url`。同じ）。 */
   actionsStopwatchUrl?: string
   /**
-   * 前の版の紋の看板に描いた GitHub の mark の SVG を置いた手元の folder（`github-mark-dir`。t-c53r）。古い欄: 読んで受けるが、
+   * 前のバージョンの紋の看板に描いた GitHub の mark の SVG を置いた手元の folder（`github-mark-dir`。t-c53r）。古い欄: 読んで受けるが、
    * lightboard 1.36.0 で紋の看板を外したので渡さない（注は setup.ts の boardNotes）。
    */
   githubMarkDir?: string
@@ -319,13 +319,13 @@ function directorField(value: unknown, configFile: string): Pick<FileConfig, 'di
   return { director: value };
 }
 
-/** transport の欄。無ければ herdr。前の版の cmux は、外した事を伝える誤りにする。 */
+/** transport の欄。無ければ herdr。前のバージョンの cmux は、外した事を伝える誤りにする。 */
 function transportField(value: unknown, configFile: string): Transport {
   if (value === 'cmux') throw new TpmError(`${configFile} の transport の cmux は外しました（メンバーは herdr で起こします）。この行を消すか、"herdr" にしてください`);
   return oneOf(value, TRANSPORTS, 'herdr', 'transport', configFile);
 }
 
-/** messages の欄。書いてあれば nats だけを受ける。前の版の cmux は、外した事を伝える誤りにする。 */
+/** messages の欄。書いてあれば nats だけを受ける。前のバージョンの cmux は、外した事を伝える誤りにする。 */
 function messagesField(value: unknown, configFile: string): { messages?: MessageRoute } {
   if (value === undefined) return {};
   if (value === 'cmux') throw new TpmError(`${configFile} の messages の cmux は外しました（メッセージは、いつも NATS JetStream で配ります）。この行を消してください`);
@@ -338,7 +338,7 @@ const CASTLIST_URL = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/;
 /**
  * four-keys の欄（castlist と同じく、roster と同じ host の中の URL だけを受ける。four-keys も Host が 127.0.0.1・localhost の要求だけを受ける）。
  * 形は `{ "url": "<URL>", "envs": ["<環境>", …] }`（envs に名指した環境の起こし直しだけを送る）か、URL の字だけ（前の形。どの環境も送らない）。
- * URL だけの形も誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らないため（local-27 の段 B）。
+ * URL だけの形も誤りにしないのは、設定と roster のバージョンを揃えて替える順の縛りを作らないため（local-27 の段 B）。
  */
 function fourKeysField(value: unknown, configFile: string): Pick<FileConfig, 'fourKeys' | 'fourKeysEnvs'> {
   if (value === undefined) return {};
@@ -394,7 +394,7 @@ function castlistFrameField(value: unknown, configFile: string): Pick<FileConfig
   };
 }
 
-// four-keys-url（lightboard 1.17.0 から渡さない。AI-114）と github-mark-dir（lightboard 1.36.0 から渡さない）は古い欄。消すと、設定と roster の版を揃えて
+// four-keys-url（lightboard 1.17.0 から渡さない。AI-114）と github-mark-dir（lightboard 1.36.0 から渡さない）は古い欄。消すと、設定と roster のバージョンを揃えて
 // 替える順の縛りが出て戻しも難しくなるので、受ける。
 const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url', 'github-mark-dir', 'sign-model-file', 'skins-dir'];
 /** 秒までの UTC の時刻（画面のサーバーが受ける形）。 */
@@ -610,7 +610,7 @@ function versionField(value: unknown, start: string[], name: string, configFile:
   const v = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
   const { container, docs, repo } = v ?? {};
   if (v === undefined || typeof container !== 'string' || typeof docs !== 'string' || Object.keys(v).some(k => k !== 'container' && k !== 'docs' && k !== 'repo')) {
-    throw new TpmError(`${configFile} の infra.${name}.version は { "container": "<start の名>", "docs": "<版を上げる頁の URL>", "repo": "<owner/repo。任意>" } の形にしてください`);
+    throw new TpmError(`${configFile} の infra.${name}.version は { "container": "<start の名>", "docs": "<バージョンを上げる頁の URL>", "repo": "<owner/repo。任意>" } の形にしてください`);
   }
   if (!start.includes(container)) throw new TpmError(`${configFile} の infra.${name}.version.container の ${container} は、同じ環境の start にありません`);
   if (!/^https:\/\/\S+$/.test(docs)) throw new TpmError(`${configFile} の infra.${name}.version.docs は https:// で始まる URL にしてください`);
@@ -741,7 +741,7 @@ export function composeRolesConfig(project: string, ownFile?: string, layer?: Or
       const { healthz, healthzSeconds } = had?.healthz === undefined ? env : had;
       const ready = { ...env.ready, ...had?.ready };
       // 組織の守りの設定は git の repo の folder でないので、tag を読む folder を持たせない。後で読む project の folder 自身の設定が同じ環境の version を
-      // 書いていれば、その folder を補う（組織の version が勝っても、その folder の tag で版を比べ続ける。local-13 の review-6 の提案 5。
+      // 書いていれば、その folder を補う（組織の version が勝っても、その folder の tag でバージョンを比べ続ける。local-13 の review-6 の提案 5。
       // 段 5 から clone の設定は読まないので、補うのは project の folder 自身だけ。clone が無ければ roster setup は version.repo の GitHub の tag を読む）。
       const mine = env.version === undefined ? undefined : { ...env.version, ...(layered.includes(s) ? {} : { repo: s.dir }) };
       const version = had?.version === undefined ? mine : had.version.repo === undefined && mine?.repo !== undefined ? { ...had.version, repo: mine.repo } : had.version;

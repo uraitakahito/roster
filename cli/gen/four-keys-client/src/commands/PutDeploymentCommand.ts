@@ -24,7 +24,7 @@ export interface PutDeploymentCommandOutput extends PutDeploymentOutput, __Metad
 
 /**
  * デプロイを記す（roster の起こし直し・CLI の `four-keys deploy`）。同じ id で同じ中身なら何もしない（送り直しのため）。
- * 版・digest・sha のどれかが要る（merge をデプロイと数える repo は sha だけ）。repo は、名か、repo の image の名・前の名から引く。
+ * バージョン・digest・sha のどれかが要る（merge をデプロイと数える repo は sha だけ）。repo は、名か、repo の image の名・前の名から引く。
  * @example
  * Use a bare-bones client and the command you need to make an API call.
  * ```javascript

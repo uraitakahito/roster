@@ -41,7 +41,7 @@ roster hello
   - 中身が事実と合うか。流れ図は箱と線の向き、時系列・時間割は時刻と長さ、やりとりは頼みの順と往復の数、状態は抜けた状態と線の向き、置き場所は囲みの中と外を、元の記録・file と照らす。
   - 手で描いた図（選ぶ問いの木・数の棒など）は、命令も figure-fixer も見ていない。写しに残る SVG（字だけに替わった大きい図は、元のページ）で、線の行き先・お勧めの道・字の重なりを見る。
 - **PR**: 差分のバグ探しは、Claude Code の `/code-review` を、自分の場所（メンバーが起きた folder）のまま使う（subagent も同じ folder で起き、PR の head を手元に持つ）（要れば `/security-review` も）。その指摘は、自分で差分を開いて確かめてから載せる。`/code-review` が見ない所（依頼書・計画との合い、repo の決まり、試験が求めを確かめているか、文書とコードの食い違い）は自分で見る。挙げるだけの repo の PR（依頼書の「文書の食い違い」の行で分かる）に、依頼に無い文書やコメントの直しが混ざっていたら「Needs changes」で挙げる（merge の前に止める所はレビューしか無いため。その変更で正しくなくなる文を合わせた物は、作業の一部なので除く。protocol.md の「文書の食い違い」）。
-- **軽い見方**（依頼書に「軽い見方でよい」とある時）: 版の番号が揃っているか（`package.json`・CHANGELOG・tag など）・CHANGELOG の字・link・秘密が無いか・差分が本当に版上げ・CHANGELOG・文書・lock だけか、を見る。それを超える差分があれば、普段の見方で見る（ページにそう書く）。
+- **軽い見方**（依頼書に「軽い見方でよい」とある時）: バージョンの番号が揃っているか（`package.json`・CHANGELOG・tag など）・CHANGELOG の字・link・秘密が無いか・差分が本当にバージョンを上げる変更・CHANGELOG・文書・lock だけか、を見る。それを超える差分があれば、普段の見方で見る（ページにそう書く）。
 - **image の digest・tag**: registry（ghcr.io・ECR Public・Docker Hub）の今の値と照らす時は、curl で聞かず `roster image digest <image>:<tag>@sha256:<digest>` で読む（0 一致・10 違う・30 無い・1 読めない。HUMAN の設定の hook が、鍵の header を付けた外向きの curl を止める。監査 4 の R27・t-3zmn）。
 - **見直し**: 依頼書に前の頼みの番号と見た commit があれば、`roster review checkout` で出し直してから、依頼書の 1 行（`roster review git --repo <repo> -- diff <前の head>..refs/remotes/pull/<番号>`）で前の判定からの差分を見る。依頼書に並んだ commit と file（GitHub の compare の数）は、どこを見るかの目安。前に見た commit が head の祖先でない（rebase）と書いてあれば、依頼書の `range-diff` の 1 行で、commit ごとに前と何が違うかを見る（diff の方は main の分も含む）。前の指摘が直ったかと、足した commit が新しく壊していないかを見る。
 - **まとめた頼み**（依頼書に PR がいくつも）: 頼みは PR ごとに 1 件。PR ごとに `roster review checkout` してから見る。判定が PR で違えば、`roster report review … --review <番号>` で PR ごとに返す（下の 3）。

@@ -104,7 +104,7 @@ const NOTE_LINE = 13;
 const NOTE_GAP = 6;
 /** 注の字の幅の見立てに足す余裕（tidy.ts の rewrapNotes に渡す）。 */
 export const NOTE_SLACK = 0.04;
-/** 相手の数ごとの、縦の線と縦の線の間（固定した版の Archify が、幅 760 に並べた時の値）。7 人からは並ばない。 */
+/** 相手の数ごとの、縦の線と縦の線の間（固定したバージョンの Archify が、幅 760 に並べた時の値）。7 人からは並ばない。 */
 const LANE_GAPS: Readonly<Record<number, number>> = { 2: 468, 3: 235, 4: 174, 5: 138, 6: 114 };
 /** 相手の数ごとの、名の長さの上限（全角の字の数）。これを超えると、字と箱の枠の間が寸法の検査の余白（check.ts の INSET）に足りないか、Archify が断る。 */
 const NAME_MOST: Readonly<Record<number, number>> = { 2: 13, 3: 13, 4: 9, 5: 7, 6: 5 };

@@ -66,7 +66,7 @@ export const pageFolder = (ctx: Context, key: string): string => join(pagesDir(c
 /**
  * ページを置く。置き場が番号を決めて DB に持ち、`<控えの folder>/<状態の folder の名>/<Key>/<種類>-<番号>.html` に控えを写して URL を返す。
  * project の名を状態の folder の名にするのは、起こされたメンバーも $ROSTER_STATE で同じ folder を受け取り、TPM メンバーと名がずれないため。
- * Key は --key、無ければ $ROSTER_KEY（メンバー）。置き直すと次の番号になり、前の版は残る。置き場が応えなければ置けない。
+ * Key は --key、無ければ $ROSTER_KEY（メンバー）。置き直すと次の番号になり、前のバージョンは残る。置き場が応えなければ置けない。
  */
 export async function pagePut(ctx: Context, file: string, options: { kind: string, key?: string }): Promise<string[]> {
   if (!(PAGE_KINDS as readonly string[]).includes(options.kind)) throw new TpmError(`--kind は ${PAGE_KINDS.join('・')} のどれかにしてください`);

@@ -345,7 +345,7 @@ describe('newKey（roster key --title。t-ga44）', () => {
     old.localIssues.add({ title: '作り物の親' });
     const send = old.localIssues.client.send;
     old.localIssues.client.send = async command => ({ issue: { ...((await send(command)) as { issue: object }).issue, parent: undefined } });
-    expect((await newKey(old.tpm, { title: '作り物の子', parent: 'local-1' })).notes).toEqual(['親を付けられなかった: local-2（local-issues の答えに親 local-1 が無い。local-issues の版が 0.3.0 より古いかを roster task show local-2 で見る）']);
+    expect((await newKey(old.tpm, { title: '作り物の子', parent: 'local-1' })).notes).toEqual(['親を付けられなかった: local-2（local-issues の答えに親 local-1 が無い。local-issues のバージョンが 0.3.0 より古いかを roster task show local-2 で見る）']);
   });
 
   test('題が空・親が local-N の形でなければ、送らずに止まる', async () => {
@@ -697,7 +697,7 @@ describe('roles と close', () => {
 });
 
 describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
-  test('何も書かなければ、名簿の行は欄を持たず（前の版の行と同じ形）、メンバーに窓を渡さない', async () => {
+  test('何も書かなければ、名簿の行は欄を持たず（前のバージョンの行と同じ形）、メンバーに窓を渡さない', async () => {
     const w = world();
     await assign(w.tpm, 't-x7k2', SE);
     const record = requireRole(w.tpm, 't-x7k2');
@@ -706,9 +706,9 @@ describe('自動の圧縮の窓 compactWindow（t-ytmq）', () => {
     expect(claudeArgs(record, '/r')).not.toContain('200000');
   });
 
-  test('前の版で書いた行（欄の無い行）も読め、起こし直せる', async () => {
+  test('前のバージョンで書いた行（欄の無い行）も読め、起こし直せる', async () => {
     const w = world();
-    // 前の版の roster assign が書いた形（compactWindow の欄が無い）。居場所はもう無い。
+    // 前のバージョンの roster assign が書いた形（compactWindow の欄が無い）。居場所はもう無い。
     writeRole(w.tpm, { key: 't-x7k2', role: 'software-engineer', title: 'SWE t-x7k2: 計画と実装', cwd: w.project, addDirs: [], model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions', address: 'file:9' });
     const old = requireRole(w.tpm, 't-x7k2');
     expect(old).not.toHaveProperty('compactWindow');

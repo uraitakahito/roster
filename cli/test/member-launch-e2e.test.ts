@@ -9,7 +9,7 @@
 // 外の口は全て閉じる: NATS・置き場・送った記録・four-keys・callboard の URL を、開いて閉じた 127.0.0.1 の port に向け（castlist は書かない。送らない）、
 // 状態と控えの folder を一時の folder にする（手元の roster push の cli-test では本物の共有の環境が動いているので、既定の口に戻すと本物に書きうる）。
 //
-// 当たらない物: 本物の Claude Code の旗の読み方（版が上がって旗が変わる など）と、本物の道具（herdr）の居場所の作り。
+// 当たらない物: 本物の Claude Code の旗の読み方（バージョンが上がって旗が変わる など）と、本物の道具（herdr）の居場所の作り。
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';

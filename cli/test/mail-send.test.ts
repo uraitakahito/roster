@@ -186,7 +186,7 @@ describe('送る前の検査（自分が名乗っている session）', () => {
     expect(first).toMatch(/^相手から、まだ渡っていないメッセージが 2 件あります（【notify】Technical Program Manager・【notify】Technical Program Manager）。送っていません。/);
     expect(first).not.toContain('置かれた物');
     expect(w.se.state.read(gateFile('t-x7k2'))).toBeDefined();
-    // shown/（前の版の記録）には、もう書かない。
+    // shown/（前のバージョンの記録）には、もう書かない。
     expect(readShown(w.se, 'file:1')).toEqual([]);
   });
 

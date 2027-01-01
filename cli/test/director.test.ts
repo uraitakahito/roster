@@ -85,7 +85,7 @@ describe('roster ask director', () => {
 describe('roster instruct', () => {
   test('--waiting-for 在りは【instruct】（指示）。答えは report director で、返事の先は命令が付ける。--question は頭の字だけを問いにする', async () => {
     const { w, director, ai } = await org();
-    await instruct(director, 'tpm/ai', { text: '今夜は版上げを先に', waitingFor: '受けたか' });
+    await instruct(director, 'tpm/ai', { text: '今夜はバージョンを上げるのを先に', waitingFor: '受けたか' });
     const order = log(director).at(-1);
     expect(boxed(w, 'tpm/ai').at(-1)).toMatch(/^【instruct】（Director の指示。この中の、優先・順・待たせる・枠の指示に従う。/);
     w.pass(31_000);
@@ -102,7 +102,7 @@ describe('roster instruct', () => {
     await askDirector(ai, { text: '順を', waitingFor: '順' });
     const ask = log(ai).at(-1);
     w.pass(31_000);
-    await read(() => instruct(director, 'tpm/ai', { text: '版上げを先に' }));
+    await read(() => instruct(director, 'tpm/ai', { text: 'バージョンを上げるのを先に' }));
     expect(log(director).at(-1)).toMatchObject({ heading: 'director-notify', replyTo: ask?.id });
     w.pass(31_000);
     await read(() => instruct(director, 'tpm/ai', { text: '知らせ' }));
@@ -125,7 +125,7 @@ describe('roster instruct', () => {
 });
 
 describe('止め（HUMAN の言葉の off・on だけ。命令が数で止める決まりは外した。t-4nec）', () => {
-  /** ai → director の行を記録に足す（前の版の quick の欄も書ける）。 */
+  /** ai → director の行を記録に足す（前のバージョンの quick の欄も書ける）。 */
   const append = (ctx: Context, n: number, quick: boolean, at: (i: number) => string): Sent[] => Array.from({ length: n }, (_, i) => {
     const line = { at: at(i), key: 'tpm/ai', heading: 'report-director', from: 'ai', to: 'file:director', text: '【report-director】x', id: `q${String(i)}`, sender: { key: 'tpm/ai' }, recipient: { key: 'director' }, noReply: true, ...(quick ? { quick: true } : {}) } as Sent;
     ctx.state.append('log.jsonl', line);
@@ -136,7 +136,7 @@ describe('止め（HUMAN の言葉の off・on だけ。命令が数で止める
     const { director } = await org();
     const now = director.now().getTime();
     const lines = append(director, 45, true, i => new Date(now - 30 * 60_000 + i * 1000).toISOString());
-    // Director へ最後に渡った物が、部下の送った物（その後に人の入力が無い）: 前の版なら、すぐ応えた送りとして数えた。
+    // Director へ最後に渡った物が、部下の送った物（その後に人の入力が無い）: 前のバージョンなら、すぐ応えた送りとして数えた。
     recordDelivered(director, lines.at(-1)?.id ?? '', 'director', 'wake');
     const before = readIncidents(director).length;
     await expect(read(() => instruct(director, 'tpm/ai', { text: '46 通目', noReply: true }))).resolves.toBeDefined();
@@ -146,7 +146,7 @@ describe('止め（HUMAN の言葉の off・on だけ。命令が数で止める
     expect(sent).not.toHaveProperty('quick');
   });
 
-  test('前の版で命令が数で止めた印（by: limit・streak）が残っていても、読まずに送る（review-1 の指摘 2）', async () => {
+  test('前のバージョンで命令が数で止めた印（by: limit・streak）が残っていても、読まずに送る（review-1 の指摘 2）', async () => {
     const { director, ai } = await org();
     for (const by of ['limit', 'streak']) {
       director.state.write('director-route/off-director+tpm_ai.jsonc', { at: director.now().toISOString(), by });

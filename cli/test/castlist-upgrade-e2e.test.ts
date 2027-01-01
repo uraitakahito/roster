@@ -1,6 +1,6 @@
 // roster castlist upgrade の手元の通しの試し（t-gbh2 plan-3 の 6 章）。$ROSTER_E2E_CASTLIST_UPGRADE が 1 の時だけ流す（CI には container が無いので流れない）。
 // 本物の castlist（castlist.box・castlist-data-v1・8802）には触らない。別の名 upgrade-e2e.box・別の volume・空いた口で
-// 前の版を起こし、命令の段（写し・写しでの試し・作り直し・確かめ・名を待つ）を本物の container と HTTP と DNS で 1 度流し、終われば消す。
+// 前のバージョンを起こし、命令の段（写し・写しでの試し・作り直し・確かめ・名を待つ）を本物の container と HTTP と DNS で 1 度流し、終われば消す。
 // container を起こすので、流す前に roster ask devops で許しを取る。流し方:
 //   ROSTER_E2E_CASTLIST_UPGRADE=1 npx vitest run test/castlist-upgrade-e2e.test.ts
 import { mkdtempSync, readdirSync, realpathSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { world } from './helpers.ts';
 const ON = process.env.ROSTER_E2E_CASTLIST_UPGRADE === '1';
 const NAME = 'upgrade-e2e.box';
 const VOLUME = 'upgrade-e2e-data';
-/** 上げる前の版（.castlist-version の 1 つ前の release）。 */
+/** 上げる前のバージョン（.castlist-version の 1 つ前の release）。 */
 const OLD = 'ghcr.io/uraitakahito/castlist:v4.1.0';
 const repo = join(import.meta.dirname, '..', '..');
 const INFRA = {
@@ -45,7 +45,7 @@ async function healthVersion(url: string): Promise<string | undefined> {
 }
 
 describe.skipIf(!ON)('roster castlist upgrade の通しの試し（ROSTER_E2E_CASTLIST_UPGRADE）', () => {
-  test(`${NAME} を前の版から .castlist-version の版に上げ、写し・記録・印の後片付けを見る`, { timeout: 900_000 }, async () => {
+  test(`${NAME} を前のバージョンから .castlist-version のバージョンに上げ、写し・記録・印の後片付けを見る`, { timeout: 900_000 }, async () => {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'roster-upgrade-e2e-home-')));
@@ -54,7 +54,7 @@ describe.skipIf(!ON)('roster castlist upgrade の通しの試し（ROSTER_E2E_CA
     const to = readPinned(repo, 'castlist').version;
     const out: string[] = [];
     try {
-      // 前の残りを消してから、前の版を起こす。
+      // 前の残りを消してから、前のバージョンを起こす。
       container('stop', NAME);
       container('rm', NAME);
       container('volume', 'rm', VOLUME);
@@ -74,7 +74,7 @@ describe.skipIf(!ON)('roster castlist upgrade の通しの試し（ROSTER_E2E_CA
       out.push('$ --dry-run', ...dry.lines, `→ ${dry.status}`);
       let up;
       if (dry.status === UPGRADE_EXIT.needsApproval) {
-        // 移行がある版: 承認の 1 行の note で承認を書き、--migrate で当てる。
+        // 移行があるバージョン: 承認の 1 行の note で承認を書き、--migrate で当てる。
         const note = /--note "([^"]+)"/.exec(dry.lines.join('\n'))?.[1];
         expect(note).toBeDefined();
         writeApproval(ctx.state, ctx.project, 'castlist-migrate', { until: new Date(Date.now() + 3_600_000).toISOString(), note: note ?? '' });

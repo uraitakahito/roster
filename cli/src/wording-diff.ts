@@ -1,5 +1,5 @@
 // 文言の確認に渡す差分（AI-141 の段 4）。GitHub の compare の答えの file ごとの patch から、見る file を選び、差分の file の字と、足した行の数と指紋を作る。
-// 対象外は足した行で決める: lock・画像などの型と、足した行が版の字だけの file（版上げ）を外す。CHANGELOG は字なので対象に残す（計画 plan-2 の 4 の表）。
+// 対象外は足した行で決める: lock・画像などの型と、足した行がバージョンの字だけの file（バージョンを上げる変更）を外す。CHANGELOG は字なので対象に残す（計画 plan-2 の 4 の表）。
 import { createHash } from 'node:crypto';
 
 /** compare の答えの file 1 つ（patch は、GitHub が大きすぎて付けない file・binary には無い）。 */
@@ -20,7 +20,7 @@ export const COMPARE_FILE_LIMIT = 300;
 /** 型で外す file（lock・画像・字形・まとめた script・source map）。 */
 const SKIP_PATH = /(?:^|\/)(?:pnpm-lock\.yaml|package-lock\.json|yarn\.lock|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock)$|\.(?:png|jpe?g|gif|webp|ico|bmp|pdf|woff2?|ttf|otf|eot|zip|gz|min\.js|min\.css|map)$/i;
 
-/** 版の字だけの行（"version": "1.2.3"、version = "1.2.3" など）。 */
+/** バージョンの字だけの行（"version": "1.2.3"、version = "1.2.3" など）。 */
 const VERSION_LINE = /^\s*"?version"?\s*[:=]\s*["']?v?\d+(?:\.\d+)*(?:[-+][\w.]+)?["']?,?\s*$/i;
 
 /**
@@ -52,7 +52,7 @@ export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch:
     const added = addedLines(f.patch).filter(l => l.trim() !== '');
     if (added.length === 0) continue;
     if (added.every(l => VERSION_LINE.test(l))) {
-      skipped.push({ filename: f.filename, why: '足した行が版の字だけ', unseen: false });
+      skipped.push({ filename: f.filename, why: '足した行がバージョンの字だけ', unseen: false });
       continue;
     }
     kept.push({ ...f, patch: f.patch });
@@ -86,7 +86,7 @@ export function diffText(options: { url: string, head: string, from: string, fil
 }
 
 /**
- * 字の指紋（rebase だけで字が前と同じなら、同じ指紋になる）。見る file は、名と足した行と消した行の字。外した file（lock・画像・patch の無い file・版の字だけ）は、名と中身の hash（sha）。
+ * 字の指紋（rebase だけで字が前と同じなら、同じ指紋になる）。見る file は、名と足した行と消した行の字。外した file（lock・画像・patch の無い file・バージョンの字だけ）は、名と中身の hash（sha）。
  * 外した file も入れるのは、GitHub が patch を返さない大きな文書の字を替えた時に、前の判定を引き継がないため（review-7 の指摘 2）。
  * PR の本文（空の行を除いた字）も入れる。本文も文言の確認で見るので、本文だけを直した見直しで前の判定を引き継がないため（lightboard#205。Managing Editor の相談 #2）。
  */

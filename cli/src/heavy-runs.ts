@@ -51,7 +51,7 @@ export interface RunStart {
   worktree: string
   /**
    * repo（git の共通の folder。同じ repo の worktree は全て同じ）。長さの覚えは worktree でなく repo で引き継ぐ（課題・PR ごとに worktree を切っても初回にしない。
-   * DevOps の答え・Director の決め。t-mjns）。前の版の行（無い）は worktree で引く。
+   * DevOps の答え・Director の決め。t-mjns）。前のバージョンの行（無い）は worktree で引く。
    */
   repo?: string
   /** worktree の根からの相対の、打った folder（根なら `.`）。 */
@@ -173,7 +173,7 @@ export type LengthShape = Pick<RunStart, 'repo' | 'worktree' | 'dir' | 'shape' |
 /** その worktree の内の鍵（同じ worktree・folder・型・指紋。lock・toolchain が替われば指紋が替わる）。長い回の締まりはこの内だけで見る。 */
 const ownKey = (s: LengthShape): string => JSON.stringify([s.worktree, s.dir, s.shape, s.print]);
 
-/** repo の内の鍵（同じ repo・folder・型・指紋）。別の worktree から引き継ぐのは、ここで見た 0 で終わった短い回の長さだけ。前の版の行（repo が無い）は worktree で引く。 */
+/** repo の内の鍵（同じ repo・folder・型・指紋）。別の worktree から引き継ぐのは、ここで見た 0 で終わった短い回の長さだけ。前のバージョンの行（repo が無い）は worktree で引く。 */
 const repoKey = (s: LengthShape): string => JSON.stringify([s.repo ?? s.worktree, s.dir, s.shape, s.print]);
 
 /**

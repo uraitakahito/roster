@@ -123,10 +123,10 @@ const UNREGISTERED = 'castlist に登録の無い送り手';
  */
 const unknownSender = (sent: { message: string, fields: string[] }): boolean => sent.fields.includes('/sessionRef') && sent.message.startsWith(UNREGISTERED);
 
-/** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない置き場（定義より古い版）が答えた物。 */
-const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（artifact-shelf）の版が、この roster の .artifact-shelf-version より古い。置き場の版を上げるよう roster ask devops で頼む）';
+/** NotFound でない 404（UnknownOperationException・誤りの型の無い 404）の訳: この roster の呼ぶ操作を持たない置き場（定義より古いバージョン）が答えた物。 */
+const OUTDATED = '置き場が、この roster の呼ぶ操作を持たない（置き場（artifact-shelf）のバージョンが、この roster の .artifact-shelf-version より古い。置き場のバージョンを上げるよう roster ask devops で頼む）';
 /** 送った記録の写し（PutMessage）で同じ 404 が返った時の訳: 送った先が message-records でない（$ROSTER_MESSAGES_URL の誤り）か、message-records が古い。 */
-const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の呼ぶ操作を持たない（$ROSTER_MESSAGES_URL が message-records（前の名 pagetray）を指していないか、その版が、この roster の .message-records-version より古い）';
+const OUTDATED_MESSAGES = 'メッセージの記録の先が、この roster の呼ぶ操作を持たない（$ROSTER_MESSAGES_URL が message-records（前の名 pagetray）を指していないか、そのバージョンが、この roster の .message-records-version より古い）';
 
 /**
  * clients.ts の sendOnce の答えを Reply の形にする（本文は shape で JSON の形にした字、code は状態の数）。答えの無い物と、2xx なのに本文を読めない答えは 000（つながらない時と同じ）。

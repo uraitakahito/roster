@@ -4,8 +4,8 @@
 // 割り当てと回の写し（heavy-mirror.ts）と違い、控え（outbox）は使わない:
 //   - 記録の file は足すだけで刈らないので、「どこまで送ったか」（byte の数）を 1 つ覚えれば足りる（resource-scheduler-asks.sent）。
 //   - サービスは同じ記録を 2 度入れても増やさないので、送る者が重なっても、覚えが巻き戻っても、害は無い（鍵は取らない）。
-//   - 送れない時（サービスが応えない・版が古い 404 など）は、覚えを進めずにやめる。割り当てと回の控えの列には並ばないので、
-//     この口を持たない版のサービスでも、割り当てと回の写しの送りは止まらない。
+//   - 送れない時（サービスが応えない・バージョンが古い 404 など）は、覚えを進めずにやめる。割り当てと回の控えの列には並ばないので、
+//     この口を持たないバージョンのサービスでも、割り当てと回の写しの送りは止まらない。
 //   - 印（resource-scheduler.jsonc）を置く前の行も送る（測りは、印の前の頼みと答えも使う）。
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -72,7 +72,7 @@ export const asksSend = (make: (url: string) => ResourceScheduler.ResourceSchedu
   const sent = await sendOnce(
     () => make(url),
     (client, options) => client.send(new (resourceSchedulerApi().ImportHandAsksCommand)({ by: BY, asks: entry.asks.map(askInput), answers: entry.answers.map(answerInput) }), options),
-    { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が ImportHandAsks を持たない（resource-scheduler の版が 0.2.0 より古い）' },
+    { server: 'resource-scheduler', wait: RESOURCE_SCHEDULER_TIMEOUT_MS, outdated: 'resource-scheduler が ImportHandAsks を持たない（resource-scheduler のバージョンが 0.2.0 より古い）' },
   );
   if (sent.kind === 'ok') return 'sent';
   if (sent.kind === 'down' || sent.code === 503) return 'down';

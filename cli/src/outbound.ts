@@ -91,7 +91,7 @@ function urlRepo(word: string): string | undefined {
 
 /**
  * gh の、値に本文・題などの字を取る旗（この値の URL は的にしない）。数え上げは字の旗の側にする: 値を取らない旗を数え上げると、一覧に無い旗の後ろの
- * URL を値と読み飛ばし、的を作業 folder の repo と読み違える（gh の版が上がるたびに穴になる。local-36 の review-3 の気になる 1）。
+ * URL を値と読み飛ばし、的を作業 folder の repo と読み違える（gh のバージョンが上がるたびに穴になる。local-36 の review-3 の気になる 1）。
  */
 const GH_TEXT_FLAGS = new Set(['-b', '--body', '-t', '--title', '-c', '--comment', '--subject', '-m', '--message', '-n', '--notes', '--description']);
 
@@ -462,7 +462,7 @@ export const darkWhere = (call: Pick<OutboundCall, 'folderText'>): string =>
 const MATCHED = (keys: string[], where: string): string =>
   `外へ出す字に、ローカルの課題（local-issues）の ${keys.join('・')} が在ります（的: ${where}）。ローカルの課題の番号・題・中身を、会社の repo と gist へ写さないでください。字を除いてから打ち直します（protocol.md の「ローカルの課題」）。`;
 /** local-issues が応えない時の訳（直し方まで。protocol.md の「ローカルの課題の字を外へ写さない」）。 */
-export const DOWN_HOW = 'roster ask tpm で知らせる（DevOps Engineer メンバーが local-issues の本の「止める・起こし直す」で local-issues.box を起こす。local-issues の不具合で落ちた時は、まず前の版の image で起こし直す）。git commit と読むだけの命令は止めない';
+export const DOWN_HOW = 'roster ask tpm で知らせる（DevOps Engineer メンバーが local-issues の本の「止める・起こし直す」で local-issues.box を起こす。local-issues の不具合で落ちた時は、まず前のバージョンの image で起こし直す）。git commit と読むだけの命令は止めない';
 /** local-issues が応えない・答えを読めない時の止める訳（where は的の字。後ろに「へ出す字を当てられない」が続く。道具の入力の分も使う。outbound-tools.ts）。 */
 export const unknownReason = (ctx: Pick<Context, 'env'>, reason: string, where: string): string =>
   `${reason.replace('local-issues が', `local-issues（${localIssuesHost(ctx)}）が`)}ので止めた（${where}へ出す字を当てられない。local-issues が応えない間は、外へ出る命令を全て止める）。直し方: ${DOWN_HOW}。`;

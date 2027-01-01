@@ -4,12 +4,12 @@
 //   #0 打つのは roster start を打つ project の folder（組織があれば組織の folder。config.jsonc と castlist の設定が無ければ、何も作らずに断る）。
 //   #1 打てるのは HUMAN の端末だけ（Claude Code の中・メンバー・端末でない時は、ここで断る。guard も止める: guard.ts の setupCall）。
 //   #2 sudo は `sudo container system dns create box` の固定の 1 行だけ。box が無い時だけ、shell を通さず端末をそのまま渡して打つ（パスワードは sudo が聞く）。
-//   #3 作る・起こすだけ。止める・消す・作り直す・版を上げるはしない。前の名の container も「在る」と読む。
+//   #3 作る・起こすだけ。止める・消す・作り直す・バージョンを上げるはしない。前の名の container も「在る」と読む。
 //   #4 先に一覧を見せ、[y/N]（既定は N）で聞く。container system を起こした後は、起こすだけ（container start）なら聞き直さない（t-8xwt）。
-//   #5 image は版の file の版と digest で名指す（images.ts）。
+//   #5 image はバージョンの file のバージョンと digest で名指す（images.ts）。
 //   #6 NATS・artifact-shelf・message-records・画面のサーバー・local-issues を作る手と、設定が宣言した container（infra.<環境>.start。段 9。t-cqm7）を起こす手は、
 //      手続き（roster infra run）の外の道。打った 1 行を infra.jsonl に、via: setup を付けて残す。
-// 段 9 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・版を上げない）。
+// 段 9 は、project の設定が集めた infra の宣言のうち start を持つ環境（heptascope・authzdesk・four-keys など）を、止まっていれば起こすだけ（作らない・バージョンを上げない）。
 //   起こすのは、guard の守りの内の名だけ（touched で見る）で、段 3〜8 と前の環境の名は除く。version を宣言した環境は、repo の release の tag と比べた注だけを出す。
 // --check は見るだけ（読むだけの命令しか打たない）。メンバーからも打てる。打つ 1 行（roster setup）を先頭に出し、段は名と状態だけを並べる（個々の命令は、roster setup が y の前に見せる。t-8xwt）。
 import { spawnSync } from 'node:child_process';
@@ -146,7 +146,7 @@ interface Row {
   absent?: boolean
   /** 段 9 の環境に守りの外の名があり、起こさない（終わりの文に注を添える。review-10 の指摘 1）。 */
   outside?: boolean
-  /** 版が違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
+  /** バージョンが違う時の、上げる物と、注を差し込む位置（番号は上げる順が決まってから付ける）。 */
   upgrade?: { target: Target, at: number }
   /** 組織の設定に書く、基盤の container の守りの宣言の名（y で、作る手の前に書く。local-13 の段 4）。 */
   declare?: string[]
@@ -163,7 +163,7 @@ const CLONE_TITLE = '⚠ 守りが効いていない宣言';
 export const MESSAGE_RECORDS_CONTAINER = 'message-records.box';
 /** メッセージの記録の volume の名（AI-110 で pagetray-data-v2 から替えた。中の DB は /data/message-records.db）。 */
 export const MESSAGE_RECORDS_VOLUME = 'message-records-data-v1';
-/** 4.x までの名（段 7 の片付けで外す）。在れば段 6 は「在る」と読み、版を上げる手順は運用の頁の入れ替えを指す。 */
+/** 4.x までの名（段 7 の片付けで外す）。在れば段 6 は「在る」と読み、バージョンを上げる手順は運用の頁の入れ替えを指す。 */
 export const LEGACY_MESSAGE_RECORDS_CONTAINER = 'pagetray.box';
 
 /** 唯一の sudo の手（#2）。 */
@@ -179,7 +179,7 @@ const REST_UNDONE = '後の手は打っていません。直してから、も�
 /** 起こすだけの手か（container start・container system start）。作る手・sudo の手でない（container system を起こした後に聞き直すかを決める。t-8xwt）。 */
 const startsOnly = (a: Action): boolean => a.argv[0] === 'container' && (a.argv[1] === 'start' || (a.argv[1] === 'system' && a.argv[2] === 'start'));
 
-/** infra.jsonl の 1 行のうち、止めた手を見分けるのに読む所（infra run と setup が書く。command は前の版で字のこともある）。 */
+/** infra.jsonl の 1 行のうち、止めた手を見分けるのに読む所（infra run と setup が書く。command は前のバージョンで字のこともある）。 */
 interface InfraRecord {
   at: string
   role?: string
@@ -245,7 +245,7 @@ export function inspectContainer(ctx: Pick<Context, 'exec'>, name: string, timeo
     const env = first?.configuration?.initProcess?.environment;
     // 番地は `192.168.66.18/24` の形で出る。
     const address = first?.status?.networks?.[0]?.ipv4Address?.split('/')[0];
-    // mount は版上げの 1 行が写す（local-62）。欄が配列でなければ読めないとして出さない（mount が無いとは読まない）。
+    // mount はバージョンを上げる 1 行が写す（local-62）。欄が配列でなければ読めないとして出さない（mount が無いとは読まない）。
     const mounts = first?.configuration?.mounts;
     return {
       kind: 'ok',
@@ -289,7 +289,7 @@ export function dnsAddress(ctx: Pick<Context, 'exec'>): Read<string> {
   }
 }
 
-/** image の版（label の org.opencontainers.image.version）と既定の環境変数を見る（読むだけ。読めなければ undefined）。 */
+/** image のバージョン（label の org.opencontainers.image.version）と既定の環境変数を見る（読むだけ。読めなければ undefined）。 */
 export function inspectImage(ctx: Pick<Context, 'exec'>, reference: string): { version?: string, env?: string[], defaults?: ImageDefaults } {
   if (reference === '') return {};
   const r = exec(ctx, ['image', 'inspect', reference]);
@@ -345,7 +345,7 @@ interface Service {
   /** 作る前に見ること（NATS の設定の在り処）。 */
   precheck?: () => string | undefined
   run: () => string[]
-  /** roster が設定から値を決めて渡す -e の名（castlist の castlist-frame）。版を上げる手順は、この -e を今の container の値に替えない。 */
+  /** roster が設定から値を決めて渡す -e の名（castlist の castlist-frame）。バージョンを上げる手順は、この -e を今の container の値に替えない。 */
   given?: string[]
   /** 写しを取る口の頭（/api/backup を持つ物）。 */
   base?: string
@@ -353,15 +353,15 @@ interface Service {
 
 function serviceRow(ctx: Context, s: Service): Row {
   const row: Row = { title: s.title, state: '', actions: [], notes: [] };
-  // 版が違えば、上げる物を控える（注の字は、上げる順が決まってから survey が差し込む。t-q6sq）。
+  // バージョンが違えば、上げる物を控える（注の字は、上げる順が決まってから survey が差し込む。t-q6sq）。
   const versionNote = (name: string, reference: string, env: string[], mounts: Running['mounts'], stopped: boolean): void => {
     if (sameImage(ctx.root, s.pinned, reference)) return;
     const image = inspectImage(ctx, reference);
     const version = tagVersion(reference) ?? image.version;
     const pinned = readPinned(ctx.root, s.pinned).version;
-    // 版の file より新しい版で動いている時は、下げる手順を出さない（移行の当たった volume を古い版で開くと起きない。review-1 の指摘 2）。
+    // バージョンの file より新しいバージョンで動いている時は、下げる手順を出さない（移行の当たった volume を古いバージョンで開くと起きない。review-1 の指摘 2）。
     if (version !== undefined && compare(version, pinned) > 0) {
-      row.notes.push(`今の版 ${version} が、roster の版の file（${pinned}）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない`);
+      row.notes.push(`今のバージョン ${version} が、roster のバージョンの file（${pinned}）より新しい。roster の checkout が古い（roster を pull して、もう 1 度 roster setup --check）。下げる手順は出さない`);
       return;
     }
     const running: Running = { name, reference, env, stopped, ...(version === undefined ? {} : { version }), ...(image.env === undefined ? {} : { imageEnv: image.env }), ...(mounts === undefined ? {} : { mounts }) };
@@ -370,7 +370,7 @@ function serviceRow(ctx: Context, s: Service): Row {
   const started = (name: string, running: boolean, reference: string, env: string[], mounts: Running['mounts'], legacy: boolean): Row => {
     if (legacy) {
       row.legacy = name;
-      row.notes.push(`前の名 ${name} で動かしている。次に版を上げる時に、名を ${s.name} にして起こし直す`);
+      row.notes.push(`前の名 ${name} で動かしている。次にバージョンを上げる時に、名を ${s.name} にして起こし直す`);
     }
     versionNote(name, reference, env, mounts, !running);
     if (running) {
@@ -443,49 +443,49 @@ const LOCAL_ISSUES_TITLE = '8. local-issues（ローカルの課題）';
  * 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く link の頭（lightboard 1.10.0 の `<頭>_STOPWATCH_VIEW_LINK_URL`。t-qfuc）。
  * heptascope（8804）・authzdesk（8805）の link は lightboard が既定の口を持ち、入れていない環境でもいつも出る。stopwatch-view だけは
  * lightboard が既定を持たず、渡さないと link が出ないので、ほかの link に揃えて、いつも stopwatch-view の口（8820）を渡す。
- * 作る 1 行に在るので、版を上げる手順（upgrade-steps.ts の carryRun）も、今の container に無くてもこの値を足す。
+ * 作る 1 行に在るので、バージョンを上げる手順（upgrade-steps.ts の carryRun）も、今の container に無くてもこの値を足す。
  */
 export const STOPWATCH_VIEW_LINK = 'http://127.0.0.1:8820';
 
 /**
  * 上の帯から four-keys-view（開発の Four Keys の画面）を開く link の頭（lightboard 1.16.1 の `<頭>_FOUR_KEYS_VIEW_LINK_URL`。AI-114）。
  * stopwatch-view と同じく lightboard が既定を持たないので、いつも four-keys-view の口（8821）を渡す（STOPWATCH_VIEW_LINK と同じ訳）。
- * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ * lightboard は知らない設定の名を読まないので、前のバージョンに渡しても害は無い。
  */
 export const FOUR_KEYS_VIEW_LINK = 'http://127.0.0.1:8821';
 
 /**
  * 上の帯と時系列の画面のセッションのパネルから token-usage-view（使用量の画面）を開く link の頭（lightboard 1.19.0 の `<頭>_TOKEN_USAGE_VIEW_LINK_URL`。AI-118）。
  * stopwatch-view・four-keys-view と同じく lightboard が既定を持たないので、いつも token-usage-view の口（8822）を渡す。
- * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ * lightboard は知らない設定の名を読まないので、前のバージョンに渡しても害は無い。
  */
 export const TOKEN_USAGE_VIEW_LINK = 'http://127.0.0.1:8822';
 
 /**
  * 上の帯から local-issues-view（課題の結びを見る画面）を開く link の頭（lightboard 1.24.0 の `<頭>_LOCAL_ISSUES_VIEW_LINK_URL`。AI-121）。
  * token-usage-view と同じく lightboard が既定を持たないので、いつも local-issues-view の口（8823）を渡す。
- * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ * lightboard は知らない設定の名を読まないので、前のバージョンに渡しても害は無い。
  */
 export const LOCAL_ISSUES_VIEW_LINK = 'http://127.0.0.1:8823';
 
 /**
  * 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く link の頭（lightboard 1.31.1 の `<頭>_MACHINE_METRICS_VIEW_LINK_URL`。t-ga44）。
  * local-issues-view と同じく lightboard が既定を持たないので、いつも machine-metrics-view の口（8824）を渡す。
- * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ * lightboard は知らない設定の名を読まないので、前のバージョンに渡しても害は無い。
  */
 export const MACHINE_METRICS_VIEW_LINK = 'http://127.0.0.1:8824';
 
 /**
  * 上の帯から resource-scheduler-view（CPU の割り当ての画面）を開く link の頭（lightboard 1.38.0 の `<頭>_RESOURCE_SCHEDULER_VIEW_LINK_URL`。AI-138）。
  * machine-metrics-view と同じく lightboard が既定を持たないので、いつも resource-scheduler-view の口（8825）を渡す。
- * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ * lightboard は知らない設定の名を読まないので、前のバージョンに渡しても害は無い。
  */
 export const RESOURCE_SCHEDULER_VIEW_LINK = 'http://127.0.0.1:8825';
 
 /**
  * 上の帯から glossary-view（用語集の画面）を開く link の頭（lightboard 1.40.0 の `<頭>_GLOSSARY_VIEW_LINK_URL`。GLOSSARY-3）。
  * resource-scheduler-view と同じく lightboard が既定を持たないので、いつも glossary-view の口（8826）を渡す。
- * lightboard は知らない設定の名を読まないので、前の版に渡しても害は無い。
+ * lightboard は知らない設定の名を読まないので、前のバージョンに渡しても害は無い。
  */
 export const GLOSSARY_VIEW_LINK = 'http://127.0.0.1:8826';
 
@@ -508,12 +508,12 @@ export function directorProject(ctx: Pick<Context, 'config' | 'project'>): strin
  * 組織の段の上に立つ project（lightboard 1.13.0 の `<頭>_DIRECTOR_PROJECT`。t-pdu8）は、引ける時だけ渡す（directorProject）。
  * 看板のモデル（設定の board の sign-model-file。lightboard 1.36.0 から）は、作る時に file が在る時だけ、file の在る folder を読むだけで mount し、
  * 中の file の path を `<頭>_SIGN_MODEL_FILE` で渡す（無い folder の -v では container ごと起きないため。無い時の注は boardNotes。folder を見せるのは
- * 前の GitHub の mark と同じ形で、file 1 つの mount は確かめていないため）。版上げも、この 1 行で作り直すので mount は落ちず（carryRun は、1 行に同じ
+ * 前の GitHub の mark と同じ形で、file 1 つの mount は確かめていないため）。バージョンを上げる時も、この 1 行で作り直すので mount は落ちず（carryRun は、1 行に同じ
  * 行き先が在る今の mount を写さない）、-e は設定の値のまま（段 7 の given）。渡さなくなった時に今の container の -e と mount が写らないよう、
  * LIGHTBOARD_RETIRED と LIGHTBOARD_RETIRED_MOUNTS に入れてある。前の GitHub の mark の folder（github-mark-dir。t-c53r）は、lightboard 1.36.0 で
  * 紋の看板を外したので渡さない（欄が在る時の注は boardNotes）。
  * スキンの folder（設定の board の skins-dir。lightboard 1.36.0 から）も同じ形: 作る時に folder が在る時だけ、読むだけで mount し、中の path を
- * `<頭>_SKINS_DIR` で渡す。無い時の注・版上げの given・写さない -e と mount も、看板のモデルと同じ。
+ * `<頭>_SKINS_DIR` で渡す。無い時の注・バージョンを上げる時の given・写さない -e と mount も、看板のモデルと同じ。
  */
 export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project'>, board: Board): string[] {
   const env = (name: string, value: string): string[] => ['-e', `${board.envPrefix}_${name}=${value}`];
@@ -541,7 +541,7 @@ export function boardRun(ctx: Pick<Context, 'root' | 'now' | 'config' | 'project
   return ['container', 'run', '-d', '--name', board.name, '-p', `127.0.0.1:${board.port}:8080`, '-m', '200M', '-c', '1', ...upstream, ...sign, ...skins, pinnedImage(ctx.root, board.name)];
 }
 
-/** 作る 1 行が設定から渡す -e の名（段 7 の given。版上げで今の container の値に替えない。file の名を替えた後も、-v と -e が同じ file を指すように）。 */
+/** 作る 1 行が設定から渡す -e の名（段 7 の given。バージョンを上げる時に今の container の値に替えない。file の名を替えた後も、-v と -e が同じ file を指すように）。 */
 export const boardGiven = (board: Board): string[] => [`${board.envPrefix}_SIGN_MODEL_FILE`, `${board.envPrefix}_SKINS_DIR`];
 
 /** 設定の sign-model-file が、在る普通の file か（まだ置いていない file の folder も渡さない）。 */
@@ -556,7 +556,7 @@ function skinsReady(dir: string): boolean {
 
 /**
  * 段 7 の行に足す、設定の board の注。four-keys-url（lightboard 1.17.0 から。AI-114）と github-mark-dir（lightboard 1.36.0 から）は、読んで受けるが渡さない
- * 古い欄。欄を誤りにしないのは、設定と roster の版を揃えて替える順の縛りを作らず、戻しも易しくするため。sign-model-file は file が、skins-dir は folder が
+ * 古い欄。欄を誤りにしないのは、設定と roster のバージョンを揃えて替える順の縛りを作らず、戻しも易しくするため。sign-model-file は file が、skins-dir は folder が
  * 無い時に注を出す。
  */
 export function boardNotes(config: Pick<Context['config'], 'board'>): string[] {
@@ -688,7 +688,7 @@ function coreNames(services: Service[]): Map<string, string> {
   return taken;
 }
 
-/** 新しい版の tag の形（rc などを除く。review-6 の指摘 6）。 */
+/** 新しいバージョンの tag の形（rc などを除く。review-6 の指摘 6）。 */
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 
 /** 最も新しい release の tag と、読んだ元（clone の folder か GitHub の owner/repo）。 */
@@ -707,7 +707,7 @@ const GITHUB_TAGS_TIMEOUT_MS = 15_000;
 
 /**
  * 最も新しい release の tag（local-13 の段 4）: 宣言した repo の clone（本体の checkout）が在ればその tag、読めなければ version.repo の GitHub の repo の tag
- * （git ls-remote。公開の repo なら認証は要らない）。どちらも読めなければ undefined（版の注を出さずに飛ばす）。
+ * （git ls-remote。公開の repo なら認証は要らない）。どちらも読めなければ undefined（バージョンの注を出さずに飛ばす）。
  */
 function latestTag(ctx: Context, v: DeclaredVersion): LatestTag | undefined {
   // 1 回の setup の中で、同じ元は 1 度だけ読む（declaredUpgrade と versionNoteOf が同じ環境で続けて呼ぶ。読めなかった答えも覚える。review-11 の提案 2）。
@@ -735,14 +735,14 @@ function readLatestTag(ctx: Context, v: DeclaredVersion): LatestTag | undefined 
   return tag === undefined ? undefined : { tag, from: v.github, github: true };
 }
 
-/** 動いている版が、読んだ tag より新しい時の注（clone なら pull を勧め、GitHub なら repo の名を確かめる）。 */
+/** 動いているバージョンが、読んだ tag より新しい時の注（clone なら pull を勧め、GitHub なら repo の名を確かめる）。 */
 const aheadNote = (name: string, running: string, latest: LatestTag): string => latest.github
-  ? `${name}: 動いている ${running} が、GitHub（${latest.from}）の tag の最も新しい版 ${latest.tag} より新しい（宣言の version.repo が違う repo を指していないか見る）`
-  : `${name}: 動いている ${running} が、repo（${latest.from}）の tag の最も新しい版 ${latest.tag} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`;
+  ? `${name}: 動いている ${running} が、GitHub（${latest.from}）の tag の最も新しいバージョン ${latest.tag} より新しい（宣言の version.repo が違う repo を指していないか見る）`
+  : `${name}: 動いている ${running} が、repo（${latest.from}）の tag の最も新しいバージョン ${latest.tag} より新しい。repo の checkout が古い（git pull して、もう 1 度 roster setup --check）`;
 
 /**
- * 版の注（t-cqm7）: 動いている版（tag か image の label）と、宣言した repo の本体の checkout の最も新しい release の tag を比べる。
- * 注だけを出す（打つ手と終了コードは変えない。版は上げない #3）。どちらかが読めなければ何も出さない。
+ * バージョンの注（t-cqm7）: 動いているバージョン（tag か image の label）と、宣言した repo の本体の checkout の最も新しい release の tag を比べる。
+ * 注だけを出す（打つ手と終了コードは変えない。バージョンは上げない #3）。どちらかが読めなければ何も出さない。
  */
 function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): string | undefined {
   const running = tagVersion(reference) ?? inspectImage(ctx, reference).version;
@@ -750,7 +750,7 @@ function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): str
   if (running === undefined || found === undefined) return undefined;
   const order = compare(running, found.tag);
   // tag は image より先に在る（release は tag の push で起きる）ので「通ってから」を添える（review-6 の指摘 4）。
-  if (order < 0) return `${v.container}: 動いている ${running}、repo の新しい版 ${found.tag}（release の workflow が通ってから）。版を上げる: ${v.docs}`;
+  if (order < 0) return `${v.container}: 動いている ${running}、repo の新しいバージョン ${found.tag}（release の workflow が通ってから）。バージョンを上げる: ${v.docs}`;
   if (order > 0) return aheadNote(v.container, running, found);
   return undefined;
 }
@@ -759,10 +759,10 @@ function versionNoteOf(ctx: Context, v: DeclaredVersion, reference: string): str
 const hostArch = (): string => process.arch === 'x64' ? 'amd64' : process.arch;
 
 /**
- * 段 9 の、名が 1 つの環境の版を上げる 1 行（t-vrwz）。目当ての版:
- * - container の名が版の file を持つ名（PinnedName。heptascope・glossary-view）なら、その file の版と digest（registry は読まない）。
- *   動いている版が file より新しければ、1 行を出さず注だけ（下げる手順は出さない）。repo の tag が file より新しければ、file を先に上げる注。
- * - ほかは、宣言した repo の最も新しい release の tag と、registry のその tag の digest。版の注が出る時だけ registry を読む。
+ * 段 9 の、名が 1 つの環境のバージョンを上げる 1 行（t-vrwz）。目当てのバージョン:
+ * - container の名がバージョンの file を持つ名（PinnedName。heptascope・glossary-view）なら、その file のバージョンと digest（registry は読まない）。
+ *   動いているバージョンが file より新しければ、1 行を出さず注だけ（下げる手順は出さない）。repo の tag が file より新しければ、file を先に上げる注。
+ * - ほかは、宣言した repo の最も新しい release の tag と、registry のその tag の digest。バージョンの注が出る時だけ registry を読む。
  * 1 行は今の container の inspect から組み（declared-run.ts）、組めなければ訳（値は含まない）と頁の注を出す。
  * undefined は、上げる物が無い時（注も無い）。
  */
@@ -776,10 +776,10 @@ function declaredUpgrade(ctx: Context, d: Omit<Declared, 'absent'>, v: DeclaredV
   let target: { version: string, image: string } | undefined;
   if (isPinnedName(name)) {
     const pinned = readPinned(ctx.root, name);
-    if (latest !== undefined && compare(latest, pinned.version) > 0) notes.push(`${name}: repo の新しい版 ${latest}。roster の留めはまだ ${pinned.version}（開発の docs の「${name} を上げる時」で roster の .${name}-version を上げてから）`);
+    if (latest !== undefined && compare(latest, pinned.version) > 0) notes.push(`${name}: repo の新しいバージョン ${latest}。roster の留めはまだ ${pinned.version}（開発の docs の「${name} を上げる時」で roster の .${name}-version を上げてから）`);
     if (sameImage(ctx.root, name, reference)) return notes.length === 0 ? undefined : { notes };
     if (running !== undefined && compare(running, pinned.version) > 0) {
-      notes.push(`${name}: roster の留め（${pinned.version}）より新しい版 ${running} で動いている。roster の留めを上げるのが先か見る。下げるなら運用の docs の ${name} の「戻す」を読む（下げる手順は出さない）`);
+      notes.push(`${name}: roster の留め（${pinned.version}）より新しいバージョン ${running} で動いている。roster の留めを上げるのが先か見る。下げるなら運用の docs の ${name} の「戻す」を読む（下げる手順は出さない）`);
       return { notes };
     }
     target = { version: pinned.version, image: pinnedImage(ctx.root, name) };
@@ -793,11 +793,11 @@ function declaredUpgrade(ctx: Context, d: Omit<Declared, 'absent'>, v: DeclaredV
     const read = tagDigest(repo, latest, ctx.exec, ctx.env);
     if (read.kind !== 'ok') {
       const why = read.kind === 'index' ? 'index（multi-arch）の digest は読めない' : read.kind === 'missing' ? 'registry にまだ無い（release の workflow が通ってから）' : `registry を読めない（${read.why}）`;
-      return { notes: [`${name}: 動いている ${running}、repo の新しい版 ${latest}。版を上げる 1 行は出さない（${repo}:${latest} の digest: ${why}）。版を上げる: ${v.docs}`] };
+      return { notes: [`${name}: 動いている ${running}、repo の新しいバージョン ${latest}。バージョンを上げる 1 行は出さない（${repo}:${latest} の digest: ${why}）。バージョンを上げる: ${v.docs}`] };
     }
     target = { version: latest, image: `${repo}:${latest}@${read.digest}` };
   }
-  const refused = (why: string[]): { notes: string[] } => ({ notes: [...notes, `${name}: 新しい版 ${target?.version ?? ''} が在るが、版を上げる 1 行は出さない（${why.join('・')}）。版を上げる: ${v.docs}`] });
+  const refused = (why: string[]): { notes: string[] } => ({ notes: [...notes, `${name}: 新しいバージョン ${target?.version ?? ''} が在るが、バージョンを上げる 1 行は出さない（${why.join('・')}）。バージョンを上げる: ${v.docs}`] });
   if (image.defaults === undefined) return refused(['image の既定（env・Entrypoint・Cmd・User・WorkingDir）が読めない']);
   const config = inspectConfiguration(ctx, name);
   if (config === undefined) return refused(['container の inspect が読めない']);
@@ -836,7 +836,7 @@ function inspectConfiguration(ctx: Pick<Context, 'exec'>, name: string): { value
 
 /**
  * 段 9 の 1 行（環境 1 つ）: 止まっている物だけを、宣言の順に起こす。無い物があれば、その環境は起こさない（順に依る物を、欠けたまま起こさない）。
- * 作らない・版を上げない（#3）。ready を書いた物は、受け付けるのを待ってから後ろの物を起こす（もう動いている物も待つ。t-gc23）。
+ * 作らない・バージョンを上げない（#3）。ready を書いた物は、受け付けるのを待ってから後ろの物を起こす（もう動いている物も待つ。t-gc23）。
  * ready を書かない物は待たない（落ちたら段 10 が知らせ、もう 1 度 setup。t-cqm7 の confirm-3 の項目 3）。
  */
 function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, declared: Declared } {
@@ -855,9 +855,9 @@ function declaredRow(ctx: Context, d: Omit<Declared, 'absent'>): { row: Row, dec
     if (p.kind === 'missing') missing.push(name);
     else seen.push({ name, running: p.value.running, reference: p.value.reference });
   }
-  // 版の注（止まっている物も、inspect で image が分かるので比べる）。
+  // バージョンの注（止まっている物も、inspect で image が分かるので比べる）。
   const versioned = d.version === undefined ? undefined : seen.find(x => x.name === d.version?.container);
-  // 名が 1 つの環境は、版を上げる 1 行を組む（t-vrwz）。組めなければ、訳と頁の注。名がいくつもある環境は、今までどおり注だけ。
+  // 名が 1 つの環境は、バージョンを上げる 1 行を組む（t-vrwz）。組めなければ、訳と頁の注。名がいくつもある環境は、今までどおり注だけ。
   const up = versioned === undefined || d.version === undefined || d.names.length !== 1 ? undefined : declaredUpgrade(ctx, d, d.version, versioned.reference);
   if (up !== undefined) {
     row.notes.push(...up.notes);
@@ -931,13 +931,13 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   const runs = serviceRuns(ctx, url);
   // 前の名で動かしている container（新しい名 → 前の名）。前の名は DNS で引けないので、それに名でつなぐ物を作っても、つながらない（review-5 の指摘 2）。
   const legacy = new Map<string, string>();
-  // 前の名のせいで後の段を作れない（roster が起きない）。版を上げる手順の打つ人を HUMAN の素の手にする（local-27。ほかの止まりでは立てない）。
+  // 前の名のせいで後の段を作れない（roster が起きない）。バージョンを上げる手順の打つ人を HUMAN の素の手にする（local-27。ほかの止まりでは立てない）。
   let beforeRoster = false;
   const reaches = (...names: string[]) => (): string | undefined => {
     const found = names.find(n => legacy.has(n));
     if (found === undefined) return undefined;
     beforeRoster = true;
-    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「版を上げる手順」で ${legacy.get(found)} を ${found} の名で起こし直してから（roster がまだ起きないので、打つのは HUMAN。Claude Code の外の terminal で）、もう 1 度 roster setup を打ってください`;
+    return `この container は ${found} の名でつなぐが、今は前の名 ${legacy.get(found)} で動かしている（前の名は DNS で引けない）ので、作ってもつながらない。先に下の「バージョンを上げる手順」で ${legacy.get(found)} を ${found} の名で起こし直してから（roster がまだ起きないので、打つのは HUMAN。Claude Code の外の terminal で）、もう 1 度 roster setup を打ってください`;
   };
   const services: Service[] = [
     { key: 'castlist', title: '3. castlist（セッションの台帳）', name: CASTLIST_CONTAINER, legacy: LEGACY_CASTLIST_CONTAINER, volume: CASTLIST_VOLUME, pinned: 'castlist', run: () => runs.castlist, given: castlistFrameEnv(ctx.config).map(envName), base: url },
@@ -984,7 +984,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
       if (row.blocked !== undefined) break;
     }
   }
-  // 版が違う物は、上げる順に番号を付け、注をその行の控えた位置に差し込む（t-q6sq）。
+  // バージョンが違う物は、上げる順に番号を付け、注をその行の控えた位置に差し込む（t-q6sq）。
   const { order, lines } = upgradeSteps(ctx.root, rows.flatMap(r => r.upgrade === undefined ? [] : [r.upgrade.target]), () => dnsAddress(ctx), beforeRoster);
   for (const r of rows) {
     if (r.upgrade === undefined) continue;
@@ -1210,7 +1210,7 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
   // 表の行が答えから案内を決めれば、それを出す（lightboard の /api/home が 404 の時など）。
   const hint = entrance === undefined ? undefined : board.entrance.hint?.(entrance);
   if (entranceFailed && hint !== undefined) lines.push(`    ${hint}`);
-  else if (entranceFailed && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、${BOARD.name} からは届かない。運用の「版を上げる」で新しい名にして起こし直す`);
+  else if (entranceFailed && legacy.length > 0) lines.push(`    前の名（${legacy.join('・')}）で動かしている container がある。前の名は DNS で引けないので、${BOARD.name} からは届かない。運用の「バージョンを上げる」で新しい名にして起こし直す`);
   else if (entranceFailed) lines.push(`    ${BOARD.name} の入口だけが通らない時は、container の間で名が引けていない（DNS の domain box）見込みが高い。container system dns list を見る`);
   if (failed.length > 0) lines.push(...failed.map(d => `    ${d.env} の確かめも通らない。宣言した repo の docs の「確かめる」を見る（宣言: ${d.label}）`));
   return { lines, ok: ok && failed.length === 0, checked, skipped };
@@ -1248,8 +1248,8 @@ function setupHint(ctx: Pick<Context, 'root' | 'project'>, seen: { creates: bool
     `    ${shellQuote(join(ctx.root, 'cli', 'bin', 'roster'))} setup`,
     // y は注の付いた物も一緒に起こす（選んで残す道は無い。review-1 の指摘 2）。
     ...(seen.held ? ['「注: … が止めた」の付いた物も、y で一緒に起こします。先に TPM メンバーに聞いてから打ってください'] : []),
-    // setup は版を上げない（review-1 の指摘 1）。
-    ...(seen.upgrades ? ['下の「版を上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
+    // setup はバージョンを上げない（review-1 の指摘 1）。
+    ...(seen.upgrades ? ['下の「バージョンを上げる手順」は、この 1 行では打ちません（手順の「打つ人」が打つ）'] : []),
     '',
   ];
 }

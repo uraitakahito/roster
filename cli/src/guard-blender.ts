@@ -17,7 +17,7 @@ const BLENDER_APP: AppSpec = {
 const LOOK_ONLY = new Set(['--version', '-v', '--help', '-h']);
 
 /**
- * 命令が Blender を止める形で起こすか（起こすなら、その形）。版・help を見るだけの起こしは通す（飛ばして後ろも見る）。
+ * 命令が Blender を止める形で起こすか（起こすなら、その形）。バージョン・help を見るだけの起こしは通す（飛ばして後ろも見る）。
  * --background を前に書いた起こしも、外の命令では止める（-t・render の割り当て・10 分の止めを heavy run が見られないため。素で打つ印の割り当て・Key の無い session でも。
  * review-5 の指摘 1）。通すのは heavyChild（roster heavy run の後ろの命令を judge が見直す時）の --background の起こしだけ。
  */

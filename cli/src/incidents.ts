@@ -25,7 +25,7 @@ export function incidentType(value: string): IncidentType {
 
 /**
  * 件がどこから入ったか。add は TPM メンバーが書いた、report はメンバーが書いた（【incident】）、
- * remaining は【done】の「残り」・【end】の「残っている物」、human-hand は HUMAN に頼んだ手の操作（`roster wait human --hand`。前の版の件は前の値 ceo-hand・pm-hand）、
+ * remaining は【done】の「残り」・【end】の「残っている物」、human-hand は HUMAN に頼んだ手の操作（`roster wait human --hand`。前のバージョンの件は前の値 ceo-hand・pm-hand）、
  * watch は命令が見つけたたまに落ちる試験（roster watch・roster report merged。t-q49q）。
  */
 export type IncidentSource = 'add' | 'report' | 'remaining' | 'human-hand' | 'watch';
@@ -60,7 +60,7 @@ export interface Incident {
   project: string
   /**
    * 件を書いた行の班（project の folder の名。名簿の行の team。t-wr54）。組織に班がいくつもあると、project（組織の状態の folder）だけでは
-   * どの班の件かが分からないので足した。前の版の件には無い。
+   * どの班の件かが分からないので足した。前のバージョンの件には無い。
    */
   team?: string
   /** 移した時に番号が替わった件の、元の project と番号（roster incident migrate が書く）。 */
@@ -158,7 +158,7 @@ export function legacyLedgers(ctx: Pick<Context, 'state'>, folder = 'incidents')
 
 /** 移しの最中の文（鍵が在り、済みの印がまだ無い）。 */
 export const MIGRATING = '台帳を 1 つの folder（ledger/）に移しています（済みの印がまだ無い）。数分待って、同じ命令を打ち直してください';
-/** 移しがまだの文（印も鍵も無い。roster の版を上げたが、まだ誰も移していない）。 */
+/** 移しがまだの文（印も鍵も無い。roster のバージョンを上げたが、まだ誰も移していない）。 */
 export const NOT_MIGRATED = '台帳の移し（roster incident migrate）がまだです。何も書いていません。roster ask tpm で TPM メンバーに知らせ、移した後に同じ命令を打ち直してください';
 /** 戻している最中の文（印が undoing）。 */
 export const UNDOING = '台帳を戻しています（roster incident migrate --undo の後）。TPM メンバーの知らせを待ってから、同じ命令を打ち直してください';

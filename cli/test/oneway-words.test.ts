@@ -169,9 +169,9 @@ describe('Director と TPM メンバーの頼み', () => {
   test('ask director は report director --no-reply を、instruct --waiting-for は --waiting-for を外すのを勧める', async () => {
     const { director, ai } = await org();
     await expect(askDirector(ai, { text: '枠を寄せた。返事は要らない', waitingFor: '無し' })).rejects.toThrow(/roster report director "<本文>" --no-reply/);
-    await expect(instruct(director, 'tpm/ai', { text: '今夜は版上げを先に。返事は要りません', waitingFor: '受けたか' })).rejects.toThrow(/--waiting-for を外して送ってください（【director-notify】/);
+    await expect(instruct(director, 'tpm/ai', { text: '今夜はバージョンを上げるのを先に。返事は要りません', waitingFor: '受けたか' })).rejects.toThrow(/--waiting-for を外して送ってください（【director-notify】/);
     // --waiting-for の無い instruct（知らせ）は当てない
-    expect((await instruct(director, 'tpm/ai', { text: '今夜は版上げを先に。返事は要りません' })).join('\n')).toMatch(/送った: 【director-notify】/);
+    expect((await instruct(director, 'tpm/ai', { text: '今夜はバージョンを上げるのを先に。返事は要りません' })).join('\n')).toMatch(/送った: 【director-notify】/);
   });
 
   test('--human-quote（HUMAN の言葉の写し）には当てない。--needs-reply なら本文も当てない', async () => {

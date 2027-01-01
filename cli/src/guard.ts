@@ -246,7 +246,7 @@ const branchField = (arg: string): string | undefined => /^branch=(.*)$/.exec(ar
 /**
  * Contents API への書き込みが、既定の branch（main・master）でない branch だけを名指すか: branch の欄が 1 つ以上あり、全て既定の branch でなく、
  * 本文を file から読む `--input` が無い（`--input` の時、欄は本文でなく URL に載り、本文の branch は字で読めない）。値を file から読む `-F branch=@<file>` も、字で読めないので通さない（review-1 の指摘 4）。
- * 欄を重ねた形（`-f branch=t-x -f branch=main`）は gh が断る（unexpected override existing field）が、gh の版で変わりうるので、全てを見る（review-10 の提案 2）。
+ * 欄を重ねた形（`-f branch=t-x -f branch=main`）は gh が断る（unexpected override existing field）が、gh のバージョンで変わりうるので、全てを見る（review-10 の提案 2）。
  */
 const writesOtherBranch = (args: string[]): boolean => {
   const branches = args.flatMap(a => branchField(a) ?? []);
@@ -505,7 +505,7 @@ const spoofsWorkspace = (command: string): boolean => {
 /** 消すだけの push に並べてよい、出力の量だけを替える旗（字のまま。略しは数えない）。 */
 const QUIET_FLAGS = new Set(['-q', '--quiet', '-v', '--verbose']);
 
-/** 消すだけの push で、消してはいけない名（既定の branch と、release の tag の版の形 v1.2.3・1.2.3。review-9 の提案 3）。 */
+/** 消すだけの push で、消してはいけない名（既定の branch と、release の tag のバージョンの形 v1.2.3・1.2.3。review-9 の提案 3）。 */
 const KEEP_REFS = /^(?:main|master|HEAD|refs\/tags\/.*|v?\d+\.\d+.*)$/;
 
 /**
@@ -1689,7 +1689,7 @@ export function judgeWrite(call: WriteCall, role: RoleName | undefined, roots: P
  * どのメンバーにも、メッセージを NATS で渡す hook（roster mail …）を、その後ろに付ける:
  * 名乗る・外す（SessionStart・SessionEnd）、検査が止めた後に渡す（Bash を使い終えた後。PostToolUse と PostToolUseFailure の両方）、人の入力の時に渡す（UserPromptSubmit）、
  * 手を止めている間に待つ（Stop と SessionStart。背景で動き、exit 2 で session を起こす）。手を止めるたびに、待つ前に名乗りの抜けだけを書き直す（Stop の mail claim --keep。t-6294）。
- * 前の版が付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前の版が起こしたメンバーのために残してある。何もしない）。
+ * 前のバージョンが付けた、届け違いを見る hook（roster returned check）は付けない（命令は、前のバージョンが起こしたメンバーのために残してある。何もしない）。
  * どのメンバーにも（TPM メンバーにも）、文脈を圧縮した時だけ（SessionStart の matcher compact）、読み直す物を出す hook（roster after-compact）を、別の項で付ける。
  * TPM メンバー（role を渡さない呼び出し。メンバーは run-role.ts が role を渡す）にだけ、手を止める時に返事の言葉を数える hook（roster reply-language check）を、待つ hook の後ろに付ける（t-jen6）。
  * `|| true` を付けるのは、cli/bin/roster が node を起こせない時に exit 2 で終わり、待たせる Stop の hook では「止める」と読まれて手を止めるたびに続けさせるため（review-6 の指摘 4）。

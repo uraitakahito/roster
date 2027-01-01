@@ -78,7 +78,7 @@ export interface HasMiddleware {
 export function withoutAwsMiddleware<T extends HasMiddleware>(client: T): T {
   // 外せなければ止める（@aws-sdk/core の更新で名が替わると、黙って環境変数を読む形に戻るため）。
   // install し直しても直らないので、install の訳にしない（sendOnce は TpmError をそのまま投げる）。
-  if (!client.middlewareStack.remove('recursionDetectionMiddleware')) throw new TpmError('生成した client から recursionDetectionMiddleware を外せない（@aws-sdk/core の名が替わった。cli/pnpm-lock.yaml の版に戻すか、外す名を直す）。roster ask tpm で知らせてください');
+  if (!client.middlewareStack.remove('recursionDetectionMiddleware')) throw new TpmError('生成した client から recursionDetectionMiddleware を外せない（@aws-sdk/core の名が替わった。cli/pnpm-lock.yaml のバージョンに戻すか、外す名を直す）。roster ask tpm で知らせてください');
   return client;
 }
 
@@ -102,7 +102,7 @@ export function askingJapanese<T extends CanAddMiddleware>(client: T): T {
   const language: BuildMiddleware<object, object> = next => (args) => {
     const request = args.request as { headers?: Record<string, string> } | undefined;
     // 頼みの形が思ったのと違えば止める（@smithy の更新で形が替わると、黙って言語を付けない頼みに戻るため。withoutAwsMiddleware と同じ訳）。
-    if (request?.headers === undefined) throw new TpmError('生成した client の頼みに headers が無く、Accept-Language を付けられない（@smithy の頼みの形が替わった。cli/pnpm-lock.yaml の版に戻すか、askingJapanese を直す）。roster ask tpm で知らせてください');
+    if (request?.headers === undefined) throw new TpmError('生成した client の頼みに headers が無く、Accept-Language を付けられない（@smithy の頼みの形が替わった。cli/pnpm-lock.yaml のバージョンに戻すか、askingJapanese を直す）。roster ask tpm で知らせてください');
     request.headers['accept-language'] = ASK_LANGUAGE;
     return next(args);
   };
@@ -131,7 +131,7 @@ export interface SendHow {
   server: string
   /** 送る 1 回の全部（つなぐ・送る・答えの本文を読み終えるまで）の上限のミリ秒（curl の --max-time と同じ）。 */
   wait: number
-  /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない、定義より古い版の server が答えた物）の訳。 */
+  /** NotFound でない 404（UnknownOperationException・誤りの型の無い 404。この roster の呼ぶ操作を持たない、定義より古いバージョンの server が答えた物）の訳。 */
   outdated: string
 }
 

@@ -24,7 +24,7 @@ declare const CloseIncidentCommand_base: {
     getEndpointParameterInstructions(): import("@smithy/types").EndpointParameterInstructions;
 };
 /**
- * 障害を閉じる（`four-keys incident close`）。直した版を名指せば、その版のデプロイが動き始めた時が終わり。
+ * 障害を閉じる（`four-keys incident close`）。直したバージョンを名指せば、そのバージョンのデプロイが動き始めた時が終わり。
  * 名指さなければ、閉じた時が終わり。
  * @example
  * Use a bare-bones client and the command you need to make an API call.

@@ -359,7 +359,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       load1: Number(load.toFixed(2)),
       ...(fresh === undefined ? {} : { fresh: true }),
       ...(carry ? { carry: true } : {}),
-      // 形はいつも読んでいる（読んだ印。名指しの割り当てが重なる間に、形を読まない前の版の回を流さないため。local-91 の C）。
+      // 形はいつも読んでいる（読んだ印。名指しの割り当てが重なる間に、形を読まない前のバージョンの回を流さないため。local-91 の C）。
       lightRead: true,
       ...(light.problem === undefined ? {} : { lightProblem: light.problem }),
       ...(light.target === undefined ? {} : { target: light.target }),
@@ -414,7 +414,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     }
     const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load, now);
     if (told === undefined) {
-      // 始めてよい答えなのに読めない形（版のずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
+      // 始めてよい答えなのに読めない形（バージョンのずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
       if (out.outcome === 'go') way.giveUp(id, ctx.now());
       throw new TpmError(`resource-scheduler の答え（outcome ${String(out.outcome)}・reason ${String(out.refusal?.reason)}）を読めません。始めていません`);
     }

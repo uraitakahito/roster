@@ -2,7 +2,7 @@ name: docs
 
 # docs-site/ を GitHub Pages（https://uraitakahito.github.io/roster/）に出す。
 #
-# **main への push のたびに出す。** この repo にはタグが無く、main がそのまま使われる版なので、
+# **main への push のたびに出す。** この repo にはタグが無く、main がそのまま使われるバージョンなので、
 # 公開する docs も main の docs にする。github-pages の環境も、main からの deploy だけを許す。
 # PR の検査は site.yml（deploy を持たない）が見る。
 # 公開し直すときは gh workflow run docs.yml --ref main。落ちた回の gh run rerun は使わない ——
@@ -42,7 +42,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      # pnpm の版は docs-site/package.json の packageManager を読む（root に package.json は無い）
+      # pnpm のバージョンは docs-site/package.json の packageManager を読む（root に package.json は無い）
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: docs-site/package.json

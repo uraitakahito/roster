@@ -32,18 +32,18 @@ export interface Review {
   /** Staff Engineer メンバーに渡した依頼書の URL（roster ask review が、頼みから作って置く）。 */
   brief?: string
   /**
-   * 依頼書を渡したメンバーの起こしの id（そのメンバーの名簿の行の launch。castlist の無い project と前の版の頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
+   * 依頼書を渡したメンバーの起こしの id（そのメンバーの名簿の行の launch。castlist の無い project と前のバージョンの頼みには無い）。【ask-review】は起こした回の受け箱へ届くので、
    * そのメンバーの今の id と違えば、前の回に渡した頼み（roster review list が見分ける）。
    */
   launch?: string
   /**
    * 頼みを渡したメッセージの id（【ask-review】の行。1 通でいくつかの頼みを渡した時は、同じ id）。判定（【review】）の返事の先になる。
-   * 前の版の頼みには無い（その判定は、返事の先を持たない）。
+   * 前のバージョンの頼みには無い（その判定は、返事の先を持たない）。
    */
   ask?: string
   /**
    * 頼んだメンバーの session（`claude.session:<session の id>`・`codex.session:<session の id>`。roster ask review が、打った会話の id から書く）。castlist に送るレビューの行の by。
-   * 前の版の頼みと、session の分からない頼みには無い（送る時に、ask の送り手の起こしから castlist に聞く。commands/work.ts）。
+   * 前のバージョンの頼みと、session の分からない頼みには無い（送る時に、ask の送り手の起こしから castlist に聞く。commands/work.ts）。
    */
   askerSession?: string
   verdict?: Verdict
@@ -52,7 +52,7 @@ export interface Review {
   /** 判定に添えた一言。 */
   summary?: string
   reviewedAt?: string
-  /** 見る者の役割。repo のメンバーの頼みは tech-lead（その課題の Tech Lead メンバーが見る）。無ければ Staff Engineer メンバー（前の版の頼みも）。 */
+  /** 見る者の役割。repo のメンバーの頼みは tech-lead（その課題の Tech Lead メンバーが見る）。無ければ Staff Engineer メンバー（前のバージョンの頼みも）。 */
   reviewer?: 'tech-lead'
   /** 見る Tech Lead メンバーの名簿の Key（reviewer が tech-lead の頼みだけ。頼んだ repo のメンバーを閉じた後も、誰の頼みの列かを引ける）。 */
   lead?: string
@@ -64,7 +64,7 @@ export interface Review {
   head?: string
   /** head の出どころ: checkout（頼みより後に roster review checkout で出した head）か asked（判定の時の head が askedHead と同じ）。 */
   headFrom?: 'checkout' | 'asked'
-  /** 軽い見方でよい頼み（roster ask review --light。版上げ・CHANGELOG・文書・lock だけの差分）。 */
+  /** 軽い見方でよい頼み（roster ask review --light。バージョンを上げる変更・CHANGELOG・文書・lock だけの差分）。 */
   light?: boolean
   /** 「Needs changes」を受けずに進めると TPM メンバーが決めた時の記録（roster review allow）。 */
   allowed?: Allowed

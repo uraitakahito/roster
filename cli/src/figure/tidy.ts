@@ -7,7 +7,7 @@ import { LABEL_PX, PAGE_WIDTH, scaleOf, SUB_PX, textWidth } from './fit.ts';
 export interface TidyOptions {
   /** 図ごとの頭（id と style の class に付ける。英数字と - だけ）。 */
   prefix: string
-  /** 作図の注に書く Archify の版（v3.3.2 など）。 */
+  /** 作図の注に書く Archify のバージョン（v3.3.2 など）。 */
   version: string
   /** sequence の図の、矢印ごとの注（JSON の messages[].note。矢印の順）。字を大きくした大きさで折り返し直す。 */
   notes?: readonly (string | undefined)[]

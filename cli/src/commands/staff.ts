@@ -107,7 +107,7 @@ function staffBriefPage(subject: RoleRecord, asks: Review[], previous: Map<numbe
     '<ul>',
     ...asks.map(r => `<li>頼み #${r.n}: ${link(r.url)}${r.focus === undefined ? '' : `（見てほしい所: ${e(r.focus)}）`}${parsePullName(r.url) === undefined ? `<br>読み方: <code>roster page path ${e(r.url)} --review</code>（図を字に替えた写しと、元のページの path が出る。どちらも開いてよい）` : ''}${again(r, previous.get(r.n))}${mismatch.has(r.n) ? `<br>文書の食い違い: ${e(mismatch.get(r.n) ?? '')}` : ''}</li>`),
     '</ul>',
-    ...(light.length === 0 ? [] : [`<p>${light.map(r => `頼み #${r.n}`).join('・')}は、軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分。超えていれば普段の見方）。</p>`]),
+    ...(light.length === 0 ? [] : [`<p>${light.map(r => `頼み #${r.n}`).join('・')}は、軽い見方でよい（バージョンを上げる変更・CHANGELOG・文書・lock だけの差分。超えていれば普段の見方）。</p>`]),
     ...(place === undefined
       ? []
       : [
@@ -363,7 +363,7 @@ export interface AskReviewOptions {
   focus?: string
   /** 起こしたメンバーの名乗りを待つ秒（0 なら待たない）。 */
   wait?: number
-  /** 軽い見方でよい（版上げ・CHANGELOG・文書・lock だけの差分）。 */
+  /** 軽い見方でよい（バージョンを上げる変更・CHANGELOG・文書・lock だけの差分）。 */
   light?: boolean
   /** 自分の課題の物でない PR を名指す訳（付ければ、PR がメンバーの物かを確かめない。own-pr.ts）。 */
   notMine?: string
@@ -647,7 +647,7 @@ export async function reportReview(ctx: Context, options: ReviewOptions): Promis
   const recorded = carry
     ? [`Jira の記録: 頼んだメンバーの次の記録に、判定とレビューのページの行が載る（${self.issue ?? ''}。Codex CLI で動くメンバーは acli を呼ばない）`]
     : await record(ctx, self, { kind: 'レビュー', role: ROLES[self.role].label, summary: oneLine(`${label}: ${options.summary}`), links: [{ label: 'レビュー', url: options.url }], points: [] });
-  // 返事の先は、頼みを渡したメッセージ（頼みの記録の ask。前の版の頼みには無い）。頼みの記録は、渡した後に読み直す（ask は渡した時に書かれる）。
+  // 返事の先は、頼みを渡したメッセージ（頼みの記録の ask。前のバージョンの頼みには無い）。頼みの記録は、渡した後に読み直す（ask は渡した時に書かれる）。
   const { note: sent } = await toPeer(ctx, self, owner, 'review', body, readReviews(ctx).find(r => r.n === named.n)?.ask);
   const reviewedAt = ctx.now().toISOString();
   for (const r of asks) {

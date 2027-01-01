@@ -25,7 +25,7 @@ export interface Entrance {
 
 /** 画面のサーバー 1 つ。 */
 export interface Board {
-  /** container の名。環境の名・版の file（`.<名>-version`）の名・image の名も同じ。 */
+  /** container の名。環境の名・バージョンの file（`.<名>-version`）の名・image の名も同じ。 */
   name: PinnedName
   /** host の口（127.0.0.1 の上）。 */
   port: string
@@ -43,7 +43,7 @@ const REQUIRED = ['castlist', 'artifact-shelf', 'message-records'] as const;
 /**
  * lightboard の /api/home の答えで、必ず要る上流のうち up でない物（`message-records（down）`・`castlist（無い）` の形）。
  * 任意の actions-stopwatch は見ない（unset も down も通す）。lightboard 1.17.0 の上流は 4 つ（必ず要る 3 つと actions-stopwatch）で、
- * 1.16.1 までの four-keys も見ない（前の版が答えに入れても通す。AI-114）。答えの形が違えば undefined。
+ * 1.16.1 までの four-keys も見ない（前のバージョンが答えに入れても通す。AI-114）。答えの形が違えば undefined。
  */
 export function homeNotUp(body: string): string[] | undefined {
   let home: unknown;
@@ -96,14 +96,14 @@ export const BOARDS = {
 /** 今の画面のサーバー。 */
 export const BOARD = BOARDS.lightboard;
 
-/** 前の版の GitHub の mark の folder を、画面のサーバーの中で見せた所（t-c53r。lightboard 1.36.0 から渡さない。版上げで写さない行き先（upgrade-steps.ts）が使う）。 */
+/** 前のバージョンの GitHub の mark の folder を、画面のサーバーの中で見せた所（t-c53r。lightboard 1.36.0 から渡さない。バージョンを上げる時に写さない行き先（upgrade-steps.ts）が使う）。 */
 export const MARK_MOUNT = '/etc/lightboard-assets';
 
-/** 前の版の床の置物のモデルを、手で足した mount で見せた所（roster#839 の例。lightboard 1.36.0 で床の置物を外した。版上げで写さない行き先）。 */
+/** 前のバージョンの床の置物のモデルを、手で足した mount で見せた所（roster#839 の例。lightboard 1.36.0 で床の置物を外した。バージョンを上げる時に写さない行き先）。 */
 export const MODEL_MOUNT = '/etc/lightboard-model';
 
-/** 看板のモデルの file の在る folder を、画面のサーバーの中で見せる所（作る 1 行（setup.ts の boardRun）と、版上げで写さない行き先が使う）。 */
+/** 看板のモデルの file の在る folder を、画面のサーバーの中で見せる所（作る 1 行（setup.ts の boardRun）と、バージョンを上げる時に写さない行き先が使う）。 */
 export const SIGN_MOUNT = '/etc/lightboard-sign';
 
-/** スキンの folder を、画面のサーバーの中で見せる所（lightboard 1.36.0 から。作る 1 行と、版上げで写さない行き先が使う）。 */
+/** スキンの folder を、画面のサーバーの中で見せる所（lightboard 1.36.0 から。作る 1 行と、バージョンを上げる時に写さない行き先が使う）。 */
 export const SKINS_MOUNT = '/etc/lightboard-skins';

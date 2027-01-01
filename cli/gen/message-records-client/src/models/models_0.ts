@@ -74,7 +74,7 @@ export interface GetHealthOutput {
   status: string | undefined;
 
   /**
-   * message-records の版。
+   * message-records のバージョン。
    * @public
    */
   version: string | undefined;
