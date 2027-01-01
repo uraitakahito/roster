@@ -439,7 +439,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       print(r.lines);
       process.exitCode = r.code;
     });
-  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script・--background の Blender）を、メンバーの側の線（自分の割り当ての内なら load ${LOAD_LIMIT} 未満、割り当ての外なら短い物。どちらもほかの同じ種が流れていない。軽い割り当てが重なる間は相手の割り当てと 1 本ずつで、各回の前に load 20 未満・1 回 5 分まで）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種か load で断った／${RUN_SPENT} 割り当ての回数を使い切った・割り当てと種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 割り当てが無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
+  heavy.command('run <command...>').description(`手で流す重い命令（cargo の build を伴う命令・vitest・playwright test・image の build・設定に並べた script・--background の Blender）を、メンバーの側の線（自分の割り当ての内なら load ${LOAD_LIMIT} 未満、割り当ての外なら短い物。どちらもほかの同じ種が流れていない。playwright は Chrome を起こすほかの物（撮りの回・roster chrome start の Chrome）も流れていない。軽い割り当てが重なる間は相手の割り当てと 1 本ずつで、各回の前に load 20 未満・1 回 5 分まで）に当ててから流し、流した物を記録に残す（roster heavy run -- <命令>。終了コード: 子の物／${RUN_BUSY} ほかの同じ種・Chrome・load で断った／${RUN_SPENT} 割り当ての回数を使い切った・割り当てと種が合わず短い物でもないので断った／${RUN_NO_PERMIT} 割り当てが無く短い物でないので断った／1 受けない形。1 分を越えそうなら run_in_background で）`)
     .action(async (command: string[]) => {
       const ctx = createContext();
       process.exitCode = await heavyRun(ctx, command, { chromes: () => startedChromeLines(ctx, realChromeOps), load: realHeavyLoad, procs: { ...realProcs, group: groupMembers }, run: realRun(pid => realProcs.startedAt(pid)), cwd: process.cwd(), gitRoot: realGitRoot, repoOf: realRepoOf, print: line => process.stdout.write(`${line}\n`) });

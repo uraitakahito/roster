@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ALWAYS_FLAGS, chromeArgs, readDevToolsPort, readListeningPort, resolveChrome } from '../src/chrome.ts';
-import { CHROME_RECORD, chromeExpire, EXPIRE_LOG, chromeList, chromeRun, chromeStart, chromeStop, START_MINUTES, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
+import { CHROME_RECORD, chromeExpire, EXPIRE_LOG, chromeList, chromeRun, chromeStart, chromeStop, START_MINUTES, startedChromeLines, usesProfile, type ChromeOps, type ChromeRecord } from '../src/commands/chrome.ts';
 import type { Context } from '../src/context.ts';
 import { heavyPermit } from '../src/commands/heavy.ts';
 import { MIRROR_OUTBOX, type MirrorEntry } from '../src/heavy-outbox.ts';
-import { LIGHT_RUN_SECONDS } from '../src/heavy.ts';
+import { LIGHT_RUN_SECONDS, SHORT_COUNT } from '../src/heavy.ts';
 import { writePath } from '../src/heavy-path.ts';
 import { resourceSchedulerClient } from '../src/resource-scheduler.ts';
 import { world } from './helpers.ts';
@@ -632,8 +632,36 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
     expect(said).toContain('roster chrome start の Chrome が動いている');
     expect(said).toContain('pid 5（t-z');
     expect(said).toContain('roster chrome list で見て roster chrome stop <pid> で止める');
-    const always = { ...fakeOps(), shot: { ...shot(), chromes: () => ['pid 5（t-z）'] } };
-    await expect(chromeStart(ctx, [URL], { bin: '/x/chromium' }, always)).resolves.toBeDefined();
+    // start は、自分の Key の start の Chrome を数えない（別の Key の物は数えて待つ）。
+    const one = (_c: unknown, except?: string) => (except === 't-z' ? [] : ['pid 5（t-z）']);
+    const own = w.role('t-z', 'file:z');
+    await expect(chromeStart(own, [URL], { bin: '/x/chromium' }, { ...fakeOps(), shot: { ...shot(), chromes: one } })).resolves.toBeDefined();
+    const waits = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    await expect(chromeStart(ctx, [URL], { bin: '/x/chromium' }, { ...fakeOps(), shot: { ...shot(), chromes: one, sleep: (ms: number) => w.pass(ms) } })).rejects.toThrow(/roster chrome start の Chrome が動いている/);
+    waits.mockRestore();
+  });
+
+  test('割り当ての外の撮りは、短い物の断り（30 分の数）を Chrome の待ちより先に返す（resource-scheduler の decide_shot と同じ順。local-102）', async () => {
+    const w = world();
+    const ctx = w.role('t-x', 'file:x');
+    const ops = { ...fakeOps(), shot: { ...shot(), chromes: () => ['pid 5（t-z）'], sleep: () => {
+      throw new Error('待たない');
+    } } };
+    mkdirSync(dirname(ctx.state.dir), { recursive: true });
+    for (let i = 0; i < SHORT_COUNT; i += 1) seedShot(ctx, { id: `s${String(i)}`, mode: 'short', light: undefined, key: 't-x' });
+    await expect(chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow(/短い物に数えます/);
+  });
+
+  test('roster chrome start の Chrome は host の全ての組織の記録から数え、except の Key の物を除く（local-102）', () => {
+    const ctx = world().role('t-x', 'file:x');
+    const ops = fakeOps();
+    const profile = temp('other-org');
+    ops.procs.set(5301, `/x/chromium --user-data-dir=${profile}`);
+    const other = join(dirname(ctx.state.dir), 'org--other');
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, CHROME_RECORD), `${JSON.stringify({ event: 'start', at: ctx.now().toISOString(), pid: 5301, key: 't-q', exe: '/x/chromium', profile, ownProfile: false, log: `${profile}.log`, port: 9 } satisfies ChromeRecord)}\nnot json\n`);
+    expect(startedChromeLines(ctx, ops)).toEqual([expect.stringContaining('pid 5301（t-q・')]);
+    expect(startedChromeLines(ctx, ops, 't-q')).toEqual([]);
   });
 
   test('2 つの軽い割り当てが重なる間は、割り当ての外の撮りを断る', async () => {
