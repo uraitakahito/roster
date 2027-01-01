@@ -39,7 +39,7 @@
 // 描き直し忘れた・Archify を上げて描き直し忘れた図と、plugin が黙って埋めなかった図（astro build は落ちない）を止める。
 // hash の作り方は roster figure svg（cli/src/commands/figure.ts の figureSourceHash）と同じで、同じ見本で確かめる。
 //
-// 14 が要るのは、ほかの repo と OpenMetadata の説明が /roster/glossary/#<id> で引くため。断片を足して頁に並べ忘れた・
+// 14 が要るのは、ほかの repo と正本の説明が /roster/glossary/#<id> で引くため。断片を足して頁に並べ忘れた・
 // 見出しの {#id} を plugin（src/plugins/hast-heading-id.ts）が id にしなかった時も、astro build は落ちない。
 
 // 4 と 5 が要るのは、skill が Pages ではなく原稿の Markdown を読むため。原稿の見出しや表を

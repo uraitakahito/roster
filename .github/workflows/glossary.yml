@@ -2,7 +2,7 @@ name: glossary
 
 # 用語の断片（docs-site/src/glossary/*.md）が、glossary の版（docs/glossary.json の version）の物のままかを見る。
 # 断片を手で直していないか・一覧の項が全て引いてあるか。新しい版があれば警告を出す（落とさない）。
-# 断片を直すのは正本の OpenMetadata で、glossary の repo が書き出して版を出し、ここで引き直す（docs の「開発」の「用語（glossary）」）。
+# 断片を直すのは正本の glossary-server の提案で、glossary の repo が書き出して版を出し、ここで引き直す（docs の「開発」の「用語（glossary）」）。
 # path で絞らない: main を守る ruleset の必須の check にした時、docs を触らない PR で結果が出なくなる。
 
 on:
