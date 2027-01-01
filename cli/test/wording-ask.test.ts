@@ -179,12 +179,13 @@ describe('roster ask wording と roster report wording', () => {
     expect(text).toContain('# file の字は前の頼みから替わっていない。見るのは PR の本文だけ。');
     expect(text).toContain('+動かし方');
     expect(text).not.toContain('docs/guide.md');
-    // 本文を空にした: 見る字が無いので断る。
+    // 本文を空にした: 見る字が無いので、前の判定を引き継ぐ。
     answerPr(w, HEAD1, [doc('足した字')]);
     answerPr(w, HEAD1, [], { from: HEAD1, status: 'identical' });
     w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD1} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字')] }), stderr: '' });
     await reportWording(w.editor!, { request: 2, verdict: 'approve', url, summary: 'よい' });
-    await expect(askWording(w.se, { url: PR })).rejects.toThrow(/見る字がありません（file の字は前の頼み #2 と同じで、PR の本文が空）/);
+    expect((await askWording(w.se, { url: PR }))[0]).toBe(`前の頼み #2 の後に見る字が無い（file の差分が無く、PR の本文が空）ので、判定 Approved を引き継ぎました（頼み #3。Managing Editor を通していない。見た head: ${HEAD1.slice(0, 12)}）`);
+    expect(readWordingAsks(w.se)[2]).toMatchObject({ n: 3, inherited: 2, verdict: 'approve' });
   });
 
   test('指紋は PR の本文でも替わる（空の行は見ない）', () => {

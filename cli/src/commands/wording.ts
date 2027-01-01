@@ -95,17 +95,19 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   // 引き継ぎの元と、差分の起点は、見た判定（Approved・Concerns・Needs changes）の頼みだけ。Not assessed は「見ていない」ので飛ばす（review-7 の指摘 1）。
   const previous = mine.filter(a => a.verdict === 'approve' || a.verdict === 'concerns' || a.verdict === 'reject').at(-1);
   // 見直しで、file の字も PR の本文も前と同じ（rebase だけ）なら、前の判定を引き継ぐ（compare の file の上限に達した時は、全ての字を見られないので引き継がない）。
-  if (previous?.verdict !== undefined && previous.print === print && !truncated) {
-    const carried = addWordingAsk(ctx, () => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: previous.head, diff: previous.diff, lines: 0, print, previous: previous.n, inherited: previous.n, ...pick(previous, ['verdict', 'page', 'summary', 'escalatedAt']), checkedAt: ctx.now().toISOString() }));
-    return [`字が前の頼み #${previous.n} と同じなので、判定 ${WORDING_VERDICTS[previous.verdict]} を引き継ぎました（頼み #${carried.n}。Managing Editor を通していない。見た head: ${pr.head.slice(0, 12)}）`, ...notMine];
-  }
+  const carry = (prior: WordingAsk & { verdict: WordingVerdict }, why: string): string[] => {
+    const carried = addWordingAsk(ctx, () => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: prior.head, diff: prior.diff, lines: 0, print, previous: prior.n, inherited: prior.n, ...pick(prior, ['verdict', 'page', 'summary', 'escalatedAt']), checkedAt: ctx.now().toISOString() }));
+    return [`${why}、判定 ${WORDING_VERDICTS[prior.verdict]} を引き継ぎました（頼み #${carried.n}。Managing Editor を通していない。見た head: ${pr.head.slice(0, 12)}）`, ...notMine];
+  };
+  if (previous?.verdict !== undefined && previous.print === print && !truncated) return carry({ ...previous, verdict: previous.verdict }, `字が前の頼み #${previous.n} と同じなので`);
   // 見直しは、前に見た head からの差分だけを渡す（前の head が今の head の祖先でない時は、base からの全て。head が同じで本文だけを直した時は、file が無く本文だけ）。前の head からの差分のうち、この PR の差分（base...head）に在る file だけを残す
   // （その間に base を branch に merge していると、base から入ったほかの PR の字が混ざるため。review-7 の提案 6。同じ file の中に混ざった行は残る）。
   const since = previous === undefined ? undefined : compare(ctx, pull, previous.head, pr.head);
   const inPr = new Set(full.files.map(f => f.filename));
   const part = since !== undefined && (since.status === 'ahead' || since.status === 'identical') ? { from: previous!.head, files: since.files.filter(f => inPr.has(f.filename)) } : { from: pr.base, files: full.files };
   // head が同じで、本文も空にした時は、見る字が無い（review-17 の提案 1）。
-  if (previous !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0) throw new TpmError(`見る字がありません（file の字は前の頼み #${previous.n} と同じで、PR の本文が空）。頼んでいません。判定は #${previous.n} の ${WORDING_VERDICTS[previous.verdict!]} のままです`);
+  // 前の head からの file の差分が無く、本文も空（本文を消した・file の直しを取り消した）なら、見る字が無いので前の判定を引き継ぐ（消した字は merge 条件で見る字でない。review-17 の提案 1・review-18 の提案）。
+  if (previous?.verdict !== undefined && part.files.length === 0 && bodyOf(pr.body).length === 0 && !truncated) return carry({ ...previous, verdict: previous.verdict }, `前の頼み #${previous.n} の後に見る字が無い（file の差分が無く、PR の本文が空）ので`);
   const shown = part.files === full.files ? picked : pickFiles(part.files);
   const { text, lines } = diffText({ url: pull.url, head: pr.head, from: part.from, files: shown.kept, skipped: shown.skipped, body: pr.body, truncated: part.files.length >= COMPARE_FILE_LIMIT });
   const ask = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: part.from, diff: diffFile(ctx.state, n), lines, print, ...(previous === undefined ? {} : { previous: previous.n }) }));
