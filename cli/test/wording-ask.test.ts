@@ -172,6 +172,15 @@ describe('roster ask wording と roster report wording', () => {
     expect(lines).toContain('返していない文言の確かめの頼み（1 件。まだ渡していない物も）:');
   });
 
+  test('見る字が無い PR は対象外と記録し、Managing Editor へ送らない（段 5）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [{ filename: 'pnpm-lock.yaml', status: 'modified', patch: '@@ -1 +1 @@\n-a\n+b' }]);
+    const out = await askWording(w.se, { url: PR });
+    expect(out[0]).toMatch(/^見る字が無いので、対象外と記録しました（頼み #1。pnpm-lock.yaml: /);
+    expect(readWordingAsks(w.se)[0]).toMatchObject({ n: 1, exempt: true, head: HEAD1 });
+    expect(wordingList(w.se, { open: false })[0]).toMatch(/^#1 対象外/);
+  });
+
   test('Not assessed は引き継がず、差分の起点にもしない（base からの全てを渡す。review-7 の指摘 1）', async () => {
     const w = await setup();
     answerPr(w, HEAD1, [doc('足した字')]);
