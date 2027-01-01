@@ -79,7 +79,7 @@ node "${CLAUDE_SKILL_DIR}/../../../../../cli/src/release-age.ts" <config.owner>/
 
 CI が全部緑で、2 の判定が 0 のとき:
 
-1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR も全て頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。
+1. レビューを頼む: `roster ask review --url <PR の URL> --light`（protocol.md の「レビュー」。Dependabot の PR も全て頼む）。判定（【review】）が届くまで待つ。「Needs changes」「Not assessed」なら、protocol.md の「レビュー」の表のとおりに扱う。**文言の門が効いている間**（`roster wording gate show`）は、続けて `roster ask wording --url <PR の URL>` も打つ（protocol.md の「文言の確かめ」。足した行が lock・版の字だけの PR は、その場で対象外と記録されて門を通る。字の在る PR は Managing Editor の判定【wording】を待つ。TPM メンバーは役割の無い session なので、文言の頼みを打てない。頼めるのはあなただけ）。
 2. merge を頼む（判定の頼みの番号と判定を書く）:
 
 ```sh
@@ -88,7 +88,7 @@ roster report merge-request "<PR の URL>／CI: 緑／公開から <最も新し
 
 TPM メンバーに【merge-request】が行き、状態が `回答待ち(TPM): merge` になる。
 
-- **判定の後に PR の head が変わったら**（自分の commit・`git merge origin/main`・Dependabot の rebase や作り直し）、1 から頼み直す（見た commit が今の head と違うと、TPM メンバーの merge の命令（`roster ship`）が断る）。
+- **判定の後に PR の head が変わったら**（自分の commit・`git merge origin/main`・Dependabot の rebase や作り直し）、1 から頼み直す（見た commit が今の head と違うと、TPM メンバーの merge の命令（`roster ship`）が断る。文言の門が効いている間は、`roster ask wording` も打ち直す）。
 
 ## 5. 困ったら
 

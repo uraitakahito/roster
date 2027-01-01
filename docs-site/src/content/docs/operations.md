@@ -307,15 +307,16 @@ cd <組織か 1 班の project の folder>
 
 ### 文言の門を入れる・切る
 
-門が効いている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で打つ（組織の全ての班に効く）。
+門が効いている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（門の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、門が効かない）。
 
 ```sh
+cd <組織か 1 班の project の folder>
 <roster の置き場所>/cli/bin/roster wording gate on --human "<HUMAN の言葉>"
 <roster の置き場所>/cli/bin/roster wording gate off --human "<HUMAN の言葉>"
 <roster の置き場所>/cli/bin/roster wording gate show
 ```
 
-- 急ぎで 1 つの PR だけを判定を待たずに通すなら、`roster wording allow <頼みの番号> --human "<言葉>"`（頼みの番号は `roster wording list --open`）。その頼みの head にだけ効く。
+- 急ぎで 1 つの PR だけを判定を待たずに通すなら、同じ folder で `roster wording allow <頼みの番号> --human "<言葉>"`（頼みの番号は `roster wording list --open`。番号は状態の folder ごと）。その頼みの head にだけ効く。
 - すぐ戻す時は `gate off`（merge の門だけを外す。頼みと Managing Editor は残る）。
 
 ### Managing Editor を閉じる・起こし直す
