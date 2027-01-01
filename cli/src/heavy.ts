@@ -39,17 +39,22 @@ export const RUNNING_MAX_MINUTES = 90;
 /** 先の枠を約束できる長さ（時間）。日や年を打ち違えた始まりを断る。 */
 export const MAX_AHEAD_HOURS = 24;
 /**
- * CPU の割り当ての種の欄（kind=）に書ける種（t-mjns 段 2）。roster heavy run の型の表の種と同じ名（heavy-kind.ts の RunKind はこの並びから作る）。
- * 撮り（shot）は入れない（撮りは枠の回数に数えず、今の短い物の数えのまま）。
+ * roster heavy run の型の表の種（heavy-kind.ts の RunKind はこの並びから作る）。割り当ての回数に数える回の種。撮り（shot）は入れない
+ * （撮りは roster chrome の回で、枠の回数に数えず、今の短い物の数えのまま）。
  */
-export const PERMIT_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script', 'blender'] as const;
+export const RUN_KINDS = ['cargo', 'vitest', 'playwright', 'image', 'script', 'blender'] as const;
+/**
+ * CPU の割り当ての種の欄（kind=）に書ける種（t-mjns 段 2）。型の表の種と、撮りだけの軽い割り当ての種 shot（local-91 の B-2。Director が前の答え
+ * 「撮りは種に足さない」を覆した。shot を読める roster が本体に pull された後から置く）。
+ */
+export const PERMIT_KINDS = [...RUN_KINDS, 'shot'] as const;
 /** 種の欄で、型の表の名と読み替えて受ける別の名（Director の指示の字 container は image）。 */
 export const KIND_ALIASES: Readonly<Record<string, (typeof PERMIT_KINDS)[number]>> = { container: 'image' };
 /**
- * 軽い割り当て（local-5。HUMAN の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。撮りは種に足さず、軽い割り当ての内の撮りとして数える
- * （Director の答え。前の版の roster が読めない行を作らないため）。
+ * 軽い割り当て（local-5。HUMAN の決め「軽い割り当ては重ねてよい」・線の持ち主の共通の DevOps の線）に書ける種。shot は撮りだけの軽い割り当て（local-91 の B-2）。
+ * ほかの種の軽い割り当ての内の撮りも、今までどおり通る。
  */
-export const LIGHT_KINDS = ['cargo', 'vitest', 'playwright'] as const;
+export const LIGHT_KINDS = ['cargo', 'vitest', 'playwright', 'shot'] as const;
 /** 重ねてよい軽い割り当ての数（3 つ目は待たせる）。 */
 export const LIGHT_MAX = 2;
 /** 軽い割り当てを重ねる時の load の線: 2 つ目の割り当てを置く時（鍵の中で読む）と、重なっている間の各回の前（これ以上なら待つ）。 */
@@ -400,18 +405,27 @@ const overlapping = (permits: Permit[], start: number, length: number, held?: He
  * 軽い割り当てを、時刻の重なる割り当て（holding）と重ねてよいか（local-5。共通の DevOps の線 (2)・(4)）: 重なるのが 1 つだけ（2 つ目まで。2 つの割り当てのどちらとも
  * 重なる割り当ても 3 つ目に数える、締まる側）で、それが軽い割り当てで、別の Key で、始まりの秒が違う（後から始まった割り当てを 1 つに決めるため。review-3 の 2）。
  */
-export const joinsLight = (holding: Permit[], key: string, start: number): boolean => holding.length === LIGHT_MAX - 1
-  && holding.every(p => p.light === true && p.key !== key && Date.parse(p.from) !== start);
+export const joinsLight = (holding: Permit[], key: string, start: number, kinds?: Permit['kinds']): boolean => holding.length === LIGHT_MAX - 1
+  && holding.every(p => p.light === true && p.key !== key && Date.parse(p.from) !== start && !chromeClash(p.kinds, kinds));
+
+/**
+ * 撮りだけの割り当て（種 shot）と playwright の割り当ての組か（local-91 の B-2。共通の DevOps の D5）。どちらも Chrome を起こし、GPU は load に出ないので重ねない。
+ * サービスの道の permit.rs の chrome_clash と同じ判じ。ほかの種の軽い割り当ての内の撮りは、ここでは見ない。
+ */
+function chromeClash(a: Permit['kinds'], b: Permit['kinds']): boolean {
+  const has = (kinds: Permit['kinds'], kind: string): boolean => (kinds ?? []).some(k => k === kind);
+  return (has(a, 'shot') && has(b, 'playwright')) || (has(a, 'playwright') && has(b, 'shot'));
+}
 
 /**
  * start（ms）から後で、length（ms）の割り当てが入れる、いちばん早い始まり（どの割り当てとも重ならないか、軽い割り当てなら joinsLight）。空くのは、どれかの割り当てが終わる時と、
  * 軽い割り当てなら重なる軽い割り当ての始まりの 1 秒後（同じ秒を断るため）なので、それを順に試す（review-4 の 4）。行に書く時刻は秒までなので、秒に切り上げる
  * （手で書いた行のいつまでに小数が在ると、切り捨てた始まりはまた重なる）。
  */
-function nextFree(permits: Permit[], start: number, length: number, light?: { key: string }, held?: Held): number {
+function nextFree(permits: Permit[], start: number, length: number, light?: { key: string, kinds?: Permit['kinds'] }, held?: Held): number {
   const fits = (t: number): boolean => {
     const holding = overlapping(permits, t, length, held);
-    return holding.length === 0 || (light !== undefined && joinsLight(holding, light.key, t));
+    return holding.length === 0 || (light !== undefined && joinsLight(holding, light.key, t, light.kinds));
   };
   const ends = permits.map(p => Math.ceil(permitEnd(p, held) / 1000) * 1000);
   const after = light === undefined ? [] : permits.filter(p => p.light === true).map(p => Math.ceil(Date.parse(p.from) / 1000) * 1000 + 1000);
@@ -450,8 +464,8 @@ export function givePermit(dir: string, ask: { project: string, key: string, wha
     // 過ぎた行は消すが、内の回が流れていて空いていない行は残す（その間は、重なる割り当てを置かせない。AI-130 の段 7）。
     const live = permits.filter(p => permitBusy(p, at, held));
     const holding = overlapping(live, start, length, held);
-    const light = ask.light === true ? { key: ask.key } : undefined;
-    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light, held))), bad };
+    const light = ask.light === true ? { key: ask.key, ...(ask.kinds === undefined ? {} : { kinds: ask.kinds }) } : undefined;
+    if (holding.length > 0 && (light === undefined || !joinsLight(holding, ask.key, start, ask.kinds))) return { kind: 'busy', holding, free: stamp(new Date(nextFree(live, start, length, light, held))), bad };
     // 重ねる 2 つ目の枠は、鍵の中で読んだ load が LIGHT_LOAD 未満の時だけ書く（共通の DevOps の線 (3)。表示用の読みでは遅い。review-3 の 2）。
     if (holding.length > 0) {
       const now1 = load();

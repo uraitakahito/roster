@@ -65,7 +65,7 @@ export interface ImportHandAsksCommandOutput extends ImportHandAsksOutput, __Met
  *       raw: true || false,
  *       holdsPushes: true || false,
  *       kinds: [ // Kinds
- *         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ *         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  *       ],
  *       runs: Number("int"),
  *       per30: Number("int"),

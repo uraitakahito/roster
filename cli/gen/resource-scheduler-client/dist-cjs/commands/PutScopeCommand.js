@@ -16,7 +16,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * const input = { // PutScopeInput
  *   scope: { // Scope
  *     kinds: [ // Kinds // required
- *       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ *       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  *     ],
  *     maxMinutes: Number("int"), // required
  *     maxRuns: Number("int"), // required
@@ -32,7 +32,7 @@ const schemas_0_1 = require("../schemas/schemas_0");
  * // { // PutScopeOutput
  * //   scope: { // Scope
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     maxMinutes: Number("int"), // required
  * //     maxRuns: Number("int"), // required

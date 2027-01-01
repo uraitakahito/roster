@@ -43,7 +43,7 @@ export interface BeginRunCommandOutput extends BeginRunOutput, __MetadataBearer 
  *   key: "STRING_VALUE", // required
  *   project: "STRING_VALUE", // required
  *   role: "STRING_VALUE",
- *   kind: "cargo" || "vitest" || "playwright" || "image" || "script" || "blender", // required
+ *   kind: "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot", // required
  *   command: "STRING_VALUE", // required
  *   worktree: "STRING_VALUE", // required
  *   realWorktree: "STRING_VALUE",
@@ -141,7 +141,7 @@ export interface BeginRunCommandOutput extends BeginRunOutput, __MetadataBearer 
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),
@@ -162,7 +162,7 @@ export interface BeginRunCommandOutput extends BeginRunOutput, __MetadataBearer 
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
- * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //       ],
  * //       runs: Number("int"),
  * //       per30: Number("int"),
@@ -226,7 +226,7 @@ export interface BeginRunCommandOutput extends BeginRunOutput, __MetadataBearer 
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
- * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //       ],
  * //       runs: Number("int"),
  * //       per30: Number("int"),

@@ -603,7 +603,8 @@ describe('種と回数の欄（--kind・--runs・--per30。t-mjns 段 2）', () 
   test('旗の字が違えば断り、何も書かない', async () => {
     const { ctx, file } = setup();
     await expect(heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, kind: ['cargoo'] }, LOAD)).rejects.toThrow(/--kind の種 cargoo を知りません/);
-    await expect(heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, kind: ['shot'] }, LOAD)).rejects.toThrow(/--kind の種 shot/);
+    // shot は割り当ての種（local-91 の B-2。前は型の表に無い種として断った）。知らない名は今までどおり断る。
+    await expect(heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, kind: ['shots'] }, LOAD)).rejects.toThrow(/--kind の種 shots を知りません/);
     await expect(heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, runs: '0' }, LOAD)).rejects.toThrow(/--runs は 1〜99 の整数/);
     await expect(heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, runs: '100' }, LOAD)).rejects.toThrow(/--runs は 1〜99 の整数/);
     await expect(heavyPermit(ctx, 't-x7k2', { what: 'b', minutes: 10, per30: '1.5' }, LOAD)).rejects.toThrow(/--per30 は 1〜99 の整数/);
@@ -698,10 +699,20 @@ describe('軽い割り当て（--light。local-5）', () => {
     expect((await light(ctx, 't-b', { start: '2026-12-23T14:00:01Z' }, () => 19.9)).code).toBe(0);
   });
 
+  test('撮りだけの軽い割り当て（--kind shot）は置け、ほかの種の軽い割り当てと重ねるが、playwright の軽い割り当てとは重ねない（local-91 の B-2）', async () => {
+    const { ctx, file } = setup();
+    expect((await light(ctx, 't-a', { kind: ['shot'] })).code).toBe(0);
+    expect(rows(file)[0]).toContain('| 軽い | kind=shot');
+    const clash = await light(ctx, 't-b', { kind: ['playwright'], start: '2026-12-23T14:00:01Z' });
+    expect(clash.code).toBe(HEAVY_BUSY);
+    expect((await light(ctx, 't-c', { kind: ['vitest'], start: '2026-12-23T14:00:01Z' })).code).toBe(0);
+    expect(rows(file)).toHaveLength(2);
+  });
+
   test('--light は種が要り、種は cargo・vitest・playwright だけ。--raw・--holds-pushes とは並べない。手で書いた形の外れた行は読めない行', async () => {
     const { ctx, file, base } = setup();
     await expect(heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, light: true }, LOAD)).rejects.toThrow(/--light には --kind が要ります/);
-    await expect(light(ctx, 't-a', { kind: ['image'] })).rejects.toThrow(/--light の種は cargo・vitest・playwright だけ/);
+    await expect(light(ctx, 't-a', { kind: ['image'] })).rejects.toThrow(/--light の種は cargo・vitest・playwright・shot だけ/);
     await expect(heavyPermit(ctx, 't-a', { what: 'x', minutes: 10, light: true, kind: ['vitest'], raw: true }, LOAD)).rejects.toThrow(/並べられません/);
     writeFileSync(file, `${PERMITS_HEAD}\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-a | x | 軽い\n- 2026-12-23T14:00:00Z 〜 2026-12-23T14:30:00Z | web-capture | t-b | x | 軽い | kind=image\n`);
     expect(readPermits(base).bad).toHaveLength(2);

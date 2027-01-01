@@ -5,13 +5,13 @@
 import { resolve } from 'node:path';
 import { walkPrefix } from './guard.ts';
 import { BLENDER_NAMES, backgroundFirst } from './heavy-blender.ts';
-import type { PERMIT_KINDS } from './heavy.ts';
+import type { RUN_KINDS } from './heavy.ts';
 import { cargoBuilds } from './push-wait.ts';
 import { rawCommands, SHELLS } from './shell.ts';
 
 /** 型の種。本数と回数を数える単位（30 分の回数は種を合わせて数える）。 */
-/** 型の表の種（CPU の割り当ての種の欄と同じ並び。heavy.ts の PERMIT_KINDS）。 */
-export type RunKind = (typeof PERMIT_KINDS)[number];
+/** 型の表の種（heavy.ts の RUN_KINDS。割り当ての種の欄は、これに撮りの shot を足した PERMIT_KINDS）。 */
+export type RunKind = (typeof RUN_KINDS)[number];
 
 /** 語の名（path の最後の節）。 */
 const nameOf = (word: string | undefined): string => (word ?? '').split('/').at(-1) ?? '';

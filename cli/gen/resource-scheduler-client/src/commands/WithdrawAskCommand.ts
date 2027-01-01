@@ -48,7 +48,7 @@ export interface WithdrawAskCommandOutput extends WithdrawAskOutput, __MetadataB
  * //     minutes: Number("int"), // required
  * //     light: true || false, // required
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),

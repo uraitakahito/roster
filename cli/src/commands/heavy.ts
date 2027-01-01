@@ -100,7 +100,7 @@ export async function heavyPermit(ctx: Context, key: string, options: { what: st
   const words = (p: Permit): string => holdingText(p, ctx.now(), held);
   const light = options.light === true;
   if (light) {
-    // 軽い割り当ては、種を書いた割り当てに限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りは種に足さない: Director の答え）。素で打つ印・push を待たせる印とは並べない。
+    // 軽い割り当ては、種を書いた割り当てに限り、種は LIGHT_KINDS だけ（共通の DevOps の線 (1)。撮りだけの割り当ては種 shot: local-91 の B-2）。素で打つ印・push を待たせる印とは並べない。
     if (limits.kinds === undefined) throw new TpmError(`--light には --kind が要ります（${LIGHT_KINDS.join('・')} のどれか。種を書かない割り当ては重い割り当てで、ほかの割り当てと重ねない）`);
     const heavy = limits.kinds.filter(k => !(LIGHT_KINDS as readonly string[]).includes(k));
     if (heavy.length > 0) throw new TpmError(`--light の種は ${LIGHT_KINDS.join('・')} だけです（${heavy.join('・')} は重い割り当てで頼む）`);

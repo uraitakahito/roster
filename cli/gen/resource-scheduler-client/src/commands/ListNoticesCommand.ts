@@ -87,7 +87,7 @@ export interface ListNoticesCommandOutput extends ListNoticesOutput, __MetadataB
  * //         raw: true || false, // required
  * //         holdsPushes: true || false, // required
  * //         kinds: [ // Kinds // required
- * //           "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //           "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //         ],
  * //         runs: Number("int"),
  * //         per30: Number("int"),
@@ -101,7 +101,7 @@ export interface ListNoticesCommandOutput extends ListNoticesOutput, __MetadataB
  * //         minutes: Number("int"), // required
  * //         light: true || false, // required
  * //         kinds: [ // required
- * //           "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //           "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //         ],
  * //         runs: Number("int"),
  * //         per30: Number("int"),

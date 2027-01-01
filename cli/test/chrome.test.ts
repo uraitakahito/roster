@@ -421,6 +421,8 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
     return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
   };
 
+  const URL_8801 = 'http://127.0.0.1:8801/x.html';
+
   test('共有の口の撮りは、始めと終わりの行を書き、3 回まで通して 4 回目を断る（Chrome を起こさない）', async () => {
     const ctx = world().role('t-x', 'file:x');
     const ops = { ...fakeOps(), shot: shot() };
@@ -430,6 +432,19 @@ describe('撮りの数え（共有の口を開く run・start。t-mjns の段 1 
     expect(JSON.parse(runsOf(ctx)[0] ?? '{}')).toMatchObject({ kind: 'shot', key: 't-x', mode: 'short', shape: 'chrome 8801' });
     await expect(chromeRun(ctx, ['http://localhost:7080/'], { bin: '/x/chromium' }, ops)).rejects.toThrow('30 分の内に、割り当ての外で 3 回');
     expect(ops.runs).toHaveLength(3);
+  });
+
+  test('撮りの始まりと終わりの行に GPU の使用率を残す。読めなければ書かない（local-91 の B-2）', async () => {
+    const ctx = world().role('t-x', 'file:x');
+    const seen = [41, 57];
+    const ops = { ...fakeOps(), shot: { ...shot(), gpu: () => seen.shift() } };
+    expect((await chromeRun(ctx, ['--screenshot=/tmp/a.png', URL_8801], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    const rows = runsOf(ctx).map(l => JSON.parse(l) as { type: string, gpu?: number });
+    expect(rows.find(r => r.type === 'start')?.gpu).toBe(41);
+    expect(rows.find(r => r.type === 'end')?.gpu).toBe(57);
+    const none = world().role('t-x', 'file:x');
+    expect((await chromeRun(none, ['--screenshot=/tmp/a.png', URL_8801], { bin: '/x/chromium' }, { ...fakeOps(), shot: { ...shot(), gpu: () => undefined } })).status).toBe(0);
+    expect(runsOf(none).every(l => !('gpu' in (JSON.parse(l) as object)))).toBe(true);
   });
 
   test('load が 20 以上なら断り、--load の待ち方を出す（start も）', async () => {

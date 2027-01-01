@@ -52,6 +52,10 @@ export const Kind = {
   IMAGE: "image",
   PLAYWRIGHT: "playwright",
   SCRIPT: "script",
+  /**
+   * 撮り（Chrome の写し）。撮りだけの軽い割り当てに書く。割り当ての回数には数えない。
+   */
+  SHOT: "shot",
   VITEST: "vitest",
 } as const;
 /**

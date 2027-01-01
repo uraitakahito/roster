@@ -58,7 +58,7 @@ export interface RemovePermitCommandOutput extends RemovePermitOutput, __Metadat
  * //     raw: true || false, // required
  * //     holdsPushes: true || false, // required
  * //     kinds: [ // Kinds // required
- * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //       "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //     ],
  * //     runs: Number("int"),
  * //     per30: Number("int"),
@@ -76,7 +76,7 @@ export interface RemovePermitCommandOutput extends RemovePermitOutput, __Metadat
  * //       raw: true || false, // required
  * //       holdsPushes: true || false, // required
  * //       kinds: [ // required
- * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender",
+ * //         "cargo" || "vitest" || "playwright" || "image" || "script" || "blender" || "shot",
  * //       ],
  * //       runs: Number("int"),
  * //       per30: Number("int"),

@@ -422,6 +422,8 @@ enum Kind {
     IMAGE = "image"
     SCRIPT = "script"
     BLENDER = "blender"
+    /// 撮り（Chrome の写し）。撮りだけの軽い割り当てに書く。割り当ての回数には数えない。
+    SHOT = "shot"
 }
 
 list Kinds {
@@ -526,7 +528,8 @@ operation PlacePermit {
         /// 始まり。無ければ今。今より前と、今から `maxAheadHours` より先は断る。
         start: DateTime
 
-        /// 軽い割り当て。種が要り、種は cargo・vitest・playwright だけ。`raw`・`holdsPushes` と並べない。
+        /// 軽い割り当て。種が要り、種は cargo・vitest・playwright・shot だけ。`raw`・`holdsPushes` と並べない。
+        /// shot（撮り）の軽い割り当てと playwright の軽い割り当ては重ねない。
         light: Boolean
 
         raw: Boolean
@@ -1400,7 +1403,7 @@ operation TakeNotice {
 
 /// 自動で割り当ててよい範囲（環境の受け持ちが置く）。
 structure Scope {
-    /// 自動で割り当ててよい種（軽い割り当ての種: cargo・vitest・playwright）。
+    /// 自動で割り当ててよい種（軽い割り当ての種: cargo・vitest・playwright・shot）。
     @required
     kinds: Kinds
 

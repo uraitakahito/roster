@@ -28,6 +28,8 @@ export interface ShotDeps {
   sleep?: (ms: number) => void
   /** サービスの裏の、聞き直しの待ちと時計（無ければ本物。試験で替える）。 */
   service?: Pick<ServiceDeps, 'sleep' | 'clock'>
+  /** GPU の使用率（%）。撮りの始まりと終わりの行に残す（無いか読めなければ書かない。local-91 の B-2）。 */
+  gpu?: () => number | undefined
 }
 
 /** 軽い割り当ての内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
@@ -189,6 +191,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       mode: slot === undefined ? 'short' : 'permit',
       ...(slot === undefined ? {} : { slot: slot.from }),
       ...(slot?.light === true ? { light: true as const } : {}),
+      ...gpuField(deps),
     };
     return { rows: [start], answer: { slot } };
   }, way => viaService(way, procs));
@@ -247,6 +250,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         mode: inPermit ? 'permit' : 'short',
         ...(inPermit ? { slot: slot.from } : {}),
         ...(out.run.light === true ? { light: true as const } : {}),
+        ...gpuField(deps),
       };
       if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
         try {
@@ -326,8 +330,8 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
 }
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */
-export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}): Promise<string | undefined> {
-  const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept };
+export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}, gpu?: ShotDeps['gpu']): Promise<string | undefined> {
+  const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept, ...gpuField({ gpu }) };
   try {
     await recordsFor(ctx).end(ctx.now, end);
     return undefined;
@@ -335,6 +339,12 @@ export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pi
   catch (e) {
     return `roster chrome: 撮りの終わりの行を書けなかった（${e instanceof Error ? e.message : String(e)}）`;
   }
+}
+
+/** 始まり・終わりの行に足す GPU の使用率の欄（読めた時だけ）。 */
+function gpuField(deps: Pick<ShotDeps, 'gpu'>): { gpu?: number } {
+  const value = deps.gpu?.();
+  return value === undefined ? {} : { gpu: value };
 }
 
 /** 本物の口の一覧（組織の project の設定）。 */
