@@ -30,6 +30,7 @@ import { tidyUsage } from './usage.ts';
 import { incidentWork, messageWork, sendWork } from './work.ts';
 import { reviveStoppedStaff } from './codex-stopped.ts';
 import { claudeStopped } from './claude-stopped.ts';
+import { heavyNotices } from './heavy-notices.ts';
 import { copyMessageRecord, copyRelayed } from './message-record.ts';
 import { inputTimeBetween } from './input-time.ts';
 import { chooseCause, defaultRoute, markRelayed, openCauses, relayedAt, routeFields, type CauseBy, type CauseFlags, type Caused, type Route } from './route.ts';
@@ -513,6 +514,9 @@ async function toRoleSent(ctx: Context, role: RoleRecord, id: HeadingId, body: s
   // Claude Code の枠・credits で止まったメンバーと、model の替わりの見回り（同じ範囲・5 分ごと。AI-131）。
   const claude = await claudeStopped(ctx, { sweep: false });
   if (claude.length > 0) ctx.print(claude);
+  // resource-scheduler の知らせの見回り（同じ範囲・5 分ごと。サービスの道の間だけ。AI-130 の段 12）。
+  const notices = await heavyNotices(ctx, { sweep: false });
+  if (notices.length > 0) ctx.print(notices);
   // まだ送っていないセッションのトークンの数を、castlist へ取り込む（1 時間に 1 度。TPM メンバーの session だけ。誤りでも止めない）。
   // Codex CLI の会話の記録の読めない所を台帳に書いたら、その行を出す。
   const usage = sweeps ? await tidyUsage(ctx) : [];
@@ -1948,6 +1952,17 @@ function openAsks(ctx: Context, role: RoleRecord, by: Answerer): Sent[] {
   const replied = new Set(log.flatMap(l => l.replyTo ?? []));
   return log.filter(l => l.key === role.key && ASKS[by].includes(l.heading as HeadingId) && l.sender?.key === role.key
     && l.at > last && (role.helloAt === undefined || sentByThisMember(role, l)) && !replied.has(l.id));
+}
+
+/**
+ * resource-scheduler の頼みの id を本文に持つ【ask-devops】（判じ待ちの頼みを送った行。askDevops の queued）と、それにまだ答えが返っていないか。
+ * 割り当ての知らせの見回り（heavy-notices.ts）が、列から外れた頼みを人へ出すかを決めるのに使う。行が無ければ undefined。
+ */
+export function heavyAskMail(ctx: Context, key: string, askId: string): { id: string, open: boolean } | undefined {
+  const sent = byTime(sentLog(ctx.state)).findLast(l => l.key === key && l.heading === 'ask-devops' && l.text.includes(`頼みの id: ${askId}（`));
+  if (sent === undefined) return undefined;
+  const role = readRole(ctx, key);
+  return { id: sent.id, open: role !== undefined && openAsks(ctx, role, 'tpm').some(a => a.id === sent.id) };
 }
 
 /**

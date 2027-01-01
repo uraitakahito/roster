@@ -32,6 +32,7 @@ service ResourceScheduler {
         BeginShot
         BeatRun
         EndRun
+        ReportGone
         ListRuns
         ListNotices
         TakeNotice
@@ -1239,6 +1240,49 @@ operation EndRun {
 
         /// 記録の回（知らない `id` なら無い）。
         run: Run
+
+        @required
+        now: DateTime
+    }
+
+    errors: [
+        ValidationException
+        ManualMode
+    ]
+}
+
+/// 回の id の並び。
+list RunIds {
+    member: String
+}
+
+/// host が「居ない」と確かめた回を片付ける（回を始めない者が、host で process を確かめた後に呼ぶ。知らせ `runUnknown` を
+/// 受け取った見回りなど）。
+///
+/// - 片付け方は、`BeginRun` の `gone` と同じ: 終わりの無い回は終わった回にし（`endedHow` は `gone`。長さの覚えにはしない）、
+///   止めきれなかった process の印（`stuck`）が残る回は、その印を外す。記録の pid・その始まった時刻と合う回だけ。
+/// - 知らない `id`・合わない回・もう片付いた回は、何も替えない（誤りにしない）。
+@http(method: "POST", uri: "/runs/gone")
+@tags(["回"])
+operation ReportGone {
+    input := {
+        /// host が「居ない」と確かめた回（1 個から 200 個）。
+        @required
+        gone: GoneRuns
+
+        /// 呼ぶ者の名（記録に残す）。
+        @required
+        by: String
+    }
+
+    output := {
+        /// この呼びで、終わった回にした回の id（`gone` に並べた順）。
+        @required
+        ended: RunIds
+
+        /// この呼びで、止めきれなかった process の印を外した回の id（`gone` に並べた順）。
+        @required
+        cleared: RunIds
 
         @required
         now: DateTime

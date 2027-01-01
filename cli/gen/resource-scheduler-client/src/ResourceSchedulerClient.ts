@@ -82,6 +82,7 @@ import type { PutLinesCommandInput, PutLinesCommandOutput } from "./commands/Put
 import type { PutScopeCommandInput, PutScopeCommandOutput } from "./commands/PutScopeCommand";
 import type { RemovePermitCommandInput, RemovePermitCommandOutput } from "./commands/RemovePermitCommand";
 import type { ReplayHandAsksCommandInput, ReplayHandAsksCommandOutput } from "./commands/ReplayHandAsksCommand";
+import type { ReportGoneCommandInput, ReportGoneCommandOutput } from "./commands/ReportGoneCommand";
 import type { SetAutoCommandInput, SetAutoCommandOutput } from "./commands/SetAutoCommand";
 import type { SetManualCommandInput, SetManualCommandOutput } from "./commands/SetManualCommand";
 import type { TakeNoticeCommandInput, TakeNoticeCommandOutput } from "./commands/TakeNoticeCommand";
@@ -124,6 +125,7 @@ export type ServiceInputTypes =
   | PutScopeCommandInput
   | RemovePermitCommandInput
   | ReplayHandAsksCommandInput
+  | ReportGoneCommandInput
   | SetAutoCommandInput
   | SetManualCommandInput
   | TakeNoticeCommandInput
@@ -156,6 +158,7 @@ export type ServiceOutputTypes =
   | PutScopeCommandOutput
   | RemovePermitCommandOutput
   | ReplayHandAsksCommandOutput
+  | ReportGoneCommandOutput
   | SetAutoCommandOutput
   | SetManualCommandOutput
   | TakeNoticeCommandOutput

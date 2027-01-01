@@ -61,6 +61,11 @@ import {
   type ReplayHandAsksCommandOutput,
   ReplayHandAsksCommand,
 } from "./commands/ReplayHandAsksCommand";
+import {
+  type ReportGoneCommandInput,
+  type ReportGoneCommandOutput,
+  ReportGoneCommand,
+} from "./commands/ReportGoneCommand";
 import { type SetAutoCommandInput, type SetAutoCommandOutput, SetAutoCommand } from "./commands/SetAutoCommand";
 import { type SetManualCommandInput, type SetManualCommandOutput, SetManualCommand } from "./commands/SetManualCommand";
 import {
@@ -99,6 +104,7 @@ const commands = {
   PutScopeCommand,
   RemovePermitCommand,
   ReplayHandAsksCommand,
+  ReportGoneCommand,
   SetAutoCommand,
   SetManualCommand,
   TakeNoticeCommand,
@@ -512,6 +518,23 @@ export interface ResourceScheduler {
     args: ReplayHandAsksCommandInput,
     options: ResourceSchedulerRequestOptions,
     cb: (err: any, data?: ReplayHandAsksCommandOutput) => void
+  ): void;
+
+  /**
+   * @see {@link ReportGoneCommand}
+   */
+  reportGone(
+    args: ReportGoneCommandInput,
+    options?: ResourceSchedulerRequestOptions
+  ): Promise<ReportGoneCommandOutput>;
+  reportGone(
+    args: ReportGoneCommandInput,
+    cb: (err: any, data?: ReportGoneCommandOutput) => void
+  ): void;
+  reportGone(
+    args: ReportGoneCommandInput,
+    options: ResourceSchedulerRequestOptions,
+    cb: (err: any, data?: ReportGoneCommandOutput) => void
   ): void;
 
   /**

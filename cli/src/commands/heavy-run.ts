@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { loadavg } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import type { Context } from '../context.ts';
-import { HAND_LIMIT, type Held, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
+import { HAND_LIMIT, type Held, MAX_MINUTES, permitEnd, permitHeldOver, LIGHT_LOAD, LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightPairUntil, lightPartner, lightStop, LOAD_LIMIT, type Permit, permitOpen, permitsDir, permitStarted, SHORT_COUNT, SHORT_LOAD, SHORT_SECONDS } from '../heavy.ts';
 import { type GroupResult, realGroupOps, type RunControl, runInGroup } from '../heavy-group.ts';
 import { type LightFs, lightShape, realish, realLightFs } from '../heavy-light.ts';
 import { walkPrefix } from '../guard.ts';
@@ -388,7 +388,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       }
       return { go: true, start, ...(start.mode === 'permit' && slot !== undefined ? { slot } : {}) };
     }
-    const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load);
+    const told = out.refusal === undefined ? undefined : toldOf(out.refusal, slot, load, now);
     if (told === undefined) {
       // 始めてよい答えなのに読めない形（版のずれ）: サービスはもう回を記しているので、「始めなかった」を控える。
       if (out.outcome === 'go') way.giveUp(id, ctx.now());
@@ -397,7 +397,12 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
     return refusedOf(told, { kind, what, retry: stamp(now.getTime() + RETRY_MINUTES * 60_000), stamp });
   };
   // サービスの断りの訳を、手の道と同じ形にする。slot は、判じに使った自分の割り当て。読めない形は undefined。
-  const toldOf = (r: ResourceScheduler.Refusal, slot: Permit | undefined, load: number): Told | undefined => {
+  // 待たせている回が 1 回の上限（軽い割り当ての内 5 分・Blender 10 分・ほか 60 分）を越えて流れ続けていれば、その印（固まった回を、10 分待って断るまで気づけないのを防ぐ）。
+  const overCapMark = (s: ResourceScheduler.Run, now: Date): string => {
+    const cap = s.light === true ? LIGHT_RUN_SECONDS : s.kind === 'blender' ? BLENDER_RUN_SECONDS : MAX_MINUTES * 60;
+    return s.at !== undefined && now.getTime() - s.at.getTime() > cap * 1000 ? `。1 回の上限 ${String(cap / 60)} 分を越えて流れ続けている。固まっていないかを ${s.key ?? '?'} に確かめる（roster ask tpm）` : '';
+  };
+  const toldOf = (r: ResourceScheduler.Refusal, slot: Permit | undefined, load: number, now: Date): Told | undefined => {
     const day = (d: Date | undefined): string | undefined => d === undefined ? undefined : stamp(d.getTime());
     const offKind = r.offKind === undefined ? undefined : permitOf(r.offKind);
     const partner = r.partner === undefined ? undefined : permitOf(r.partner);
@@ -413,7 +418,7 @@ export async function heavyRun(ctx: Context, given: string[], deps: HeavyRunDeps
       case 'runsSpent':
         return slot === undefined || r.total === undefined || r.limit === undefined ? undefined : { why: 'runsSpent', slot, total: r.total, limit: r.limit };
       case 'busyKind': {
-        const recorded = (r.busyRuns ?? []).map(s => `  記録: ${s.key ?? '?'} の ${s.command ?? '?'}（${day(s.at) ?? '?'} から）`);
+        const recorded = (r.busyRuns ?? []).map(s => `  記録: ${s.key ?? '?'} の ${s.command ?? '?'}（${day(s.at) ?? '?'} から${overCapMark(s, now)}）`);
         const pids = r.busyPids ?? [];
         return { why: 'busyKind', count: Math.max(recorded.length, pids.length), lines: [...recorded, ...(pids.length > recorded.length ? [`  process: ${kind} の pid ${pids.join('・')}`] : [])] };
       }
