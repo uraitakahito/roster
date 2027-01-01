@@ -133,6 +133,7 @@ export const COMMANDS = [
   'heavy asks',
   'heavy scope',
   'heavy auto',
+  'heavy withdraw',
   'heavy run',
   'heavy runs',
   'guard',

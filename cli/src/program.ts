@@ -40,6 +40,7 @@ import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from
 import { setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
+import { heavyWithdraw } from './commands/heavy-ask.ts';
 import { heavyAsks, heavyAuto, heavyScope, type ScopeOptions } from './commands/heavy-queue.ts';
 import { heavyPath } from './commands/heavy-path.ts';
 import { heavyCancel, heavyDropBad, heavyEnd, heavyMirror, heavyHold, heavyList, heavyPermit, heavyReturn, heavyRuns } from './commands/heavy.ts';
@@ -448,6 +449,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   heavy.command('return').description('流すメンバーが、自分の CPU の割り当てを返す（早く終えた時・使わない時。自分の Key の割り当てだけ。内の回が流れている間は返せない）')
     .option('--from <始まり>', '返す割り当ての始まり（UTC。無ければ、始まった割り当てが 1 つの時にそれを返す。始まる前の割り当てを返す時は必ず書く）')
     .action(async (options: { from?: string }) => print(await heavyReturn(createContext(), options)));
+  heavy.command('withdraw').description('サービスの道の間: 自分の Key の、待っている割り当ての頼み（resource-scheduler の列で待つ頼み・DevOps の判じを待つ頼み）を取り下げる').action(async () => print(await heavyWithdraw(createContext())));
   heavy.command('asks').description('サービスの道の間: resource-scheduler の頼みの列で待つ頼み（頼んだ順。DevOps の判じを待つ頼みも）を、id・Key・何を・訳つきで出す（読むだけ。誰でも打てる）').action(async () => print(await heavyAsks(createContext())));
   heavy.command('scope [action]').description('サービスの道の間: 自動で割り当ててよい頼みの形（範囲）と、自動を効かせているかを見る（何も書かない。誰でも打てる）。set は、書いた欄だけを替えて範囲を置く（DevOps Engineer メンバーだけ）')
     .option('--kinds <種>', 'set の時: 自動で割り当ててよい種（cargo・vitest・playwright を , で並べる）')

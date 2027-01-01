@@ -7,7 +7,8 @@ import { INCIDENT_TYPES } from '../incidents.ts';
 import { VERDICTS } from '../reviews.ts';
 import { findFlakyMerged } from './flaky.ts';
 import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDirector } from './director-route.ts';
-import { answer, askDevops, type AskDevopsOptions, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
+import { askHeavy, ASK_WAIT_MAX, ASK_WAIT_MINUTES, type HeavyAskOptions, realHeavyAskDeps } from './heavy-ask.ts';
+import { answer, askDevops, askCeo, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
 import { currentWaitKind, formerNameUsed } from '../renamed.ts';
 
@@ -70,9 +71,22 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--heavy <何を>', 'CPU の割り当ての頼み: 何を流すか（1 行）。本文を決まった形で作り、状態を割り当て待ち（返事待ち）にする')
     .option('--minutes <分>', '（--heavy）流す長さの見込み（1〜60 の分）')
     .option('--stops <止まる物>', '（--heavy）待つ間に止まる物（無ければ書かない。「無し」になる）')
+    .option('--run <流す命令の字>', '（--heavy）流す命令の字 1 つ（roster heavy run -- の後ろに書く字。例 "npx vitest run --maxWorkers=4 test/x.test.ts"）。サービスの道の間、命令がここから種と軽い割り当てで流せる形かを読み、自動の範囲の内なら resource-scheduler が割り当てを置く（列で待つ間は聞き直し続けるので、run_in_background で打つ）')
+    .option('--runs <回>', '（--heavy）流す回数（打ち直しも数える）')
+    .option('--per30 <回>', '（--heavy）30 分の内に流す回数')
+    .option('--wait <分>', `（--heavy）resource-scheduler の列で待つ上限（既定 ${ASK_WAIT_MINUTES}・${ASK_WAIT_MAX} まで。過ぎたら取り下げて 20 で終わる）`)
     .requiredOption('--why <なぜ>').option('--urgent', '急ぎ', false)
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
-    .action(async ({ minutes, ...options }: Omit<AskDevopsOptions, 'minutes'> & { minutes?: string }) => print(await askDevops(createContext(), { ...options, ...(minutes === undefined ? {} : { minutes: Number(minutes) }) })));
+    .action(async ({ minutes, ...given }: Omit<HeavyAskOptions, 'minutes'> & { minutes?: string }) => {
+      const options = { ...given, ...(minutes === undefined ? {} : { minutes: Number(minutes) }) };
+      if (options.heavy === undefined) {
+        const { run, runs, per30, wait, ...plain } = options;
+        if (run !== undefined || runs !== undefined || per30 !== undefined || wait !== undefined) throw new TpmError('--run・--runs・--per30・--wait は --heavy（CPU の割り当ての頼み）に付けます');
+        print(await askDevops(createContext(), plain));
+        return;
+      }
+      process.exitCode = await askHeavy(createContext(), options, realHeavyAskDeps());
+    });
   ask.command('lead <text>').description('【ask-lead】repo のメンバーが、Tech Lead メンバーに問いを送る（答えは【notify】で来る）')
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--needs-reply', NEEDS_REPLY_HELP, false)

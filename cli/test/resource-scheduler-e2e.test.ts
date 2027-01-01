@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { resourceSchedulerApi } from '../src/clients.ts';
 import { heavyList, heavyPermit, heavyReturn } from '../src/commands/heavy.ts';
+import { askHeavy, ASK_NOT_PLACED } from '../src/commands/heavy-ask.ts';
 import { heavyPath } from '../src/commands/heavy-path.ts';
 import { heavyAsks, heavyAuto, heavyScope } from '../src/commands/heavy-queue.ts';
 import { heavyRun, type HeavyRunDeps, RUN_NO_PERMIT, RUN_SPENT } from '../src/commands/heavy-run.ts';
@@ -205,27 +206,33 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       expect((await queue.scope()).scope.maxMinutes).toBe(15);
       await heavyScope(s.devops, 'set', { maxMinutes: '20' });
       expect((await heavyAuto(s.devops, 'on'))[0]).toContain('自動を効かせた');
-      const askW = { ...askE, id: `ask-w-${RUN}` };
-      // 置くかは、サービスが計測（machine-metrics）を読めるかで分かれる: 読める所（手元の使い捨ての container は、共有の計測を読む）では置き、
-      // 読めない所（CI。計測が無い）では「計測の値が欠けている」で列に待たせる。どちらの答えも、本物の形で読む。
-      const auto = await queue.ask(askW);
-      if (auto.outcome === 'placed') {
-        expect(auto.ask?.auto).toBe(true);
-        expect(auto.permit?.key).toBe(E);
-        expect(auto.permit?.light).toBe(true);
-        // 同じ id の聞き直し（受け取りの印）も「置いた」。
-        expect((await queue.ask(askW)).outcome).toBe('placed');
+      // メンバーの頼む命令（roster ask devops --heavy … --run …）を通す。置くかは、サービスの読む計測（machine-metrics）で分かれる:
+      // 計測が読めて load が範囲の線より下の所では置き（命令は 0。割り当てが host の控えに写り、その内で回が流れる）、
+      // 計測が読めない所（CI）・load が線以上の所では列に待たせる（命令は聞き直し続け、上限で取り下げて 20）。どちらの答えも、本物の形で読む。
+      const asker = s.as('software-engineer', E);
+      const said: string[] = [];
+      const code = await askHeavy(asker, { heavy: 'vitest（頼みの列）', minutes: 5, run: 'npx vitest run --maxWorkers=4 test/x.test.ts', runs: '2', wait: '1', why: 'つなぎの試験', urgent: false }, {
+        print: line => said.push(line),
+        // 待つ答えなら、聞き直さずに上限（1 分）で切る（聞き直しの輪は、作り物のサービスの試験が持つ）。
+        sleep: () => Promise.resolve(),
+        pollMs: 61_000,
+        cwd: s.worktree,
+        env: {},
+        onStop: () => () => undefined,
+        waiting: () => ['状態: 割り当て待ち（順番待ち）'],
+      });
+      if (code === 0) {
+        expect(said.join('\n')).toContain(`答え: 割り当てる: ${E} の`);
         expect((await keys()).sort()).toEqual([B, E].sort());
-        expect((await heavyReturn(s.as('software-engineer', E), {})).join('\n')).toContain('返した');
+        expect(s.rows().some(r => r.includes(`| ${E} |`))).toBe(true);
+        expect((await heavyReturn(asker, {})).join('\n')).toContain('返した');
       }
       else {
-        expect(auto.outcome, JSON.stringify(auto.ask)).toBe('waiting');
-        expect(auto.ask?.hold).toBe('metrics');
-        expect((await heavyAsks(s.devops)).join('\n')).toContain('列で待つ（計測の値が古いか、欠けている）');
-        // 聞き直しても待つ（列に残る）。取り下げると外れる。
-        expect((await queue.ask(askW)).outcome).toBe('waiting');
-        expect(await queue.withdraw(askW.id)).toBe(true);
+        expect(code, said.join('\n')).toBe(ASK_NOT_PLACED);
+        expect(said.join('\n')).toMatch(/列で待つ（(計測の値が古いか、欠けている|load が範囲の線以上)）/);
+        expect(said.join('\n')).toContain('頼みを取り下げた');
         expect(await heavyAsks(s.devops)).toEqual(['待っている頼み: 無し']);
+        expect(await keys()).toEqual([B]);
       }
       // 範囲の外（軽い形でない）の頼みは、自動を効かせていても受け持ちの判じに回る。取り下げた後に聞くと「閉じている」。
       const askK = { id: `ask-k-${RUN}`, key: E, project: 'ai', what: 'cargo build --release', minutes: 30 };
