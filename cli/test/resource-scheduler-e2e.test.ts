@@ -220,6 +220,7 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
         env: {},
         onStop: () => () => undefined,
         waiting: () => ['状態: 割り当て待ち（順番待ち）'],
+        working: () => ['状態: 作業中'],
       });
       if (code === 0) {
         expect(said.join('\n')).toContain(`答え: 割り当てる: ${E} の`);

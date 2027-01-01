@@ -19,11 +19,14 @@ import { keyOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { askWhy } from './heavy-queue.ts';
 import { splitAssigns } from './heavy-run.ts';
-import { askDevops, type AskDevopsOptions, heavyFields, waitHeavy } from './messages.ts';
+import { askDevops, type AskDevopsOptions, heavyFields, wait, waitHeavy } from './messages.ts';
 
 /** 列で待ったが、割り当てが置かれなかった（上限を過ぎて取り下げた・頼みが列から外れた）。頼み直す。 */
 export const ASK_NOT_PLACED = 20;
-/** 聞き直す間隔（サービスは、範囲の pollSeconds（初めの値 30 秒）の内に聞きに来ない頼みを列から外す）。 */
+/**
+ * 聞き直す間隔の上限。サービスは、範囲の pollSeconds（初めの値 30 秒。DevOps Engineer メンバーが替えられる）の内に聞きに来ない頼みを列から外すので、
+ * 命令は頼む前に範囲を読み、pollSeconds の半分とこの値の小さい方で聞き直す（範囲を読めなければ、この値）。
+ */
 export const ASK_POLL_MS = 10_000;
 /** 列で待つ長さの既定（分）。 */
 export const ASK_WAIT_MINUTES = 30;
@@ -54,8 +57,10 @@ export interface HeavyAskDeps {
   onStop: (stop: () => Promise<void>) => () => void
   /** 頼みの id を作る（既定は UUID）。 */
   newId?: () => string
-  /** 聞き直す間隔（既定 ASK_POLL_MS）。 */
+  /** 聞き直す間隔（既定は、範囲の pollSeconds の半分と ASK_POLL_MS の小さい方）。 */
   pollMs?: number
+  /** 列で待つのを終えた時に、状態を作業中に戻す（既定は roster wait work と同じ）。 */
+  working?: (ctx: Context, what: string) => string[]
   /** 列で待つ間の状態を出す（既定は roster wait heavy と同じ、割り当て待ち（順番待ち））。 */
   waiting?: (ctx: Context, what: string, until: string) => string[]
   /** 頼みの列の口（既定は、道の印から作る本物）。 */
@@ -112,9 +117,20 @@ export async function askHeavy(ctx: Context, options: HeavyAskOptions, deps: Hea
   const shape = options.run === undefined ? { light: false as const, problem: '--run（流す命令の字）が無い' } : askShape(options.run, { cwd: deps.cwd, env: deps.env, fs: realLightFs, splitAssigns });
   const ask: QueueAsk = { id: (deps.newId ?? randomUUID)(), key, project: basename(ctx.project), what: heavy, minutes, ...(shape.light ? { light: true } : {}), ...(shape.kind === undefined ? {} : { kinds: [shape.kind] }), ...(runs === undefined ? {} : { runs }), ...(per30 === undefined ? {} : { per30 }) };
   let out: ResourceScheduler.AskPermitCommandOutput;
+  let pollMs = deps.pollMs ?? ASK_POLL_MS;
   try {
-    // 同じ Key の、前の待っている頼みは先に取り下げる（頼み直し・止まった前の命令の残り）。
-    for (const old of (await queue.asks()).filter(a => a.key === key && a.state === 'waiting' && a.id !== undefined)) await queue.withdraw(old.id ?? '');
+    // 同じ Key の、列で待つ前の頼みは先に取り下げる（頼み直し・止まった前の命令の残り）。DevOps の判じを待つ頼みは、もう【ask-devops】を送った物なので、
+    // 取り下げない（答えようとしている頼みを、黙って列から消さない）。在る事を 1 行出して、新しい頼みを出す。
+    const mine = (await queue.asks()).filter(a => a.key === key && a.state === 'waiting' && a.id !== undefined);
+    for (const old of mine.filter(a => a.keeper !== true)) {
+      await queue.withdraw(old.id ?? '');
+      deps.print(`前の頼みを取り下げた: ${old.id}（${old.what ?? '?'}・${old.minutes ?? '?'} 分。列で待っていた）`);
+    }
+    for (const kept of mine.filter(a => a.keeper === true)) deps.print(`DevOps の判じを待つ前の頼みが在る: ${kept.id}（${kept.what ?? '?'}・${kept.minutes ?? '?'} 分）。取り下げていない。同じ頼みなら、この頼みは要らない（roster heavy withdraw で両方を取り下げ、答えを待つ頼みだけを出し直すか、そのまま答えを待つ）。もう要らない頼みなら、roster heavy withdraw の後に roster report note で知らせる`);
+    if (deps.pollMs === undefined) {
+      const seconds = (await queue.scope()).scope.pollSeconds;
+      if (seconds !== undefined) pollMs = Math.max(1000, Math.min(ASK_POLL_MS, Math.floor(seconds * 1000 / 2)));
+    }
     out = await queue.ask(ask);
   }
   catch (e) {
@@ -124,17 +140,21 @@ export async function askHeavy(ctx: Context, options: HeavyAskOptions, deps: Hea
     return RUN_BUSY;
   }
   if (shape.problem !== undefined && options.run !== undefined) deps.print(`--run の字は、軽い割り当てで流せる形でない（${shape.problem}）。DevOps の判じに回る`);
-  return settle(ctx, queue, ask, out, { options, heavy, waitMinutes, send }, deps);
+  return settle(ctx, queue, ask, out, { options, heavy, waitMinutes, send, pollMs }, deps);
 }
 
 /** 頼みの答えごとに進める（列で待つなら、聞き直し続ける）。 */
-async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: ResourceScheduler.AskPermitCommandOutput, given: { options: HeavyAskOptions, heavy: string, waitMinutes: number, send: (queued?: AskDevopsOptions['queued']) => Promise<number> }, deps: HeavyAskDeps): Promise<number> {
-  const { heavy, waitMinutes, options } = given;
+async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: ResourceScheduler.AskPermitCommandOutput, given: { options: HeavyAskOptions, heavy: string, waitMinutes: number, pollMs: number, send: (queued?: AskDevopsOptions['queued']) => Promise<number> }, deps: HeavyAskDeps): Promise<number> {
+  const { heavy, waitMinutes, options, pollMs } = given;
   const deadline = ctx.now().getTime() + waitMinutes * 60_000;
-  const pollMs = deps.pollMs ?? ASK_POLL_MS;
   let out = first;
   let told = '';
   let stopped = false;
+  // 列で待つ状態（割り当て待ち（順番待ち））を書いた後で終わる時は、状態を作業中に戻す（判じ待ちへ替わった時は、送る命令が状態を書く）。
+  const back = (what: string): void => {
+    if (told === '') return;
+    for (const l of (deps.working ?? ((c, w) => wait(c, 'work', w)))(ctx, what)) deps.print(l);
+  };
   const withdraw = async (): Promise<void> => {
     try {
       await queue.withdraw(ask.id);
@@ -156,6 +176,7 @@ async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: Res
           if (!(e instanceof ServiceSilent)) throw e;
         }
         for (const line of placedLines(ctx, out, heavy)) deps.print(line);
+        back(`割り当てを受けた（${heavy}。${stamp(out.permit?.until)} まで）`);
         return 0;
       }
       if (out.outcome === 'keeper') {
@@ -172,6 +193,7 @@ async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: Res
       if (out.outcome !== 'waiting') {
         deps.print(`頼みが列から外れた（聞き直しが間に合わなかったか、取り下げられた。割り当ては置かれていない）`);
         deps.print(again(options));
+        back(`割り当てを頼み直す（${heavy}）`);
         return ASK_NOT_PLACED;
       }
       const line = waitingLine(out);
@@ -184,6 +206,7 @@ async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: Res
         await withdraw();
         deps.print(`${waitMinutes} 分待ったが、割り当てが置かれなかったので、頼みを取り下げた`);
         deps.print(again(options));
+        back(`割り当てを頼み直す（${heavy}）`);
         return ASK_NOT_PLACED;
       }
       await deps.sleep(pollMs);
@@ -196,6 +219,7 @@ async function settle(ctx: Context, queue: HeavyQueue, ask: QueueAsk, first: Res
         // 応えない間に、サービスは頼みを列から外す。待ち続けずに断る。
         deps.print(e.message);
         deps.print(again(options));
+        back(`割り当てを頼み直す（${heavy}）`);
         return RUN_BUSY;
       }
     }

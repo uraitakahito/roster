@@ -60,9 +60,10 @@ async function started(answer: (seen: NextSeen) => NextAnswer | undefined, optio
 }
 
 /** 頼みの呼び（POST /asks）ごとに、順に答えを返す偽のサービス。尽きたら最後の答えを返し続ける。列の読みは list、取り下げは効いたと答える。 */
-function service(outcomes: Record<string, unknown>[], list: Record<string, unknown>[] = []) {
+function service(outcomes: Record<string, unknown>[], list: Record<string, unknown>[] = [], pollSeconds = 30) {
   let n = 0;
   return (s: NextSeen): NextAnswer | undefined => {
+    if (s.method === 'GET' && s.path === '/scope') return { status: 200, body: { scope: { kinds: ['cargo', 'vitest', 'playwright'], maxMinutes: 20, maxRuns: 5, maxPer30: 5, loadBelow: 20, pollSeconds, keeperWaitMinutes: 30 }, auto: true } };
     if (s.method === 'GET' && s.path === '/asks') return { status: 200, body: { asks: list, now: '2026-12-23T14:00:00Z' } };
     if (s.method === 'POST' && s.path === '/asks') return { status: 200, body: { holding: [], now: '2026-12-23T14:00:00Z', ...outcomes[Math.min(n++, outcomes.length - 1)] } };
     if (s.method === 'POST' && /^\/asks\/[^/]+\/withdraw$/.test(s.path)) return { status: 200, body: { withdrawn: true } };
@@ -117,6 +118,8 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(s.sentToTpm()).toEqual([]);
     // 止められた時の後始末は、終わったら外す。
     expect(s.stops).toEqual([]);
+    // 列で待つ状態は、置かれたら作業中に戻す。
+    expect(s.waitOf()).toBe('作業中: 割り当てを受けた（vitest を 3 回。2026-12-23T14:10:00Z まで）');
   });
 
   test('判じ待ち: 今までどおり【ask-devops】を送り、本文に頼みの id と訳を添える（host に頼みの行は書かない）', async () => {
@@ -143,10 +146,24 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(heavy.lines[0]).toMatch(/^--run の字は、軽い割り当てで流せる形でない（.*cargo test と cargo nextest run だけ.*）。DevOps の判じに回る$/);
   });
 
-  test('同じ Key の、前の待っている頼みは、頼む前に取り下げる（ほかの Key の頼みは触らない）', async () => {
-    const s = await started(service([{ outcome: 'keeper', ask: row('ask-1', { keeper: true, hold: 'autoOff' }) }], [row('old-1'), row('b-1', { key: 't-9abc' }), row('old-2', { state: 'placed' })]));
+  test('同じ Key の、列で待つ前の頼みは、頼む前に取り下げて 1 行出す。DevOps の判じを待つ頼みは取り下げず、在る事を出す（ほかの Key・置いた頼みは触らない）', async () => {
+    const s = await started(service([{ outcome: 'keeper', ask: row('ask-1', { keeper: true, hold: 'autoOff' }) }], [row('old-1'), row('kept-1', { keeper: true, what: 'image の build', minutes: 30 }), row('b-1', { key: 't-9abc' }), row('old-2', { state: 'placed' })]));
     await askHeavy(s.se, { ...OPTIONS, run: RUN }, s.deps);
     expect(withdrawn(s.seen)).toEqual(['/asks/old-1/withdraw']);
+    expect(s.lines[0]).toBe('前の頼みを取り下げた: old-1（vitest を 3 回・10 分。列で待っていた）');
+    expect(s.lines[1]).toMatch(/^DevOps の判じを待つ前の頼みが在る: kept-1（image の build・30 分）。取り下げていない。/);
+    expect(asked(s.seen)).toHaveLength(1);
+  });
+
+  test('聞き直す間隔は、範囲の pollSeconds の半分（10 秒まで）', async () => {
+    const waiting = [{ outcome: 'waiting', ask: row('ask-1', { hold: 'busy' }) }, { outcome: 'placed', ask: row('ask-1', { state: 'placed' }), permit: PERMIT }];
+    const short = await started(service(waiting, [], 6));
+    expect(await askHeavy(short.se, { ...OPTIONS, run: RUN }, short.deps)).toBe(0);
+    expect(short.clock.now - NOW).toBe(3000);
+    expect(short.lines.find(l => l.startsWith('列で待つ'))).toContain('3 秒おきに聞き直す');
+    const long = await started(service(waiting, [], 120));
+    expect(await askHeavy(long.se, { ...OPTIONS, run: RUN }, long.deps)).toBe(0);
+    expect(long.clock.now - NOW).toBe(10_000);
   });
 
   test('上限まで待っても置かれなければ、取り下げて 20（頼み直す 1 行を出す）', async () => {
@@ -154,15 +171,17 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     expect(await askHeavy(s.se, { ...OPTIONS, run: RUN, wait: '1' }, s.deps)).toBe(ASK_NOT_PLACED);
     expect(withdrawn(s.seen)).toEqual(['/asks/ask-1/withdraw']);
     expect(s.clock.now - NOW).toBe(60_000);
-    expect(s.lines.slice(-2)).toEqual(['1 分待ったが、割り当てが置かれなかったので、頼みを取り下げた', `頼み直す: roster ask devops --heavy "vitest を 3 回" --minutes 10 --run "${RUN}" --why "<なぜ>"`]);
+    expect(s.lines.slice(-3)).toEqual(['1 分待ったが、割り当てが置かれなかったので、頼みを取り下げた', `頼み直す: roster ask devops --heavy "vitest を 3 回" --minutes 10 --run "${RUN}" --why "<なぜ>"`, '状態: 作業中: 割り当てを頼み直す（vitest を 3 回）']);
+    expect(s.waitOf()).toBe('作業中: 割り当てを頼み直す（vitest を 3 回）');
     expect(s.sentToTpm()).toEqual([]);
   });
 
   test('待つ間に頼みが列から外れたら（closed）、待つのをやめて 20（頼み直す 1 行を出す）', async () => {
     const s = await started(service([{ outcome: 'waiting', ask: row('ask-1', { hold: 'busy' }) }, { outcome: 'closed', ask: row('ask-1', { state: 'expired' }) }]));
     expect(await askHeavy(s.se, { ...OPTIONS, run: RUN }, s.deps)).toBe(ASK_NOT_PLACED);
-    expect(s.lines.slice(-2)[0]).toContain('頼みが列から外れた');
-    expect(s.lines.at(-1)).toMatch(/^頼み直す: roster ask devops --heavy/);
+    expect(s.lines.slice(-3)[0]).toContain('頼みが列から外れた');
+    expect(s.lines.at(-2)).toMatch(/^頼み直す: roster ask devops --heavy/);
+    expect(s.waitOf()).toBe('作業中: 割り当てを頼み直す（vitest を 3 回）');
     expect(withdrawn(s.seen)).toEqual([]);
   });
 
@@ -187,7 +206,7 @@ describe('roster ask devops --heavy（頼みの列）', () => {
 
   test('サービスが応えない時: 初めの頼みなら、送らずに 75。待つ間なら、頼み直す 1 行を出して 75', async () => {
     const silent = new ServiceSilent('割り当ての頼みをしていません: resource-scheduler が 30 秒応えません');
-    const queue = (ask: HeavyQueue['ask']): HeavyQueue => ({ url: 'http://127.0.0.1:8812', ask, withdraw: () => Promise.resolve(true), asks: () => Promise.resolve([]), scope: () => Promise.reject(new Error('呼ばない')), putScope: () => Promise.reject(new Error('呼ばない')), setAuto: () => Promise.reject(new Error('呼ばない')) });
+    const queue = (ask: HeavyQueue['ask']): HeavyQueue => ({ url: 'http://127.0.0.1:8812', ask, withdraw: () => Promise.resolve(true), asks: () => Promise.resolve([]), scope: () => Promise.resolve({ scope: { kinds: [], maxMinutes: 20, maxRuns: 5, maxPer30: 5, loadBelow: 20, pollSeconds: 30, keeperWaitMinutes: 30 }, auto: true }), putScope: () => Promise.reject(new Error('呼ばない')), setAuto: () => Promise.reject(new Error('呼ばない')) });
     const first = await started(() => undefined);
     expect(await askHeavy(first.se, { ...OPTIONS, run: RUN }, { ...first.deps, queueFor: () => queue(() => Promise.reject(silent)) })).toBe(75);
     expect(first.lines).toEqual([silent.message, '頼んでいません（メッセージも送っていない）']);
@@ -195,7 +214,7 @@ describe('roster ask devops --heavy（頼みの列）', () => {
     const later = await started(() => undefined);
     let n = 0;
     expect(await askHeavy(later.se, { ...OPTIONS, run: RUN }, { ...later.deps, queueFor: () => queue(() => (n++ === 0 ? Promise.resolve({ outcome: 'waiting', ask: { id: 'ask-1', hold: 'busy' }, holding: [], now: new Date(NOW), $metadata: {} } as unknown as Awaited<ReturnType<HeavyQueue['ask']>>) : Promise.reject(silent))) })).toBe(75);
-    expect(later.lines.slice(-2)).toEqual([silent.message, `頼み直す: roster ask devops --heavy "vitest を 3 回" --minutes 10 --run "${RUN}" --why "<なぜ>"`]);
+    expect(later.lines.slice(-3, -1)).toEqual([silent.message, `頼み直す: roster ask devops --heavy "vitest を 3 回" --minutes 10 --run "${RUN}" --why "<なぜ>"`]);
   });
 
   test('応えない時の 1 行は、本物の口の字（--urgent で知らせる）のまま出る', async () => {
