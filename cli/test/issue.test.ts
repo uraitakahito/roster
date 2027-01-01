@@ -71,14 +71,14 @@ describe('roster issue view', () => {
     await expect(run()).rejects.toThrow(/unauthorized[\s\S]*acli jira auth status/);
   });
 
-  test('個人の課題の Key（大文字で書いても）は、設定に依らず local-issues から読み、acli・gh を打たない（t-ga44）', async () => {
+  test('ローカルの課題の Key（大文字で書いても）は、設定に依らず local-issues から読み、acli・gh を打たない（t-ga44）', async () => {
     const { exec, calls } = fake({});
     const w = world();
-    w.localIssues.add({ title: '作り物の個人の課題', body: '作り物の本文', status: 'in_progress' });
+    w.localIssues.add({ title: '作り物のローカルの課題', body: '作り物の本文', status: 'in_progress' });
     for (const key of ['local-1', 'LOCAL-1']) {
       expect(await issueView({ ...w.tpm, exec }, key)).toEqual([
         '課題: local-1（local-issues）',
-        '題: 作り物の個人の課題',
+        '題: 作り物のローカルの課題',
         '状態: 進行中',
         '--- 本文',
         '作り物の本文',
@@ -88,7 +88,7 @@ describe('roster issue view', () => {
     expect(calls).toHaveLength(0);
   });
 
-  test('無い個人の課題は、local-issues の訳で止まり、acli の認証の案内を足さない', async () => {
+  test('無いローカルの課題は、local-issues の訳で止まり、acli の認証の案内を足さない', async () => {
     const e = await issueView(world().tpm, 'local-9').catch((x: unknown) => x);
     expect(e).toBeInstanceOf(TpmError);
     expect((e as Error).message).toMatch(/local-issues が断りました（404）/);

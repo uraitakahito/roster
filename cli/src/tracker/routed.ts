@@ -1,5 +1,5 @@
 // 課題の Key の形で道具を選ぶ adapter。設定は project の folder とその直下の folder の物を合わせるので、道具は 1 つに決まらない。
-// 個人の課題の Key（local-12）は、設定に依らず local-issues（道具 local。Jira の形 LOCAL-12 より先に見る。t-ga44）。
+// ローカルの課題の Key（local-12）は、設定に依らず local-issues（道具 local。Jira の形 LOCAL-12 より先に見る。t-ga44）。
 // Jira の形（AI-12）は、jira を宣言した設定が 1 つでもあれば Jira。gh- の形は、github を宣言した設定の folder の repo。
 // どの設定も宣言していない道具の Key と t- の Key は持たない（記録を書かない）。
 import type { ConfigSource, RecordingTracker, RolesConfig } from '../config.ts';
@@ -10,7 +10,7 @@ import { GithubTracker } from './github.ts';
 import { JiraTracker } from './jira.ts';
 import { settle, type CloseResult, type Note, type StartResult, type Tracker, type TrackerIssue } from './types.ts';
 
-/** Key の記録の先: 道具と、それを宣言した設定（個人の課題は設定に依らないので、設定を持たない）。 */
+/** Key の記録の先: 道具と、それを宣言した設定（ローカルの課題は設定に依らないので、設定を持たない）。 */
 export type Route =
   | { tool: RecordingTracker, source: ConfigSource }
   | { tool: 'local' };
@@ -40,7 +40,7 @@ export class RoutedTracker implements Tracker {
 
   /**
    * jira は、Jira の道具の作り方（Codex CLI の囲いの中では、写しを読む物に替わる。tracker/outside.ts）。
-   * local は、個人の課題の道具の作り方（tracker/local.ts。context.ts が local-issues の client と一緒に渡す）。
+   * local は、ローカルの課題の道具の作り方（tracker/local.ts。context.ts が local-issues の client と一緒に渡す）。
    */
   constructor(trackers: RolesConfig['trackers'], exec: Exec, jira: () => Tracker = () => new JiraTracker(exec), local: () => Tracker = noLocal) {
     this.trackers = trackers;
@@ -97,8 +97,8 @@ export class RoutedTracker implements Tracker {
   }
 }
 
-/** 個人の課題の道具を渡さずに作った時（試験の作り）の道具: Key は持つが、読む・書く手は断る。 */
+/** ローカルの課題の道具を渡さずに作った時（試験の作り）の道具: Key は持つが、読む・書く手は断る。 */
 const noLocal = (): Tracker => {
-  const refuse = (): Promise<never> => Promise.reject(new TpmError('個人の課題（local-issues）の道具を渡していません'));
+  const refuse = (): Promise<never> => Promise.reject(new TpmError('ローカルの課題（local-issues）の道具を渡していません'));
   return { owns: isLocalKey, keepsNotes: () => false, view: refuse, comment: refuse, start: refuse, close: refuse };
 };

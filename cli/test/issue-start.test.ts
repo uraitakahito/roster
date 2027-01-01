@@ -199,8 +199,8 @@ describe('設定の誤り', () => {
   });
 });
 
-describe('個人の課題（道具 local。t-ga44）', () => {
-  test('roster issue start は todo の個人の課題だけを進行中にし、tracker.jsonl に残す。進行中・待ち・済みは替えない', async () => {
+describe('ローカルの課題（道具 local。t-ga44）', () => {
+  test('roster issue start は todo のローカルの課題だけを進行中にし、tracker.jsonl に残す。進行中・待ち・済みは替えない', async () => {
     const w = world();
     await hello(w.tpm, TPM);
     w.localIssues.add({ title: '作り物の未着手' });

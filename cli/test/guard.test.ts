@@ -883,6 +883,8 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
     for (const role of [undefined, 'software-engineer'] as const) {
       for (const command of writes) expect(ask(command, role).allow, `${String(role)} ${command}`).toBe(false);
     }
+    // 訳の字は、本と同じ語（ローカルの課題の置き場の言い方）で出す。
+    expect(ask('curl -X POST http://localhost:8811/issues/local-1/raise', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('local-issues（ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場。127.0.0.1:8811') as string });
     const reads = [
       // 的の字が URL の引数の中に在るだけの要求は、行き先が的でないので止めない（台帳 #3231）。
       'curl -s -X PUT "http://127.0.0.1:63194/json/new?http://127.0.0.1:8811/"',

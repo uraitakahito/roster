@@ -110,7 +110,7 @@ export async function mailroomsClosed(): Promise<void> {
 
 /**
  * 周りの課題管理: Key の形で道具を選び（tracker/routed.ts）、書き込みを tracker.jsonl に残す（tracker/recorded.ts）。
- * 個人の課題の道具（tracker/local.ts）は、渡した clients の local-issues の client で送る（試験は clients を替えて、この関数で組み直す）。
+ * ローカルの課題の道具（tracker/local.ts）は、渡した clients の local-issues の client で送る（試験は clients を替えて、この関数で組み直す）。
  */
 export function trackerOf(ctx: Pick<Context, 'config' | 'exec' | 'env' | 'state' | 'clients'>): Tracker {
   const { config, exec, env, state, clients } = ctx;

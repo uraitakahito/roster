@@ -607,7 +607,7 @@ export interface FakeIssue {
 const fakeError = (name: string, code: number, message: string, more: Record<string, unknown> = {}): Error => Object.assign(new Error(message), { name, $metadata: { httpStatusCode: code }, ...more });
 
 /**
- * 作り物の local-issues の client（本物の 127.0.0.1:8811 に繋がない）。課題を memory に持ち、個人の課題の命令（roster key・道具 local・roster close。t-ga44）が
+ * 作り物の local-issues の client（本物の 127.0.0.1:8811 に繋がない）。課題を memory に持ち、ローカルの課題の命令（roster key・道具 local・roster close。t-ga44）が
  * 送る CreateIssue・GetIssue・UpdateIssue・ListIssues と、対の課題の命令（roster key --pair・task pair・refresh・report end）が送る PairIssue・SyncCounterpart に答える
  * （local-issues 0.3.0 の決まり: 同じ Key の対は 409 CounterpartExists で在る番号・対の題と状態は UpdateIssue で替えない・読めない対だけ note で done・題は頭の 200 字）。
  * 外へ出す字の当て（CheckOutbound）は当てない答え、ほか（GetAllowedOwners）は空の一覧を返す（応えないと guard が外へ出る命令を全て止めるため。AI-119 brief-41）。

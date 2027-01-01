@@ -97,7 +97,7 @@ const fileOf = (key: string): string => `roles/${key.replaceAll(/[^A-Za-z0-9._-]
 
 /**
  * 前の決まりの、課題管理の課題が無いときの Key の形（`t-` と英小文字・数字 4 文字。t-ga44 より前の roster key が作った）。
- * 新しい課題は個人の課題の Key（local-12。local-issues.ts の LOCAL_KEY）で振る。今動く t- の課題は済むまでこの Key で回す（roster close が part_of の個人の課題を済みにする）。
+ * 新しい課題はローカルの課題の Key（local-12。local-issues.ts の LOCAL_KEY）で振る。今動く t- の課題は済むまでこの Key で回す（roster close が part_of のローカルの課題を済みにする）。
  */
 export const OLD_TASK_KEY = /^t-[a-z0-9]{4}$/;
 

@@ -51,7 +51,7 @@ export class JiraTracker implements Tracker {
     this.exec = exec;
   }
 
-  /** Jira の Key の形（AI-12）。個人の課題の Key（LOCAL-12 と大文字で書いた物も）は持たない（isLocalKey。t-ga44）。 */
+  /** Jira の Key の形（AI-12）。ローカルの課題の Key（LOCAL-12 と大文字で書いた物も）は持たない（isLocalKey。t-ga44）。 */
   owns(key: string): boolean {
     return !isLocalKey(key) && /^[A-Z][A-Z0-9]+-\d+$/.test(key);
   }

@@ -1,4 +1,4 @@
-// 個人の課題（local-issues の課題。Key は local-12）を、課題管理の課題として扱う adapter（道具 local。t-ga44 の plan-7 の「2.」）。
+// ローカルの課題（local-issues の課題。Key は local-12）を、課題管理の課題として扱う adapter（道具 local。t-ga44 の plan-7 の「2.」）。
 // 設定の tracker の宣言に依らない（Key の形で選ぶ。tracker/routed.ts）。local-issues はコメントを持たないので、記録は書かない（keepsNotes が false）。
 // 読む（GetIssue）・進行中にする・済みにする（UpdateIssue の状態）だけを送る。送る先と送り方は local-issues.ts の callLocalIssues（roster task と同じ）。
 import { actorOf, callLocalIssues, isLocalKey, STATUS_LABEL, type LocalIssuesCtx } from '../local-issues.ts';

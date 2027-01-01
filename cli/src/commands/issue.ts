@@ -1,5 +1,5 @@
 // 課題管理の課題の中身を読む（roster issue view）。どのメンバーも打つ。
-// 読むだけで記録を書かないので、設定の tracker が none の project でも、Key の形で道具を選んで読む（個人の課題 local-12 は local-issues から。t-ga44）。
+// 読むだけで記録を書かないので、設定の tracker が none の project でも、Key の形で道具を選んで読む（ローカルの課題 local-12 は local-issues から。t-ga44）。
 // 課題を進行中にする（roster issue start・roster assign）のは TPM メンバーだけ。記録の先（設定の tracker）がある課題だけを替える。
 import type { Context } from '../context.ts';
 import { allRoles, requireTpmSide } from '../roster.ts';
@@ -12,7 +12,7 @@ import type { StartResult, StartSkip, Tracker, TrackerComment, TrackerIssue } fr
 import { putPage } from './page.ts';
 
 /**
- * Key を読める道具。設定の道具が持つ Key ならそれ（gh- の Key は、github を宣言した設定の folder の repo。個人の課題の Key は、設定に依らず local-issues）、
+ * Key を読める道具。設定の道具が持つ Key ならそれ（gh- の Key は、github を宣言した設定の folder の repo。ローカルの課題の Key は、設定に依らず local-issues）、
  * 無ければ Key の形で選ぶ（Jira が先。gh は project の folder で打つ。t- の Key はどれも持たない）。
  * Jira の道具は、Codex CLI の囲いの中では写しを読む物（tracker/outside.ts）。
  */
@@ -24,7 +24,7 @@ export function issueTracker(ctx: Context, key: string): Tracker | undefined {
 const authCheck = (ctx: Context, key: string): string => (new JiraTracker(ctx.exec).owns(key) ? 'acli jira auth status' : 'gh auth status');
 
 /**
- * 打ち直す前に確かめる手（「…頼み」で終わる字）。個人の課題は認証を持たないので、local-issues が動いているかを見る
+ * 打ち直す前に確かめる手（「…頼み」で終わる字）。ローカルの課題は認証を持たないので、local-issues が動いているかを見る
  * （Jira の Key の形の LOCAL-12 を acli の案内に回さない。isLocalKey。t-ga44）。
  */
 const recheck = (ctx: Context, key: string): string => (isLocalKey(key)
@@ -41,13 +41,13 @@ function commentHead(c: TrackerComment, i: number): string {
 async function readIssue(ctx: Context, key: string): Promise<TrackerIssue> {
   const tracker = issueTracker(ctx, key);
   if (tracker === undefined) {
-    throw new TpmError(`${key} は課題管理の課題の Key ではありません（Jira は AI-12、GitHub の Issue は gh-12、個人の課題は local-12 の形）。t- の Key の課題の中身は依頼書にあります`);
+    throw new TpmError(`${key} は課題管理の課題の Key ではありません（Jira は AI-12、GitHub の Issue は gh-12、ローカルの課題は local-12 の形）。t- の Key の課題の中身は依頼書にあります`);
   }
   try {
     return await tracker.view(key);
   }
   catch (e) {
-    // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。個人の課題も認証を持たない（local-issues の誤りの字が次の手を持つ）。
+    // 囲いの中の Jira は写しを読むだけで、道具の認証は関わらない（誤りの字が次の手を持つ）。ローカルの課題も認証を持たない（local-issues の誤りの字が次の手を持つ）。
     if (!(e instanceof TpmError) || readsCopyOf(ctx, key) || isLocalKey(key)) throw e;
     throw new TpmError(`${e.message}\nKey が正しいかと、認証を ${authCheck(ctx, key)} で確かめてください。認証が無ければ、roster ask tpm で HUMAN に login を頼んでください`);
   }

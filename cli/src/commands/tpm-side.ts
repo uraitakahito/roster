@@ -1,4 +1,4 @@
-// TPM メンバーが打つ命令: 名乗る（tpmHello。roster hello から呼ばれる）・名簿を見る（roles）・Key を作る（newKey。個人の課題と、共有の課題の対）・課題をメンバーに振る（assign）・閉じる（close）。
+// TPM メンバーが打つ命令: 名乗る（tpmHello。roster hello から呼ばれる）・名簿を見る（roles）・Key を作る（newKey。ローカルの課題と、共有の課題の対）・課題をメンバーに振る（assign）・閉じる（close）。
 import { docMismatchLines, DOC_MISMATCH_LABEL } from '../doc-mismatch.ts';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -232,14 +232,14 @@ export async function roles(ctx: Context): Promise<string[]> {
   }), ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
 }
 
-/** 個人の課題の Key なら小文字にする（ほかの Key はそのまま）。 */
+/** ローカルの課題の Key なら小文字にする（ほかの Key はそのまま）。 */
 const lowerLocal = (key: string): string => (isLocalKey(key) ? key.toLowerCase() : key);
 
 /** `roster key` の旗（--title か --pair のどちらか 1 つ）。 */
 export interface KeyOptions {
-  /** 個人の課題の題（local-issues の課題の題）。 */
+  /** ローカルの課題の題（local-issues の課題の題）。 */
   title?: string
-  /** 親の個人の課題（local-12 の形）。 */
+  /** 親のローカルの課題（local-12 の形）。 */
   parent?: string
   /** 対を作る共有の課題（Jira の ABC-12・GitHub の owner/repo#12・gh-12。t-ga44）。 */
   pair?: string
@@ -252,7 +252,7 @@ export interface NewKey {
 }
 
 /**
- * 個人の課題を local-issues に作り（CreateIssue。状態 todo・本文は空・書いた人は名簿の Key）、その Key（local-12）を返す（TPM 側だけ。t-ga44 の plan-7 の「2.」）。
+ * ローカルの課題を local-issues に作り（CreateIssue。状態 todo・本文は空・書いた人は名簿の Key）、その Key（local-12）を返す（TPM 側だけ。t-ga44 の plan-7 の「2.」）。
  * 番号は local-issues が採るので選べない。名簿の行・置き場のページの folder（前に使った Key）と重なれば止まる（local-issues の DB を作り直すと、番号が 1 から振り直されるため）。
  * 応えない時は、作れていないかを見てから打ち直すよう出す（CreateIssue は送り直すと 2 つできうる）。
  */
@@ -263,9 +263,9 @@ export async function newKey(ctx: Context, options: KeyOptions): Promise<NewKey>
     return await pairKey(ctx, options.pair);
   }
   const title = (options.title ?? '').trim();
-  if (title === '') throw new TpmError('--title に個人の課題の短い題を書いてください（local-issues の課題の題になる）');
+  if (title === '') throw new TpmError('--title にローカルの課題の短い題を書いてください（local-issues の課題の題になる）');
   const parent = options.parent?.toLowerCase();
-  if (parent !== undefined && !LOCAL_KEY.test(parent)) throw new TpmError(`--parent は個人の課題の Key（local-12 の形）にしてください: ${options.parent}`);
+  if (parent !== undefined && !LOCAL_KEY.test(parent)) throw new TpmError(`--parent はローカルの課題の Key（local-12 の形）にしてください: ${options.parent}`);
   const out = await callLocalIssues(ctx, 'CreateIssue', (c, api, o) => c.send(new api.CreateIssueCommand({ title, actor: actorOf(ctx.env), ...(parent === undefined ? {} : { parent }) }), o), '打ち直す前に、roster task list で作れていないかを見る（CreateIssue は送り直すと 2 つできうる）');
   const key = out.issue?.key ?? '';
   if (!LOCAL_KEY.test(key)) throw new TpmError(`local-issues の答えの番号が local-12 の形ではありません（${key === '' ? '無い' : key}）。roster task list で作れたかを見て、roster ask tpm で知らせてください`);
@@ -307,7 +307,7 @@ async function clashes(ctx: Context, made: MadePair): Promise<boolean> {
   return issue === undefined || row.issue !== issue;
 }
 
-/** Jira・GitHub の共有の課題の Key の形か（Jira の ABC-12・GitHub の gh-12・owner/repo#12。個人の課題の LOCAL-12 は除く）。 */
+/** Jira・GitHub の共有の課題の Key の形か（Jira の ABC-12・GitHub の gh-12・owner/repo#12。ローカルの課題の LOCAL-12 は除く）。 */
 const isSharedKey = (key: string): boolean => (!isLocalKey(key) && /^[A-Z][A-Z0-9]+-[1-9][0-9]*$/.test(key)) || /^gh-[1-9][0-9]*$/i.test(key) || /^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+#[1-9][0-9]*$/.test(key);
 
 /**
@@ -321,7 +321,7 @@ export function assertNotSharedKey(ctx: Context, key: string, role: RoleName): v
   throw new TpmError(`${key} は Jira・GitHub の共有の課題の Key です。新しい課題は対の課題の Key で振ります: roster key --pair ${key} で対（local-N）を出し、roster assign <local-N> で振ってください（名簿の課題管理の課題は ${key} になる）`);
 }
 
-/** 個人の課題の対と、親をたどった対（local-issues を読む）。 */
+/** ローカルの課題の対と、親をたどった対（local-issues を読む）。 */
 interface PairedOf {
   /** 自分の対の Key。 */
   own?: string
@@ -332,7 +332,7 @@ interface PairedOf {
 /** 親をたどる深さの上限（local-issues が輪を断るので、ふつうは届かない）。 */
 const MAX_DEPTH = 20;
 
-/** 個人の課題（local-12）の対と、親をたどった対を読む。読めなければ止める。 */
+/** ローカルの課題（local-12）の対と、親をたどった対を読む。読めなければ止める。 */
 async function pairedOf(ctx: Context, key: string): Promise<PairedOf> {
   const read = (k: string): Promise<{ counterpart?: string, parent?: string }> => callLocalIssues(ctx, 'GetIssue', (c, api, o) => c.send(new api.GetIssueCommand({ key: k }), o))
     .then(out => ({ ...(out.issue?.counterpart === undefined ? {} : { counterpart: out.issue.counterpart }), ...(out.issue?.parent === undefined ? {} : { parent: out.issue.parent }) }));
@@ -356,7 +356,7 @@ function freshSubMark(ctx: Context, externalKey: string): string {
 }
 
 /**
- * 個人の課題を新しく振る時の、課題管理の課題と外へ書く名（t-ga44）。自分の対が在れば、課題管理の課題は対の Key（違う --issue は断る）、外へ書く名も対の Key。
+ * ローカルの課題を新しく振る時の、課題管理の課題と外へ書く名（t-ga44）。自分の対が在れば、課題管理の課題は対の Key（違う --issue は断る）、外へ書く名も対の Key。
  * 対が無く親をたどった対が在れば（対の子）、課題管理の課題は自分（--issue が在ればそれ）、外へ書く名は親の対の Key と子の印。どれも無ければ外へ書く名を持たない。
  * 起こし直し（名簿に前の行が在る）は、前の行の外へ書く名を受け継ぐ（動いている課題の名は替えない）。
  */
@@ -381,8 +381,8 @@ async function localIssueOf(ctx: Context, key: string, given: string | undefined
 }
 
 /**
- * 続きの【brief】で、個人の課題が後から対になっていれば（roster task pair）、名簿の課題管理の課題を対の Key に替え、外へ書く名が無ければ対の Key にする
- * （t-ga44 の plan-7 の「個人の課題が先の時」。在る外へ書く名は替えない）。違う --issue は断る。local-issues を読めない時・対の Key を課題管理の課題に
+ * 続きの【brief】で、ローカルの課題が後から対になっていれば（roster task pair）、名簿の課題管理の課題を対の Key に替え、外へ書く名が無ければ対の Key にする
+ * （t-ga44 の plan-7 の「ローカルの課題が先の時」。在る外へ書く名は替えない）。違う --issue は断る。local-issues を読めない時・対の Key を課題管理の課題に
  * できない時は替えずに 1 行出す（続きの依頼書は止めない）。替えた行・出す行を返す。
  */
 async function repairLocal(ctx: Context, existing: RoleRecord, given: string | undefined): Promise<string[]> {
@@ -464,7 +464,7 @@ export interface AssignOptions {
  * TPM メンバーがこの形で打つのは、返っていない頼みがあるのにメンバーが落ちた時の起こし直し。
  */
 export async function assign(ctx: Context, subjectKey: string, options: AssignOptions): Promise<string[]> {
-  // 個人の課題の Key は小文字にそろえる（LOCAL-12 は Jira の形に当たり、macOS の file system では名簿の file が大小で重なりうる。t-ga44）。
+  // ローカルの課題の Key は小文字にそろえる（LOCAL-12 は Jira の形に当たり、macOS の file system では名簿の file が大小で重なりうる。t-ga44）。
   const issue = options.issue === undefined ? {} : { issue: lowerLocal(options.issue) };
   const lines = await assignMember(ctx, lowerLocal(subjectKey), { ...options, ...issue });
   // 落ちた session の推しの幕引き（castlist があり、居場所の口が id を持てば）。
@@ -551,16 +551,16 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
     if (options.codeMode === true) throw new TpmError('Staff Engineer メンバーは Code Mode で起こせません（--code-mode は課題のメンバーにだけ付けます）。--code-mode を外して打ち直してください');
     if (asks.length === 0) throw new TpmError(`${subjectKey} に、まだ依頼書にしていないレビューの頼みがありません。頼むのは課題のメンバー（roster ask review）。今の頼みは roster review list --key ${subjectKey}`);
   }
-  // 名簿にあるメンバー（前の決まりの長い Key を含む）は、そのまま動き続けられるよう形を問わない。roster key はもう t- を作らない（個人の課題は local-N。t-ga44）。
+  // 名簿にあるメンバー（前の決まりの長い Key を含む）は、そのまま動き続けられるよう形を問わない。roster key はもう t- を作らない（ローカルの課題は local-N。t-ga44）。
   if (existing === undefined && subject === undefined && key.startsWith('t-') && !OLD_TASK_KEY.test(key)) {
-    throw new TpmError(`t- の Key は、前の決まりの t- と英小文字・数字 4 文字だけです: ${key}。新しい課題は roster key --title "<題>" で個人の課題の Key（local-N）を作って振ってください`);
+    throw new TpmError(`t- の Key は、前の決まりの t- と英小文字・数字 4 文字だけです: ${key}。新しい課題は roster key --title "<題>" でローカルの課題の Key（local-N）を作って振ってください`);
   }
   if (existing !== undefined && alive) {
     if (options.brief === undefined && subject === undefined) throw new TpmError(`${key} のメンバーはもう動いています（${existing.address}）。新しい依頼書を --brief で渡してください`);
     // 動いているメンバーと違う役割で振っても、名簿は Key 1 つに 1 行なので、依頼書は今のメンバーに届く。役割を替えるつもりの取り違えを止める。
     if (existing.role !== options.role) throw new TpmError(`${key} には、${ROLES[existing.role].label} メンバーがもう動いています（${existing.address}）。--role ${options.role} では起こせません・依頼書も送っていません。役割を替えるなら、roster dismiss ${key} --handover で今のメンバーを外し、【end】を受けて roster close ${key} で閉じてから振る。今のメンバーに依頼書を送るなら、--role ${existing.role}`);
     if (options.supersede === true && options.after === true) throw new TpmError('--supersede と --after は、どちらか 1 つにしてください');
-    // 個人の課題が後から対になっていれば、課題管理の課題と外へ書く名を対の Key に替える（写しの前に。名簿には下の brief が書く。t-ga44）。
+    // ローカルの課題が後から対になっていれば、課題管理の課題と外へ書く名を対の Key に替える（写しの前に。名簿には下の brief が書く。t-ga44）。
     const repaired = subject === undefined && LOCAL_KEY.test(key) ? await repairLocal(ctx, existing, options.issue) : [];
     // 写しを置く前に、送る前の検査を通す（止まった回に写しだけが増えないように）。
     await assertRead(ctx, `${existing.key} のメンバー`, existing.title);
@@ -613,7 +613,7 @@ async function assignMember(ctx: Context, subjectKey: string, options: AssignOpt
   if (options.brief !== undefined) await assertSummary(ctx, key, options.brief);
   // 依頼書の元の頼み（route.ts）。選べない（使われていない問いが 2 つ以上）なら、写しを置く前・起こす前に止める。
   const caused = options.brief === undefined || subject !== undefined ? { lines: [] } : chooseCause(ctx, causeFlags(options), () => openCauses(ctx, options.role === 'devops-engineer'));
-  // 個人の課題（local-12）は、それ自身が課題管理の課題（道具 local）。--issue が無ければ Key で埋める（写し・名簿・進行中が全てこれを使う。t-ga44）。
+  // ローカルの課題（local-12）は、それ自身が課題管理の課題（道具 local）。--issue が無ければ Key で埋める（写し・名簿・進行中が全てこれを使う。t-ga44）。
   // 対の課題は対の Jira・GitHub の Key で埋め（記録・進行中・済みが今の道を通る）、外へ書く名を覚える（対の子は親の対の Key と子の印）。
   const local = sub === undefined && LOCAL_KEY.test(subjectKey) ? await localIssueOf(ctx, subjectKey, options.issue, existing) : undefined;
   const issue = local?.issue ?? options.issue;
@@ -727,7 +727,7 @@ function closeReviewPlace(ctx: Context, key: string): string[] {
 
 /**
  * メンバーの居場所を閉じ、名簿から消す。課題のメンバーを閉じる時は、その課題の Staff Engineer メンバーと、
- * Tech Lead メンバーが起こした repo のメンバーが残っていれば、一緒に閉じる。今動く t- の課題なら、part_of で結んだ個人の課題も済みにする（closeParts）。
+ * Tech Lead メンバーが起こした repo のメンバーが残っていれば、一緒に閉じる。今動く t- の課題なら、part_of で結んだローカルの課題も済みにする（closeParts）。
  */
 export async function close(ctx: Context, key: string): Promise<string[]> {
   requireTpmSide(ctx, 'roster close');
@@ -753,7 +753,7 @@ export async function close(ctx: Context, key: string): Promise<string[]> {
 }
 
 /**
- * 今動く t- の課題を閉じる時、その t- に part_of で結んだ個人の課題を済みにする（t-ga44 の plan-7 の「6.」。TPM の手にしないので忘れが無い）。
+ * 今動く t- の課題を閉じる時、その t- に part_of で結んだローカルの課題を済みにする（t-ga44 の plan-7 の「6.」。TPM の手にしないので忘れが無い）。
  * 済みにするのは【dismiss】で終えた時だけ。交代の【dismiss】は課題が続くので見ない。【dismiss】の前に閉じた時は、済んだか分からないので替えず、
  * 結んだ課題が在れば 1 行で知らせる（引けなければ黙る。閉じるのは止めない）。
  */
@@ -762,7 +762,7 @@ async function closeParts(ctx: Context, record: RoleRecord): Promise<string[]> {
   if (record.dismissed === 'done') return await doneParts(ctx, record.key);
   const open = await openParts(ctx, record.key);
   if (!('keys' in open) || open.keys.length === 0) return [];
-  return [`個人の課題は済みにしていない: ${open.keys.join('・')}（${record.key} の分けた一部。【dismiss】の前に閉じたので、済んだか分からない）。済んだなら roster task status <番号> done`];
+  return [`ローカルの課題は済みにしていない: ${open.keys.join('・')}（${record.key} の分けた一部。【dismiss】の前に閉じたので、済んだか分からない）。済んだなら roster task status <番号> done`];
 }
 
 /**
