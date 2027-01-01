@@ -183,7 +183,8 @@ export function openEnvSplit(words: string[]): string[] {
 /** -c で字の命令を動かす shell。 */
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 /** 変数への代入（FOO=1）。 */
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+// 足す代入（`FOO+=1`）も代入（review-8 の提案 5 の周り）。
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 
 /**
  * 命令の置き換え（`$(…)`・backtick）の跡に、語の中に残す印（値の分からない所）。語の途中の置き換え（`"$(cat f)":/data`・`x$(echo y)`）も、
@@ -603,8 +604,11 @@ function envSplit(script: string): string[] {
   return parts;
 }
 
-/** 字を動かす命令の中（innerOf）: script は shell の字（here は今の shell で動く eval、clears は環境を空にして動かす `su -l -c`）、at は語のまま動かす命令の頭の位置。 */
-export type Inner = { script: string, here?: true, clears?: true } | { at: number };
+/**
+ * 字を動かす命令の中（innerOf）: scripts は shell の字（here は今の shell で動く eval、clears は環境を空にして動かす `su -l -c`）、at は語のまま動かす命令の頭の位置。
+ * 読み分けられない時（file の後ろに -c の在る script）は、両方を持つ。
+ */
+export interface Inner { scripts: string[], at?: number, here?: true, clears?: true }
 
 /** watch（procps）の旗。-d・--differences は値をくっ付けた時だけ取る（`-d=permanent`）。-x・--exec は、語をつながずに sh -c でなく語のまま動かす。 */
 const WATCH: Prefix = { values: new Set(['-n', '-q', '-s', '--interval', '--equexit', '--shotsdir']), longs: ['--beep', '--chgexit', '--color', '--differences', '--equexit', '--errexit', '--exec', '--help', '--interval', '--no-color', '--no-linewrap', '--no-rerun', '--no-title', '--precise', '--shotsdir', '--version'] };
@@ -622,7 +626,11 @@ function scriptFlagAt(plain: string[], k: number): number | undefined {
   let operands = prefix.operands ?? 0;
   for (let i = k + 1; i < plain.length; i += 1) {
     const word = plain[i] ?? '';
-    if (word === '--') return undefined;
+    // su は利用者の名の後ろの語を shell に渡すので、`--` の後ろの -c も字を動かす（`su root -- -c '…'`。review-8 の指摘 3）。
+    if (word === '--') {
+      if (prefix.permutes === true) continue;
+      return undefined;
+    }
     if (word.startsWith('-') && word !== '-') {
       const read = readFlag(prefix, word);
       if (read.opt !== undefined && prefix.scripts.has(read.opt)) return i;
@@ -647,18 +655,18 @@ export const takesScript = (words: string[], k: number): boolean => scriptFlagAt
 export function innerOf(words: string[], at: number): Inner | undefined {
   const plain = unmarkAll(words);
   const name = plain[at]?.split('/').at(-1) ?? '';
-  if (name === 'eval') return { script: words.slice(at + 1).join(' '), here: true };
+  if (name === 'eval') return { scripts: [words.slice(at + 1).join(' ')], here: true };
   if (SHELLS.has(name)) {
     const c = plain.findIndex((w, k) => k > at && /^-[a-z]*c[a-z]*$/.test(w));
     const script = c === -1 ? undefined : words[c + 1];
-    return script === undefined ? undefined : { script };
+    return script === undefined ? undefined : { scripts: [script] };
   }
   const prefix = prefixOf(plain[at]);
   const flag = scriptFlagAt(plain, at);
   if (prefix !== undefined && flag !== undefined) {
     const script = readFlag(prefix, plain[flag] ?? '').value === undefined ? words[flag + 1] : readFlag(prefix, words[flag] ?? '').value;
     const clears = plain.slice(at + 1).some(w => w.startsWith('-') && flagIn(prefix.clears, w, readFlag(prefix, w)));
-    return script === undefined ? undefined : { script, ...(clears ? { clears: true as const } : {}) };
+    return script === undefined ? undefined : { scripts: [script], ...(clears ? { clears: true as const } : {}) };
   }
   if (name === 'watch') return watchInner(words, plain, at);
   if (name === 'script') return scriptInner(words, plain, at);
@@ -692,32 +700,37 @@ function watchInner(words: string[], plain: string[], at: number): Inner | undef
     }
   }
   if (i >= words.length) return undefined;
-  return exec ? { at: i } : { script: words.slice(i).join(' ') };
+  return exec ? { scripts: [], at: i } : { scripts: [words.slice(i).join(' ')] };
 }
 
-/** script の中（innerOf）。util-linux は `-c 字`（旗は並べ替える）、BSD・macOS は旗と file の後ろの語を命令として動かす（`script -q /dev/null roster setup`）。 */
+/**
+ * script の中（innerOf）。BSD・macOS は旗の後ろの file で旗の読みをやめ、file の後ろの語を命令として動かす（`script -q /dev/null roster setup`）。util-linux は `-c 字`
+ * （旗を並べ替えるので file の後ろの -c も）。file より前の -c は util-linux の形。file より後ろの -c は、後ろの命令の旗（`claude -c`）か util-linux の字か読み分けられないので、
+ * 両方の読みを返す（review-8 の指摘 1）。
+ */
 function scriptInner(words: string[], plain: string[], at: number): Inner | undefined {
-  for (let i = at + 1; i < plain.length; i += 1) {
-    const word = plain[i] ?? '';
-    if (word === '--') break;
-    if (!word.startsWith('-')) continue;
-    const read = readFlag(SCRIPT, word);
+  const scripts: string[] = [];
+  const take = (i: number): number => {
+    const read = readFlag(SCRIPT, plain[i] ?? '');
     if (read.opt === '-c' || read.opt === '--command') {
       const script = read.value === undefined ? words[i + 1] : readFlag(SCRIPT, words[i] ?? '').value;
-      return script === undefined ? undefined : { script };
+      if (script !== undefined) scripts.push(script);
     }
-    if (read.kind === 'next') i += 1;
-  }
+    return read.kind === 'next' ? i + 1 : i;
+  };
   let i = at + 1;
   for (; i < plain.length && (plain[i] ?? '').startsWith('-'); i += 1) {
     if (plain[i] === '--') {
       i += 1;
       break;
     }
-    if (readFlag(SCRIPT, plain[i] ?? '').kind === 'next') i += 1;
+    i = take(i);
   }
+  if (scripts.length > 0) return { scripts };
+  for (let k = i + 1; k < plain.length; k += 1) if ((plain[k] ?? '').startsWith('-')) k = take(k);
   // file の後ろに語が在れば、それが命令。
-  return i + 1 < words.length ? { at: i + 1 } : undefined;
+  const command = i + 1 < words.length ? { at: i + 1 } : {};
+  return scripts.length === 0 && command.at === undefined ? undefined : { scripts, ...command };
 }
 
 /**
@@ -786,6 +799,6 @@ function head(given: string[], bodies: boolean): string[][] {
   if (name === undefined || name === '') return [];
   // sh -c・eval などの中の字は、印の残った語から読む（中の語の途中の置き換えにも印を残す。決めるのは印を除いた字。review-4 の指摘 2）。
   const inner = innerOf(words, k);
-  if (inner !== undefined) return 'script' in inner ? splitCommandsMarked(inner.script, bodies) : head(words.slice(inner.at), bodies);
+  if (inner !== undefined) return [...inner.scripts.flatMap(script => splitCommandsMarked(script, bodies)), ...(inner.at === undefined ? [] : head(words.slice(inner.at), bodies))];
   return [[name, ...words.slice(k + 1)]];
 }

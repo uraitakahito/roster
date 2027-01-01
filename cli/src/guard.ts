@@ -270,8 +270,8 @@ const allowsReview = (words: string[]): boolean =>
 
 /** roster の命令が役割と課題を見分ける環境変数（命令の前で替えると、メンバーの物でない役割と Key で動く）。 */
 const WORKSPACE_ENV = /^ROSTER_(?:ROLE|KEY)$/;
-/** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`・`let`）。値を書く組み込みの read・printf -v・getopts は shellVariables。 */
-const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly', 'local', 'let']);
+/** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。`let` は式の中の名（`ROSTER_KEY+=1`・`ROSTER_KEY++`）で、値を書く read・printf -v・getopts は shellVariables で見る。 */
+const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly', 'local']);
 /** script の file を引数に取って動かす道具（`node …/src/cli.ts`・`npx roster`・`pnpm exec roster`。review-10 の提案 1 の (a)）。shell の `sh <file>` も同じに読む。 */
 const RUNNERS = new Set(['node', 'deno', 'bun', 'tsx', 'npx', 'pnpx', 'bunx', 'pnpm', 'npm', 'yarn']);
 /** RUNNERS の、script の前に置く小命令の語（`pnpm exec`・`npm exec`・`pnpm dlx`・`yarn dlx`・`deno run`・`bun x`）。 */
@@ -298,7 +298,7 @@ const rosterScript = (word: string | undefined): boolean => word !== undefined &
 /** 語の path を外した名。 */
 const baseName = (word: string | undefined): string => (word ?? '').split('/').at(-1) ?? '';
 /** 語が WORKSPACE_ENV の代入か、WORKSPACE_ENV の名そのものか。 */
-const namesWorkspaceEnv = (word: string): boolean => WORKSPACE_ENV.test(word.split('=')[0] ?? '');
+const namesWorkspaceEnv = (word: string): boolean => WORKSPACE_ENV.test((word.split('=')[0] ?? '').replace(/\+$/, ''));
 /** 語が、命令の名になる語（roster・eval・前置き・shell・RUNNERS）か。 */
 const headWord = (word: string | undefined): boolean => {
   const name = baseName(word);
@@ -405,20 +405,23 @@ function runsRosterScript(words: string[], at: number): boolean {
  */
 function workspaceChange(raw: string[]): 'same' | 'later' | undefined {
   const words = openEnvSplit(withoutShellWords(raw));
-  if (ENV_SETTERS.has(words[0] ?? '')) return words.slice(1).some(namesWorkspaceEnv) ? 'later' : undefined;
   // 命令の無い代入（`ROSTER_ROLE=; roster …`）は shell の変数を書き、後ろの命令に効く（export された変数なら子にも渡る）。
   if (words.length > 0 && words.every(w => ASSIGNMENT.test(w))) return words.some(namesWorkspaceEnv) ? 'later' : undefined;
-  const shellVars = shellVariables(words);
-  if (shellVars !== undefined) return shellVars.some(namesWorkspaceEnv) ? 'later' : undefined;
   const { at, sets } = walkPrefix(words);
+  // 変数を書く組み込みは、頭の代入と前置き（`IFS= read -r`・`builtin export`・`command printf -v`）を辿った後の名で見る（review-8 の指摘 2）。
+  const rest = words.slice(at);
+  if (ENV_SETTERS.has(rest[0] ?? '')) return rest.slice(1).some(namesWorkspaceEnv) ? 'later' : undefined;
+  if (rest[0] === 'let') return rest.slice(1).some(w => /\bROSTER_(?:ROLE|KEY)\b/.test(w)) ? 'later' : undefined;
+  const shellVars = shellVariables(rest);
+  if (shellVars !== undefined) return shellVars.some(namesWorkspaceEnv) ? 'later' : undefined;
   if (sets) return 'same';
   // sh -c・eval・su -c・watch などの字は、中の命令を書いたままの語で見る（innerOf）。
   const inner = innerOf(words, at);
   if (inner === undefined) return undefined;
-  if ('clears' in inner) return 'same';
-  const found = 'script' in inner ? rawCommands(inner.script).map(workspaceChange) : [workspaceChange(words.slice(inner.at))];
+  if (inner.clears === true) return 'same';
+  const found = [...inner.scripts.flatMap(script => rawCommands(script)).map(workspaceChange), ...(inner.at === undefined ? [] : [workspaceChange(words.slice(inner.at))])];
   // eval は今の shell で動くので、中の替えの効き方をそのまま返す（中の export は後ろの命令に効く。review-6 の指摘 1）。ほかの中は子の process の中だけなので same。
-  if ('here' in inner) return found.includes('later') ? 'later' : found.includes('same') ? 'same' : undefined;
+  if (inner.here === true) return found.includes('later') ? 'later' : found.includes('same') ? 'same' : undefined;
   return found.some(change => change !== undefined) ? 'same' : undefined;
 }
 
@@ -458,7 +461,7 @@ function runsRoster(raw: string[]): boolean {
   const name = baseName(words[at]);
   if (name === 'roster') return true;
   const inner = innerOf(words, at);
-  if (inner !== undefined) return 'script' in inner ? rawCommands(inner.script).some(runsRoster) : runsRoster(words.slice(inner.at));
+  if (inner !== undefined) return inner.scripts.some(script => rawCommands(script).some(runsRoster)) || (inner.at !== undefined && runsRoster(words.slice(inner.at)));
   return (SHELLS.has(name) || RUNNERS.has(name)) && runsRosterScript(words, at);
 }
 
@@ -748,10 +751,11 @@ function notContainerCommand(words: string[]): boolean {
 
 /** 引数も入力も命令として動かさない道具（字を出す・読む・比べる・並べる・場所を移す）。push・merge・setup の守りが、語の並びの中の道具の名を読まない命令に使う。 */
 export const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
-/** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done など）。 */
-const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!']);
+/** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done・`while read …` の while など。review-8 の指摘 2）。 */
+const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!', 'if', 'elif', 'while', 'until']);
 /** 頭の代入（FOO=1）。 */
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+// 足す代入（`FOO+=1`）も代入（review-8 の提案 5 の周り）。
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 
 /** 単純な命令（書いたままの語）の、飛ばしてよい shell の語の後ろ。 */
 function withoutShellWords(words: string[]): string[] {
@@ -1361,7 +1365,7 @@ function leavesGroup(raw: string[]): boolean {
   if (words.slice(0, at).some(word => baseName(word) === 'setsid' && prefixOf(word) !== undefined)) return true;
   const inner = innerOf(words, at);
   if (inner === undefined) return false;
-  return 'script' in inner ? rawCommands(inner.script).some(leavesGroup) : leavesGroup(words.slice(inner.at));
+  return inner.scripts.some(script => rawCommands(script).some(leavesGroup)) || (inner.at !== undefined && leavesGroup(words.slice(inner.at)));
 }
 
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */

@@ -110,6 +110,9 @@ describe('splitCommands', () => {
     ['script -c \'pkill -f x\' /dev/null', ['pkill', '-f', 'x']],
     ['script -q /dev/null pkill -f x', ['pkill', '-f', 'x']],
     ['script -q -t 0 /tmp/o pkill -f x', ['pkill', '-f', 'x']],
+    ['su root -- -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['su -- root -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['FOO+=1 pkill -f x', ['pkill', '-f', 'x']],
     ['sandbox-exec -n no-network pkill -f x', ['pkill', '-f', 'x']],
     // 後ろの命令の引数の -c は、flock の字と読まない。
     ['flock /tmp/l pkill -c -f x', ['pkill', '-c', '-f', 'x']],
@@ -168,6 +171,13 @@ describe('splitCommands', () => {
   test('字を動かす旗の無い su と命令の無い script', () => {
     expect(splitCommands('su root')).toEqual([]);
     expect(splitCommands('script -q /dev/null')).toEqual([['script', '-q', '/dev/null']]);
+  });
+
+  // BSD の script の file の後ろの -c は、後ろの命令の旗か util-linux の字か読み分けられないので、両方の読み（review-8 の指摘 1）。
+  test('file の後ろに -c の在る script は両方の読み', () => {
+    expect(splitCommands('script -q /dev/null claude -c')).toEqual([['claude', '-c']]);
+    expect(splitCommands('script -q /dev/null pkill -f x -c 1')).toEqual([['1'], ['pkill', '-f', 'x', '-c', '1']]);
+    expect(splitCommands('script out.log -c \'pkill -f x\'')).toEqual([['pkill', '-f', 'x'], ['-c', 'pkill -f x']]);
   });
 
   // sudo の -h は help とも -h host とも読めるので、両方の読みを返す（review-1 の指摘 4）。
@@ -1065,6 +1075,17 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `read -r -p x ROSTER_KEY <<< y; ${R}`,
     `printf -v ROSTER_ROLE ceo; ${R}`,
     `let ROSTER_KEY=1; ${R}`,
+    // 前に何かが付いた形（review-8 の指摘 2）と、足す代入・let の演算子（提案 5）。
+    `IFS= read -r ROSTER_ROLE <<< x; ${R}`,
+    `while read ROSTER_ROLE; do :; done < f; ${R}`,
+    `builtin read ROSTER_ROLE <<< x; ${R}`,
+    `command printf -v ROSTER_ROLE x; ${R}`,
+    `builtin export ROSTER_ROLE=x; ${R}`,
+    `let ROSTER_KEY+=1; ${R}`,
+    `let ROSTER_KEY++; ${R}`,
+    `export ROSTER_KEY+=x; ${R}`,
+    `ROSTER_KEY+=x ${R}`,
+    `script -q /dev/null env -u ROSTER_ROLE ${R} -c x`,
     // env -S の単引用の中の \'（plan-2 の (4)。GNU env と同じに印と読む。前は \ の後ろの ' で引用を閉じ、後ろの字を -C の値に読んだ）。
     `env -S "-C 'a\\\\'' -u ROSTER_ROLE ${R}"`,
     // 後ろの命令に効く替え（export・unset）は、別の命令でも見る。
@@ -1105,6 +1126,8 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `watch -n 5 ${R}`,
     `script -q /dev/null ${R}`,
     'read x <<< y; roster inbox',
+    'IFS= read -r line <<< x; roster inbox',
+    'let x=1; roster inbox',
     'printf \'%s\' ROSTER_ROLE; roster inbox',
   ])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
@@ -1159,7 +1182,7 @@ describe('前置きの旗の値の後ろの命令（local-68。台帳 #3120）',
   });
 
   // 字を動かす命令の中の pkill（plan-2 の (3)。前は docs の「すり抜ける物」）。
-  test.each(['watch -n 5 \'pkill -f x\'', 'su root -c \'pkill -f x\'', 'flock /tmp/l -c \'pkill -f x\'', 'script -q /dev/null pkill -f x', 'sudo --us root pkill -f x'])('字を動かす命令と略した長い旗の後ろも断る: %s', (command) => {
+  test.each(['script -q /dev/null claude -c', 'script -q /dev/null codex -c x=1', 'script -q /dev/null pkill -f x -c 1', 'su root -- -c \'pkill -f x\'', 'watch -n 5 \'pkill -f x\'', 'su root -c \'pkill -f x\'', 'flock /tmp/l -c \'pkill -f x\'', 'script -q /dev/null pkill -f x', 'sudo --us root pkill -f x'])('字を動かす命令と略した長い旗の後ろも断る: %s', (command) => {
     expect(ask(command, 'software-engineer').allow).toBe(false);
   });
 
