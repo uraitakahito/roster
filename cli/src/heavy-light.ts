@@ -186,8 +186,11 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
     const profiles = flagValues(rest, ['--profile']);
     if (profiles.some(p => p !== 'dev' && p !== 'test')) return { problem: `軽い割り当ての cargo は debug だけです（--profile ${profiles.join('・')} は重い割り当てで）` };
     if (env.CARGO_BUILD_TARGET_DIR !== undefined && env.CARGO_BUILD_TARGET_DIR !== '') return { problem: '軽い割り当ての cargo では CARGO_BUILD_TARGET_DIR を受けません（出力先を照らすため。--target-dir か CARGO_TARGET_DIR で書く）' };
-    // 略名（t・c・b）は cargo の設定の [alias] で中身を替えうる（c = "build --release" など）。設定が略名を書いていれば、略名を断る（review-3 の 3）。
+    // 略名（t・c・b）は cargo の設定の [alias] と CARGO_ALIAS_<名> の環境変数で中身を替えうる（c = "build --release" など）。
+    // どちらかが略名を書いていれば、略名を断る（review-3 の 3・review-5）。
     if (ALIAS_NAMES.has(sub ?? '')) {
+      const envName = `CARGO_ALIAS_${(sub ?? '').toUpperCase()}`;
+      if (env[envName] !== undefined) return { problem: `${envName} が略名 ${sub ?? ''} の中身を替えうるので、軽い割り当てでは略名を受けません（test・check・build の全ての名で書いてください）` };
       const aliased = cargoConfigs(cwd, fs).filter(f => aliasesName(fs.read(f) ?? '', sub ?? ''));
       if (aliased.length > 0) return { problem: `cargo の設定（${aliased.join('・')}）が略名 ${sub ?? ''} を [alias] に書いているので、軽い割り当てでは略名を受けません（test・check・build の全ての名で書いてください）` };
     }

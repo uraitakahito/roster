@@ -87,6 +87,9 @@ describe('軽い割り当ての形（lightShape）', () => {
     expect(cargo('cargo b', {}, '/w/a', aliased)).toEqual({ target: '/w/a/target' });
     const dotted = fsOf({ '/w/a/Cargo.lock': '', '/home/.cargo/config.toml': 'alias.t = "test --release"\n' });
     expect(cargo('cargo t', {}, '/w/a', dotted).problem).toContain('略名 t');
+    const plain = fsOf({ '/w/a/Cargo.lock': '' });
+    expect(cargo('cargo b', { CARGO_ALIAS_B: 'build --release' }, '/w/a', plain).problem).toContain('CARGO_ALIAS_B');
+    expect(cargo('cargo build', { CARGO_ALIAS_B: 'build --release' }, '/w/a', plain)).toEqual({ target: '/w/a/target' });
   });
 
   test('上の folder か cargo の家の設定が target-dir を書いていれば断る。Cargo.lock も出力先も無ければ断る', () => {
