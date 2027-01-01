@@ -44,11 +44,11 @@ export function userClaude(env: NodeJS.ProcessEnv, transcript?: string): string 
   return join(config, 'CLAUDE.md');
 }
 
-/** cwd から上の folder へたどって在る CLAUDE.md（Claude Code が起動時に読む物。上の物から順に）。家の folder の .claude/CLAUDE.md は HUMAN の物の既定の場所なので除く。 */
+/** cwd から上の folder へたどって在る CLAUDE.md・.claude/CLAUDE.md・CLAUDE.local.md（Claude Code が起動時に読む物。上の物から順に）。家の folder の .claude/CLAUDE.md は HUMAN の物の既定の場所なので除く。 */
 export function projectClaudes(cwd: string, home = homedir()): string[] {
   const out: string[] = [];
   for (let dir = normalize(cwd); ; dir = dirname(dir)) {
-    for (const name of ['CLAUDE.md', join('.claude', 'CLAUDE.md')]) {
+    for (const name of ['CLAUDE.local.md', join('.claude', 'CLAUDE.md'), 'CLAUDE.md']) {
       const path = join(dir, name);
       if (path !== join(home, '.claude', 'CLAUDE.md') && diskFile(path) !== undefined) out.unshift(path);
     }

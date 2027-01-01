@@ -108,7 +108,7 @@ export function observe(lines: unknown[]): Observed[] {
 }
 
 /** Bash の命令 1 つで、ある file をどう読んだか。 */
-export type BashRead = { how: 'full' } | { how: 'lines', from: number, to: number } | { how: 'unknown-part' } | { how: 'touched' };
+export type BashRead = { how: 'full' } | { how: 'lines', ranges: [number, number][] } | { how: 'unknown-part' } | { how: 'touched' };
 
 /** 字を shell の語に切る（'…'・"…" の引用を解く。$(…) は 1 つの語のまま残す）。演算子（; && || | 改行）は語として返す。 */
 function words(command: string): string[] {
@@ -168,13 +168,32 @@ function words(command: string): string[] {
   return out;
 }
 
+/** pipe の後ろにあっても、出力を絞らずそのまま見せる命令。 */
+const PASS_THROUGH = new Set(['cat', 'less', 'more', 'tee']);
+
+/** 空の行だけを落とす grep（`grep -v '^$'`・`grep -v '^\s*$'` など）。読んだ字は減らないので、そのまま見せる物と同じに見る。 */
+const dropsBlankOnly = (cmd: string[]): boolean => cmd[0] === 'grep' && cmd.length === 3 && cmd[1] === '-v' && /^\^(?:\\s\*|\[\[:space:\]\]\*|\s\*)?\$$/.test(cmd[2] ?? '');
+
+/** redirect の語（`>`・`>>`・`2>`・`&>`・`<`）と、その先の語を除く（`>file` のように付けて書いた語も除く）。`<` の先は読む file なので残す。 */
+function withoutRedirects(argv: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] ?? '';
+    if (/^(?:\d*>>?|&>>?|>\|)$/.test(a)) i++;
+    else if (/^(?:\d*>>?|&>>?)\S/.test(a)) continue;
+    else if (a !== '<') out.push(a);
+  }
+  return out;
+}
+
 /** 字の中の ~ と $HOME を家の folder にする。 */
 const expandHome = (word: string, home: string): string => word.replace(/^~(?=\/|$)/, home).replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/, home);
 
 /**
  * Bash の命令 1 つが、名指した file（絶対の path）をどう読んだかを見る。読んでいなければ undefined。
  * - 命令の中の `cd <dir>` と、同じ命令の中の単純な代入（`P=<path>`）を解いてから比べる（解けない変数は比べられないので、その語は見ない）。
- * - `cat <file>` と -n の無い `sed`（出力を head・tail・wc に渡さない・出力が persisted-output に保存されていない）は全部、`sed -n '<a>,<b>p' <file>` はその行、出力が persisted-output に保存された物は一部（行は分からない）。
+ * - `cat <file>` と -n の無い `sed`（出力を pipe で絞らない・出力が persisted-output に保存されていない）は全部、`sed -n '<a>,<b>p' <file>` はその行（範囲が幾つあっても、それぞれの行だけ）、出力が persisted-output に保存された物は一部（行は分からない）。
+ * - 出力を pipe で後ろに渡したら、後ろがそのまま見せる物（cat・less・more・tee と、空の行だけを落とす `grep -v '^$'`）でなければ「触れた」。redirect（`>`・`>>`・`2>` など）の先の file は名指しに数えない。
  * - ほかの命令（grep・wc・head・tail など）で file を名指したのは「触れた」。
  * - `$(roster page path <URL>)` の語と、それを入れた変数は、pageFile(URL) の path として読む（依頼書を cat で読む形）。
  */
@@ -194,7 +213,8 @@ export function bashRead(command: string, cwd: string, target: string, home: str
   const rank = (r: BashRead): number => r.how === 'full' ? 3 : r.how === 'lines' ? 2 : r.how === 'unknown-part' ? 1 : 0;
   const better = (r: BashRead): void => {
     if (found === undefined || rank(r) > rank(found)) found = r;
-    else if (found.how === 'lines' && r.how === 'lines') found = { how: 'lines', from: Math.min(found.from, r.from), to: Math.max(found.to, r.to) };
+    // 範囲は 1 つにまとめず並べる（間の読んでいない行を読んだに数えないため。重ねるのは judge の coveredLines）。
+    else if (found.how === 'lines' && r.how === 'lines') found = { how: 'lines', ranges: [...found.ranges, ...r.ranges] };
   };
   const resolveWord = (w: string): string | undefined => {
     const sub = /^\$\(\s*roster\s+page\s+path\s+(\S+?)\s*\)$/.exec(w);
@@ -222,9 +242,10 @@ export function bashRead(command: string, cwd: string, target: string, home: str
       if (to !== undefined) dir = to;
       return;
     }
-    // 後ろを head・tail・wc に渡したら、出力を切ったか数えただけなので「触れた」。grep -v などの絞りは読んだ物のまま。
-    const cut = ops[i] === '|' && ['head', 'tail', 'wc'].includes(seg[i + 1]?.find(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) ?? '');
-    const named = argv.filter(a => !a.startsWith('-') || a.startsWith('$(')).some(a => resolveWord(a) === target);
+    // 後ろに pipe で渡したら、後ろがそのまま見せる物でなければ（head・tail・wc・grep・sed -n・awk など）、出た物は一部か数えただけなので「触れた」。
+    const next = (seg[i + 1] ?? []).filter(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const cut = ops[i] === '|' && !PASS_THROUGH.has(next[0] ?? '') && !dropsBlankOnly(next);
+    const named = withoutRedirects(argv).filter(a => !a.startsWith('-') || a.startsWith('$(')).some(a => resolveWord(a) === target);
     if (!named) return;
     if (cmd === 'cat' && argv.every(a => !a.startsWith('-'))) {
       better(cut ? { how: 'touched' } : persisted ? { how: 'unknown-part' } : { how: 'full' });
@@ -232,9 +253,10 @@ export function bashRead(command: string, cwd: string, target: string, home: str
     }
     if (cmd === 'sed' && !cut) {
       if (argv.includes('-n')) {
-        const range = argv.map(a => /^(\d+),(\d+)p$/.exec(a)).find(m => m !== null);
-        if (range?.[1] !== undefined && range[2] !== undefined) {
-          better({ how: 'lines', from: Number(range[1]), to: Number(range[2]) });
+        // 範囲は、引数ごと（-n 1,10p -e 480,493p）にも、1 つの引数の中の ; の並び（'1,10p;480,493p'）にも書ける。
+        const ranges = argv.flatMap(a => /^(?:\d+,\d+p;?)+$/.test(a) ? [...a.matchAll(/(\d+),(\d+)p/g)].map((m): [number, number] => [Number(m[1]), Number(m[2])]) : []);
+        if (ranges.length > 0) {
+          better({ how: 'lines', ranges });
           return;
         }
       }
@@ -405,7 +427,7 @@ export function judge(input: JudgeInput): Reads {
         }
         readAt = o.at;
         if (r.how === 'full') full = true;
-        else if (r.how === 'lines') ranges.push([r.from, r.to]);
+        else if (r.how === 'lines') ranges.push(...r.ranges);
         else unknownPart = true;
       }
     });
@@ -413,7 +435,8 @@ export function judge(input: JudgeInput): Reads {
       rows.push({ ...base, ...before !== undefined ? { reason: 'after-compact', readAt: before } : disk(target) === undefined && e.kind !== 'brief' ? { reason: 'no-file' } : {} });
       continue;
     }
-    const lineCount = total || (disk(target)?.text.split('\n').length ?? 0);
+    // disk で数える時は、終わりの改行の後を行に数えない（wc -l と Read の totalLines に合わせる）。
+    const lineCount = total || (disk(target)?.text.replace(/\n$/, '').split('\n').length ?? 0);
     const seen = coveredLines(ranges, lineCount);
     const whole = full || (lineCount > 0 && seen >= lineCount);
     if (e.kind !== 'brief' && stale(target, readAt)) rows.push({ ...base, mark: 'stale', readAt });

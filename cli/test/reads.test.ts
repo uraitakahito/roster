@@ -23,7 +23,8 @@ const old = new Date(Date.parse(T0) - 3600_000);
 
 const userMd = file('config/CLAUDE.md', '# 決まり\n本文\n', old);
 const skillMd = file('skills/software-engineer/SKILL.md', '---\nname: x\n---\n本文\n', old);
-const protocol = file('skills/_shared/protocol.md', Array.from({ length: 100 }, (_, i) => `行 ${i + 1}`).join('\n'), old);
+// 終わりに改行のある file（本物の protocol.md と同じ。disk で行を数える時に 1 行多く数えないかを見る）。
+const protocol = file('skills/_shared/protocol.md', `${Array.from({ length: 100 }, (_, i) => `行 ${i + 1}`).join('\n')}\n`, old);
 const briefFile = file('pages/p/k/brief-1.html', '<p>依頼</p>', old);
 const BRIEF_URL = 'http://127.0.0.1:8801/p/k/brief-1.html';
 const tpmMemory = `${home}/.config/claude/projects/-Users-me-projects-ai/memory/MEMORY.md`;
@@ -99,7 +100,7 @@ describe('読むはずの物の印', () => {
   test('相対の path と cd・変数の path の Bash は解いて比べる。grep・wc・head に渡した物は触れただけ', () => {
     const dir = join(tmp, 'skills');
     expect(bashRead('cd skills/_shared && cat protocol.md', tmp, protocol, home, false)).toEqual({ how: 'full' });
-    expect(bashRead(`P=${protocol}; sed -n 1,80p "$P"`, tmp, protocol, home, false)).toEqual({ how: 'lines', from: 1, to: 80 });
+    expect(bashRead(`P=${protocol}; sed -n 1,80p "$P"`, tmp, protocol, home, false)).toEqual({ how: 'lines', ranges: [[1, 80]] });
     expect(bashRead('grep -n 見出し _shared/protocol.md', dir, protocol, home, false)).toEqual({ how: 'touched' });
     expect(bashRead('wc -l _shared/protocol.md', dir, protocol, home, false)).toEqual({ how: 'touched' });
     expect(bashRead('cat _shared/protocol.md | head -40', dir, protocol, home, false)).toEqual({ how: 'touched' });
@@ -206,5 +207,38 @@ describe('読むはずの物の組み方', () => {
     const inner = file('h/work/repo/CLAUDE.md', 'c');
     const found = projectClaudes(join(tmp, 'h', 'work', 'repo'), join(tmp, 'h'));
     expect(found.filter(p => p.startsWith(tmp))).toEqual([top, inner]);
+  });
+});
+
+describe('review-3 の指摘（sed の範囲・行の数え・pipe・redirect・CLAUDE.local.md）', () => {
+  test('1 つの命令に並べた sed -n の範囲は、間の行を読んだに数えず ◔（24 / 100 行）', () => {
+    const r = run([...startup(), ...bash(1, `sed -n 1,10p ${protocol}; sed -n 87,100p ${protocol}`)]);
+    expect(r.rows.find(x => x.kind === 'protocol')).toMatchObject({ mark: 'partial', lines: { seen: 24, total: 100 } });
+    expect(bashRead(`sed -n '1,10p;87,100p' ${protocol}`, tmp, protocol, home, false)).toEqual({ how: 'lines', ranges: [[1, 10], [87, 100]] });
+  });
+
+  test('終わりに改行のある file を sed -n だけで全ての行まで読めば ✓（disk の行の数を 1 多く数えない）', () => {
+    const r = run([...startup(), ...bash(1, `sed -n 1,100p ${protocol}`)]);
+    expect(markOf(r, 'protocol')).toBe('ok');
+  });
+
+  test('cat を grep・sed -n・awk に渡したら触れただけ、cat・less に渡したら全部', () => {
+    for (const tail of ['grep -n x', 'sed -n 1,5p', 'awk 1', 'rg x']) expect(bashRead(`cat ${protocol} | ${tail}`, tmp, protocol, home, false)).toEqual({ how: 'touched' });
+    expect(bashRead(`cat ${protocol} | less`, tmp, protocol, home, false)).toEqual({ how: 'full' });
+    expect(bashRead(`cat ${protocol} | grep -v '^$'`, tmp, protocol, home, false)).toEqual({ how: 'full' });
+    expect(bashRead(`cat ${protocol} | grep -v x`, tmp, protocol, home, false)).toEqual({ how: 'touched' });
+  });
+
+  test('redirect の先の file は読んだに数えない', () => {
+    expect(bashRead(`cat new.md > ${protocol}`, tmp, protocol, home, false)).toBeUndefined();
+    expect(bashRead(`cat new.md >>${protocol}`, tmp, protocol, home, false)).toBeUndefined();
+    expect(bashRead(`cat < ${protocol}`, tmp, protocol, home, false)).toEqual({ how: 'full' });
+  });
+
+  test('cwd の CLAUDE.local.md も読むはずの物に入れる', () => {
+    const d = join(tmp, 'local-md');
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'CLAUDE.local.md'), '# 手元の決まり\n');
+    expect(projectClaudes(d, '/Users/me')).toContain(join(d, 'CLAUDE.local.md'));
   });
 });
