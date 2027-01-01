@@ -82,6 +82,7 @@ export interface FlagRead {
   letters?: string
 }
 
+/** 前置き prefix の旗 1 語 flag を読む（長い旗は `--name` と `--name=値`、短い旗は getopt と同じに字ごとに）。 */
 export function readFlag(prefix: Prefix, flag: string): FlagRead {
   if (flag.startsWith('--')) {
     const eq = flag.indexOf('=');
