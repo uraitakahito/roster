@@ -1,10 +1,10 @@
 // 打つ前に止める守り（roster guard）への足しの試験（設定の messages が nats のメンバーだけ）。
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { guard } from '../src/commands/infra.ts';
-import { GUARD_SKIPS_FILE, mailPrompt, toolUseLine } from '../src/commands/mail.ts';
+import { mailPrompt, toolUseLine } from '../src/commands/mail.ts';
 import { notify } from '../src/commands/messages.ts';
 import { sendsMessage } from '../src/guard.ts';
 import { claim, natsWorld } from './mail-helpers.ts';
@@ -89,11 +89,11 @@ describe('同じ返答の中で渡した物がある時', () => {
     expect(await guard(w.se, bash(SEND, { tool_use_id: 'toolu_NEW', transcript_path: after }))).toEqual({ allow: true });
   });
 
-  test('会話の記録に、その道具の呼び出しの行が見つからない時は、止めずに記録に残す', async () => {
+  test('会話の記録に、その道具の呼び出しの行が見つからない時は、止めず、記録も書かない（AI-142）', async () => {
     const file = transcript([undefined, 'toolu_OTHER', undefined]);
     const w = await delivered(file);
     expect(await guard(w.se, bash(SEND, { tool_use_id: 'toolu_SEND', transcript_path: file }))).toEqual({ allow: true });
-    expect(w.se.state.lines<{ tool: string, to: string }>(GUARD_SKIPS_FILE)).toMatchObject([{ tool: 'toolu_SEND', to: 't-x7k2' }]);
+    expect(existsSync(join(w.se.state.dir, 'mail-guard.jsonl'))).toBe(false);
     expect(await guard(w.se, bash(SEND, { tool_use_id: 'toolu_SEND' }))).toEqual({ allow: true });
   });
 

@@ -19,6 +19,7 @@ import { holdOf } from '../heavy-hold.ts';
 import { readRun, type RunKind } from '../heavy-kind.ts';
 import { fingerprint } from '../heavy-runs.ts';
 import { parseJsonc } from '../jsonc.ts';
+import { prunePushLogs, PUSH_LOG_DAYS } from '../push-prune.ts';
 import { CHECK_TIMEOUT_SECONDS, missingDirLine, SIDE_LOAD_LIMIT, type SideRun, spawnErrorLine, startSide, TIMED_OUT, timeoutLine } from '../push-side.ts';
 import { type HeavyKind, PushWait } from '../push-wait.ts';
 import { keyOf, selfOf } from '../self.ts';
@@ -779,6 +780,14 @@ export function push(ctx: Context, options: PushOptions): PushResult {
   if (checks !== undefined) {
     const logDir = join(ctx.state.dir, 'push', `${at.toISOString().replace(/[:.]/g, '-')}-${key ?? 'tpm'}`);
     mkdirSync(logDir, { recursive: true });
+    // 7 日より前の回の log の folder を片付ける（1 日に 1 度まで。落ちた回・台帳が指す回は残す。AI-142。push-prune.ts）。片付けが落ちても push は続ける。
+    try {
+      const pruned = prunePushLogs(ctx, () => ctx.state.lines<PushRecord>(PUSH_LOG).flatMap(r => r.checks.flatMap(c => c.log === undefined ? [] : [c.log])));
+      if (pruned !== undefined && pruned.removed.length > 0) ctx.print([`古い push の log の folder を片付けた: ${pruned.removed.length} 個（${PUSH_LOG_DAYS} 日より前。落ちた確かめのある回 ${pruned.kept.failed} 個・台帳が指す回 ${pruned.kept.ledger} 個は残した）`]);
+    }
+    catch (e) {
+      ctx.print([`古い push の log の folder を片付けられなかった（push は続ける）: ${e instanceof Error ? e.message : String(e)}`]);
+    }
     // 共有の target（worktree の外）を指す確かめ（t-7je3。Director の決め）。touch は、外を指す初めの確かめの待ちが済んだ後、流す直前にする（下）。
     const shared = sharedTargets(root, checks, process.env);
     let waitedOut: { line: string, reason: string } | undefined;

@@ -466,7 +466,7 @@ HUMAN が答えるまでの長さを、命令が測れるようにする（t-2wz
 | `chrome-patrol/noticed.jsonc`・`chrome-patrol/<範囲>.check.jsonc`・`chrome-patrol/<範囲>.told.jsonc` | 残った Chrome の見回り（t-qsn6。[運用](/operations/#手元で起こす-chromeroster-chrome)）: 2 時間を越えた `roster chrome start` の Chrome について台帳に書いた印（`<pid> <profile>` → 台帳の番号。どの範囲でも 1 度）と、範囲ごとの、最後に見回った時刻と出した印。どれも、まだ動いている物だけを持つ |
 | `mail-waiter.jsonl` | 待つ者と名乗りの記録（t-6294）。止める合図のほかで待つ者が終わった訳（名乗りが無い `no-claim`・受け手の名が作れない `no-name`・待つ者の始まりが読めない `no-start`・Claude Code が居ない `claude-gone`・印が替わった `replaced`）、手を止めた時の名乗りが書き直した（`claim-rewritten`）・書けなかった（`claim-no-pid`）、配りの口が応えない（`mailroom-error`。初めの 1 度と、その後は 10 度ごと。続いた数を添える）、hook の命令の誤り（`hook-error`）を、受け手の名・待つ者の番号・session の id と 1 行で残す。毎回の構えと、止める合図（作業を始めるたびに来る）での終わりは書かない |
 | `mail/expired-check.jsonc` | 期限切れを最後に判じた時刻（送る命令の時は、1 時間に 1 度だけ判じ直す） |
-| `mail/guarded/<受け手の名>.jsonc`・`mail-guard.jsonl` | guard が 1 度止めた渡した記録の行と、見送った回（下の「[guard](#guard)」） |
+| `mail/guarded/<受け手の名>.jsonc` | guard が 1 度止めた渡した記録の行（下の「[guard](#guard)」。見送った回は記録しない。前は `mail-guard.jsonl` に書いた） |
 
 ## Director と部下の TPM メンバーの道
 
@@ -786,7 +786,7 @@ guard は文字列だけを調べるので、防げるのは「うっかり」�
 - **利用者の秘密の file の名を命令の文字列に含む命令**: 設定の `mcp` 欄の `protect` に書いた file（書く利用者の秘密など）の名を、命令の文字列のどこかに含む命令と、その server の `headersHelper` を動かす命令を止める（値が会話に出るため。`cli/src/mcp.ts` の `touchesProtected`）。DevOps Engineer メンバーは秘密を扱うので通す。Read・Edit は、settings の `permissions.deny` が止める。書く口は、TPM メンバーが `roster assign --mcp` で許したメンバーの MCP のツールで使う。すり抜ける物: 名を字で書かない形（間違えて読む・動かすのを止める守り）。
 - **メッセージを送る命令の 2 つの守り**（`roster ask`・`roster report`・`roster notify`・`roster answer`・`roster dismiss`・`roster assign`・`roster member`・`roster page put` を打つ時。`cli/src/commands/mail.ts` の `mailGuard`）:
   - **subagent の中からの送る命令**: メンバーが中で起こした subagent が打った送る命令は止める（送る前の検査と、止めた後に本文を渡す hook は、メンバーの物）。subagent は、送る中身をメンバーに返す。
-  - **同じ返答の中で渡した物がある時**: 送る命令を書いた返答より後に、hook が渡した物があれば、1 度止める（渡された物を読んでから、同じ命令を打ち直す）。返答の位置は、会話の記録（transcript）の中の、そのツールの呼び出しの行で見る。行が見つからない時は止めず、`mail-guard.jsonl` に残す。**Claude Code 2.1.332 では、guard が動く時（PreToolUse）に、その返答の行がまだ会話の記録に書かれていないので、この守りは働かない**（いつも見送る）。並べた送りは、送る前の検査が時刻で止める（上の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」の「hook が渡した直後の送り」）。
+  - **同じ返答の中で渡した物がある時**: 送る命令を書いた返答より後に、hook が渡した物があれば、1 度止める（渡された物を読んでから、同じ命令を打ち直す）。返答の位置は、会話の記録（transcript）の中の、そのツールの呼び出しの行で見る。行が見つからない時は止めない（見送った回は記録しない。AI-142 までは `mail-guard.jsonl` に 1 行ずつ書いていた）。**Claude Code 2.1.332 では、guard が動く時（PreToolUse）に、その返答の行がまだ会話の記録に書かれていないので、この守りは働かない**（いつも見送る）。並べた送りは、送る前の検査が時刻で止める（上の「[メッセージを NATS で配る道](#メッセージを-nats-で配る道)」の「hook が渡した直後の送り」）。
 - **agent type ごとの守り**: hook の入力の `agent_type` が `figure-fixer`・`ship-reader`・`dependabot-scanner` の subagent は、それぞれ決めた命令の 1 つだけを通す。fork の skill が、メンバーの知らない agent type を指して親の model に落ちた subagent の命令も止める（台帳 #956）。通す命令の並びは、[開発の「Archify（図を描く道具）とのつなぎ」](/development/#archify図を描く道具とのつなぎ)にある。
 - **castlist に送れない時**: castlist を設定した project では、Bash・Monitor の命令の前に、session の登録と、model・effort の変わりを castlist に送る。送る物があるのに送れなければ止める（[セッションの台帳](#セッションの台帳castlist)）。混んでいる（503）時は、少し待って打ち直す。応えない時は、止めた文が起こし直しの 1 行を挙げるので、それを返答に書く（HUMAN が打つ）。
 - **guard が命令を見られない時**: 設定の file を読めない時など、guard の中で誤りが出たら、通さずに止める（素通りさせない）。訳は「guard が命令を見られません: …」で、状態の folder が在れば `guard.jsonl` に残す（`cli/src/program.ts` の `guard`）。どの命令も止まるので、訳を返答に書いて手を止める（設定を直すのは HUMAN か TPM メンバー）。
