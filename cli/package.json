@@ -25,26 +25,26 @@
     "doccheck": "typedoc"
   },
   "dependencies": {
-    "@aws-sdk/core": "^3.982.2",
+    "@aws-sdk/core": "^3.982.4",
     "@nats-io/jetstream": "^3.5.0",
     "@nats-io/transport-node": "^3.5.0",
-    "@smithy/core": "^3.43.3",
+    "@smithy/core": "^3.44.0",
     "@smithy/fetch-http-handler": "^5.8.1",
     "@smithy/node-http-handler": "^4.14.2",
-    "@smithy/types": "^4.21.0",
+    "@smithy/types": "^4.22.0",
     "commander": "^15.1.0",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@stylistic/eslint-plugin": "^6.1.1",
+    "@stylistic/eslint-plugin": "^6.1.2",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "eslint-plugin-tsdoc": "^0.5.4",
     "globals": "^17.15.1",
     "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.77.0",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2"
   }
 }
