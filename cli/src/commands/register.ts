@@ -10,7 +10,7 @@ import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDi
 import { askHeavy, ASK_WAIT_MAX, ASK_WAIT_MINUTES, type HeavyAskOptions, realHeavyAskDeps } from './heavy-ask.ts';
 import { answer, askDevops, askHuman, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
-import { currentWaitKind, formerNameUsed, formerOptions } from '../renamed.ts';
+import { currentWaitKind, formerNameUsed, formerOptions, renamedOption } from '../renamed.ts';
 
 const collect = (value: string, all: string[]): string[] => [...all, value];
 
@@ -28,6 +28,9 @@ interface HumanQuoteFlags { humanAnswer?: string, humanQuote?: string, ceoAnswer
 function humanQuote<T extends HumanQuoteFlags>(options: T): Omit<T, keyof HumanQuoteFlags> & { ceoAnswer?: string, ceoQuote?: string } {
   const { humanAnswer, humanQuote: quote, ceoAnswer, ceoQuote, ...rest } = options;
   const ctx = createContext();
+  // 2 つの旗の食い違いを、どちらの記録よりも先に確かめる（断った回の記録を残さない。local-78 の review-2 の提案 3）。
+  renamedOption('--human-answer', '--ceo-answer', humanAnswer, ceoAnswer);
+  renamedOption('--human-quote', '--ceo-quote', quote, ceoQuote);
   const answer = formerOptions(ctx, '--human-answer', humanAnswer, [['--ceo-answer', ceoAnswer]]);
   const words = formerOptions(ctx, '--human-quote', quote, [['--ceo-quote', ceoQuote]]);
   return { ...rest, ...(answer === undefined ? {} : { ceoAnswer: answer }), ...(words === undefined ? {} : { ceoQuote: words }) };

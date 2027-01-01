@@ -10,6 +10,7 @@ import { inputTimeBetween, inputTimeFile } from '../src/commands/input-time.ts';
 import { askHumanUrl } from '../src/commands/messages.ts';
 import { inState, party } from '../src/commands/reply.ts';
 import { relayedAt, RELAYED_FILE } from '../src/commands/route.ts';
+import { incidentReview } from '../src/commands/incident.ts';
 import type { PageRecord } from '../src/commands/page.ts';
 import { appendAudit, readAudits } from '../src/audits.ts';
 import { ledgerDir, readIncidents } from '../src/incidents.ts';
@@ -106,6 +107,20 @@ describe('台帳・監査・file の名', () => {
     writeFileSync(join(dir, '2.jsonc'), JSON.stringify({ ...base, n: 2, source: 'pm-hand', tags: ['pm-hand'] }));
     writeFileSync(join(dir, '3.jsonc'), JSON.stringify({ ...base, n: 3, source: 'human-hand', tags: ['human-hand'] }));
     expect(readIncidents(w.tpm).map(i => [i.source, i.tags])).toEqual([['human-hand', ['human-hand']], ['human-hand', ['human-hand']], ['human-hand', ['human-hand']]]);
+  });
+
+  test('roster incident review --tag の前の値 ceo-hand・pm-hand も、今の値 human-hand の件を引き、前の名として記録する', () => {
+    const w = world();
+    const dir = join(ledgerDir(w.tpm), 'incidents');
+    mkdirSync(dir, { recursive: true });
+    const base = { at: '2026-12-25T00:00:00.000Z', project: w.project, key: 'tpm', by: 'TPM', role: 'tpm', text: '画面の操作を頼んだ', severe: false, status: 'open' };
+    writeFileSync(join(dir, '1.jsonc'), JSON.stringify({ ...base, n: 1, source: 'ceo-hand', tags: ['ceo-hand'] }));
+    writeFileSync(join(dir, '2.jsonc'), JSON.stringify({ ...base, n: 2, source: 'human-hand', tags: ['human-hand'] }));
+    const count = (tag: string): number => (JSON.parse(incidentReview(w.tpm, { tag, json: true, allProjects: true })[0] ?? '[]') as unknown[]).length;
+    expect(count('human-hand')).toBe(2);
+    expect(count('ceo-hand')).toBe(2);
+    expect(count('pm-hand')).toBe(2);
+    expect(w.tpm.state.lines<{ used: string, current: string }>(FORMER_NAMES_FILE).map(l => `${l.used}→${l.current}`)).toEqual(['--tag ceo-hand→--tag human-hand', '--tag pm-hand→--tag human-hand']);
   });
 
   test('監査の page-deleted の前の名の欄 pm は、内の名の欄 ceo に寄せて読む', () => {

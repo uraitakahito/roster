@@ -11,7 +11,7 @@ import { TPM_TITLE } from '../protocol.ts';
 import { assertKey, isAlive, readRole, requireTpmSide } from '../roster.ts';
 import { TpmError } from '../skill-sets.ts';
 import { DEFAULT_MINUTES, incidentTimeline } from './timeline.ts';
-import { sentLog } from '../renamed.ts';
+import { currentValue, formerNameUsed, sentLog } from '../renamed.ts';
 import { keyOf, roleOf } from '../self.ts';
 
 /** 台帳に roster incident add で書くのは TPM メンバーだけ（メンバーと Auditor は【incident】で書く）。 */
@@ -67,9 +67,12 @@ export function incidentReview(ctx: Context, options: ReviewOptions = {}): strin
   if (blocked !== undefined) return [`台帳: ${blocked}`];
   const every = options.allProjects === true || isAuditor(ctx);
   const all = every ? readIncidents(ctx) : ownIncidents(ctx);
+  // 台帳の tag は読む時に今の値に寄せるので、打った tag の前の値（ceo-hand・pm-hand）も寄せて比べ、前の名として記録する（local-78 の review-2 の指摘 2）。
+  const tag = options.tag === undefined ? undefined : currentValue(options.tag);
+  if (options.tag !== undefined && tag !== options.tag) formerNameUsed(ctx, `--tag ${options.tag}`, `--tag ${tag}`);
   const picked = all
     .filter(i => options.all === true || i.status === 'open')
-    .filter(i => options.tag === undefined || i.tags.includes(options.tag))
+    .filter(i => tag === undefined || i.tags.includes(tag))
     .sort((a, b) => order(a) - order(b) || a.n - b.n);
   if (options.json === true) return [JSON.stringify(picked, null, 2)];
   if (picked.length === 0) return [options.all === true ? '台帳: 件は無い' : '台帳: 未決の件は無い'];

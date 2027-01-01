@@ -111,7 +111,7 @@ export function renamedOption(current: string, former: string, a: string | undef
  * 違う値が 2 つ書いてあれば断る（renamedOption）。formers は `[前の名, 値]` の並び（`['--ceo', options.ceo]` など）。
  */
 export function formerOptions(ctx: Pick<Context, 'state' | 'env' | 'now'>, current: string, value: string | undefined, formers: readonly (readonly [string, string | undefined])[], write?: (line: string) => void): string | undefined {
-  // 違う値が 2 つなら、記録を書く前に断る（打ち直す回だけが記録に残る）。
+  // 違う値が 2 つなら、記録を書く前に断る（1 つの旗の内。旗をいくつもまたぐ時は、呼ぶ側が先に全てを renamedOption で確かめる）。
   const merged = formers.reduce((got, [former, given]) => renamedOption(current, former, got, given), value);
   for (const [former, given] of formers) {
     if (given !== undefined) formerNameUsed(ctx, former, current, write);
