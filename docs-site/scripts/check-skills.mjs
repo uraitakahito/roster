@@ -36,7 +36,8 @@
 // 12. agent か background の欄が context: fork でない skill にある・context の値が fork でない（黙って無視される）
 // 13. context: fork の skill が disable-model-invocation: true（メンバーの skill を fork にすると、手順が subagent の
 //     中に消え、【brief】や【answer】が届く 2 turn 目からの会話は手順を知らない）
-// 14. context: fork の skill が background: false を書かない（既定は裏で動き、呼んだメンバーが結果を待たずに進む）
+// 14. context: fork の skill が background: false を書かない（既定は裏で動き、呼んだメンバーが結果を待たずに進む）。
+//     BACKGROUND_FORKS の skill だけは逆に background: true を書く（呼んだメンバーが返りを待たずに、ほかの頼みを並べる。AI-141 の wording-check）
 // 15. context: fork の skill の本文が、読む物のほかの roster の命令を書く（subagent の roster は呼んだメンバーとして
 //     動くので、知らせ・状態・名簿が呼んだメンバーの名で変わる。知らせるのは呼んだメンバー）
 //
@@ -164,7 +165,10 @@ const WRITE_FREE_AGENTS = new Set([
   "figure-fixer",
   "ship-reader",
   "dependabot-scanner",
+  "wording-checker",
 ]);
+// 14. 裏で並べて動かす fork の skill（background: true を書く）。Managing Editor が PR ごとに起こし、同時に 3 つまで並べる（AI-141）
+const BACKGROUND_FORKS = new Set(["wording-check"]);
 const WRITE_TOOLS = ["Write", "Edit", "NotebookEdit"];
 export const READ_ONLY_DENIED = [
   "Agent",
@@ -426,8 +430,9 @@ export function checkSkill(file, text) {
       errors.push(
         `${file}: メンバーの skill（disable-model-invocation: true）を context: fork にしない（手順が subagent の中に消え、2 turn 目からの会話は手順を知らない）`,
       );
-    if (fm.background !== false)
+    if (BACKGROUND_FORKS.has(fm.name) ? fm.background !== true : fm.background !== false)
       errors.push(
+        BACKGROUND_FORKS.has(fm.name) ? `${file}: ${fm.name} は裏で並べて動かす fork の skill なので background: true を書く（呼んだ Managing Editor が、返りを待たずにほかの頼みと HUMAN の話を続ける。AI-141）` :
         `${file}: context: fork の skill は background: false を書く（既定は裏で動き、呼んだメンバーが結果を待たずに進む）`,
       );
     if (fm.agent === undefined || OPEN_AGENTS.includes(fm.agent))

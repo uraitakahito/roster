@@ -720,12 +720,20 @@ const selfAndParents = (path: string): string[] => {
   return out;
 };
 
+/**
+ * path の本当の字（symlink を解く）。まだ無い path は、在る親まで上って解き、残りを足す（/var → /private/var のような symlink の下で、
+ * まだ無い file と在る folder を同じ字で比べるため。初めて書く文言の方針の file で当たらなかった。AI-141 の review-4 の提案 1）。
+ */
 const realOf = (p: string): string => {
-  try {
-    return realpathSync(p);
-  }
-  catch {
-    return p;
+  const rest: string[] = [];
+  for (let d = p; ; d = dirname(d)) {
+    try {
+      return join(realpathSync(d), ...rest.reverse());
+    }
+    catch {
+      if (dirname(d) === d) return p;
+      rest.push(basename(d));
+    }
   }
 };
 

@@ -7,7 +7,7 @@ import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
 import { findOrg } from '../org.ts';
 import { composeWithOrg, orgWarnings } from '../org-infra.ts';
 import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesGuarded, touchesOrgFiles, writesGuarded, writesOrgFiles } from '../org-adopt.ts';
-import { guardedWording, wordingWriteReason, writesWording } from '../wording.ts';
+import { editorSubagentVerdict, guardedWording, wordingWriteReason, writesWording } from '../wording.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordBlenderMcpCall, recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
@@ -195,6 +195,12 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
     // Codex CLI の会話で guard の hook が動いた印（roster hello が、印の無い Codex CLI を名乗らせない。AI-82）。
     const sid = (JSON.parse(stdin) as { session_id?: unknown }).session_id;
     if (typeof sid === 'string' && sid !== '') markCodexHook(ctx.state, sid, ctx.now().toISOString());
+  }
+  // Managing Editor の居場所のサブエージェントは、shell と書く道具を全て使わない（agent type に依らず agent_id で見分ける。AI-141 の段 3）。
+  const editorSub = editorSubagentVerdict(roleOf(ctx.env), stdin);
+  if (editorSub !== undefined) {
+    recordGuardStop(ctx, (JSON.parse(stdin) as { tool_name: string }).tool_name, editorSub.reason);
+    return editorSub;
   }
   // 読むだけのメンバーが MCP の道具を使わない決まり（judgeMcp）は、今までどおり Codex CLI のメンバーにだけ当てる（Claude Code のメンバーの hook が
   // MCP の道具を見るのは、t-24xf で入力を当てるため。決まりを広げない）。止める時は、入力の当てより先に止める。

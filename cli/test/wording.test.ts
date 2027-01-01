@@ -1,9 +1,11 @@
 // 文言の方針の置き場と、書ける者（AI-141 の段 2）。
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { guard } from '../src/commands/infra.ts';
-import { fromSubagent, wordingDenies, wordingFiles, writesWording } from '../src/wording.ts';
+import { editorSubagentVerdict, fromSubagent, wordingDenies, wordingFiles, writesWording } from '../src/wording.ts';
+import { touchesGuarded, writesGuarded } from '../src/org-adopt.ts';
 import { world } from './helpers.ts';
 
 const bash = (command: string, agent?: { id: string, type: string }): string =>
@@ -77,6 +79,50 @@ describe('guard: 文言の方針の folder を書く手', () => {
       }
       expect((await guard(ctx, bash(`cat ${policy}`))).allow, `${who} cat`).toBe(true);
       expect((await guard(ctx, bash(`cp ${policy} /tmp/p.md`))).allow, `${who} cp from`).toBe(true);
+    }
+  });
+});
+
+describe('guard: Managing Editor の居場所のサブエージェント（段 3）', () => {
+  const tool = (name: string, input: Record<string, unknown>, agent?: { id: string, type: string }): string =>
+    JSON.stringify({ tool_name: name, tool_input: input, ...(agent === undefined ? {} : { agent_id: agent.id, agent_type: agent.type }) });
+
+  test('agent type に依らず、Bash・Monitor・Edit・Write・NotebookEdit を全て止める（repo にも一時の folder にも書けない）', async () => {
+    const w = world();
+    const me = as(w, 'managing-editor');
+    for (const agent of [SUB, GENERAL]) {
+      for (const hook of [
+        tool('Bash', { command: 'cat /tmp/x' }, agent),
+        tool('Monitor', { command: 'tail -f /tmp/x' }, agent),
+        tool('Edit', { file_path: join(w.project, 'README.md') }, agent),
+        tool('Write', { file_path: '/tmp/wording-1.html' }, agent),
+        tool('NotebookEdit', { notebook_path: '/tmp/x.ipynb' }, agent),
+      ]) {
+        expect(await guard(me, hook), `${agent.type} ${hook}`).toEqual({ allow: false, reason: expect.stringContaining('Managing Editor の居場所のサブエージェントは') as string });
+      }
+    }
+  });
+
+  test('読む道具と用語集の読む口は通す。主の会話の Bash と、ほかの役のサブエージェントは、この守りに当てない', async () => {
+    const w = world();
+    const me = as(w, 'managing-editor');
+    for (const name of ['Read', 'Grep', 'Glob', 'mcp__glossary-server__search_terms']) expect(editorSubagentVerdict('managing-editor', tool(name, {}, SUB)), name).toBeUndefined();
+    expect(await guard(me, tool('Bash', { command: 'roster hello' }))).toEqual({ allow: true });
+    expect(editorSubagentVerdict('software-engineer', tool('Bash', { command: 'ls' }, GENERAL))).toBeUndefined();
+    expect(editorSubagentVerdict('managing-editor', 'not json')).toBeUndefined();
+  });
+});
+
+describe('まだ無い path を、在る親まで上って解く（review-4 の提案 1）', () => {
+  test('symlink の下の、まだ無い方針の folder と file を、symlink の字でも解いた字でも当てる', () => {
+    const real = realpathSync(mkdtempSync(join(tmpdir(), 'roster-wording-real-')));
+    const link = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-wording-link-'))), 'state');
+    symlinkSync(real, link);
+    for (const [guarded, target] of [[link, real], [real, link]] as const) {
+      const g = { files: [], dirs: [join(guarded, 'wording')] };
+      expect(writesGuarded([join(target, 'wording', 'policy.md')], '/', g), `${guarded} ← ${target}`).toBeDefined();
+      expect(touchesGuarded(`echo x > ${join(target, 'wording', 'policy.md')}`, '/', g), `${guarded} ← ${target}`).toBeDefined();
+      expect(writesGuarded([join(target, 'other', 'x.md')], '/', g)).toBeUndefined();
     }
   });
 });

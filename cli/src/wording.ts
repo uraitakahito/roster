@@ -34,6 +34,27 @@ export function fromSubagent(stdin: string): boolean {
 /** 文言の方針の folder を書いてよいか: 役が Managing Editor で、主の会話（サブエージェントでない）の時だけ。 */
 export const writesWording = (role: string | undefined, stdin: string): boolean => role === 'managing-editor' && !fromSubagent(stdin);
 
+/** Managing Editor の居場所のサブエージェントに止める道具（shell を動かす道具と、file を書き替える道具）。 */
+export const EDITOR_SUBAGENT_DENIED = ['Bash', 'Monitor', 'Edit', 'Write', 'NotebookEdit'] as const;
+
+/**
+ * Managing Editor の居場所のサブエージェント（hook の入力に agent_id が在る）の、shell と書く道具の呼びを止める答え（止めなければ undefined）。
+ * agent type の値に依らない: 足したばかりの agent type は読み直すまで効かず、fork の skill は general-purpose（Bash・Edit・Write を持つ）で動くため（AI-141 の計画 3-2）。
+ * wording-checker は Read・Grep・Glob と用語集の読む口だけを使うので、困らない。
+ */
+export function editorSubagentVerdict(role: string | undefined, stdin: string): { allow: false, reason: string } | undefined {
+  if (role !== 'managing-editor' || !fromSubagent(stdin)) return undefined;
+  let tool: unknown;
+  try {
+    tool = (JSON.parse(stdin) as { tool_name?: unknown }).tool_name;
+  }
+  catch {
+    return undefined;
+  }
+  if (typeof tool !== 'string' || !(EDITOR_SUBAGENT_DENIED as readonly string[]).includes(tool)) return undefined;
+  return { allow: false, reason: `Managing Editor の居場所のサブエージェントは、${tool} を使いません（${EDITOR_SUBAGENT_DENIED.join('・')} を全て止める。AI-141）。使えるのは Read・Grep・Glob と用語集の読む口だけです。渡された差分の file と方針の抜き書きを読み、判定の形で返してください。` };
+}
+
 /** 文言の方針の folder を書く手を止める時の訳。 */
 export const wordingWriteReason = (hit: string): string =>
   `文言の方針の folder（${hit}）は、Managing Editor の主の会話だけが書きます（方針は HUMAN が Managing Editor に伝え、Managing Editor が書く。AI-141）。方針を替えてほしい時は、HUMAN に伝えるか、roster ask tpm で頼んでください。`;
