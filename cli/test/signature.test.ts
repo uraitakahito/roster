@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import type { Context } from '../src/context.ts';
 import { exec, type Exec } from '../src/exec.ts';
@@ -159,6 +159,21 @@ describe('guard の分（git commit・gh pr create・gh pr edit）', () => {
     // --body=<値> の値も行の頭から当てる。
     expect(signatureGuard(ctx(run), `gh pr edit 12 --repo example-user/pub --body="${SESSION}"`, priv).allow).toBe(false);
     expect(signatureGuard(ctx(run), `gh pr edit 12 --repo example-user/pub --body "x\n\n${CO}"`, priv)).toEqual({ allow: true });
+  });
+
+  test('cd の先の repo を的に読む。読めない folder の gh は止め、commit は通す（local-86）', () => {
+    const { run, gh } = fakeExec(VIS);
+    const priv = repo('example-user/priv');
+    const pub = repo('example-user/pub');
+    const home = { exec: run, env: { HOME: dirname(pub) } };
+    const name = pub.split('/').at(-1) ?? '';
+    expect(signatureGuard(home, `cd ~/${name} && git commit -m "x\n\n${SESSION}"`, priv).allow).toBe(false);
+    expect(signatureGuard(home, `cd ${priv} && gh pr edit 12 --body "${SESSION}"`, pub)).toEqual({ allow: true });
+    const before = gh.length;
+    const dark = signatureGuard(home, `cd $X && gh pr edit 12 --body "${SESSION}"`, priv);
+    expect(reasonOf(dark)).toMatch(/動かす folder を読めない。「cd \$X」の後.*公開かを gh repo view で読めないので止めた/);
+    expect(gh.length, '読めない folder で gh repo view を打たない').toBe(before);
+    expect(signatureGuard(home, `cd $X && git commit -m "x\n\n${SESSION}"`, priv)).toEqual({ allow: true });
   });
 
   test('Claude Code がふだん打つ -m・--body "$(cat <<\'EOF\' … EOF)" の形と、同じ命令の中で書く --body-file を当てる（review-2 の指摘 1・気になる 2）', () => {

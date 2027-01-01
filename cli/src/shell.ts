@@ -246,6 +246,12 @@ class Lexer {
   /** 行の終わりで読み飛ばす here-document の終わりの印。 */
   private heredocs: Heredoc[] = [];
   readonly commands: string[][] = [];
+  /** 命令ごとの括りの深さと区切り（raw の時だけ commands と同じ並び。scopedCommands が使う）。 */
+  readonly scopes: Scope[] = [];
+  /** 今の `( … )` の深さ（case の `a)` でも減るので、負にもなる）。 */
+  private depth = 0;
+  /** 今の命令の前の区切り。 */
+  private before = '';
   /** file への書き出しの先（先が `/dev/null`・fd の番号・`-` の物は数えない。命令の置き換えの中も数える）。 */
   readonly writes: string[] = [];
   /** 引用しない here-document の本文に、置き換え（`$(…)`・backtick）があったか（shell が動かす。命令の置き換えの中も数える）。 */
@@ -297,8 +303,12 @@ class Lexer {
       }
       else if (c === '<' || c === '>') this.redirection();
       else if (c === '\n' || c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
-        this.endCommand();
-        this.i += 1;
+        // `&&`・`||` は 1 つの区切り（`&` を後ろで動かす区切りと読まない）。`&>` は redirect の前の区切り（前からの分け方のまま）。
+        const sep = (c === '&' || c === '|') && s[this.i + 1] === c ? `${c}${c}` : c === '&' && s[this.i + 1] === '>' ? '&>' : c;
+        this.endCommand(sep);
+        this.i += sep === '&>' ? 1 : sep.length;
+        if (c === '(') this.depth += 1;
+        else if (c === ')') this.depth -= 1;
         if (c === '\n') this.skipHeredocs();
       }
       else {
@@ -325,12 +335,16 @@ class Lexer {
     this.word = undefined;
   }
 
-  private endCommand(): void {
+  private endCommand(sep = ''): void {
     this.endWord();
     this.redirect = false;
     this.redirectOut = false;
-    if (this.words.length > 0) this.commands.push(this.words);
+    if (this.words.length > 0) {
+      this.commands.push(this.words);
+      this.scopes.push({ depth: this.depth, before: this.before, after: sep });
+    }
     this.words = [];
+    if (sep !== '') this.before = sep;
   }
 
   /** "…" の中。$(…) と `…` は中の命令も読む。 */
@@ -437,6 +451,8 @@ class Lexer {
     const lexer = new Lexer(src, this.raw, this.bodies);
     const commands = lexer.run();
     this.commands.push(...(this.raw ? commands : commands.flatMap(words => head(words, this.bodies))));
+    // 置き換えの中は subshell（1 つ深い）。
+    this.scopes.push(...lexer.scopes.map(scope => ({ ...scope, depth: this.depth + 1 + scope.depth })));
     this.writes.push(...lexer.writes);
     if (lexer.heredocRuns) this.heredocRuns = true;
   }
@@ -541,6 +557,31 @@ export function scanCommand(src: string, bodies = false): Scanned {
   const lexer = new Lexer(src, true, bodies);
   const marked = lexer.run();
   return { commands: marked.map(unmarkAll), writes: lexer.writes.map(w => w.replaceAll(SUBSTITUTED, '')), heredocRuns: lexer.heredocRuns, marked };
+}
+
+/** 単純な命令 1 つの、括りの深さと前後の区切り（`;`・`&&`・`||`・`|`・`&`・`(`・`)`・改行。初めと終わりは空の字）。 */
+export interface Scope {
+  /** `( … )` の subshell と命令の置き換えの深さ（0 が打った shell。case の `a)` を閉じと読むので、負にもなる）。 */
+  depth: number
+  before: string
+  after: string
+}
+
+/** scopedCommands の 1 つ。 */
+export interface ScopedCommand extends Scope {
+  /** 頭を整えない語（置き換えの跡の印を残す）。 */
+  raw: string[]
+  /** 頭を整えた語（splitCommandsMarked の 1 つぶん。sh -c・eval の中の命令や、読み分けた旗で、いくつにもなる）。 */
+  commands: string[][]
+}
+
+/**
+ * 字の命令を、単純な命令ごとに、頭を整えない語・整えた語・括りの深さと区切りにして返す（outbound の、cd と変数の追いが使う）。
+ * 整えた語を並べると、splitCommandsMarked とおよそ同じ（置き換えの中の命令の頭を 1 度だけ整える）。
+ */
+export function scopedCommands(src: string): ScopedCommand[] {
+  const lexer = new Lexer(src, true, false);
+  return lexer.run().map((raw, i) => ({ ...(lexer.scopes[i] ?? { depth: 0, before: '', after: '' }), raw, commands: head(raw, false) }));
 }
 
 /** scanCommand の単純な命令だけ。 */

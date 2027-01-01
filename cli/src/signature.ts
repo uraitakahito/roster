@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import type { Context } from './context.ts';
 import { type Verdict } from './guard.ts';
 import { resolve } from 'node:path';
-import { pushOutbound, readCalls, remoteRepo, repoOf } from './outbound.ts';
+import { darkWhere, dirEnvOf, pushOutbound, readCalls, remoteRepo, repoOf } from './outbound.ts';
 import { rawCommands, scanCommand } from './shell.ts';
 
 /** 署名の行の型（JS は u の旗で、🤖 を 1 字に読む）。perl の STRIP と同じ形にする。 */
@@ -116,11 +116,12 @@ function ghRepoFor(command: string, words: readonly string[]): string | undefine
 export function signatureGuard(ctx: Pick<Context, 'exec' | 'env'>, command: string, cwd: string): Verdict {
   const bodies = heredocBodies(command);
   const scanned = scanCommand(command);
-  for (const { call, words, stdin, substituted } of readCalls(command, cwd, false)) {
+  for (const { call, words, stdin, substituted } of readCalls(command, cwd, false, dirEnvOf(ctx.env))) {
     if (call.kind !== 'commit' && call.kind !== 'send') continue;
     const files = call.files.map(f => ({ f, text: readText(f) }));
     const isFill = call.kind === 'send' && words[1] === 'pr' && words[2] === 'create' && words.some(w => FILL.test(w));
-    const fill = isFill ? fillText(ctx, words, call.cwd) : '';
+    // 動かす folder を読めなければ、--fill が写す commit の文も読めない。
+    const fill = isFill ? (call.folderDark === true ? undefined : fillText(ctx, words, call.cwd)) : '';
     // 語は行に分けて当てる（`--body=<値>` の値も、行の頭から）。
     // here-document の本文は、命令の字の中のどの命令が受けるかを結び付けられないので、受けうる命令（標準入力から読む・語に命令の置き換えの値が在る
     // `-m "$(cat <<'EOF' … EOF)"`・名指した file を同じ命令の字の中の redirect で書く）には、全て足す（多めに見る側。review-2 の指摘 1・気になる 2）。
@@ -131,10 +132,14 @@ export function signatureGuard(ctx: Pick<Context, 'exec' | 'env'>, command: stri
     if (found.length === 0 && unreadable.length === 0) continue;
     let seen: Seen;
     if (call.kind === 'commit') {
+      // 動かす folder を読めない commit は、origin も読めない（手元に書くだけと同じに通す。push の時に roster push が当てる）。
+      if (call.folderDark === true) continue;
       const origin = remoteRepo(ctx, call.cwd);
       if (origin === undefined) continue;
       seen = viewRepo(ctx, origin, call.cwd);
     }
+    // 名指さず、動かす folder も読めなければ、公開かを読めない（止める側）。
+    else if (call.folderDark === true && call.repo === undefined && ghRepoFor(command, words) === undefined) seen = { repo: darkWhere(call) };
     else seen = viewRepo(ctx, repoOf(call.repo) ?? call.repo, call.cwd, ghRepoFor(command, words));
     const what = call.kind === 'commit' ? ' commit の文' : '本文（PR・Issue の本文・comment）';
     const refusal = judge(seen, found, unreadable, what);

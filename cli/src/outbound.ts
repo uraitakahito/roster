@@ -8,15 +8,17 @@
 // 応えないことと直し方（roster ask tpm。DevOps が local-issues.box を起こす）を出す。git commit は止めない（手元に書くだけで、外へ出るのは push の時）。
 // 止められない物: 言い替えて写した物・browser や curl で直に書く物・roster のメンバーでない Claude Code。
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Context } from './context.ts';
 import { originRepo } from './doc-mismatch.ts';
-import { ghApiMethod, ghWords, GIT_VALUE_FLAGS, gitCommand, TEXT_TOOLS, type Verdict } from './guard.ts';
+import { ghApiMethod, ghWords, gitCommand, TEXT_TOOLS, type Verdict } from './guard.ts';
+import { dirCommands, type DirEnv } from './outbound-dirs.ts';
 import { allowedOwners, type AllowedOwners, checkOutbound, localIssuesUrl, type Outbound } from './local-issues.ts';
 import { externalHead, outNameOf } from './out-name.ts';
 import { readRole } from './roster.ts';
 import { keyOf } from './self.ts';
-import { splitCommandsMarked, SUBSTITUTED } from './shell.ts';
+import { SUBSTITUTED } from './shell.ts';
 
 /** 外へ出す命令 1 つ。 */
 export interface OutboundCall {
@@ -29,8 +31,12 @@ export interface OutboundCall {
   repo?: string
   /** push の remote の名（URL でない時。無ければ branch の upstream の remote、それも無ければ origin）。 */
   remote?: string
-  /** 命令を動かす folder（前の `cd` と git の `-C` を当てた物）。 */
+  /** 命令を動かす folder（前の `cd` と git の `-C` を当てた物。folderDark なら打った時の作業 folder で、的に使わない）。 */
   cwd: string
+  /** 動かす folder を読めない（cd・git -C の先に読めない変数・置き換えが在る、など。outbound-dirs.ts）。的は名指した repo だけで読む。 */
+  folderDark?: true
+  /** folderDark の時の、読めなかった字（訳に出す）。 */
+  folderText?: string
   /** 中身を送る file（--body-file・-F・--input・gist の file・標準入力に渡した file）。 */
   files: string[]
 }
@@ -128,13 +134,19 @@ function stdinFiles(command: string, cwd: string): string[] {
   return out.map(f => f.replace(/^["']|["']$/g, '')).filter(f => f !== '').map(f => (isAbsolute(f) ? f : join(cwd, f)));
 }
 
+/** 環境から、folder の追いの設定（`~`・`$HOME`・CDPATH）を読む。 */
+export function dirEnvOf(env: Readonly<Record<string, string | undefined>>): DirEnv {
+  return { home: env.HOME ?? homedir(), cdpath: env.CDPATH };
+}
+
 /**
  * 命令の字から、外へ出す命令を読む（網に出ない。試験はここを当てる）。
  * 語の並びの中の gh・git を読む（`timeout 60 gh …`・`env X=1 git commit …` も。字を出す・読むだけの道具の引数は見ない）。
  * withPush は、素の git push も読むか（役割の無い session だけ。メンバーの素の push は guard.ts が先に止める）。
+ * 動かす folder は、同じ字の中の cd・git -C を追って読み（outbound-dirs.ts）、ありうる folder が いくつもあれば、folder ごとに 1 つずつ返す。
  */
-export function outboundCalls(command: string, cwd: string, withPush: boolean): OutboundCall[] {
-  return readCalls(command, cwd, withPush).map(r => r.call);
+export function outboundCalls(command: string, cwd: string, withPush: boolean, env: DirEnv = dirEnvOf(process.env)): OutboundCall[] {
+  return readCalls(command, cwd, withPush, env).map(r => r.call);
 }
 
 /** 外へ出す命令 1 つと、その命令の語（引用を外した形）と、本文を標準入力から読むか・語に命令の置き換え（`$(…)`・backtick）の値が在るか（signature.ts が、命令ごとの字を当てるのに使う）。 */
@@ -147,23 +159,23 @@ export interface ReadCall {
 }
 
 /** outboundCalls の、命令ごとの語と標準入力の読みも返す形。 */
-export function readCalls(command: string, cwd: string, withPush: boolean): ReadCall[] {
+export function readCalls(command: string, cwd: string, withPush: boolean, env: DirEnv = dirEnvOf(process.env)): ReadCall[] {
   const calls: ReadCall[] = [];
-  let here = cwd;
-  for (const marked of splitCommandsMarked(command)) {
+  for (const { words: marked, dirs, literal } of dirCommands(command, cwd, env)) {
     const words = marked.map(w => w.replaceAll(SUBSTITUTED, ''));
     const head = (words[0] ?? '').split('/').at(-1) ?? '';
-    if (head === 'cd') {
-      const to = words[1];
-      if (to !== undefined && !to.startsWith('-')) here = resolve(here, to);
-      continue;
-    }
     if (TEXT_TOOLS.has(head)) continue;
     const j = words.findIndex(w => ['gh', 'git'].includes(w.split('/').at(-1) ?? ''));
     if (j === -1) continue;
     const rest = words.slice(j);
-    const read = (rest[0] ?? '').split('/').at(-1) === 'gh' ? ghCall(['gh', ...rest.slice(1)], here, command) : gitCall(['git', ...rest.slice(1)], here, withPush);
-    if (read !== undefined) calls.push({ ...read, words: rest, substituted: marked.slice(j).some(w => w.includes(SUBSTITUTED)) });
+    const substituted = marked.slice(j).some(w => w.includes(SUBSTITUTED));
+    // 読めない folder は、打った時の作業 folder を置き、印を付ける（的に使わない）。
+    for (const here of dirs ?? [cwd]) {
+      const read = (rest[0] ?? '').split('/').at(-1) === 'gh' ? ghCall(['gh', ...rest.slice(1)], here, command) : gitCall(['git', ...rest.slice(1)], here, withPush);
+      if (read === undefined) continue;
+      const call: OutboundCall = dirs === undefined ? { ...read.call, folderDark: true, folderText: literal } : read.call;
+      calls.push({ ...read, call, words: rest, substituted });
+    }
   }
   return calls;
 }
@@ -259,14 +271,8 @@ function apiWrites(args: readonly string[]): boolean {
   return !named && args.some(a => /^(?:--field=|--raw-field=|--input=|-F.|-f.)/.test(a));
 }
 
-function gitCall(words: string[], cwd: string, withPush: boolean): { call: OutboundCall, stdin: boolean } | undefined {
-  // git の前の旗（値を取る物は値も）を飛ばしながら、-C <dir> を全て当てる（git -c k=v -C dir commit も）。
-  let dir = cwd;
-  for (let i = 1; i < words.length && (words[i] ?? '').startsWith('-'); i++) {
-    const w = words[i] ?? '';
-    if (w === '-C' && words[i + 1] !== undefined) dir = resolve(dir, words[i + 1] ?? '');
-    if (GIT_VALUE_FLAGS.has(w)) i += 1;
-  }
+/** git の命令 1 つ。dir は -C を当てた後の folder（outbound-dirs.ts が当てる）。 */
+function gitCall(words: string[], dir: string, withPush: boolean): { call: OutboundCall, stdin: boolean } | undefined {
   const sub = gitCommand(words);
   if (sub?.name === 'commit') {
     const files: string[] = [];
@@ -448,6 +454,10 @@ function upstreamRemote(ctx: Pick<Context, 'exec'>, cwd: string): string {
   return r.status === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : 'origin';
 }
 
+/** 動かす folder を読めない時の、的の字（訳に出す）。 */
+export const darkWhere = (call: Pick<OutboundCall, 'folderText'>): string =>
+  `動かす folder を読めない。${call.folderText === undefined ? '' : `「${call.folderText}」の後。`}cd・git -C の先は、字で書いた path・~・同じ命令で代入した変数・for の値だけを読む`;
+
 /** 止める訳。 */
 const MATCHED = (keys: string[], where: string): string =>
   `外へ出す字に、ローカルの課題（local-issues）の ${keys.join('・')} が在ります（的: ${where}）。ローカルの課題の番号・題・中身を、会社の repo と gist へ写さないでください。字を除いてから打ち直します（protocol.md の「ローカルの課題」）。`;
@@ -474,8 +484,12 @@ const UNREADABLE = (files: string[], where: string): string =>
  * role が undefined（役割の無い session）の時だけ、素の git push の的も見る。
  */
 export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec'>, command: string, cwd: string, role: string | undefined): Promise<Verdict> {
-  for (const call of outboundCalls(command, cwd, role === undefined)) {
+  for (const call of outboundCalls(command, cwd, role === undefined, dirEnvOf(ctx.env))) {
     if (call.kind === 'push') {
+      // 動かす folder を読めなければ、remote の名から URL を引けない（的の分からない remote として当てる）。
+      if (call.folderDark === true && call.repo === undefined) {
+        return { allow: false, reason: `出してよい owner の repo でない（${darkWhere(call)}）へは、素の git push で送りません。roster push で打ちます（push する branch の名・commit の文・差分を、ローカルの課題に照らすため）。` };
+      }
       // remote の名の URL が手元の path・file の remote なら、網へ出ないので当てない（review-32 の提案 5 の b）。ほかの host は、GitHub Enterprise
       // （*.ghe.com・自前の host）かを字で見分けられないので、全て当てる（閉じる側。review-33）。
       const url = call.repo === undefined ? remoteUrl(ctx, call.cwd, call.remote ?? upstreamRemote(ctx, call.cwd)) : undefined;
@@ -490,8 +504,12 @@ export async function outboundGuard(ctx: Pick<Context, 'env' | 'clients' | 'exec
       continue;
     }
     const always = call.kind === 'gist' || call.kind === 'anywhere';
-    const repo = always ? undefined : (repoOf(call.repo) ?? remoteRepo(ctx, call.cwd));
-    const where = call.kind === 'gist' ? 'gist ' : call.kind === 'anywhere' ? '的の分からない書く命令（gh api graphql）' : `会社の repo（${repo ?? '作業 folder の repo'}）`;
+    const repo = always ? undefined : (repoOf(call.repo) ?? (call.folderDark === true ? undefined : remoteRepo(ctx, call.cwd)));
+    const where = call.kind === 'gist'
+      ? 'gist '
+      : call.kind === 'anywhere'
+        ? '的の分からない書く命令（gh api graphql）'
+        : `会社の repo（${repo ?? (call.folderDark === true ? darkWhere(call) : `${call.cwd} の repo`)}）`;
     const bodies = call.files.map(f => ({ f, text: fileText(f) }));
     const text = [command, ...bodies.map(b => b.text ?? '')].join('\n');
     const judged = await judgeTarget(ctx, { text, ...(repo === undefined ? {} : { repo }), ...(always ? { gist: true } : {}) });
