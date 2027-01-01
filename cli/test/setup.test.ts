@@ -437,7 +437,7 @@ describe('roster setup: 新しい環境', () => {
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(1);
     expect(r.lines[0]).toBe('落ちた（終了コード 1）: container volume create roster-nats-data');
-    expect(r.lines.at(-1)).toContain('済んだ手は在るので飛ばします');
+    expect(r.lines.at(-1)).toContain('済んだ手は在るので飛ばす');
     const made = changes(w);
     expect(made.at(-1)).toBe('container volume create roster-nats-data');
     expect(made.some(c => c.includes('artifact-shelf') || c.includes('message-records'))).toBe(false);
@@ -946,7 +946,7 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
       const out = block(w.printed);
       expect(out[0]).toBe('     実行する人: HUMAN（Claude Code の外の terminal で、下の行をそのまま打つ。行の頭に roster infra run は付けない。roster がまだ起きないので、メンバーには頼めない。素の手は記録（infra.jsonl）に残らないので、date -u の時刻を控えて、roster が起きた後に TPM メンバーに伝える）');
       expect(commands(out).join('\n')).not.toContain('roster infra run');
-      expect(w.printed.join('\n')).toContain('先に下の「バージョンを上げる手順」で pagetray.box を message-records.box の名で起こし直してから（roster がまだ起きないので、打つのは HUMAN。Claude Code の外の terminal で）');
+      expect(w.printed.join('\n')).toContain('先に下の「バージョンを上げる手順」で pagetray.box を message-records.box の名で起動し直してから（roster がまだ起きないので、実行するのは HUMAN。Claude Code の外の terminal で）');
       expect(out).toContain('     注意（元に戻せない）: 5.1.0 は起きる時に移行 0007（列 pm_input_at の名を ceo_input_at に替えるだけ。値は動かさない）を当てる。当てた後は、前のバージョンで同じ volume を開けない（戻すのは写しからだけ）');
       // 止める前と起こした後に時刻を控える（confirm-1 の項目 3）。
       expect(commands(out).filter(l => l === 'date -u +%Y-%m-%dT%H:%M:%SZ')).toHaveLength(2);
