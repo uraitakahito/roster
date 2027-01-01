@@ -128,7 +128,7 @@ export function signatureGuard(ctx: Pick<Context, 'exec' | 'env'>, command: stri
     const written = call.files.some(f => scanned.writes.some(w => resolve(call.cwd, w) === f));
     const inline = [words.map(w => w.replace(/^(--?[A-Za-z][A-Za-z-]*=)/, '$1\n')).join('\n'), ...(stdin || substituted || written ? bodies : [])].join('\n');
     const found = [...new Set([inline, ...files.map(b => b.text ?? ''), fill ?? ''].flatMap(signaturesIn))];
-    const unreadable = [...files.filter(b => b.text === undefined).map(b => b.f), ...(fill === undefined ? ['--fill が写す commit の文（git log が落ちた）'] : [])];
+    const unreadable = [...files.filter(b => b.text === undefined).map(b => b.f), ...(fill === undefined ? [`--fill が写す commit の文（${call.folderDark === true ? '動かす folder を読めない' : 'git log が落ちた'}）`] : [])];
     if (found.length === 0 && unreadable.length === 0) continue;
     let seen: Seen;
     if (call.kind === 'commit') {

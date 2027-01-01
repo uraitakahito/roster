@@ -250,6 +250,10 @@ class Lexer {
   readonly scopes: Scope[] = [];
   /** 今の `( … )` の深さ（case の `a)` でも減るので、負にもなる）。 */
   private depth = 0;
+  /** 今 開いている括り（`( … )` と命令の置き換え）の番号の並び（番号は字の命令 1 つの中で 1 度だけ使う）。 */
+  private groups: number[] = [];
+  /** 括りの番号の数え（置き換えの中の Lexer と分け合う）。 */
+  private readonly ids: { n: number };
   /** 今の命令の前の区切り。 */
   private before = '';
   /** file への書き出しの先（先が `/dev/null`・fd の番号・`-` の物は数えない。命令の置き換えの中も数える）。 */
@@ -263,8 +267,9 @@ class Lexer {
   /** 引用しない here-document の本文の置き換え（`$(…)`・backtick）も、命令として読むか（guard の環境の当て方だけ。t-wdgr の review-1 の指摘 1）。 */
   private readonly bodies: boolean;
 
-  constructor(src: string, raw = false, bodies = false) {
+  constructor(src: string, raw = false, bodies = false, ids = { n: 0 }) {
     this.src = src;
+    this.ids = ids;
     this.raw = raw;
     this.bodies = bodies;
   }
@@ -304,11 +309,21 @@ class Lexer {
       else if (c === '<' || c === '>') this.redirection();
       else if (c === '\n' || c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
         // `&&`・`||` は 1 つの区切り（`&` を後ろで動かす区切りと読まない）。`&>` は redirect の前の区切り（前からの分け方のまま）。
-        const sep = (c === '&' || c === '|') && s[this.i + 1] === c ? `${c}${c}` : c === '&' && s[this.i + 1] === '>' ? '&>' : c;
+        // `<(`・`>(`（process substitution）の `(` は `<(` と残す（関数の定義の `f (` と見分けるため）。
+        const sep = (c === '&' || c === '|') && s[this.i + 1] === c
+          ? `${c}${c}`
+          : c === '&' && s[this.i + 1] === '>' ? '&>' : c === '(' && (s[this.i - 1] === '<' || s[this.i - 1] === '>') ? '<(' : c;
         this.endCommand(sep);
-        this.i += sep === '&>' ? 1 : sep.length;
-        if (c === '(') this.depth += 1;
-        else if (c === ')') this.depth -= 1;
+        this.i += sep === '&>' || sep === '<(' ? 1 : sep.length;
+        if (c === '(') {
+          this.depth += 1;
+          this.ids.n += 1;
+          this.groups.push(this.ids.n);
+        }
+        else if (c === ')') {
+          this.depth -= 1;
+          this.groups.pop();
+        }
         if (c === '\n') this.skipHeredocs();
       }
       else {
@@ -341,7 +356,7 @@ class Lexer {
     this.redirectOut = false;
     if (this.words.length > 0) {
       this.commands.push(this.words);
-      this.scopes.push({ depth: this.depth, before: this.before, after: sep });
+      this.scopes.push({ depth: this.depth, groups: [...this.groups], before: this.before, after: sep });
     }
     this.words = [];
     if (sep !== '') this.before = sep;
@@ -448,11 +463,13 @@ class Lexer {
 
   /** 命令の置き換えの中の命令を足す（raw なら書いたまま、ほかは頭を整えた形）。中の書き出しも数える。 */
   private inner(src: string): void {
-    const lexer = new Lexer(src, this.raw, this.bodies);
+    this.ids.n += 1;
+    const id = this.ids.n;
+    const lexer = new Lexer(src, this.raw, this.bodies, this.ids);
     const commands = lexer.run();
     this.commands.push(...(this.raw ? commands : commands.flatMap(words => head(words, this.bodies))));
-    // 置き換えの中は subshell（1 つ深い）。
-    this.scopes.push(...lexer.scopes.map(scope => ({ ...scope, depth: this.depth + 1 + scope.depth })));
+    // 置き換えの中は subshell（1 つ深く、括りの番号を 1 つ足す）。
+    this.scopes.push(...lexer.scopes.map(scope => ({ ...scope, depth: this.depth + 1 + scope.depth, groups: [...this.groups, id, ...scope.groups] })));
     this.writes.push(...lexer.writes);
     if (lexer.heredocRuns) this.heredocRuns = true;
   }
@@ -559,10 +576,12 @@ export function scanCommand(src: string, bodies = false): Scanned {
   return { commands: marked.map(unmarkAll), writes: lexer.writes.map(w => w.replaceAll(SUBSTITUTED, '')), heredocRuns: lexer.heredocRuns, marked };
 }
 
-/** 単純な命令 1 つの、括りの深さと前後の区切り（`;`・`&&`・`||`・`|`・`&`・`(`・`)`・改行。初めと終わりは空の字）。 */
+/** 単純な命令 1 つの、括りの深さと前後の区切り（`;`・`&&`・`||`・`|`・`&`・`&>`・`(`・`<(`・`)`・改行。初めと終わりは空の字）。 */
 export interface Scope {
   /** `( … )` の subshell と命令の置き換えの深さ（0 が打った shell。case の `a)` を閉じと読むので、負にもなる）。 */
   depth: number
+  /** 開いている括りの番号の並び（外から。並びが変われば、前の括りを出た。`(a); (b)` は深さが同じでも番号が違う）。 */
+  groups: number[]
   before: string
   after: string
 }
@@ -581,7 +600,7 @@ export interface ScopedCommand extends Scope {
  */
 export function scopedCommands(src: string): ScopedCommand[] {
   const lexer = new Lexer(src, true, false);
-  return lexer.run().map((raw, i) => ({ ...(lexer.scopes[i] ?? { depth: 0, before: '', after: '' }), raw, commands: head(raw, false) }));
+  return lexer.run().map((raw, i) => ({ ...(lexer.scopes[i] ?? { depth: 0, groups: [], before: '', after: '' }), raw, commands: head(raw, false) }));
 }
 
 /** scanCommand の単純な命令だけ。 */

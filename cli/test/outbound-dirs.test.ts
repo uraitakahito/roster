@@ -24,17 +24,17 @@ describe('語を開く', () => {
 
 describe('cd と git -C を追う', () => {
   test('台帳 #3160・#3196: cd ~/… && git commit', () => {
-    expect(dirs('cd ~/projects/az-worktrees/local-76-docs && git add a && git commit -q -F - <<\'EOF\'\nlocal-76 x\nEOF')).toEqual([['/h/projects/az-worktrees/local-76-docs'], ['/h/projects/az-worktrees/local-76-docs']]);
+    expect(dirs('cd ~/projects/az-worktrees/local-3-docs && git add a && git commit -q -F - <<\'EOF\'\nlocal-3 x\nEOF')).toEqual([['/h/projects/az-worktrees/local-3-docs'], ['/h/projects/az-worktrees/local-3-docs']]);
   });
 
   test('台帳 #3212: for の中で代入した変数の git -C $d', () => {
-    const c = 'cd ~/projects; for w in ai/x-worktrees y-worktrees; do d=$HOME/projects/$w/local-78-h3b; git -C $d commit -q -m "local-78: x" 2>&1 | tail -2; echo "$w $(git -C $d log --oneline -1)"; done';
-    expect(dirs(c)[0]).toEqual(['/h/projects/ai/x-worktrees/local-78-h3b', '/h/projects/y-worktrees/local-78-h3b']);
+    const c = 'cd ~/projects; for w in ai/x-worktrees y-worktrees; do d=$HOME/projects/$w/local-3-h3b; git -C $d commit -q -m "local-3: x" 2>&1 | tail -2; echo "$w $(git -C $d log --oneline -1)"; done';
+    expect(dirs(c)[0]).toEqual(['/h/projects/ai/x-worktrees/local-3-h3b', '/h/projects/y-worktrees/local-3-h3b']);
   });
 
   test('台帳 #2832: 前の代入と for の値の cd $P/$w/…', () => {
-    const c = 'P=/p; for w in a b/c; do cd $P/$w/local-16-impl; files=$(git diff --name-only); git add $files; git commit -q -F - <<EOF\nlocal-16 x\nEOF\ndone';
-    expect(dirs(c).at(-1)).toEqual(['/p/a/local-16-impl', '/p/b/c/local-16-impl']);
+    const c = 'P=/p; for w in a b/c; do cd $P/$w/local-3-impl; files=$(git diff --name-only); git add $files; git commit -q -F - <<EOF\nlocal-3 x\nEOF\ndone';
+    expect(dirs(c).at(-1)).toEqual(['/p/a/local-3-impl', '/p/b/c/local-3-impl']);
   });
 
   test('字で書いた path・相対・-C を重ねる・cd だけ', () => {
@@ -83,6 +83,40 @@ describe('cd と git -C を追う', () => {
     expect(dirs('for w in *; do git -C /a/$w commit -m x; done', '/co')).toEqual([undefined]);
     // 後で値を替える変数は、前の回の終わりの値もありうる。
     expect(dirs('d=/a; for w in x; do git -C $d commit -m x; d=/b; done', '/co')).toEqual([['/a', '/b']]);
+  });
+
+  test('review-1 の 1: loop の中の cd $d・続く代入は、前の回の終わりの値でも読む', () => {
+    expect(dirs('d=/h/roster; for w in x y; do cd $d; git commit -m x; d=/h/company; done', '/co')).toEqual([['/h/roster', '/h/company']]);
+    expect(dirs('d=/a; for w in 1 2 3; do cd $d; git commit -m x; e=$d; d=/b; d=$e; d=/c; done', '/co')).toEqual([['/a', '/c']]);
+    expect(dirs('d=/a; e=/b; for w in 1 2 3; do cd $d; git commit -m x; d=$e; e=/c; done', '/co')).toEqual([['/a', '/b', '/c']]);
+    expect(dirs('d=/a; while true; do git -C $d commit -m x; d=/b; done', '/co')).toEqual([['/a', '/b']]);
+    // 入れ子の loop も、外の回の終わりの物で読む。
+    expect(dirs('d=/a; for x in 1; do for y in 2; do git -C $d commit -m x; done; d=/b; done', '/co')).toEqual([['/a', '/b']]);
+  });
+
+  test('review-1 の 2: 続く括りに、前の括りの cd を漏らさない', () => {
+    for (const c of ['(cd /h/roster); (git commit -m x)', '(cd /h/roster) && (git commit -m x)', '(cd /h/roster)\n(git commit -m x)', '(cd /h/roster); ( (git commit -m x) )', 'echo "$(cd /h/roster)$(git commit -m x)"']) {
+      expect(dirs(c, '/h/company'), c).toEqual([['/h/company']]);
+    }
+  });
+
+  test('review-1 の 3・4・8: || の後ろ・関数の定義・pipe と & に渡した { }', () => {
+    expect(dirs('cd /h/company || cd /h/roster; git commit -m x', '/co')).toEqual([['/h/company', '/h/roster']]);
+    expect(dirs('d=/a; true || d=/b; git -C $d commit -m x', '/co')).toEqual([['/a', '/b']]);
+    expect(dirs('f() { cd /h/roster; }; git commit -m x', '/co')).toEqual([undefined]);
+    expect(dirs('function f { cd /h/roster; }; git commit -m x', '/co')).toEqual([undefined]);
+    expect(dirs('diff <(git show x) y; cd /a; git commit -m x', '/co').at(-1)).toEqual(['/a']);
+    expect(dirs('{ cd /h/roster; } | cat; git commit -m x', '/co')).toEqual([['/co']]);
+    expect(dirs('{ cd /h/roster; } & git commit -m x', '/co')).toEqual([['/co']]);
+    expect(dirs('for w in a; do cd /h/roster; done | cat; git commit -m x', '/co')).toEqual([['/co']]);
+  });
+
+  test('review-1 の 9: env・export・代入の GIT_DIR は、後の git を読めない。commit の文の字は見ない', () => {
+    for (const c of ['env GIT_DIR=/c/.git git commit -m x', 'export GIT_DIR=/c/.git; git commit -m x', 'GIT_DIR=/c/.git; export GIT_DIR; git commit -m x', 'sh -c \'GIT_DIR=/c/.git git commit -m x\'']) {
+      expect(dirs(`cd /a; ${c}`), c).toEqual([undefined]);
+    }
+    expect(dirs('cd /a; git commit -m "GIT_DIR=/c/.git"')).toEqual([['/a']]);
+    expect(dirs('cd /a; git commit -m x', '/co', { home: '/h', gitDir: true })).toEqual([undefined]);
   });
 
   test('変数を書き替える命令・source・case・--git-dir・GIT_DIR・CDPATH', () => {

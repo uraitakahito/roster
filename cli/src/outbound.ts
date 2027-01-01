@@ -134,16 +134,16 @@ function stdinFiles(command: string, cwd: string): string[] {
   return out.map(f => f.replace(/^["']|["']$/g, '')).filter(f => f !== '').map(f => (isAbsolute(f) ? f : join(cwd, f)));
 }
 
-/** 環境から、folder の追いの設定（`~`・`$HOME`・CDPATH）を読む。 */
+/** 環境から、folder の追いの設定（`~`・`$HOME`・CDPATH・GIT_DIR）を読む。 */
 export function dirEnvOf(env: Readonly<Record<string, string | undefined>>): DirEnv {
-  return { home: env.HOME ?? homedir(), cdpath: env.CDPATH };
+  return { home: env.HOME ?? homedir(), cdpath: env.CDPATH, gitDir: (env.GIT_DIR ?? '') !== '' || (env.GIT_WORK_TREE ?? '') !== '' };
 }
 
 /**
  * 命令の字から、外へ出す命令を読む（網に出ない。試験はここを当てる）。
  * 語の並びの中の gh・git を読む（`timeout 60 gh …`・`env X=1 git commit …` も。字を出す・読むだけの道具の引数は見ない）。
  * withPush は、素の git push も読むか（役割の無い session だけ。メンバーの素の push は guard.ts が先に止める）。
- * 動かす folder は、同じ字の中の cd・git -C を追って読み（outbound-dirs.ts）、ありうる folder が いくつもあれば、folder ごとに 1 つずつ返す。
+ * 動かす folder は、同じ字の中の cd・git -C を追って読み（outbound-dirs.ts）、ありうる folder がいくつもあれば、folder ごとに 1 つずつ返す。
  */
 export function outboundCalls(command: string, cwd: string, withPush: boolean, env: DirEnv = dirEnvOf(process.env)): OutboundCall[] {
   return readCalls(command, cwd, withPush, env).map(r => r.call);
