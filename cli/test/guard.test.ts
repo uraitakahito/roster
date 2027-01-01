@@ -95,6 +95,31 @@ describe('splitCommands', () => {
     ['env -S\'pkill -f x\'', ['pkill', '-f', 'x']],
     ['env --split-string="hc send x"', ['hc', 'send', 'x']],
     ['env -u A -S "sudo -u root pkill -f x"', ['pkill', '-f', 'x']],
+    // 字を動かす命令（local-68 の plan-2 の (3)）: watch は語をつないだ字（-x は語のまま）、su・flock・script は -c の字、BSD の script は file の後ろの語。
+    ['watch -n 5 \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['watch -n5 pkill -f x', ['pkill', '-f', 'x']],
+    ['watch -x pkill -f x', ['pkill', '-f', 'x']],
+    ['watch -d pkill -f x', ['pkill', '-f', 'x']],
+    ['watch --interval=2 -- pkill -f x', ['pkill', '-f', 'x']],
+    ['su -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['su root -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['su - root --command=\'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['su -lc \'pkill -f x\' root', ['pkill', '-f', 'x']],
+    ['flock /tmp/l -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['flock -w 5 /tmp/l pkill -f x', ['pkill', '-f', 'x']],
+    ['script -c \'pkill -f x\' /dev/null', ['pkill', '-f', 'x']],
+    ['script -q /dev/null pkill -f x', ['pkill', '-f', 'x']],
+    ['script -q -t 0 /tmp/o pkill -f x', ['pkill', '-f', 'x']],
+    ['su root -- -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['su -- root -c \'pkill -f x\'', ['pkill', '-f', 'x']],
+    ['FOO+=1 pkill -f x', ['pkill', '-f', 'x']],
+    ['sandbox-exec -n no-network pkill -f x', ['pkill', '-f', 'x']],
+    // 後ろの命令の引数の -c は、flock の字と読まない。
+    ['flock /tmp/l pkill -c -f x', ['pkill', '-c', '-f', 'x']],
+    // 略した長い旗は、getopt_long と同じに紛れの無い頭で当てる（plan-2 の (3)）。
+    ['sudo --us root pkill -f x', ['pkill', '-f', 'x']],
+    ['env --unse FOO pkill -f x', ['pkill', '-f', 'x']],
+    ['timeout --sig KILL 10 pkill -f x', ['pkill', '-f', 'x']],
     // env -S の字は env の引数として読み直す（中に env の旗と代入も。review-1 の指摘 2）。
     ['env -S -i pkill -f x', ['pkill', '-f', 'x']],
     ['env -S \'sudo -u root\' pkill -f x', ['pkill', '-f', 'x']],
@@ -140,6 +165,19 @@ describe('splitCommands', () => {
     ['sudo -u hc ls', ['ls']],
   ])('前置きの旗の値と operand を飛ばす: %s', (command, words) => {
     expect(splitCommands(command)).toEqual([words]);
+  });
+
+  // 字を動かす旗の無い su・命令の無い script は、後ろに命令が無い（su の operand は利用者の名）。
+  test('字を動かす旗の無い su と命令の無い script', () => {
+    expect(splitCommands('su root')).toEqual([]);
+    expect(splitCommands('script -q /dev/null')).toEqual([['script', '-q', '/dev/null']]);
+  });
+
+  // BSD の script の file の後ろの -c は、後ろの命令の旗か util-linux の字か読み分けられないので、両方の読み（review-8 の指摘 1）。
+  test('file の後ろに -c の在る script は両方の読み', () => {
+    expect(splitCommands('script -q /dev/null claude -c')).toEqual([['claude', '-c']]);
+    expect(splitCommands('script -q /dev/null pkill -f x -c 1')).toEqual([['1'], ['pkill', '-f', 'x', '-c', '1']]);
+    expect(splitCommands('script out.log -c \'pkill -f x\'')).toEqual([['pkill', '-f', 'x'], ['-c', 'pkill -f x']]);
   });
 
   // sudo の -h は help とも -h host とも読めるので、両方の読みを返す（review-1 の指摘 4）。
@@ -294,6 +332,11 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
     ['roster file put x --reviewed --name callboard-x.png >&2', []],
     ['roster file put x --reviewed --name callboard-x.png 2>/dev/null', []],
     ['git commit -m "$(container stop pagetray)"', ['pagetray']],
+    // 字を動かす命令（watch・su -c・script・flock -c）の中も開く（local-68 の plan-2 の (3)。前は t-wdgr の残る穴）。
+    ['watch -n 5 \'container stop pagetray\'', ['pagetray']],
+    ['su root -c \'container stop pagetray\'', ['pagetray']],
+    ['script -q /dev/null container stop pagetray', ['pagetray']],
+    ['flock /tmp/l -c \'container stop pagetray\'', ['pagetray']],
     // 字の含みだけで当たっていた物（今は通す。t-wdgr。監査 4 の R22 (a)）。命令の位置の語でも、開く字でもない。
     ['container stop callboard-old', []],
     ['bash <<\'X\'\ncontainer stop pagetray\nX', []],
@@ -301,8 +344,6 @@ describe('touched: 命令の語で当てる（t-7j37。台帳 #253）', () => {
     ['bash <<< \'container stop pagetray\'', []],
     ['echo \'container stop pagetray\' | sh', []],
     ['sh <(echo \'container stop pagetray\')', []],
-    ['watch -n 5 \'container stop pagetray\'', []],
-    ['su root -c \'container stop pagetray\'', []],
     ['trap \'container stop pagetray\' EXIT', []],
     ['echo \'container stop pagetray\' > /tmp/x.sh && chmod +x /tmp/x.sh && /tmp/x.sh', []],
     ['echo \'container stop pagetray\' | at now', []],
@@ -1017,6 +1058,36 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `arch -c ${R}`,
     `flock /tmp/roster env -i ${R}`,
     `sudo -E -h env -S 'ROSTER_ROLE= ${R}'`,
+    // 字を動かす命令の中（plan-2 の (3)）と、su の -l（環境を空にする）。
+    `watch 'env -u ROSTER_ROLE ${R}'`,
+    `watch -x env -u ROSTER_ROLE ${R}`,
+    `su -c 'env -u ROSTER_ROLE ${R}'`,
+    `su -l -c '${R}'`,
+    `su - root -c '${R}'`,
+    `script -q /dev/null env -u ROSTER_ROLE ${R}`,
+    `flock /tmp/l -c 'ROSTER_ROLE= ${R}'`,
+    // 略した長い旗（plan-2 の (3)。review-5 の提案 8）。
+    `env --ignore ${R}`,
+    `env --uns ROSTER_ROLE ${R}`,
+    `sudo -E --log ${R}`,
+    // 値を shell の変数に書く組み込み（review-6 の提案 1）。
+    `read ROSTER_ROLE <<< ceo; ${R}`,
+    `read -r -p x ROSTER_KEY <<< y; ${R}`,
+    `printf -v ROSTER_ROLE ceo; ${R}`,
+    `let ROSTER_KEY=1; ${R}`,
+    // 前に何かが付いた形（review-8 の指摘 2）と、足す代入・let の演算子（提案 5）。
+    `IFS= read -r ROSTER_ROLE <<< x; ${R}`,
+    `while read ROSTER_ROLE; do :; done < f; ${R}`,
+    `builtin read ROSTER_ROLE <<< x; ${R}`,
+    `command printf -v ROSTER_ROLE x; ${R}`,
+    `builtin export ROSTER_ROLE=x; ${R}`,
+    `let ROSTER_KEY+=1; ${R}`,
+    `let ROSTER_KEY++; ${R}`,
+    `export ROSTER_KEY+=x; ${R}`,
+    `ROSTER_KEY+=x ${R}`,
+    `script -q /dev/null env -u ROSTER_ROLE ${R} -c x`,
+    // env -S の単引用の中の \'（plan-2 の (4)。GNU env と同じに印と読む。前は \ の後ろの ' で引用を閉じ、後ろの字を -C の値に読んだ）。
+    `env -S "-C 'a\\\\'' -u ROSTER_ROLE ${R}"`,
     // 後ろの命令に効く替え（export・unset）は、別の命令でも見る。
     `export ROSTER_ROLE=x; ${R}`,
     // eval は今の shell で動くので、中の export・unset・命令の無い代入も後ろの命令に効く（review-6 の指摘 1）。
@@ -1050,6 +1121,14 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `ROSTER_ROLE= true; ${R}`,
     // sh -c の中の export は子の shell の中だけ。
     'sh -c "export ROSTER_ROLE=x"; roster inbox',
+    // 環境を替えない su -c・watch・script と、ほかの変数を書く read・printf。
+    `su -c '${R}'`,
+    `watch -n 5 ${R}`,
+    `script -q /dev/null ${R}`,
+    'read x <<< y; roster inbox',
+    'IFS= read -r line <<< x; roster inbox',
+    'let x=1; roster inbox',
+    'printf \'%s\' ROSTER_ROLE; roster inbox',
   ])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
@@ -1097,8 +1176,18 @@ describe('前置きの旗の値の後ろの命令（local-68。台帳 #3120）',
     expect(ask('xargs --replace env -u ROSTER_ROLE roster ask tpm x', 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('役割と Key はメンバーの物を') as string });
   });
 
+  // heavy run の後ろの setsid は、heavy run の process group の外で走り続ける（review-5 の指摘 2・review-7）。
+  test.each(['roster heavy run -- setsid cargo test', 'roster heavy run -- setsid -w cargo test', 'roster heavy run -- sh -c \'setsid cargo test\'', 'roster heavy run -- nice setsid cargo test'])('heavy run の後ろの setsid を断る: %s', (command) => {
+    expect(ask(command, 'software-engineer')).toEqual({ allow: false, reason: expect.stringContaining('setsid を使わないでください') as string });
+  });
+
+  // 字を動かす命令の中の pkill（plan-2 の (3)。前は docs の「すり抜ける物」）。
+  test.each(['script -q /dev/null claude -c', 'script -q /dev/null codex -c x=1', 'script -q /dev/null pkill -f x -c 1', 'su root -- -c \'pkill -f x\'', 'watch -n 5 \'pkill -f x\'', 'su root -c \'pkill -f x\'', 'flock /tmp/l -c \'pkill -f x\'', 'script -q /dev/null pkill -f x', 'sudo --us root pkill -f x'])('字を動かす命令と略した長い旗の後ろも断る: %s', (command) => {
+    expect(ask(command, 'software-engineer').allow).toBe(false);
+  });
+
   // 止めすぎの直し: 在り処を見るだけの命令と、旗の値が命令の名の字の物は通す。
-  test.each(['command -v pkill', 'command -V hc', 'env -u pkill ls', 'xargs -I pkill echo', 'sudo -u hc ls'])('通す: %s', (command) => {
+  test.each(['roster heavy run -- nice cargo test', 'command -v pkill', 'command -V hc', 'env -u pkill ls', 'xargs -I pkill echo', 'sudo -u hc ls'])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
 });
@@ -2735,7 +2824,6 @@ describe('字の含みを効かせていた形（t-y67q・t-wdgr）', () => {
     ['rg --pre', `rg --pre /tmp/s/pre.sh x # ${C}`],
     ['rg --pre-glob', `rg --pre-glob '*.md' --pre=/tmp/p x # ${C}`],
     ['sort --compress-prog=（略）', `sort --compress-prog=/tmp/s/z.sh x # ${C}`],
-    ['watch', `watch -n 5 '${C}'`],
     ['make -f -', `make -f - <<'EOF'\nall:\n\t${C}\nEOF`],
     ['at now', `at now <<'EOF'\n${C}\nEOF`],
     ['sed（GNU の e）', `sed -n '1e ${C}' x`],

@@ -40,7 +40,7 @@ import { builderRebuild, builderRebuildHint } from './guard-builder.ts';
 import { chromeLaunch, chromeReason } from './guard-chrome.ts';
 import { agentCliReason, launchesAgentCli } from './guard-cli.ts';
 import type { RoleName } from './protocol.ts';
-import { flagIn, openEnvSplit, prefixOf, rawCommands, readFlag, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED } from './shell.ts';
+import { flagIn, innerOf, openEnvSplit, prefixOf, rawCommands, readFlag, scanCommand, SHELLS, shellQuote, splitCommands, splitCommandsMarked, SUBSTITUTED, takesScript } from './shell.ts';
 import type { State } from './state.ts';
 
 /** 手元の builder（buildkit）の環境の名（この repo の設定と、ほかの project へ写す SHARED_INFRA の名）。 */
@@ -270,7 +270,7 @@ const allowsReview = (words: string[]): boolean =>
 
 /** roster の命令が役割と課題を見分ける環境変数（命令の前で替えると、メンバーの物でない役割と Key で動く）。 */
 const WORKSPACE_ENV = /^ROSTER_(?:ROLE|KEY)$/;
-/** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。 */
+/** 変数を書く・消す shell の命令（`export ROSTER_ROLE=`・`unset ROSTER_KEY`）。`let` は式の中の名（`ROSTER_KEY+=1`・`ROSTER_KEY++`）で、値を書く read・printf -v・getopts は shellVariables で見る。 */
 const ENV_SETTERS = new Set(['export', 'unset', 'declare', 'typeset', 'readonly', 'local']);
 /** script の file を引数に取って動かす道具（`node …/src/cli.ts`・`npx roster`・`pnpm exec roster`。review-10 の提案 1 の (a)）。shell の `sh <file>` も同じに読む。 */
 const RUNNERS = new Set(['node', 'deno', 'bun', 'tsx', 'npx', 'pnpx', 'bunx', 'pnpm', 'npm', 'yarn']);
@@ -280,7 +280,7 @@ const RUNNER_WORDS = new Set(['exec', 'dlx', 'x', 'run']);
 const PACKAGE_RUNNERS = new Set(['npx', 'pnpx', 'bunx', 'pnpm', 'npm', 'yarn']);
 /**
  * script を動かす道具の旗の読み方: 値を次の語に取る旗（値を script と読まない）と、script の file でなく字を動かす旗（後ろは script と読まない。`--eval=1` の形も）。
- * shell は `-c` だけが字を動かし、それは shellScript が先に読むので、ここでは値の旗だけ（`-o pipefail`。review-1 の指摘 2）。
+ * shell は `-c` だけが字を動かし、それは innerOf（shell.ts）が先に読むので、ここでは値の旗だけ（`-o pipefail`。review-1 の指摘 2）。
  */
 interface RunnerFlags { values: Set<string>, evals: Set<string> }
 const SCRIPT_FLAGS: RunnerFlags = {
@@ -298,7 +298,7 @@ const rosterScript = (word: string | undefined): boolean => word !== undefined &
 /** 語の path を外した名。 */
 const baseName = (word: string | undefined): string => (word ?? '').split('/').at(-1) ?? '';
 /** 語が WORKSPACE_ENV の代入か、WORKSPACE_ENV の名そのものか。 */
-const namesWorkspaceEnv = (word: string): boolean => WORKSPACE_ENV.test(word.split('=')[0] ?? '');
+const namesWorkspaceEnv = (word: string): boolean => WORKSPACE_ENV.test((word.split('=')[0] ?? '').replace(/\+$/, ''));
 /** 語が、命令の名になる語（roster・eval・前置き・shell・RUNNERS）か。 */
 const headWord = (word: string | undefined): boolean => {
   const name = baseName(word);
@@ -319,7 +319,8 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
   let sets = false;
   let k = 0;
   for (; k < words.length && ASSIGNMENT.test(words[k] ?? ''); k += 1) if (namesWorkspaceEnv(words[k] ?? '')) sets = true;
-  for (let prefix = prefixOf(words[k]); prefix !== undefined; prefix = prefixOf(words[k])) {
+  // 字を動かす旗で動く前置き（su -c・flock … -c）は辿らず、そこを命令の名とする（中は innerOf で読む）。
+  for (let prefix = prefixOf(words[k]); prefix !== undefined && !takesScript(words, k); prefix = prefixOf(words[k])) {
     // env の旗は表で全て読めるので、表に無い旗の後ろの語を値と読まない。
     const env = baseName(words[k]) === 'env';
     let operands = prefix.operands ?? 0;
@@ -341,7 +342,7 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
         const read = readFlag(prefix, word);
         const value = read.kind === 'next' ? words[k + 1] : read.value;
         // 環境を空にする旗（env の -i・-・exec の -c）と、変数を消す・書く値の旗（env の -u・arch の -d・arch の -e。review-4 の指摘 2）。
-        if ((env && word === '-') || flagIn(prefix.clears, word, read)) sets = true;
+        if (flagIn(prefix.clears, word, read)) sets = true;
         if (read.opt !== undefined && prefix.unsets?.has(read.opt) === true && WORKSPACE_ENV.test(value ?? '')) sets = true;
         if (read.opt !== undefined && prefix.assigns?.has(read.opt) === true && namesWorkspaceEnv(value ?? '')) sets = true;
         if (flagIn(prefix.preserves, word, read)) preserved = !word.includes('=') || preservesWorkspaceEnv(word);
@@ -371,12 +372,6 @@ const preservesWorkspaceEnv = (word: string): boolean => {
   const names = (word.split('=')[1] ?? '').split(',');
   return names.includes('ROSTER_ROLE') && names.includes('ROSTER_KEY');
 };
-
-/** shell の命令（`sh -c '<字>'`）の、-c の字。 */
-function shellScript(words: string[], at: number): string | undefined {
-  const c = words.findIndex((w, k) => k > at && /^-[a-z]*c[a-z]*$/.test(w));
-  return c === -1 ? undefined : words[c + 1];
-}
 
 /**
  * RUNNERS と shell の命令（at の位置）が、roster の script を動かすか。旗・旗の値・小命令の語を飛ばした初めの語を script と読む。
@@ -410,20 +405,49 @@ function runsRosterScript(words: string[], at: number): boolean {
  */
 function workspaceChange(raw: string[]): 'same' | 'later' | undefined {
   const words = openEnvSplit(withoutShellWords(raw));
-  if (ENV_SETTERS.has(words[0] ?? '')) return words.slice(1).some(namesWorkspaceEnv) ? 'later' : undefined;
   // 命令の無い代入（`ROSTER_ROLE=; roster …`）は shell の変数を書き、後ろの命令に効く（export された変数なら子にも渡る）。
   if (words.length > 0 && words.every(w => ASSIGNMENT.test(w))) return words.some(namesWorkspaceEnv) ? 'later' : undefined;
   const { at, sets } = walkPrefix(words);
+  // 変数を書く組み込みは、頭の代入と前置き（`IFS= read -r`・`builtin export`・`command printf -v`）を辿った後の名で見る（review-8 の指摘 2）。
+  const rest = words.slice(at);
+  if (ENV_SETTERS.has(rest[0] ?? '')) return rest.slice(1).some(namesWorkspaceEnv) ? 'later' : undefined;
+  if (rest[0] === 'let') return rest.slice(1).some(w => /\bROSTER_(?:ROLE|KEY)\b/.test(w)) ? 'later' : undefined;
+  const shellVars = shellVariables(rest);
+  if (shellVars !== undefined) return shellVars.some(namesWorkspaceEnv) ? 'later' : undefined;
   if (sets) return 'same';
-  // sh -c・eval の字は、中の命令を書いたままの語で見る。
-  const name = baseName(words[at]);
-  // eval は今の shell で動くので、中の替えの効き方をそのまま返す（中の export は後ろの命令に効く。review-6 の指摘 1）。sh -c の中は子の shell の中だけなので same。
-  if (name === 'eval') {
-    const inner = rawCommands(words.slice(at + 1).join(' ')).map(workspaceChange);
-    return inner.includes('later') ? 'later' : inner.includes('same') ? 'same' : undefined;
+  // sh -c・eval・su -c・watch などの字は、中の命令を書いたままの語で見る（innerOf）。
+  const inner = innerOf(words, at);
+  if (inner === undefined) return undefined;
+  if (inner.clears === true) return 'same';
+  const found = [...inner.scripts.flatMap(script => rawCommands(script)).map(workspaceChange), ...(inner.at === undefined ? [] : [workspaceChange(words.slice(inner.at))])];
+  // eval は今の shell で動くので、中の替えの効き方をそのまま返す（中の export は後ろの命令に効く。review-6 の指摘 1）。ほかの中は子の process の中だけなので same。
+  if (inner.here === true) return found.includes('later') ? 'later' : found.includes('same') ? 'same' : undefined;
+  return found.some(change => change !== undefined) ? 'same' : undefined;
+}
+
+/**
+ * 値を shell の変数に書く組み込み（read・printf -v・getopts）の、書く変数の名。当たらない命令は undefined（review-6 の提案 1。ROSTER_ROLE はメンバーの shell で
+ * export 済みなので、値を書けば後ろの命令の子に渡る）。read は旗の値（-a の名は変数）を除いた語、printf は `-v` の値、getopts は 2 つ目の語。
+ */
+function shellVariables(words: string[]): string[] | undefined {
+  const name = words[0] ?? '';
+  if (name === 'getopts') return words.slice(2, 3);
+  if (name === 'printf') {
+    const v = words.findIndex(w => w.startsWith('-v'));
+    return v === -1 ? [] : [words[v] === '-v' ? words[v + 1] ?? '' : (words[v] ?? '').slice(2)];
   }
-  const script = SHELLS.has(name) ? shellScript(words, at) : undefined;
-  return script !== undefined && rawCommands(script).some(inner => workspaceChange(inner) !== undefined) ? 'same' : undefined;
+  if (name !== 'read') return undefined;
+  const names: string[] = [];
+  for (let k = 1; k < words.length; k += 1) {
+    const word = words[k] ?? '';
+    if (!word.startsWith('-')) names.push(word);
+    else if (/^-[a-zA-Z]*[adinNptu]$/.test(word)) {
+      if (word.endsWith('a')) names.push(words[k + 1] ?? '');
+      k += 1;
+    }
+    else if (/^-[a-zA-Z]*a./.test(word)) names.push(word.slice(word.indexOf('a') + 1));
+  }
+  return names;
 }
 
 /**
@@ -436,9 +460,8 @@ function runsRoster(raw: string[]): boolean {
   const { at } = walkPrefix(words);
   const name = baseName(words[at]);
   if (name === 'roster') return true;
-  if (name === 'eval') return rawCommands(words.slice(at + 1).join(' ')).some(runsRoster);
-  const script = SHELLS.has(name) ? shellScript(words, at) : undefined;
-  if (script !== undefined) return rawCommands(script).some(runsRoster);
+  const inner = innerOf(words, at);
+  if (inner !== undefined) return inner.scripts.some(script => rawCommands(script).some(runsRoster)) || (inner.at !== undefined && runsRoster(words.slice(inner.at)));
   return (SHELLS.has(name) || RUNNERS.has(name)) && runsRosterScript(words, at);
 }
 
@@ -728,10 +751,11 @@ function notContainerCommand(words: string[]): boolean {
 
 /** 引数も入力も命令として動かさない道具（字を出す・読む・比べる・並べる・場所を移す）。push・merge・setup の守りが、語の並びの中の道具の名を読まない命令に使う。 */
 export const TEXT_TOOLS = new Set(['cat', 'echo', 'printf', 'tee', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'diff', 'ls', 'cd', 'pwd', 'mkdir', 'test', '[', 'true', 'false', 'date', 'jq', 'basename', 'dirname', 'realpath', 'grep', 'rg']);
-/** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done など）。 */
-const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!']);
+/** 命令の頭の、飛ばしてよい shell の語（`for … do x; done` の do・done・`while read …` の while など。review-8 の指摘 2）。 */
+const SHELL_WORDS = new Set(['{', '}', 'do', 'done', 'then', 'else', 'fi', '!', 'if', 'elif', 'while', 'until']);
 /** 頭の代入（FOO=1）。 */
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+// 足す代入（`FOO+=1`）も代入（review-8 の提案 5 の周り）。
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 
 /** 単純な命令（書いたままの語）の、飛ばしてよい shell の語の後ろ。 */
 function withoutShellWords(words: string[]): string[] {
@@ -1331,9 +1355,25 @@ function requote(word: string): string {
   return `"${word.split(SUBSTITUTED).map(part => part.replace(/[\\"$`]/g, c => `\\${c}`)).join('$(:)')}"`;
 }
 
+/**
+ * 単純な命令（書いたままの語）が、前置きの setsid で新しい session に移るか（sh -c・eval などの中も）。heavy run は子を新しい process group で起こし、
+ * group に止める合図を送るので、setsid の後ろの命令には長さの見張りも止める合図も届かず、子がすぐ終わったと見て割り当てを空ける（local-68 の review-5 の指摘 2・review-7）。
+ */
+function leavesGroup(raw: string[]): boolean {
+  const words = openEnvSplit(withoutShellWords(raw));
+  const { at } = walkPrefix(words);
+  if (words.slice(0, at).some(word => baseName(word) === 'setsid' && prefixOf(word) !== undefined)) return true;
+  const inner = innerOf(words, at);
+  if (inner === undefined) return false;
+  return inner.scripts.some(script => rawCommands(script).some(leavesGroup)) || (inner.at !== undefined && leavesGroup(words.slice(inner.at)));
+}
+
 /** 命令を通すか。環境の手続きを先に見て、次に道具の直打ちを見る。 */
 export function judge(asked: Asked): Verdict {
   for (const inner of heavyRunInner(asked.command)) {
+    if (rawCommands(inner).some(leavesGroup)) {
+      return { allow: false, reason: 'roster heavy run の後ろで setsid を使わないでください。新しい session に移った命令には、heavy run の長さの見張りも止める合図も届かず、割り当ても早く空きます。setsid を外して roster heavy run -- <命令> で打ってください。' };
+    }
     const verdict = judge({ ...asked, command: inner, heavyChild: true });
     if (!verdict.allow) return verdict;
   }

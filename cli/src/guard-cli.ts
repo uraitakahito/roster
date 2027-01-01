@@ -3,7 +3,7 @@
 // その中の gh・MCP の道具は、外へ出す字の守り（outbound.ts）の外で動く。roster の命令が中で起こす CLI（roster assign・roster ask review。node の spawn）は、
 // 命令の字に出ないので当たらない。見るのは命令の字だけ（script に包んで起こす物・別の名に写した物は見えない。守りは「うっかり」まで）。
 import { CLIS } from './protocol.ts';
-import { rawCommands, shellQuote, splitCommands } from './shell.ts';
+import { prefixEnd, rawCommands, shellQuote, splitCommands } from './shell.ts';
 
 /** AI の CLI の package の名（npx・pnpm dlx などで、名で打つ形。`@版` 付きも）。 */
 const CLI_PACKAGES = /^@(?:anthropic-ai\/claude-code|openai\/codex)(?:@.*)?$/;
@@ -21,26 +21,6 @@ const RUNNER_VALUES = new Set(['--filter', '-F', '-C', '--dir', '--cwd', '--pref
 const PACKAGE_FLAGS = new Set(['-p', '--package']);
 /** 値が shell の命令の旗（`npx -c 'claude -p x'`・`pnpm dlx -c …`）。 */
 const CALL_FLAGS = new Set(['-c', '--call', '--shell-mode']);
-/**
- * 後ろの命令を動かす道具と、値を取る旗・旗の後ろの語の数。splitCommands も前置きの旗の値を飛ばすが（local-68。前は `nice -n 5 claude` の頭が 5 になった）、
- * この表は書いたままの語（前置きの後ろの位置・path つき）でも読むので残す（review-7 の指摘 3）。
- */
-const WRAPPERS: Readonly<Record<string, { values: ReadonlySet<string>, operands: number }>> = {
-  timeout: { values: new Set(['-s', '--signal', '-k', '--kill-after']), operands: 1 },
-  gtimeout: { values: new Set(['-s', '--signal', '-k', '--kill-after']), operands: 1 },
-  caffeinate: { values: new Set(['-t', '-w']), operands: 0 },
-  nice: { values: new Set(['-n']), operands: 0 },
-  arch: { values: new Set(['-arch']), operands: 0 },
-  sudo: { values: new Set(['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D', '-R', '-T']), operands: 0 },
-  doas: { values: new Set(['-u', '-C']), operands: 0 },
-  env: { values: new Set(['-u', '--unset', '-C', '--chdir', '-P']), operands: 0 },
-  xargs: { values: new Set(['-n', '-L', '-P', '-I', '-E', '-d', '-s', '-a', '-J', '-R', '-S']), operands: 0 },
-  stdbuf: { values: new Set(['-i', '-o', '-e']), operands: 0 },
-  nohup: { values: new Set(), operands: 0 },
-  exec: { values: new Set(['-a']), operands: 0 },
-  time: { values: new Set(['-o', '-f']), operands: 0 },
-  builtin: { values: new Set(), operands: 0 },
-};
 
 /**
  * 通す下の命令（読むだけ。t-24xf の段 1 で claude --help・codex --help の下の命令から選んだ）。語の並びが、どれかと頭から同じで、
@@ -70,22 +50,8 @@ const READ_ONLY: Readonly<Record<(typeof CLIS)[number], ReadonlyArray<{ words: r
 const isCli = (name: string): name is (typeof CLIS)[number] => (CLIS as readonly string[]).includes(name);
 const baseName = (word: string): string => word.replace(/\/+$/, '').split('/').at(-1) ?? '';
 
-/** 代入（`FOO=1`）と包む道具を（当たらなくなるまで繰り返して）外した、命令の名の位置。 */
-function toolIndex(words: readonly string[]): number {
-  let i = 0;
-  for (;;) {
-    while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? '')) i += 1;
-    const wrapper = WRAPPERS[baseName(words[i] ?? '')];
-    if (wrapper === undefined) return i;
-    i += 1;
-    while (i < words.length && (words[i] ?? '').startsWith('-')) {
-      const flag = words[i] ?? '';
-      i += flag === '--' ? 1 : wrapper.values.has(flag) ? 2 : 1;
-      if (flag === '--') break;
-    }
-    i += wrapper.operands;
-  }
-}
+/** 代入（`FOO=1`）と包む道具（shell.ts の前置きの表。path つきも）を外した、命令の名の位置（local-68 の (1)。前は別の表を持った）。 */
+const toolIndex = (words: readonly string[]): number => prefixEnd(words);
 
 /** 下の命令が読むだけの物か。 */
 function readOnly(cli: (typeof CLIS)[number], args: readonly string[]): boolean {
@@ -129,7 +95,7 @@ export function launchesAgentCli(command: string): string[] | undefined {
     // 在り処を見るだけの命令（`command -v claude`）は通す。splitCommands も command を頭に残す（local-68）が、ここは書いたままの語で先に見る。
     const head = raw.filter(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     if (head[0] === 'command' && (head[1] === '-v' || head[1] === '-V')) continue;
-    // splitCommands の後の語（sh -c・eval の中も）と、前の語（前置きの旗の値まで WRAPPERS で飛ばす）の両方で見る。
+    // splitCommands の後の語（sh -c・eval の中も）と、前の語（前置きの旗の値まで prefixEnd で飛ばす）の両方で見る。
     for (const words of [raw, ...splitCommands(raw.map(shellQuote).join(' '))]) {
       const at = toolIndex(words);
       const name = baseName(words[at] ?? '');

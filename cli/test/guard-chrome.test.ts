@@ -42,6 +42,12 @@ describe('Chrome の直起こしを止める（旗があっても）', () => {
     '"$(mdfind -name chromium | head -1)" --headless',
     '`which chromium` --headless',
     '"`which chromium`" --headless',
+    // 前置きの表を shell.ts に寄せた（local-68 の (1)）: 表に無かった前置き・字を動かす命令・略した長い旗。
+    `setsid ${CHROME} --headless`,
+    `stdbuf -o0 ${CHROME} --headless`,
+    `sudo --us x ${CHROME} --headless`,
+    `su -c '${CHROME} --headless'`,
+    `script -q /dev/null ${CHROME} --headless`,
   ])('止める: %s', (command) => {
     const verdict = ask(command);
     expect(verdict.allow).toBe(false);
