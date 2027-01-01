@@ -53,7 +53,7 @@ const WAITING = { type: 'command', async: true, asyncRewake: true, timeout: 8640
 /** 圧縮の時だけ、読み直す物を出す hook（SessionStart の別の項）。 */
 const AFTER_COMPACT = { matcher: 'compact', hooks: [{ type: 'command', command: '/r/cli/bin/roster after-compact' }] };
 const GATE = [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/r/cli/bin/roster mail gate' }] }];
-const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail claim --keep || true' }, WAITING] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
+const MAIL_HOOKS = { PostToolUse: GATE, PostToolUseFailure: GATE, Stop: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail claim --keep || true' }, WAITING, { type: 'command', async: true, timeout: 120, command: '/r/cli/bin/roster reads sync || true' }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: '/r/cli/bin/roster mail prompt' }] }] };
 
 describe('名簿の Key', () => {
   test('Staff Engineer メンバーの Key は <課題の Key>.staff。課題の Key は subject に持つ', () => {
