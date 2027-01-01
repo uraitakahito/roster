@@ -33,23 +33,26 @@ export const addedLines = (patch: string): string[] => patch.split('\n').filter(
 const removedLines = (patch: string): string[] => patch.split('\n').filter(l => l.startsWith('-')).map(l => l.slice(1));
 
 /** 見る file と、外した file（訳つき）に分ける。 */
-export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch: string })[], skipped: { filename: string, why: string }[] } {
+/** 見ない file 1 つ。unseen は、字が在りうるのに見られない（GitHub が差分の字を返さない）物（対象外にしない。review-9 の指摘 1）。 */
+export interface SkippedFile { filename: string, why: string, unseen: boolean }
+
+export function pickFiles(files: CompareFile[]): { kept: (CompareFile & { patch: string })[], skipped: SkippedFile[] } {
   const kept: (CompareFile & { patch: string })[] = [];
-  const skipped: { filename: string, why: string }[] = [];
+  const skipped: SkippedFile[] = [];
   for (const f of files) {
     if (f.status === 'removed') continue;
     if (SKIP_PATH.test(f.filename)) {
-      skipped.push({ filename: f.filename, why: 'lock・画像などの型' });
+      skipped.push({ filename: f.filename, why: 'lock・画像などの型', unseen: false });
       continue;
     }
     if (f.patch === undefined || f.patch === '') {
-      skipped.push({ filename: f.filename, why: 'GitHub が差分の字を返さない（binary か大きすぎる）' });
+      skipped.push({ filename: f.filename, why: 'GitHub が差分の字を返さない（binary か大きすぎる）', unseen: true });
       continue;
     }
     const added = addedLines(f.patch).filter(l => l.trim() !== '');
     if (added.length === 0) continue;
     if (added.every(l => VERSION_LINE.test(l))) {
-      skipped.push({ filename: f.filename, why: '足した行が版の字だけ' });
+      skipped.push({ filename: f.filename, why: '足した行が版の字だけ', unseen: false });
       continue;
     }
     kept.push({ ...f, patch: f.patch });

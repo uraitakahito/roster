@@ -86,7 +86,8 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   const truncated = full.files.length >= COMPARE_FILE_LIMIT;
   const print = addedPrint(full.files);
   // 見る足した行が無い（lock・画像・版の字だけ）PR は「対象外」と記録して、判定を待たない（常駐は後で roster wording list で見る。計画の 4 の表）。
-  if (picked.kept.length === 0) {
+  // GitHub が差分の字を返さない file が在る PR と、compare の file の上限に達した PR は、見ていない字が在りうるので対象外にせず、常駐へ送る（review-9 の指摘 1・2）。
+  if (picked.kept.length === 0 && !truncated && picked.skipped.every(s => !s.unseen)) {
     const exempt = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: pr.base, diff: diffFile(ctx.state, n), lines: 0, print, exempt: true }));
     if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: exempt.n });
     return [`見る字が無いので、対象外と記録しました（頼み #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の門も通る）`, ...notMine];
@@ -203,7 +204,7 @@ export async function reportWording(ctx: Context, options: ReportWordingOptions)
 
 /** 頼み 1 件の行。 */
 export const askLine = (a: WordingAsk): string =>
-  `#${a.n} ${a.exempt === true ? '対象外' : a.allowed !== undefined ? `通した（${a.allowed.by === 'human' ? 'HUMAN' : 'Managing Editor'}: ${a.allowed.note}）` : a.verdict === undefined ? '返していない' : WORDING_VERDICTS[a.verdict]}${a.inherited === undefined ? '' : `（#${a.inherited} を引き継ぎ）`} ${a.url} ${a.key} 頼んだ ${a.askedAt} 差分 ${a.diff}（足した行 ${a.lines}）${a.superseded === undefined ? '' : ` 替わった（#${a.superseded}）`}${a.ask === undefined && isOpenAsk(a) ? ' まだ渡していない' : ''}`;
+  `#${a.n} ${a.exempt === true ? '対象外' : a.verdict === undefined ? '返していない' : WORDING_VERDICTS[a.verdict]}${a.allowed === undefined ? '' : `（通した: ${a.allowed.by === 'human' ? 'HUMAN' : 'Managing Editor'}「${a.allowed.note}」${a.verdict === undefined ? '。判定は後で' : ''}）`}${a.inherited === undefined ? '' : `（#${a.inherited} を引き継ぎ）`} ${a.url} ${a.key} 頼んだ ${a.askedAt} 差分 ${a.diff}（足した行 ${a.lines}）${a.superseded === undefined ? '' : ` 替わった（#${a.superseded}）`}${a.ask === undefined && isOpenAsk(a) ? ' まだ渡していない' : ''}`;
 
 /** 頼みの一覧（open なら、返していない物だけ）。 */
 export function wordingList(ctx: Context, options: { open: boolean }): string[] {

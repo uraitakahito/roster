@@ -7,7 +7,7 @@ import { editorStart } from '../src/commands/editor.ts';
 import { pagePut } from '../src/commands/page.ts';
 import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
-import { askWording, reportWording, wordingList } from '../src/commands/wording.ts';
+import { askWording, reportWording, wordingAllow, wordingList } from '../src/commands/wording.ts';
 import type { Context } from '../src/context.ts';
 import { readWordingAsks } from '../src/wording.ts';
 import { addedLines, addedPrint, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
@@ -179,6 +179,28 @@ describe('roster ask wording と roster report wording', () => {
     expect(out[0]).toMatch(/^見る字が無いので、対象外と記録しました（頼み #1。pnpm-lock.yaml: /);
     expect(readWordingAsks(w.se)[0]).toMatchObject({ n: 1, exempt: true, head: HEAD1 });
     expect(wordingList(w.se, { open: false })[0]).toMatch(/^#1 対象外/);
+  });
+
+  test('patch の無い file が在る PR と、compare の file の上限に達した PR は対象外にせず、常駐へ送る（review-9 の指摘 1・2）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [{ filename: 'docs/big.md', status: 'modified', sha: 's1' }]);
+    expect((await askWording(w.se, { url: PR })).join('\n')).toContain('【ask-wording】');
+    expect(readWordingAsks(w.se)[0]?.exempt).toBeUndefined();
+    const many = await setup();
+    answerPr(many, HEAD1, Array.from({ length: 300 }, (_, i) => ({ filename: `img/${i}.png`, status: 'added' })));
+    expect((await askWording(many.se, { url: PR })).join('\n')).toContain('【ask-wording】');
+    expect(readWordingAsks(many.se)[0]?.exempt).toBeUndefined();
+  });
+
+  test('allow で通した頼みも、判定が無ければ返していない頼みに残り、head が替われば替わったと記録する（review-9 の指摘 3）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    wordingAllow(w.editor!, 1, { note: '急ぎ' });
+    expect(wordingList(w.se, { open: true })[0]).toMatch(/^#1 返していない（通した: Managing Editor「急ぎ」。判定は後で）/);
+    answerPr(w, HEAD2, [doc('直した字')]);
+    await askWording(w.se, { url: PR });
+    expect(readWordingAsks(w.se).map(a => a.superseded)).toEqual([2, undefined]);
   });
 
   test('Not assessed は引き継がず、差分の起点にもしない（base からの全てを渡す。review-7 の指摘 1）', async () => {

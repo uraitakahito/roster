@@ -166,8 +166,11 @@ export function judgeWording(asks: WordingAsk[], url: string, head: string): Wor
   }
 }
 
-/** 返していない頼みか（判定が無く、新しい頼みに替わってもおらず、対象外でも allow でもない）。 */
-export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined && a.exempt !== true && a.allowed === undefined;
+/**
+ * 返していない頼みか（判定が無く、新しい頼みに替わってもおらず、対象外でもない）。allow で通した頼みも、判定が無ければ返していない頼みに残す
+ * （常駐が後で字を見直す。名乗りと --open に出る。review-9 の指摘 3）。
+ */
+export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined && a.exempt !== true;
 
 /** 判定の語（レビューと同じ 4 つ）と、字。 */
 export const WORDING_VERDICTS = {
