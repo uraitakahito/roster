@@ -1,4 +1,4 @@
-// roster task: ローカルの課題（local-issues。HUMAN と AI だけが使う手元の課題の置き場。AI-119 段 6）を足す・読む・結ぶ・上げる。
+// roster task: ローカルの課題（local-issues。ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場。AI-119 段 6）を足す・読む・結ぶ・上げる。
 // 中身は local-issues の server が持ち、roster は生成した client で呼ぶだけ（課題の字を roster の状態の folder に置かない）。
 // - 上げる・下げる（raise・lower）は HUMAN の手。session（Claude Code・Codex CLI の中）からは、HUMAN の言葉を --human で写した時だけ打てる（guard も止める）。
 // - refresh は、結んだ外の課題（Jira の ABC-12・GitHub の owner/repo#12）の Key・URL・題・状態だけを読んで写す。外へは書かない。

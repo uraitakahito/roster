@@ -135,7 +135,7 @@ infra: pagetray（roster）（手続きは roster infra list）
 |---|---|---|---|---|
 | `jira` | `AI-12` | コメント（ADF・段落だけ） | 状態の種類が始め（To Do・未着手）なら `進行中` に進める | 状態の種類が済み（done）でなければ `完了` に進める |
 | `github` | `gh-12`（`#12`・`12` も受ける） | コメント（Markdown） | 何もしない | 開いていれば `completed` で閉じる |
-| （どれでも） | `local-12`（`roster key --title` が作る個人の課題） | 書かない | `todo` なら `in_progress` に進める | 済み（`done`）でなければ `done` にする |
+| （どれでも） | `local-12`（`roster key --title` が作るローカルの課題） | 書かない | `todo` なら `in_progress` に進める | 済み（`done`）でなければ `done` にする |
 | `none` | `t-x7k2`（前の決まりの `roster key` が作った。新しくは作らない） | 書かない | 何もしない | 何もしない |
 
 記録を書く先は Key の形で決まる: `AI-12` の形は、`jira` を宣言した設定が（project の folder か直下の folder に）1 つでもあれば Jira。`gh-12` の形は、`github` を宣言した設定の folder の repo。宣言した設定が無い道具の Key に `roster assign --issue` を付けると、読んだ設定を並べて止まる。
@@ -152,9 +152,9 @@ Codex CLI で動くメンバー（今はレビューのメンバーだけ）は�
 
 新しいメンバーを起こすとき（交代を含む）、`roster assign` は `--brief` の依頼書（置き場のページでなければ止まる）を読み、課題の概要の節 `<section id="summary">` が無いか、見出しを除いて 40 字に足りなければ、メンバーを起こさずに止まる。続きの【brief】と、`--brief` 無しで起こすメンバー（Dependabot の PR・DevOps Engineer メンバー）では見ない。
 
-課題管理の課題が無い仕事には、どの `tracker` でも `roster key --title "<題>"` が [local-issues](/local-issues/) に作る個人の課題の Key（`local-12`）を付ける（`--parent <local-N>` で子の課題。打てるのは TPM 側だけ）。番号は local-issues が採り、名簿のメンバーか、控えの folder にページがある Key（前に使った Key）と重なれば止まる。個人の課題は設定の `tracker` に依らず課題管理の課題（道具 `local`）として扱い、`roster assign local-12` は名簿の課題管理の課題を `local-12` で埋める（写しのページ・名乗りの後の進行中・`roster report end` の済みが通る。local-issues はコメントを持たないので、記録は書かない）。Key は小文字にそろえる（`LOCAL-12` と打っても `local-12`。Jira の Key には回さない）。`roster key` はもう `t-` の Key を作らない。`roster assign` は、名簿に無い `t-` の Key の形（`t-` と英小文字・数字の 4 字）だけを見て、合えば今どおり受ける（今動く `t-` の課題と、merge の前の試し（`ci/try-launch.sh`）が使う）。今動く `t-` の課題に `part_of` で結んだ個人の課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close` で閉じた時に済みにする。
+課題管理の課題が無い仕事には、どの `tracker` でも `roster key --title "<題>"` が [local-issues](/local-issues/) に作るローカルの課題の Key（`local-12`）を付ける（`--parent <local-N>` で子の課題。打てるのは TPM 側だけ）。番号は local-issues が採り、名簿のメンバーか、控えの folder にページがある Key（前に使った Key）と重なれば止まる。ローカルの課題は設定の `tracker` に依らず課題管理の課題（道具 `local`）として扱い、`roster assign local-12` は名簿の課題管理の課題を `local-12` で埋める（写しのページ・名乗りの後の進行中・`roster report end` の済みが通る。local-issues はコメントを持たないので、記録は書かない）。Key は小文字にそろえる（`LOCAL-12` と打っても `local-12`。Jira の Key には回さない）。`roster key` はもう `t-` の Key を作らない。`roster assign` は、名簿に無い `t-` の Key の形（`t-` と英小文字・数字の 4 字）だけを見て、合えば今どおり受ける（今動く `t-` の課題と、merge の前の試し（`ci/try-launch.sh`）が使う）。今動く `t-` の課題に `part_of` で結んだローカルの課題は、その課題のメンバーを【dismiss】（交代でない物）の後に `roster close` で閉じた時に済みにする。
 
-共有の課題（Jira の課題・GitHub の Issue）を振る時は、`roster key --pair <Key>` が local-issues に作る対の個人の課題の Key（`local-12`）を付ける（t-ga44。打てるのは TPM 側だけ。在ればその番号）。`roster assign local-12` は、名簿の課題管理の課題を対の Jira・GitHub の Key にする（GitHub の Issue は `gh-12` の形。その道具を宣言した設定が無い・GitHub の Issue が `github` を宣言した設定の repo の物でない時は、記録と済みの写しが通らないので止まる）。記録・進行中・済みは、上の表の `jira`・`github` の行のとおり。名簿にもページにも無い Jira・GitHub の Key をそのまま `roster assign` に渡すと断る（今動く共有の課題は、その Key のまま回す）。外へ書く名（branch・PR と commit の題の頭）と済みの写しは [ローカルの課題](/local-issues/#共有の課題の対)。
+共有の課題（Jira の課題・GitHub の Issue）を振る時は、`roster key --pair <Key>` が local-issues に作る対のローカルの課題の Key（`local-12`）を付ける（t-ga44。打てるのは TPM 側だけ。在ればその番号）。`roster assign local-12` は、名簿の課題管理の課題を対の Jira・GitHub の Key にする（GitHub の Issue は `gh-12` の形。その道具を宣言した設定が無い・GitHub の Issue が `github` を宣言した設定の repo の物でない時は、記録と済みの写しが通らないので止まる）。記録・進行中・済みは、上の表の `jira`・`github` の行のとおり。名簿にもページにも無い Jira・GitHub の Key をそのまま `roster assign` に渡すと断る（今動く共有の課題は、その Key のまま回す）。外へ書く名（branch・PR と commit の題の頭）と済みの写しは [ローカルの課題](/local-issues/#共有の課題の対)。
 
 ### 環境の手続き
 
@@ -515,7 +515,7 @@ castlist 5.1.0 から、castlist は使用量・出来事・仕事の表を、�
 
 ## ローカルの課題（local-issues）（任意）
 
-[local-issues](https://uraitakahito.github.io/local-issues/) は、HUMAN と AI だけが使う手元の課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」。MCP の道具・字を外へ送る道具の入力と、GitHub の Issue へ書く記録も）で local-issues の `CheckOutbound` を呼ぶ。設定の `mcp` 欄で宣言した server の道具は当てない。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令を全て止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
+[local-issues](https://uraitakahito.github.io/local-issues/) は、ほかの開発者に共有しない、HUMAN と AI だけの課題の置き場（別の repo。AI-119）。roster は、外へ出す字の当て（[メンバーのあいだの決まり](/protocol/#守りごとの細目)の「ローカルの課題の字を外へ出す命令」。MCP の道具・字を外へ送る道具の入力と、GitHub の Issue へ書く記録も）で local-issues の `CheckOutbound` を呼ぶ。設定の `mcp` 欄で宣言した server の道具は当てない。設定の欄は無く、既定の口（`http://127.0.0.1:8811`。local-issues の container `local-issues.box` の host の口）を使う。local-issues が応えない間は、外へ出る命令を全て止める（`git commit` と読むだけの命令は止めない）。出してよい owner の一覧を書く `roster task allow-owners` は、口でなく container の中の CLI を `container exec local-issues.box` で打つ（container の名は替えられない）。
 
 | 環境変数 | 決める物 | 無いとき |
 |---|---|---|
