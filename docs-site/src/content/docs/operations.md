@@ -628,7 +628,7 @@ image のバージョンと digest は、この repo の `.message-records-versi
    until curl -fsS http://127.0.0.1:8806/healthz; do sleep 0.5; done; echo; date -u +%Y-%m-%dT%H:%M:%SZ
    ```
 
-   `/healthz` の `version` が、バージョンの file のバージョンであること（この環境で 2026-12-25 に入れ替えた時は `5.0.0`）。`roster infra run` の出力に `roster: four-keys` の行（four-keys が起こしを受けなかった・溜めた）が無いこと。
+   `/healthz` の `version` が、`.message-records-version` のバージョンであること（この環境で 2026-12-25 に入れ替えた時は `5.0.0`）。`roster infra run` の出力に `roster: four-keys` の行（four-keys が起こしを受けなかった・溜めた）が無いこと。
 
 6. 写しをもう 1 つ取り、件数が 2 の控え以上かを見る（2 は動いている間に取ったので、2 と 3 の間に置かれた記録の分だけ多くなりうる。少なければ WAL を写し漏らしている。下の「戻す」）:
 
@@ -677,7 +677,7 @@ project の境（どの記録が project ごとに分かれ、どれを越えて
 
 初めて起こす機械で、message-records が前の名 `pagetray.box` で動いていると、`roster setup` は段 7（lightboard）を作れずに止まる（lightboard は `message-records.box` の名でつなぐ）。roster が起きないので、DevOps Engineer メンバーに頼む道が無い。`roster infra run` は打った者の役を見て判じ（`cli/src/guard.ts` の `judgeEnv`）、役の無い HUMAN の terminal を断る。guard は Claude Code のメンバーの命令だけに効き、HUMAN が自分で開いた terminal の素の命令には効かないので、この時は HUMAN が素の命令で打つ（2026-12-31 に、初めて起こす機械で setup が止まった。Director の解説 finding-3〜5）。
 
-- 打つ行は、`roster setup --check`（か `roster setup`）の「バージョンを上げる手順」の message-records の項に出る。打つ人が HUMAN になり、行の頭に `roster infra run` が付かず、バージョンの file のバージョンと digest まで入った短い行（出力の字下げ込みで、どれも 72 字より短い。出力を写してメールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<バージョン>` の読み替えが要り、行が長い）。
+- 打つ行は、`roster setup --check`（か `roster setup`）の「バージョンを上げる手順」の message-records の項に出る。打つ人が HUMAN になり、行の頭に `roster infra run` が付かず、`.message-records-version` のバージョンと digest まで入った短い行（出力の字下げ込みで、どれも 72 字より短い。出力を写してメールで送っても折り返されない）が 1〜6 の順に出る。頁の上の 1〜6 の行は写さない（`<バージョン>` の読み替えが要り、行が長い）。
 - 打つ所は Claude Code の外の terminal で、project の folder（`roster start` を打つ folder。ふつうは roster の clone の親）。PATH に `roster` が無い時は、`realpath "$(command -v roster)"` で出た `…/cli/bin/roster` の絶対の道で打つ（例 `roster/cli/bin/roster setup --check`）。
 - 短い行は、名・volume・image を短い名（`IMG`・`N`・`P`・`V` など）に入れて渡す。digest は `IMG=` の 3 行に分けて足す（`echo "$IMG"` の字が 1 行で、途中で切れていないかを見てから進む）。4 の写す script も `C=` の行に分けて足し、`sh -c "$C"` で渡す。行の終わりの `\` での続けは使わない（メールで後ろに空白が付くと崩れる）。名を変数で渡すので、メンバーの道（`roster infra run`）では guard が止める。HUMAN の terminal だけで打つ形。
 - 起こす 1 行の `-e` は、setup が作る 1 行と同じ（`MESSAGE_RECORDS_CASTLIST_URL` だけ）。`MESSAGE_RECORDS_DB`・`MESSAGE_RECORDS_LISTEN` は image の既定と同じなので渡さない。
@@ -834,7 +834,7 @@ AI の使用量（トークンと額）を、見る人が選んだ項目で見�
 
 - **起こすバージョン**: `.glossary-view-version` のバージョン。glossary-view の docs の行の `latest` を、`<バージョン>@<digest>`（file の中身そのまま）に替えて打つ（取った image の digest が file と同じ物だけが起きる）。
 - **止まっている時**: 用語集の画面と、そこへの link が開けないだけで、メンバーの仕事は止まらない。host を起こし直すと止まったままになる。HUMAN が `roster setup` を打てば、ほかの container と一緒に起こし、`/healthz` も確かめる（glossary-view の repo の宣言の `start`・`healthz`。[段 9](#設定が宣言した-container段-9)）。
-- **バージョンを上げる**: glossary-view の新しいバージョンが出て、この repo の `.glossary-view-version` が上がった時（上げ方は [開発](/development/#glossary-view用語集の画面とのつなぎ)の「glossary-view を上げる時」）。`roster setup --check` が、動いているバージョンが古ければ、バージョンの file のバージョンと digest で作り直す 1 行を出す。glossary-view の docs の「[バージョンを上げる](https://uraitakahito.github.io/glossary-view/run.html#バージョンを上げる)」の手順で、container を消して、新しいバージョンで起こし直す（data が無いので、写しも移行も要らない）。そのバージョンが、動いている glossary-server より新しいバージョンを要る時は、先に glossary-server を上げる（glossary-view の CHANGELOG）。
+- **バージョンを上げる**: glossary-view の新しいバージョンが出て、この repo の `.glossary-view-version` が上がった時（上げ方は [開発](/development/#glossary-view用語集の画面とのつなぎ)の「glossary-view を上げる時」）。`roster setup --check` が、動いているバージョンが古ければ、バージョンの file のバージョンと digest で作り直す 1 行を出す。glossary-view の docs の[上げる手順](https://uraitakahito.github.io/glossary-view/run.html#%E7%89%88%E3%82%92%E4%B8%8A%E3%81%92%E3%82%8B)（glossary-view は glossary-team の repo で、見出しは前の字のまま）で、container を消して、新しいバージョンで起こし直す（data が無いので、写しも移行も要らない）。そのバージョンが、動いている glossary-server より新しいバージョンを要る時は、先に glossary-server を上げる（glossary-view の CHANGELOG）。
 - **戻す**: この repo の `.glossary-view-version` を前のバージョンに戻す PR を先に入れてから、前のバージョンの image で起こし直す（バージョンの file が新しいままだと、次の `roster setup --check` が、また新しいバージョンへ上げる 1 行を出す）。
 
 ## メッセージキュー（NATS）
