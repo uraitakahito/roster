@@ -638,7 +638,7 @@ export function infraLog(ctx: Pick<Context, 'state'>, since?: string): string[] 
 }
 
 /** guard が書き込み・消しを止める組織の守りの file（組織の設定・控え・記録と、書く前の控えの folder）。 */
-export const guardedOrgPaths = (files: OrgFiles): { files: string[], dirs: string[] } => ({ files: [files.config, files.good, files.changes], dirs: [files.history] });
+export const guardedOrgPaths = (files: OrgFiles): GuardedPaths => ({ files: [files.config, files.good, files.changes], dirs: [files.history] });
 
 /**
  * permissions.deny に足す、組織の守りの file への Edit の rule（持ち主の DevOps Engineer メンバーには付けない）。
@@ -754,13 +754,23 @@ function targetsOf(name: string, args: string[]): { words: string[], removes: bo
   return undefined;
 }
 
+/** 命令が、組織の守りの file を書く・消す・移すか（当たった path。無ければ undefined）。見方は touchesGuarded。 */
+export const touchesOrgFiles = (command: string, cwd: string, files: OrgFiles, env: NodeJS.ProcessEnv = process.env): string | undefined =>
+  touchesGuarded(command, cwd, guardedOrgPaths(files), env);
+
+/** guard が書き込み・消しを止める file と folder（folder は中の物も守る）。 */
+export interface GuardedPaths {
+  files: string[]
+  dirs: string[]
+}
+
 /**
- * 命令が、組織の守りの file を書く・消す・移すか（当たった path。無ければ undefined）。字で見るので、包んだ命令は止めきれない（うっかりの守り）。
- * 書き出し（redirect）・tee・sed -i・perl -i・cp の先などは file そのもの（と書く前の控えの folder の中）に、rm・mv・rmdir・find -delete などは、それらを含む folder にも当てる。
- * 語の中のよく使う環境変数は開き、glob は守りの file（とその親）に照らす。同じ行の cd は追う（review-9 の指摘 2）。
+ * 命令が、守りの file（と守りの folder の中）を書く・消す・移すか（当たった path。無ければ undefined）。字で見るので、包んだ命令は止めきれない（うっかりの守り）。
+ * 書き出し（redirect）・tee・sed -i・perl -i・cp の先などは file そのもの（と守りの folder の中）に、rm・mv・rmdir・find -delete などは、それらを含む folder にも当てる。
+ * 語の中のよく使う環境変数は開き、glob は守りの file（とその親）に照らす。同じ行の cd は追う（review-9 の指摘 2）。組織の守りの file（local-13）と、文言の方針の folder（AI-141）が使う。
  */
-export function touchesOrgFiles(command: string, cwd: string, files: OrgFiles, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const hit = orgHit(files);
+export function touchesGuarded(command: string, cwd: string, guarded: GuardedPaths, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const hit = guardedHit(guarded);
   let here = cwd;
   const scanned = scanCommand(command);
   for (const w of scanned.writes) {
@@ -797,8 +807,7 @@ export function touchesOrgFiles(command: string, cwd: string, files: OrgFiles, e
 }
 
 /** path（glob も）が守りの file に当たるか（当たった的）を見る関数。removes なら、守りの file を含む folder にも当てる。 */
-function orgHit(files: OrgFiles): (path: string, removes: boolean) => string | undefined {
-  const { files: paths, dirs } = guardedOrgPaths(files);
+function guardedHit({ files: paths, dirs }: GuardedPaths): (path: string, removes: boolean) => string | undefined {
   const fileTargets = paths.map(realOf);
   const dirTargets = dirs.map(realOf);
   const targets = [...fileTargets, ...dirTargets];
@@ -821,8 +830,11 @@ function globUnder(re: RegExp, d: string): boolean {
 }
 
 /** 書く道具（Edit・Write・apply_patch）の書く先が、組織の守りの file に当たるか（当たった path）。 */
-export function writesOrgFiles(paths: string[], cwd: string, files: OrgFiles): string | undefined {
-  const hit = orgHit(files);
+export const writesOrgFiles = (paths: string[], cwd: string, files: OrgFiles): string | undefined => writesGuarded(paths, cwd, guardedOrgPaths(files));
+
+/** 書く道具（Edit・Write・apply_patch）の書く先が、守りの file（と守りの folder の中）に当たるか（当たった path）。 */
+export function writesGuarded(paths: string[], cwd: string, guarded: GuardedPaths): string | undefined {
+  const hit = guardedHit(guarded);
   for (const p of paths) {
     const found = hit(normalize(isAbsolute(p) ? p : resolve(cwd, p)), false);
     if (found !== undefined) return found;

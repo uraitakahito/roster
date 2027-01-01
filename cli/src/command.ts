@@ -9,6 +9,7 @@ import { guardSettings } from './guard.ts';
 import { mcpWarning, probeAll, memberServers } from './mcp.ts';
 import { memberMcp, withOrgDenies, type MemberMcp } from './run-role.ts';
 import { orgFileDenies } from './org-adopt.ts';
+import { wordingDenies } from './wording.ts';
 import { presentSettingsEnv, resolveSettings } from './settings.ts';
 import { shellQuote } from './shell.ts';
 import { ASK_LANGUAGE, envName } from './env.ts';
@@ -75,7 +76,7 @@ export async function startTpm(ctx: Context, lookup: SourceLookup = { kind: 'non
   const settings = resolveSettings('tpm', { env: ctx.env });
   const url = castlistUrl(ctx);
   // MCP の確かめと TPM メンバーの MCP の設定は、1 行を組む直前に（castlist が止まっていて 1 行を出さない時は、待たず・書かない）。
-  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: MemberMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: withOrgDenies(memberMcp(ctx.config, ctx.state, 'tpm'), orgFileDenies(ctx, undefined)) });
+  const withMcp = async (): Promise<{ mcp: string[], tpmMcp: MemberMcp }> => ({ mcp: mcpWarning(ctx.config.mcp, await probeAll(memberServers(ctx.config.mcp).servers, ctx.env)), tpmMcp: withOrgDenies(memberMcp(ctx.config, ctx.state, 'tpm'), [...orgFileDenies(ctx, undefined), ...wordingDenies(ctx.state, undefined)]) });
   if (url === undefined) {
     const { mcp, tpmMcp } = await withMcp();
     return { warnings: [], alert: missingCastlistWarning(ctx), infra: sharedInfraWarning(ctx, lookup), mcp, line: buildCommand(ctx.project, ctx.root, ctx.skillSets, ctx.env, [], tpmMcp, startRole(ctx.config)) };
