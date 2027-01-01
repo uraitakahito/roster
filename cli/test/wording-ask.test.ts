@@ -1,0 +1,161 @@
+// 文言の確かめの頼みと判定（AI-141 の段 4）。
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { editorStart } from '../src/commands/editor.ts';
+import { pagePut } from '../src/commands/page.ts';
+import { hello } from '../src/commands/role-side.ts';
+import { assign } from '../src/commands/tpm-side.ts';
+import { askWording, reportWording, wordingList } from '../src/commands/wording.ts';
+import type { Context } from '../src/context.ts';
+import { readWordingAsks } from '../src/wording.ts';
+import { addedLines, addedPrint, pickFiles, WORDING_COMPARE_JQ, type CompareFile } from '../src/wording-diff.ts';
+import { BRIEF, world, type World } from './helpers.ts';
+
+const PR = 'https://github.com/uraitakahito/roster/pull/12';
+const HEAD1 = 'a'.repeat(40);
+const HEAD2 = 'b'.repeat(40);
+
+const doc = (line: string): CompareFile => ({ filename: 'docs/guide.md', status: 'modified', patch: `@@ -1,1 +1,2 @@\n 前の行\n+${line}` });
+
+/** gh の答えを置く: PR の head・base・本文と、compare の file。 */
+function answerPr(w: World, head: string, files: CompareFile[], options: { from?: string, status?: string, body?: string } = {}): void {
+  w.answers.set(`gh pr view ${PR} --json headRefOid,baseRefName,body`, { status: 0, stdout: JSON.stringify({ headRefOid: head, baseRefName: 'main', body: options.body ?? '' }), stderr: '' });
+  w.answers.set(`gh api repos/uraitakahito/roster/compare/${options.from ?? 'main'}...${head} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: options.status ?? 'ahead', files }), stderr: '' });
+}
+
+/** skill の有る repo に見立てた folder。 */
+function fakeRoot(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'roster-root-')));
+  const dir = join(root, 'skill-sets', 'core', '.claude', 'skills', 'managing-editor');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'SKILL.md'), '# managing-editor');
+  return root;
+}
+
+/** TPM メンバー・課題のメンバー（t-x7k2）と、editor が true なら名乗った Managing Editor が居る世界。 */
+async function setup(editor = true): Promise<World & { se: Context, editor?: Context }> {
+  const w = world();
+  await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+  await assign(w.tpm, 't-x7k2', { role: 'software-engineer', brief: BRIEF, wait: 0 });
+  const seAddress = w.wire.list().find(s => s.title.startsWith('SWE'))?.address ?? '';
+  const seBase = w.role('t-x7k2', seAddress);
+  const se = { ...seBase, env: { ...seBase.env, ROSTER_ROLE: 'software-engineer' } };
+  await hello(se);
+  if (!editor) return { ...w, se };
+  const root = fakeRoot();
+  await editorStart({ ...w.tpm, root }, { wait: 0 });
+  const address = w.wire.list().find(s => s.title === 'Managing Editor')?.address ?? '';
+  const base = w.role('managing-editor', address);
+  const me = { ...base, root, env: { ...base.env, ROSTER_ROLE: 'managing-editor' } };
+  await hello(me);
+  return { ...w, se, editor: me };
+}
+
+describe('差分の選び', () => {
+  test('lock・画像と、足した行が版の字だけの file は外す。CHANGELOG と字の file は残す', () => {
+    const { kept, skipped } = pickFiles([
+      { filename: 'pnpm-lock.yaml', status: 'modified', patch: '+x' },
+      { filename: 'img/a.png', status: 'added' },
+      { filename: 'package.json', status: 'modified', patch: '@@ -1 +1 @@\n-  "version": "1.0.0",\n+  "version": "1.0.1",' },
+      { filename: 'CHANGELOG.md', status: 'modified', patch: '@@ -1 +1,2 @@\n+## 1.0.1\n+- 直した' },
+      doc('新しい行'),
+      { filename: 'gone.md', status: 'removed', patch: '-x' },
+    ]);
+    expect(kept.map(f => f.filename)).toEqual(['CHANGELOG.md', 'docs/guide.md']);
+    expect(skipped.map(s => s.filename)).toEqual(['pnpm-lock.yaml', 'img/a.png', 'package.json']);
+    expect(addedLines(doc('新しい行').patch!)).toEqual(['新しい行']);
+  });
+
+  test('指紋は、足した行の字と file の名で決まる（文脈の行や順は効かない）', () => {
+    const a = pickFiles([doc('同じ字')]).kept;
+    const b = pickFiles([{ ...doc('同じ字'), patch: '@@ -5,1 +9,2 @@\n 別の前の行\n+同じ字' }]).kept;
+    expect(addedPrint(a)).toBe(addedPrint(b));
+    expect(addedPrint(a)).not.toBe(addedPrint(pickFiles([doc('違う字')]).kept));
+  });
+});
+
+describe('roster ask wording と roster report wording', () => {
+  test('head を先に読み、その head の差分を file に書いて、Managing Editor へじかに【ask-wording】を届ける', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')], { body: 'PR の本文の字' });
+    const out = await askWording(w.se, { url: PR });
+    const [ask] = readWordingAsks(w.se);
+    expect(ask).toMatchObject({ n: 1, key: 't-x7k2', url: PR, head: HEAD1, from: 'main', lines: 2 });
+    const text = readFileSync(ask!.diff, 'utf8');
+    expect(text).toContain(`# 見る head: ${HEAD1}（元: main）`);
+    expect(text).toContain('=== PR の本文\n+PR の本文の字');
+    expect(text).toContain('=== docs/guide.md\n@@ -1,1 +1,2 @@\n 前の行\n+足した字');
+    expect(ask!.ask).toBeDefined();
+    expect(out.join('\n')).toContain('【ask-wording】');
+    expect(out).toContain('状態: 回答待ち(レビュー): 文言 roster#12');
+    // 同じ PR の判定待ちの頼みは、2 度目を断る。
+    await expect(askWording(w.se, { url: PR })).rejects.toThrow(/もう頼んであります（#1/);
+  });
+
+  test('判定を返すと、記録し、頼んだメンバーへ【wording】を届ける。返していない頼みが無くなれば、常駐の状態を戻す', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-wording-page-'))), 'p.html');
+    writeFileSync(html, '<title>判定</title>');
+    const url = (await pagePut(w.editor!, html, { kind: 'result' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+    await expect(reportWording(w.se, { request: 1, verdict: 'approve', url, summary: 'x' })).rejects.toThrow(/Managing Editor が打ちます/);
+    await expect(reportWording(w.editor!, { request: 1, verdict: 'ok', url, summary: 'x' })).rejects.toThrow(/--verdict は/);
+    await expect(reportWording(w.editor!, { request: 1, verdict: 'approve', url: 'https://example.com/x', summary: 'x' })).rejects.toThrow(/--url は/);
+    await expect(reportWording(w.editor!, { request: 9, verdict: 'approve', url, summary: 'x' })).rejects.toThrow(/#9 がありません/);
+    const out = await reportWording(w.editor!, { request: 1, verdict: 'concerns', url, summary: '言い回し 1 つ' });
+    expect(out.join('\n')).toContain('【wording】');
+    expect(out).toContain(`記録した: 頼み #1 Concerns（見た head: ${HEAD1.slice(0, 12)}）`);
+    expect(out).toContain('返していない頼みは無い');
+    expect(readWordingAsks(w.se)[0]).toMatchObject({ verdict: 'concerns', page: url, summary: '言い回し 1 つ' });
+    await expect(reportWording(w.editor!, { request: 1, verdict: 'approve', url, summary: 'x' })).rejects.toThrow(/もう判定を返しています/);
+  });
+
+  test('見直し: 字が前と同じ（rebase だけ）なら前の判定を引き継ぎ、字が替われば前の head からの差分だけを渡す', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-wording-page-'))), 'p.html');
+    writeFileSync(html, '<title>判定</title>');
+    const url = (await pagePut(w.editor!, html, { kind: 'result' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+    await reportWording(w.editor!, { request: 1, verdict: 'approve', url, summary: 'よい' });
+    // rebase だけ: head は替わったが、足した字は同じ。
+    answerPr(w, HEAD2, [{ ...doc('足した字'), patch: '@@ -3,1 +3,2 @@\n 替わった前の行\n+足した字' }]);
+    expect((await askWording(w.se, { url: PR }))[0]).toBe(`字が前の頼み #1 と同じなので、判定 Approved を引き継ぎました（頼み #2。Managing Editor を通していない。見た head: ${HEAD2.slice(0, 12)}）`);
+    expect(readWordingAsks(w.se)[1]).toMatchObject({ n: 2, head: HEAD2, verdict: 'approve', inherited: 1 });
+    // 字を足した: 前の head（#2 の head）からの差分だけを渡す。
+    const HEAD3 = 'c'.repeat(40);
+    answerPr(w, HEAD3, [doc('足した字'), { filename: 'docs/new.md', status: 'added', patch: '@@ -0,0 +1 @@\n+新しい字' }]);
+    answerPr(w, HEAD3, [{ filename: 'docs/new.md', status: 'added', patch: '@@ -0,0 +1 @@\n+新しい字' }], { from: HEAD2 });
+    w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD3} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字'), { filename: 'docs/new.md', status: 'added', patch: '@@ -0,0 +1 @@\n+新しい字' }] }), stderr: '' });
+    await askWording(w.se, { url: PR });
+    const third = readWordingAsks(w.se)[2]!;
+    expect(third).toMatchObject({ n: 3, head: HEAD3, from: HEAD2, previous: 2, lines: 1 });
+    expect(readFileSync(third.diff, 'utf8')).not.toContain('docs/guide.md');
+  });
+
+  test('Managing Editor が起きていなければ、頼みを残して TPM メンバーへ知らせ、名乗りで渡す', async () => {
+    const w = await setup(false);
+    answerPr(w, HEAD1, [doc('足した字')]);
+    const out = await askWording(w.se, { url: PR });
+    expect(out[0]).toBe('Managing Editor が起きていません。頼み #1 は残しました（起きた時の名乗りで渡る。足した行 1）');
+    expect(readWordingAsks(w.se)[0]?.ask).toBeUndefined();
+    expect(wordingList(w.se, { open: true })[0]).toMatch(/^#1 返していない https:\/\/github.com\/uraitakahito\/roster\/pull\/12 t-x7k2 .* まだ渡していない$/);
+    // 起きたら、名乗りに返していない頼みが出る。
+    const root = fakeRoot();
+    await editorStart({ ...w.tpm, root }, { wait: 0 });
+    const address = w.wire.list().find(s => s.title === 'Managing Editor')?.address ?? '';
+    const base = w.role('managing-editor', address);
+    const lines = await hello({ ...base, root, env: { ...base.env, ROSTER_ROLE: 'managing-editor' } });
+    expect(lines).toContain('返していない文言の確かめの頼み（1 件。まだ渡していない物も）:');
+  });
+
+  test('Managing Editor・Auditor・Staff Engineer は頼まない。PR でない URL は断る', async () => {
+    const w = await setup();
+    await expect(askWording(w.editor!, { url: PR })).rejects.toThrow(/Managing Editor は roster ask wording を打ちません/);
+    await expect(askWording(w.se, { url: 'https://example.com/x' })).rejects.toThrow(/github.com の PR の URL/);
+    expect(existsSync(join(w.se.state.dir, 'wording', 'asks'))).toBe(false);
+  });
+});

@@ -9,6 +9,8 @@ import { topTpm, writeRole, type RoleRecord } from '../roster.ts';
 import { presentLines, putWait } from '../status.ts';
 import { wordingFiles } from '../wording.ts';
 import { startHumanDirect, type StartOptions } from './human-direct.ts';
+import { askLine, wordingList } from './wording.ts';
+import { readWordingAsks } from '../wording.ts';
 
 /**
  * Managing Editor を起こす（HUMAN が自分の手で打つ）。名簿に行を書き、居場所を作って、名乗るまで待つ。
@@ -17,6 +19,12 @@ import { startHumanDirect, type StartOptions } from './human-direct.ts';
 export async function editorStart(ctx: Context, options: StartOptions): Promise<string[]> {
   const { lines } = await startHumanDirect(ctx, 'managing-editor', options, ['この居場所で、文言の方針を Managing Editor にじかに伝える。2 度目からは、先に /clear を打ってから /managing-editor を呼ぶ']);
   return lines;
+}
+
+/** 返していない文言の確かめの頼み（名乗りで渡す）。無ければ空。 */
+function openAsks(ctx: Context): string[] {
+  const open = readWordingAsks(ctx).filter(a => a.verdict === undefined);
+  return open.length === 0 ? [] : [`返していない文言の確かめの頼み（${open.length} 件。まだ渡していない物も）:`, ...open.map(a => `  ${askLine(a)}`)];
 }
 
 /**
@@ -39,12 +47,18 @@ export function editorHello(ctx: Context, record: RoleRecord): string[] {
     `文言の方針の file: ${policy}${existsSync(policy) ? '' : '（まだ無い。HUMAN から方針を受けたら、ここに書く）'}`,
     `知らせの先（組織の上の TPM 側の行）: ${top === undefined ? '無い（起きていない）' : `${ROLES[top.role].label}（${top.address ?? '宛先が無い'}）`}`,
     `自分の宛先: ${record.address}`,
+    // 起きていない間に残った頼みと、返していない頼みを渡す（【ask-wording】は起きていない間は送られない。AI-141 の計画の 4 の表）。
+    ...openAsks(ctx),
   ];
 }
 
 /** `roster editor` の命令を命令の木に足す。 */
 export function registerEditor(program: Command, print: (lines: string[]) => void): void {
   const editor = program.command('editor').description('Managing Editor（HUMAN が起こす。文言の方針を持ち、文言を確かめる）');
+  program.command('wording').description('文言の確かめの頼み（Managing Editor が受け、課題のメンバーが roster ask wording で頼む）')
+    .command('list').description('文言の確かめの頼みの一覧（番号・判定・PR・頼んだメンバー・差分の file）')
+    .option('--open', '返していない頼みだけ', false)
+    .action((options: { open: boolean }) => print(wordingList(createContext(), options)));
   editor.command('start').description('HUMAN が Managing Editor を起こす（居場所を作り、名乗るまで待つ。project に 1 人。Claude Code だけ）')
     .option('--model <model>', 'Managing Editor の model（既定は config.jsonc の managing-editor の欄・$ROSTER_MODEL・役割の既定の順）')
     .option('--effort <effort>', 'Managing Editor の effort（同じ順）')
