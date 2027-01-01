@@ -65,7 +65,10 @@ Staff Engineer メンバーは、【done】【end】【merged】【doc-fix】【
 | 【ask-review】 | 課題のメンバー → その課題の Staff Engineer メンバー | 計画・提案のページか PR を見てほしい（下の「レビュー」）。Staff Engineer メンバーが居なければ、命令が起こして依頼書で渡す（その時、メッセージは無い） | `roster ask review --url <見る物の URL> [--focus "<見てほしい所>"]` |
 | 【review】 | Staff Engineer メンバー → 頼んだ課題のメンバー | レビューのページと判定を返す | `roster report review --url <レビューのページの URL> --verdict <判定> --summary "<一言>"` |
 
-宛先は、どちらも命令が名簿から引く（書かない）。送り手の名は、命令が名簿の題から付ける。
+| 【ask-wording】 | 課題のメンバー → Managing Editor（組織に 1 人） | PR の文言（自然な日本語か・専門用語を正しく使っているか）を見てほしい（下の「文言の確かめ」）。Managing Editor が起きていなければ、頼みを残し、班の TPM メンバーへ【note】で知らせる | `roster ask wording --url <PR の URL>` |
+| 【wording】 | Managing Editor → 頼んだ課題のメンバー | 判定のページと文言の判定を返す | `roster report wording --request <頼みの番号> --verdict <判定> --url <判定のページの URL> --summary "<一言>"` |
+
+宛先は、どれも命令が名簿から引く（書かない）。送り手の名は、命令が名簿の題から付ける。
 
 ### 分けた課題の中（Tech Lead メンバーと repo のメンバー。TPM メンバーを通らない）
 
@@ -114,6 +117,14 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 - 返事の要らない知らせは、問い（【ask-director】・`--waiting-for` の【instruct】）で送らない。TPM メンバーは `roster report director "<本文>" --no-reply`、Director は `--waiting-for` を外した `roster instruct`（【director-notify】）で送る（本文に返事の要らない字があれば、問いの命令が断る。上の「TPM メンバーへ」の表の下）。
 - Director の答え・知らせ（【director-notify】）は、HUMAN の決定・承認の代わりにはならない。HUMAN への確認（【ask-human】）は、メンバーからも、組織の上の Director へじかに届き、Director が `roster answer <Key>` で確認を送ったメンバーへ返す（前の取り次ぎ `--relay`・`--from-director` は外した。t-wr54）。
 - 打てるのは TPM 側の行だけ。`ask director`・`report director` は行の `boss` が Director の部下の TPM メンバーだけ、`instruct` は Director だけで、宛先は自分を `boss` に持つ部下だけ（違えば命令が断る）。
+- **Managing Editor との道**（組織の上の TPM 側の行だけ。組織でない project では TPM メンバー。下の「文言の確かめ」）:
+
+| 見出し | 向き | いつ | 命令 |
+|---|---|---|---|
+| 【edit-request】 | Managing Editor → 上の TPM 側の行 | 文言の直しを頼む（返事は要らない。いつもの課題として班に振る） | `roster report edit-request "<本文>"` |
+| 【ask-editor】 | 上の TPM 側の行 → Managing Editor | 相談する（判定を受けない課題のメンバーの訳と案も、この道で渡す）。返事を待つ | `roster ask editor "<本文>"` |
+| 【editor-answer】 | Managing Editor → 相談した上の TPM 側の行 | 【ask-editor】に答える | `roster report editor-answer "<本文>" [--request <相談の番号>]` |
+
 - **止め**: 止めるのは HUMAN の言葉だけ（`roster director-route off <相手の Key> --human "<言葉>"`。両向きを止める）。戻すのも HUMAN の言葉（`roster director-route on <相手の Key> --human "<言葉>"`）。命令が送りの数で止める決まりは無い（1 時間 40 通・往復 6 回の止めは HUMAN の決めで外した。2026-12-26 t-4nec）。答えの無い頼み・直近を見るのは `roster director-route list`。
 
 ## 状態
@@ -232,6 +243,24 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 - 頼んだ回数・判定・TPM メンバーに上げた数は、命令が記録する。`roster review list [--key <Key>]` で読める（この記録も、roster を動かす環境の外に写さない）。
 - **メンバーを起こす・閉じる**: 起こすのは `roster ask review`（課題のメンバーの命令）。Staff Engineer メンバーの model と effort は、設定（`.claude/roles/config.jsonc` の `staff-engineer`）で決まる。Staff Engineer メンバーを動かす CLI（Claude Code か Codex CLI）は、TPM メンバーが `roster review cli <課題の Key> codex|claude` で課題ごとに名指せる（無ければ設定の `staff-engineer.cli`、それも無ければ Claude Code。メンバーは打てない。Codex の置き場が揃っていなければ、起こさずに止まる。Codex の 5 時間の枠か 1 週の枠が 80% 以上なら、その回は Claude Code で起こし、起こした命令の出力に 1 行で出る）。起こしたメンバーが名乗らない時は、課題のメンバーが `roster ask tpm` で知らせる。Codex CLI のメンバーが枠切れ（`usage_limit_exceeded`）で止まった時は、TPM メンバーの側の命令（名乗る時・メンバーへ送った後）と次の `roster ask review` が見つけて、Claude Code で起こし直す（Codex は誤りの turn で手を止めた時の hook を呼ばないので、メンバーからは知らせが来ない。台帳に書かれる）。Claude Code で動くメンバー（どの役割も）が利用の枠・credits の切れで止まった時と、Claude Code が model を自分で替えた時（`model_consent_fallback`）も、Claude Code は手を止めた時の知らせを出さないので、TPM メンバー・Director の側の命令（名乗る時・送る時）が会話の記録の終わりを読んで見つけ、台帳に書いて命令の出力に出す（起こし直さない。決めるのは HUMAN。AI-131）。`roster ask review` は、Codex の枠が 80% 以上で渡した頼みが残っていない時も、居る Codex のメンバーを閉じて Claude Code で起こし直す。返っていない頼みがあるのにメンバーが落ちた時は、次の `roster ask review` が起こし直す（TPM メンバーも起こし直せる: 居場所が残っていれば `roster close <課題の Key>.staff` で閉じてから、`roster assign <課題の Key> --role staff-engineer`）。Staff Engineer メンバーは、TPM メンバーが課題のメンバーを `roster close` で閉じる時に、一緒に閉じる（先に閉じるなら、TPM メンバーが `roster close <課題の Key>.staff`。課題のメンバーは `roster ask tpm` で頼む）。Staff Engineer メンバーに【dismiss】は送らず、Staff Engineer メンバーは【end】を返さない。
 
+## 文言の確かめ
+
+PR の文言（自然な日本語か・専門用語を正しく使っているか）を見るのは、Managing Editor（組織に 1 人。名簿の Key は `managing-editor`、skill `/managing-editor`）。文言の方針は HUMAN から Managing Editor がじかに受け、状態の folder の `wording/policy.md` に書く（書けるのは Managing Editor の主の会話だけ。語の定義は用語集のまま）。Managing Editor は、頼みごとに読むだけのサブエージェント（skill `wording-check`）を起こして確かめ、判定を返す。**起こすのは HUMAN の `roster editor start` だけ**で、TPM メンバー・Director・メンバーは起こさない・閉じない。
+
+1. **頼む**（課題のメンバー）: PR を出したら、`roster ask wording --url <PR の URL>`。命令が PR の head を読み、その head の差分（PR の本文と、見る file の足した行）を file に書いて、【ask-wording】を Managing Editor へじかに送る。
+   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。字が前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。字が替われば、前の head からの差分だけを渡す。返る前に head が替われば、前の頼みを「替わった」と記録して新しい頼みを出す（同じ head なら断る）。
+   - **対象外**: 見る字が無い PR（足した行が lock・画像・版の字だけ）は、対象外と記録し、Managing Editor を通さない（PR の本文も見ない）。GitHub が差分の字を返さない file が在る PR と、file の数が GitHub の上限に達した PR は、対象外にしない。
+   - Managing Editor が起きていなければ、頼みは残り（起きた時の名乗りで渡る）、班の TPM メンバーへ【note】で知らせが行く。
+2. **見て返す**（Managing Editor）: 判定のページを置き、`roster report wording` で返す。判定は「レビュー」と同じ 4 つ（Approved・Concerns・Needs changes・Not assessed）。判定と、判定が見た head が記録に残る（課題管理の課題には書かない。判定のページと `roster wording list` で見る）。
+3. **扱う**（課題のメンバー）: 判定のページを読み、指摘を自分で確かめてから扱う。Needs changes は直して見直しを頼む。**受けない時は、自分で決めず、訳と案を付けて `roster ask tpm` で上げる**（TPM メンバー → Director（`roster ask director`）→ Managing Editor（【ask-editor】）と上がる。横の道は作らない）。Managing Editor が訳を受ければ `roster wording allow` で通す。
+
+**文言の門**: 門が効いている間は、`roster pr merge`・`roster ship` が、その PR のいちばん新しい文言の確かめの頼みを見る。頼みが無い・判定がまだ・Not assessed・Needs changes・判定が見た head と今の head が違う PR は、merge しない（Approved・Concerns・対象外・allow の記録なら通す）。
+
+- 門の入り切り: `roster wording gate on|off|show`（状態の folder の `wording/gate.jsonc`。組織の全ての班に効く）。既定は切れている。替えるのは、HUMAN が自分の terminal で `--human "<言葉>"`、か Managing Editor が HUMAN の言葉を `--note` に添えて。
+- 判定を待たずに通す: `roster wording allow <頼みの番号>`（Managing Editor の `--note "<訳>"`、か HUMAN の terminal の `--human "<言葉>"`）。その頼みの head にだけ効き、後に commit が入れば、また止まる。通した頼みも、判定が無ければ「返していない」に残り、Managing Editor が後で字を見る。頼んだメンバーへの知らせは無い（`roster wording list` か merge の打ち直しで見る）。
+- `roster wording allow` と `roster wording gate on|off` を、課題のメンバー・TPM メンバー・Director が打つと guard が止める（`ROSTER_RAW=1` でも外れない）。
+- 一覧: `roster wording list [--open]`（番号・判定・PR・頼んだメンバー・差分の file）。
+
 ## 連携の 3 つの形
 
 メンバーどうしの連携は、次の 3 つの形でする（考えは [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) の連携の決まり Vertical Delegation・Horizontal Consultation・Conflict Resolution から借りた。字は写していない）。
@@ -241,6 +270,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 | 縦に任せる | HUMAN → TPM メンバー → メンバー（分けた課題では、Tech Lead メンバー → repo のメンバーが続く。組織（設定の欄 `org` が真の project）では、HUMAN と班の TPM メンバーの間に Director（組織の上の TPM 側の行。skill `/director`）が入り、班の TPM メンバーと Director の間は【ask-director】【instruct】などの Director との道） | 依頼書と【brief】。成果は【done】で戻る。段を飛ばさない（メンバーは HUMAN に直接聞かない。TPM メンバーは repo を調べず、実装しない。repo のメンバーは、Tech Lead メンバーを飛ばして HUMAN への確認を送らない） |
 | 横に相談する | 課題のメンバー ⇄ その課題の Staff Engineer メンバー（repo のメンバーのレビューは、Tech Lead メンバーが見る） | 【ask-review】と【review】が、TPM メンバーを通らずじかに届く。答えは助言で、相手を縛らない（上の「レビュー」） |
 | 食い違いを上げる | 課題のメンバー → TPM メンバー →（要れば）HUMAN | 助言を受けない時は自分で決めず、`roster ask tpm --review <番号>` で上げる。決まるまで、ぶつかる所は進めない |
+| 文言を確かめる | 課題のメンバー ⇄ Managing Editor（組織に 1 人） | 【ask-wording】と【wording】がじかに届く。判定を受けない時は、TPM メンバー → Director → Managing Editor（【ask-editor】）と上げる（上の「文言の確かめ」） |
 
 別の課題のメンバーどうし・DevOps Engineer メンバーとの横の道は無い（TPM メンバーを通る。【ask-tpm】【ask-devops】）。同じ課題の repo のメンバーどうしも、じかには話さない（Tech Lead メンバーを通る。【ask-lead】）。
 
