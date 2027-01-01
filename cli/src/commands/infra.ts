@@ -6,7 +6,8 @@ import { basename, dirname, join } from 'node:path';
 import { OWN_LABEL, OWNER_GUARDS, skippedWarnings } from '../config.ts';
 import { findOrg } from '../org.ts';
 import { composeWithOrg, orgWarnings } from '../org-infra.ts';
-import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesOrgFiles, writesOrgFiles } from '../org-adopt.ts';
+import { isOrgOwnerDevops, orgFiles, orgWriteReason, touchesGuarded, touchesOrgFiles, writesGuarded, writesOrgFiles } from '../org-adopt.ts';
+import { guardedWording, wordingWriteReason, writesWording } from '../wording.ts';
 import { projectStateDirsIn, State } from '../state.ts';
 import type { Context } from '../context.ts';
 import { recordBlenderMcpCall, recordGuardStop, recordReviewGuardHit } from '../evidence.ts';
@@ -227,6 +228,16 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
     recordGuardStop(ctx, writeLabel(write!), orgWrite.reason);
     return orgWrite;
   }
+  // 文言の方針の folder への書く道具の手: Managing Editor の主の会話は、読むだけの守りの例外として通す。ほかは止める（Codex CLI の apply_patch も。AI-141 の段 2）。
+  const wording = write === undefined ? undefined : writesGuarded(write.paths, write.cwd, guardedWording(ctx.state));
+  if (write !== undefined && wording !== undefined) {
+    if (writesWording(roleOf(ctx.env), stdin) && write.unreadable !== true && write.paths.every(p => writesGuarded([p], write.cwd, guardedWording(ctx.state)) !== undefined)) return { allow: true };
+    if (!writesWording(roleOf(ctx.env), stdin)) {
+      const reason = wordingWriteReason(wording);
+      recordGuardStop(ctx, writeLabel(write), reason);
+      return { allow: false, reason };
+    }
+  }
   if (write !== undefined) {
     const verdict = judgeWrite(write, roleOf(ctx.env), [
       { name: 'project の folder', dir: ctx.project },
@@ -294,6 +305,15 @@ export async function guard(ctx: Context, stdin: string, cli?: Cli, place: strin
     const hit = isOrgOwnerDevops(ctx.env, ctx.project, files.org) ? undefined : touchesOrgFiles(command, cwdOf(stdin), files, ctx.env);
     if (hit !== undefined) {
       const reason = orgWriteReason(hit, files);
+      recordGuardStop(ctx, command, reason);
+      return { allow: false, reason };
+    }
+  }
+  // 文言の方針の folder を書く・消す・移す手は、Managing Editor の主の会話のほかは止める（AI-141 の段 2）。
+  if (!writesWording(roleOf(ctx.env), stdin)) {
+    const hit = touchesGuarded(command, cwdOf(stdin), guardedWording(ctx.state), ctx.env);
+    if (hit !== undefined) {
+      const reason = wordingWriteReason(hit);
       recordGuardStop(ctx, command, reason);
       return { allow: false, reason };
     }

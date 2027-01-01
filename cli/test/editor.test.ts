@@ -116,6 +116,7 @@ describe('Managing Editor の roster hello', () => {
       ...missingCastlistWarning(w.tpm),
       '役割: Managing Editor',
       '課題の Key: managing-editor',
+      `文言の方針の file: ${join(w.tpm.state.dir, 'wording', 'policy.md')}（まだ無い。HUMAN から方針を受けたら、ここに書く）`,
       '知らせの先（組織の上の TPM 側の行）: Technical Program Manager（file:tpm）',
       '自分の宛先: file:1',
     ]);

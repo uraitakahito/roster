@@ -61,6 +61,7 @@ import { MAX_MINUTES, WATCH_MINUTES, watchGithub, watchMain, watchPr, watchRun, 
 import { composeSkillSets, readConfigSources, skippedWarnings } from './config.ts';
 import { composeFolderWithOrg, orgWarnings } from './org-infra.ts';
 import { infraAdopt, infraDiff, infraDiffHead, infraHistoryDiff, infraLog, orgFileDenies } from './org-adopt.ts';
+import { wordingDenies } from './wording.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
 import { findOrg } from './org.ts';
@@ -998,7 +999,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .action((key: string, options: { project: string, state: string }) => {
       const ctx = createContext(withEnv(process.env, { PROJECT: options.project, STATE: options.state }));
       const record = requireRole(ctx, key);
-      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp, isTpmRole(record.role) ? undefined : record.role), orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role)), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
+      process.exit(runRole(record, ctx.project, ctx.state.dir, ctx.root, process.env, withOrgDenies(memberMcp(ctx.config, ctx.state, record.key, record.mcp, isTpmRole(record.role) ? undefined : record.role), [...orgFileDenies(ctx, isTpmRole(record.role) ? undefined : record.role), ...wordingDenies(ctx.state, isTpmRole(record.role) ? undefined : record.role)]), castlistUrl(ctx), [ctx.state.dir, dirname(ledgerDir(ctx)), pagesDir(ctx.env)]));
     });
 
   return program;

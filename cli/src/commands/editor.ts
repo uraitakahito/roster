@@ -1,11 +1,13 @@
 // roster editor …: Managing Editor を起こす（start。HUMAN が打つ）と、Managing Editor の名乗り（AI-141）。
 // Managing Editor は HUMAN の直下の常駐 1 人で、文言の方針を持ち、課題のメンバーの頼みで文言を確かめる。
 // 起こすのも閉じるのも HUMAN で、roster assign・dismiss・close は Managing Editor を断る（Auditor と同じ。human-direct.ts）。
+import { existsSync } from 'node:fs';
 import type { Command } from 'commander';
 import { createContext, type Context } from '../context.ts';
 import { modelStatus, ROLES, WAIT } from '../protocol.ts';
 import { topTpm, writeRole, type RoleRecord } from '../roster.ts';
 import { presentLines, putWait } from '../status.ts';
+import { wordingFiles } from '../wording.ts';
 import { startHumanDirect, type StartOptions } from './human-direct.ts';
 
 /**
@@ -18,7 +20,7 @@ export async function editorStart(ctx: Context, options: StartOptions): Promise<
 }
 
 /**
- * Managing Editor が名乗る（roster hello から呼ばれる）。居場所の題と状態を出し、名簿に宛先と時刻を書き、知らせの先を返す。
+ * Managing Editor が名乗る（roster hello から呼ばれる）。居場所の題と状態を出し、名簿に宛先と時刻を書き、文言の方針の file と知らせの先を返す。
  * TPM メンバーが起きていなくても名乗れる（Managing Editor は TPM メンバーの下に居ない）。
  */
 export function editorHello(ctx: Context, record: RoleRecord): string[] {
@@ -29,10 +31,12 @@ export function editorHello(ctx: Context, record: RoleRecord): string[] {
   putWait(ctx, record.address, WAIT.human('文言の方針・確かめの頼み'));
   writeRole(ctx, record);
   const top = topTpm(ctx);
+  const { policy } = wordingFiles(ctx.state);
   return [
     `役割: ${ROLES[record.role].label}`,
     `課題の Key: ${record.key}`,
     ...painted,
+    `文言の方針の file: ${policy}${existsSync(policy) ? '' : '（まだ無い。HUMAN から方針を受けたら、ここに書く）'}`,
     `知らせの先（組織の上の TPM 側の行）: ${top === undefined ? '無い（起きていない）' : `${ROLES[top.role].label}（${top.address ?? '宛先が無い'}）`}`,
     `自分の宛先: ${record.address}`,
   ];

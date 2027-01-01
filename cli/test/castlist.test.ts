@@ -31,6 +31,7 @@ import { startCastlist, type CastlistSeen, type FakeCastlist } from './fake-cast
 import { deadUrl } from './next-fake.ts';
 import { BRIEF, staffRoot, withPort, world, type World } from './helpers.ts';
 import { PROCESS_TIMEOUT } from './limits.ts';
+import { wordingDenies } from '../src/wording.ts';
 
 /** 試験の口の居場所の種類（herdr の口と同じ）。 */
 const KIND = 'herdr.terminal';
@@ -268,7 +269,7 @@ describe('castlist を設定していない時の警告', () => {
   test('roster start は、起こす 1 行を今までどおり出し、枠で囲んだ警告を alert に返す（warnings には入れない）', async () => {
     const w = world();
     const { line, warnings, alert } = await startTpm(w.tpm);
-    expect(line).toBe(buildCommand(w.tpm.project, w.tpm.root, w.tpm.skillSets, w.tpm.env));
+    expect(line).toBe(buildCommand(w.tpm.project, w.tpm.root, w.tpm.skillSets, w.tpm.env, [], { deny: wordingDenies(w.tpm.state, undefined) }));
     expect(warnings).toEqual([]);
     expect(alert[0]).toMatch(RULE);
     expect(alert.at(-1)).toMatch(RULE);

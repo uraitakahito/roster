@@ -12,6 +12,7 @@ import { REPLY_LANGUAGE } from '../src/command.ts';
 import { SHARED_INFRA, sharedInfraWarning } from '../src/shared-config.ts';
 import { shellQuote } from '../src/shell.ts';
 import { COMMANDS } from '../src/protocol.ts';
+import { orgStateDir } from '../src/org.ts';
 import { TpmError } from '../src/skill-sets.ts';
 import { withoutRosterEnv } from '../src/env.ts';
 import { FORMER_NAMES_FILE, formerNameLine } from '../src/renamed.ts';
@@ -27,7 +28,8 @@ const entry = join(cli, 'bin', 'roster');
 /** メンバーに付く、メッセージを渡す hook の字（待つ命令と、Bash の後に渡す命令）。 */
 const waiting = `{"type":"command","async":true,"asyncRewake":true,"timeout":86400,"command":"${root}/cli/bin/roster mail wait"}`;
 const gate = `[{"matcher":"Bash","hooks":[{"type":"command","command":"${root}/cli/bin/roster mail gate"}]}]`;
-const head = `PATH=${root}/cli/bin:"$PATH" ROSTER_KEY=tpm ROSTER_ROLE=tpm ARTIFACT_SHELF_LANG=ja MESSAGE_RECORDS_LANG=ja claude --model claude-opus-5-5 --effort medium --permission-mode bypassPermissions --settings '{"hooks":{"PreToolUse":[{"matcher":"Bash|Monitor|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext","hooks":[{"type":"command","command":"${root}/cli/bin/roster guard"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster castlist session-start"},{"type":"command","command":"${root}/cli/bin/roster mail claim"},${waiting}]},{"matcher":"compact","hooks":[{"type":"command","command":"${root}/cli/bin/roster after-compact"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster castlist session-end"},{"type":"command","command":"${root}/cli/bin/roster mail release"}]}],"PostToolUse":${gate},"PostToolUseFailure":${gate},"Stop":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster mail claim --keep || true"},${waiting},{"type":"command","command":"${root}/cli/bin/roster reply-language check || true"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster mail prompt"}]}]},"permissions":{"deny":["mcp__claude-in-chrome","RemoteTrigger","SendToProject","SendToProjectContext"]}}' --append-system-prompt ${shellQuote(REPLY_LANGUAGE)}`;
+/** roster start が出す 1 行の頭（d は起こす folder。TPM メンバーの Edit も、文言の方針の folder を書かない。AI-141 の段 2）。 */
+const head = (d: string): string => `PATH=${root}/cli/bin:"$PATH" ROSTER_KEY=tpm ROSTER_ROLE=tpm ARTIFACT_SHELF_LANG=ja MESSAGE_RECORDS_LANG=ja claude --model claude-opus-5-5 --effort medium --permission-mode bypassPermissions --settings '{"hooks":{"PreToolUse":[{"matcher":"Bash|Monitor|mcp__.*|SendMessage|Agent|Workflow|RemoteTrigger|SendToProject|SendToProjectContext","hooks":[{"type":"command","command":"${root}/cli/bin/roster guard"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster castlist session-start"},{"type":"command","command":"${root}/cli/bin/roster mail claim"},${waiting}]},{"matcher":"compact","hooks":[{"type":"command","command":"${root}/cli/bin/roster after-compact"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster castlist session-end"},{"type":"command","command":"${root}/cli/bin/roster mail release"}]}],"PostToolUse":${gate},"PostToolUseFailure":${gate},"Stop":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster mail claim --keep || true"},${waiting},{"type":"command","command":"${root}/cli/bin/roster reply-language check || true"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"${root}/cli/bin/roster mail prompt"}]}]},"permissions":{"deny":["Edit(/${join(orgStateDir(d, env()), 'wording')}/**)","mcp__claude-in-chrome","RemoteTrigger","SendToProject","SendToProjectContext"]}}' --append-system-prompt ${shellQuote(REPLY_LANGUAGE)}`;
 let scratch: string;
 const mkdirp = (dir: string): string => {
   mkdirSync(dir, { recursive: true });
@@ -76,7 +78,7 @@ describe('roster start が出す 1 行', () => {
 
   test('config.jsonc が無ければ core だけを --add-dir で足し、/tpm の前に -- を置く', () => {
     const d = folder(null);
-    expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head} --add-dir ${root}/skill-sets/core -- /tpm`);
+    expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core -- /tpm`);
   });
 
   test('$ROSTER_MODEL・$ROSTER_EFFORT・$ROSTER_PERMISSION_MODE があれば、その値で起こす', () => {
@@ -98,32 +100,32 @@ describe('roster start が出す 1 行', () => {
 
   test('config.jsonc のメンバーの欄は TPM メンバーの 1 行に効かない', () => {
     const d = folder('{ "software-engineer": { "model": "claude-fable-5-2" } }');
-    expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head} --add-dir ${root}/skill-sets/core -- /tpm`);
+    expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core -- /tpm`);
   });
 
   test('skill-sets の欄が無ければ core だけ', () => {
     const d = folder('{ "software-engineer": { "effort": "high" } }');
-    expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head} --add-dir ${root}/skill-sets/core -- /tpm`);
+    expect(run(entry, ['start', d], scratch)).toBe(`cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core -- /tpm`);
   });
 
   test('skill-sets に書いた追加の skill セットも足す', () => {
     const d = folder('{ "skill-sets": ["dependabot"] }');
     expect(run(entry, ['start', d], scratch)).toBe(
-      `cd ${d} && ${head} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`,
+      `cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`,
     );
   });
 
   test('コメントと末尾のカンマを書いた config.jsonc も読む', () => {
     const d = folder('{\n  // Dependabot の skill も使う\n  "skill-sets": ["dependabot",],\n}\n');
     expect(run(entry, ['start', d], scratch)).toBe(
-      `cd ${d} && ${head} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`,
+      `cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`,
     );
   });
 
   test('skill-sets の core と重なりは 1 度だけ足す', () => {
     const d = folder('{ "skill-sets": ["core", "dependabot", "dependabot"] }');
     expect(run(entry, ['start', d], scratch)).toBe(
-      `cd ${d} && ${head} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`,
+      `cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`,
     );
   });
 
@@ -180,7 +182,7 @@ describe('直下の folder の設定', () => {
   test('直下の folder の skill-sets も足し、-v は読んだ設定を並べる', () => {
     const d = parent(null);
     const r = spawnSync(entry, ['start', '-v', d], { cwd: scratch, encoding: 'utf8', env: env() });
-    expect(r.stdout.trimEnd()).toBe(`cd ${d} && ${head} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`);
+    expect(r.stdout.trimEnd()).toBe(`cd ${d} && ${head(d)} --add-dir ${root}/skill-sets/core ${root}/skill-sets/dependabot -- /tpm`);
     expect(r.stderr.split('\n').filter(l => l.startsWith('roster: config'))).toEqual([
       `roster: config      ${d}/.claude/roles/config.jsonc（なし）`,
       `roster: config      ${d}/a/.claude/roles/config.jsonc（あり）`,
