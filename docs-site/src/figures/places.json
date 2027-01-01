@@ -127,7 +127,7 @@
       "id": "ctr_issues",
       "type": "external",
       "label": "local-issues",
-      "sublabel": "課題の番号",
+      "sublabel": "ローカルの課題",
       "pos": [
         580,
         626
