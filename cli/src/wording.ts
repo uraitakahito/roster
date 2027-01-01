@@ -104,7 +104,12 @@ export interface WordingAsk {
   checkedAt?: string
   /** 字が前と同じで、前の頼みの判定を引き継いだ時の、前の頼みの番号（常駐を通していない）。 */
   inherited?: number
+  /** 返る前に PR の head が替わり、新しい頼みに替わった時の、新しい頼みの番号（返していない頼みの一覧に出さない）。 */
+  superseded?: number
 }
+
+/** 返していない頼みか（判定が無く、新しい頼みに替わってもいない）。 */
+export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined;
 
 /** 判定の語（レビューと同じ 4 つ）と、字。 */
 export const WORDING_VERDICTS = {

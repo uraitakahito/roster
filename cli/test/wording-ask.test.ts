@@ -55,6 +55,13 @@ async function setup(editor = true): Promise<World & { se: Context, editor?: Con
   return { ...w, se, editor: me };
 }
 
+/** Managing Editor の判定のページを置き、URL を返す。 */
+async function put(w: World & { editor?: Context }): Promise<string> {
+  const html = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-wording-page-'))), 'p.html');
+  writeFileSync(html, '<title>判定</title>');
+  return (await pagePut(w.editor!, html, { kind: 'result' })).find(l => l.startsWith('URL: '))?.slice(5) ?? '';
+}
+
 describe('差分の選び', () => {
   test('lock・画像と、足した行が版の字だけの file は外す。CHANGELOG と字の file は残す', () => {
     const { kept, skipped } = pickFiles([
@@ -70,11 +77,22 @@ describe('差分の選び', () => {
     expect(addedLines(doc('新しい行').patch!)).toEqual(['新しい行']);
   });
 
+  test('++ で始まる字の行も足した行に数える（compare の patch には +++ の見出しが無い。review-7 の指摘 4）', () => {
+    expect(addedLines('@@ -1 +1,2 @@\n ctx\n+++i;\n+普通の行')).toEqual(['++i;', '普通の行']);
+  });
+
+  test('指紋は、外した file の sha と、消した行の字でも替わる（review-7 の指摘 2・提案 7）', () => {
+    const big = (sha: string): CompareFile => ({ filename: 'docs/big.md', status: 'modified', sha });
+    expect(addedPrint([doc('x'), big('s1')])).not.toBe(addedPrint([doc('x'), big('s2')]));
+    const withRemoved: CompareFile = { ...doc('x'), patch: '@@ -1,2 +1,2 @@\n 前の行\n-消した行\n+x' };
+    expect(addedPrint([doc('x')])).not.toBe(addedPrint([withRemoved]));
+  });
+
   test('指紋は、足した行の字と file の名で決まる（文脈の行や順は効かない）', () => {
-    const a = pickFiles([doc('同じ字')]).kept;
-    const b = pickFiles([{ ...doc('同じ字'), patch: '@@ -5,1 +9,2 @@\n 別の前の行\n+同じ字' }]).kept;
+    const a = [doc('同じ字')];
+    const b = [{ ...doc('同じ字'), patch: '@@ -5,1 +9,2 @@\n 別の前の行\n+同じ字' }];
     expect(addedPrint(a)).toBe(addedPrint(b));
-    expect(addedPrint(a)).not.toBe(addedPrint(pickFiles([doc('違う字')]).kept));
+    expect(addedPrint(a)).not.toBe(addedPrint([doc('違う字')]));
   });
 });
 
@@ -152,6 +170,43 @@ describe('roster ask wording と roster report wording', () => {
     const base = w.role('managing-editor', address);
     const lines = await hello({ ...base, root, env: { ...base.env, ROSTER_ROLE: 'managing-editor' } });
     expect(lines).toContain('返していない文言の確かめの頼み（1 件。まだ渡していない物も）:');
+  });
+
+  test('Not assessed は引き継がず、差分の起点にもしない（base からの全てを渡す。review-7 の指摘 1）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    await reportWording(w.editor!, { request: 1, verdict: 'not-assessed', url: await put(w), summary: '読めなかった' });
+    answerPr(w, HEAD2, [doc('足した字')]);
+    answerPr(w, HEAD2, [doc('足した字')], { from: HEAD1 });
+    w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD2} --jq ${WORDING_COMPARE_JQ}`, { status: 0, stdout: JSON.stringify({ status: 'ahead', files: [doc('足した字')] }), stderr: '' });
+    const out = await askWording(w.se, { url: PR });
+    expect(out.join('\n')).toContain('【ask-wording】');
+    expect(readWordingAsks(w.se)[1]).toMatchObject({ n: 2, from: 'main', inherited: undefined });
+  });
+
+  test('頼んだメンバーの居場所が閉じていても、判定は記録する（review-7 の指摘 3）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    const seAddress = w.wire.list().find(s => s.title.startsWith('SWE'))?.address ?? '';
+    w.wire.stop(seAddress);
+    const out = await reportWording(w.editor!, { request: 1, verdict: 'approve', url: await put(w), summary: 'よい' });
+    // 送りが落ちれば訳の行、落ちなければ送った行（どちらでも、判定は記録に残る）。
+    expect(out[1]).toBe(`記録した: 頼み #1 Approved（見た head: ${HEAD1.slice(0, 12)}）`);
+    expect(readWordingAsks(w.se)[0]?.verdict).toBe('approve');
+  });
+
+  test('返る前に head が替われば、古い頼みを替わったと記録して、新しい頼みを出す。同じ head なら断る（review-7 の指摘 5）', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [doc('足した字')]);
+    await askWording(w.se, { url: PR });
+    await expect(askWording(w.se, { url: PR })).rejects.toThrow(/同じ head/);
+    answerPr(w, HEAD2, [doc('直した字')]);
+    await askWording(w.se, { url: PR });
+    expect(readWordingAsks(w.se).map(a => [a.n, a.head, a.superseded])).toEqual([[1, HEAD1, 2], [2, HEAD2, undefined]]);
+    expect(wordingList(w.se, { open: true }).map(l => l.split(' ')[0])).toEqual(['#2']);
+    await expect(reportWording(w.editor!, { request: 1, verdict: 'approve', url: await put(w), summary: 'x' })).rejects.toThrow(/#2 に替わりました/);
   });
 
   test('Managing Editor・Auditor・Staff Engineer は頼まない。PR でない URL は断る', async () => {

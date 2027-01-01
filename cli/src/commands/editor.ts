@@ -10,7 +10,7 @@ import { presentLines, putWait } from '../status.ts';
 import { wordingFiles } from '../wording.ts';
 import { startHumanDirect, type StartOptions } from './human-direct.ts';
 import { askLine, wordingList } from './wording.ts';
-import { readWordingAsks } from '../wording.ts';
+import { isOpenAsk, readWordingAsks } from '../wording.ts';
 
 /**
  * Managing Editor を起こす（HUMAN が自分の手で打つ）。名簿に行を書き、居場所を作って、名乗るまで待つ。
@@ -23,7 +23,7 @@ export async function editorStart(ctx: Context, options: StartOptions): Promise<
 
 /** 返していない文言の確かめの頼み（名乗りで渡す）。無ければ空。 */
 function openAsks(ctx: Context): string[] {
-  const open = readWordingAsks(ctx).filter(a => a.verdict === undefined);
+  const open = readWordingAsks(ctx).filter(isOpenAsk);
   return open.length === 0 ? [] : [`返していない文言の確かめの頼み（${open.length} 件。まだ渡していない物も）:`, ...open.map(a => `  ${askLine(a)}`)];
 }
 
