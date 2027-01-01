@@ -252,7 +252,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 PR の文言（自然な日本語か・専門用語を正しく使っているか）を見るのは、Managing Editor（組織に 1 人。名簿の Key は `managing-editor`、skill `/managing-editor`）。文言の方針は HUMAN から Managing Editor がじかに受け、状態の folder の `wording/policy.md` に書く（書けるのは Managing Editor の主の会話だけ。語の定義は用語集のまま）。Managing Editor は、依頼ごとに読むだけのサブエージェント（skill `wording-check`）を起こして確かめ、判定を返す。**起こすのは HUMAN の `roster editor start` だけ**で、TPM メンバー・Director・メンバーは起こさない・閉じない。
 
 1. **頼む**（課題のメンバー）: PR を出したら、`roster ask wording --url <PR の URL>`。命令が PR の head を読み、その head の差分（PR の本文と、見る file の足した行）を file に書いて、【ask-wording】を Managing Editor へじかに送る。
-   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。file の字も PR の本文も前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。file の字が替われば、前の head からの差分だけを渡す。PR の本文だけを直した時は、本文だけを渡す（本文も文言の確認で見るので、直したら打ち直す）。返る前に head が替われば、前の依頼を「替わった」と記録して新しい依頼を出す（同じ head なら断る）。
+   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。file の字も PR の本文も前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。file の字が替われば、前の head からの差分だけを渡す（main を取り込んで入ったほかの PR の字は、命令が除き、除いた file と行の数を差分の頭に書く。local-112）。PR の本文だけを直した時は、本文だけを渡す（本文も文言の確認で見るので、直したら打ち直す）。返る前に head が替われば、前の依頼を「替わった」と記録して新しい依頼を出す（同じ head なら断る）。
    - **対象外**: 見る字が無い PR（足した行が lock・画像・バージョンの字だけ）は、対象外と記録し、Managing Editor を通さない（PR の本文も見ない）。GitHub が差分の字を返さない file が在る PR と、file の数が GitHub の上限に達した PR は、対象外にしない。
    - **取り直し**: compare が差分の字を返さない file（1 行が長い大きな文書など）が在れば、命令が同じ範囲（base...head、見直しなら前の head...head）の compare を diff の形（`gh pr diff` と同じ字）で 1 度取り、その file の字を埋めて渡す。diff の形も字を返さない（GitHub の上限を越えた）file だけが「見ない file」に残り、Managing Editor が Not assessed を返す（local-112）。
    - Managing Editor が起きていなければ、依頼は残り（起きた時の名乗りで渡る）、班の TPM メンバーへ【note】で知らせが行く。

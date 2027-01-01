@@ -140,6 +140,72 @@ export function fillPatches(files: CompareFile[], patches: Map<string, string>):
   return { files: out, filled };
 }
 
+/** 行の数え（同じ字の行がいくつ在るか）。引くたびに 1 減らす。 */
+class LineBag {
+  private readonly counts = new Map<string, number>();
+  constructor(lines: string[] = []) {
+    for (const l of lines) this.counts.set(l, (this.counts.get(l) ?? 0) + 1);
+  }
+
+  /** 在れば 1 つ引いて true。 */
+  take(line: string): boolean {
+    const n = this.counts.get(line) ?? 0;
+    if (n === 0) return false;
+    this.counts.set(line, n - 1);
+    return true;
+  }
+}
+
+/** 見直しの差分から除いた file 1 つ（file ごと除いたなら lines は無い）。 */
+export interface DroppedFromReview { filename: string, lines?: number }
+
+/**
+ * 見直しの差分（前の head...今の head）から、main を取り込んで入ったほかの PR の字を除く（Managing Editor の【edit-request】。local-112）。
+ * - 足した行は、今の PR の全ての差分（base...今の head）の足した行に在る物だけを残す。main から入った行は、base と今の head の merge-base に入っているので、今の全ての差分に出ない。衝突を解いて書いた字は、main と違うので今の全ての差分に出て、残る。
+ * - 消した行は、今の全ての差分で消した行（base に在った字を消した）か、前の全ての差分（base...前の head）で足した行（前に足した字を取り消した）に在る物だけを残す。main が消した行は、どちらにも無いので除く。
+ * - 同じ字の行は数で突き合わせる。行が全て除かれた file と、今の全ての差分に無い file は除く。ただし、前の全ての差分に在って今の全ての差分に無い file は、変更を取り消した file として返す（この file をどう扱うかは呼び手が決める）。
+ * - 除く足した行は、消さずに前後の行（頭が空白）に替える（今の head に在る字なので、差分の字の並びが今の head と同じに読める。review-4 の提案 1）。除く消した行は消す。
+ * - 字の無い file（patch が無い）と、今か前の全ての差分の patch が無い file は、突き合わせられないので、そのまま残す（見落とすより、多めに見せる方を選ぶ）。
+ */
+export function ownLines(since: CompareFile[], now: CompareFile[], before: CompareFile[]): { files: CompareFile[], dropped: DroppedFromReview[], withdrawn?: string[] } {
+  const nowOf = new Map(now.map(f => [f.filename, f]));
+  const beforeOf = new Map(before.map(f => [f.filename, f]));
+  const files: CompareFile[] = [];
+  const dropped: DroppedFromReview[] = [];
+  const withdrawn: string[] = [];
+  for (const f of since) {
+    const mine = nowOf.get(f.filename);
+    if (mine === undefined) {
+      if (beforeOf.has(f.filename)) withdrawn.push(f.filename);
+      else dropped.push({ filename: f.filename });
+      continue;
+    }
+    const prior = beforeOf.get(f.filename);
+    if (f.patch === undefined || f.patch === '' || mine.patch === undefined || mine.patch === '' || (prior !== undefined && (prior.patch === undefined || prior.patch === ''))) {
+      files.push(f);
+      continue;
+    }
+    const added = new LineBag(addedLines(mine.patch));
+    const removed = new LineBag(removedLines(mine.patch));
+    const priorAdded = new LineBag(prior === undefined ? [] : addedLines(prior.patch!));
+    let cut = 0;
+    const kept = f.patch.split('\n').flatMap((l) => {
+      const keep = l.startsWith('+') ? added.take(l.slice(1)) : l.startsWith('-') ? removed.take(l.slice(1)) || priorAdded.take(l.slice(1)) : true;
+      if (keep) return [l];
+      cut += 1;
+      return l.startsWith('+') ? [` ${l.slice(1)}`] : [];
+    });
+    const left = kept.some(l => l.startsWith('+') || l.startsWith('-'));
+    if (!left) {
+      dropped.push({ filename: f.filename, lines: cut });
+      continue;
+    }
+    if (cut > 0) dropped.push({ filename: f.filename, lines: cut });
+    files.push(cut > 0 ? { ...f, patch: kept.join('\n') } : f);
+  }
+  return { files, dropped, withdrawn };
+}
+
 /** 見る file と、外した file（訳つき）に分ける。refetched は、patch の無い file を diff の形でも取れなかった時（訳の字を替える）。 */
 export function pickFiles(files: CompareFile[], options: { refetched?: boolean } = {}): { kept: (CompareFile & { patch: string })[], skipped: SkippedFile[] } {
   const kept: (CompareFile & { patch: string })[] = [];

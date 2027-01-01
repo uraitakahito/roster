@@ -460,3 +460,72 @@ describe('compare の JSON が字を返さない file を diff の形で取り�
     }
   });
 });
+
+describe('見直しの差分から、main を取り込んで入ったほかの PR の字を除く（Managing Editor の【edit-request】。local-112）', () => {
+  const log = (...lines: string[]): CompareFile => ({ filename: 'CHANGELOG.md', status: 'modified', patch: ['@@ -1,1 +1,3 @@', ' # 変更', ...lines].join('\n') });
+  const other: CompareFile = { filename: 'docs/other.md', status: 'modified', patch: '@@ -1 +1,2 @@\n 前\n+main の字' };
+
+  test('main の側の行と file は出さず、衝突を解いて足した字と新しく足した字は残し、除いた数を頭に書く', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [log('+私の行')]);
+    await askWording(w.se, { url: PR });
+    await reportWording(w.editor!, { request: 1, verdict: 'concerns', url: await put(w), summary: '言い回し' });
+    // main（ほかの PR の行と docs/other.md）を取り込み、衝突を解いて 1 行を書き、直しを 1 行足した。
+    answerPr(w, HEAD2, [log('+ほかの行', '+私と main を合わせた行', '+私の直し'), other], { from: HEAD1 });
+    answerPr(w, HEAD2, [log('+私の行', '+私と main を合わせた行', '+私の直し')]);
+    await askWording(w.se, { url: PR });
+    const second = readWordingAsks(w.se)[1]!;
+    const text = readFileSync(second.diff, 'utf8');
+    expect(text).toContain('+私と main を合わせた行');
+    expect(text).toContain('+私の直し');
+    // 除いた足した行は、前後の行（頭が空白）として残る。
+    expect(text).toContain('\n ほかの行\n');
+    expect(text).not.toContain('+ほかの行');
+    expect(text).not.toContain('=== docs/other.md');
+    expect(text).toContain('# 除いた行: CHANGELOG.md の 1 行（main を取り込んで入った、ほかの PR の字）');
+    expect(text).toContain('# 除いた file: docs/other.md（main を取り込んで入った、ほかの PR の変更）');
+    expect(second).toMatchObject({ from: HEAD1, previous: 1, lines: 2 });
+  });
+
+  test('main を取り込んだだけの見直しは、見る字が無いので前の判定を引き継ぐ', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [log('+私の行')]);
+    await askWording(w.se, { url: PR });
+    await reportWording(w.editor!, { request: 1, verdict: 'approve', url: await put(w), summary: 'よい' });
+    answerPr(w, HEAD2, [log('+ほかの行'), other], { from: HEAD1 });
+    // 指紋は今の全ての差分で作る。main の行を除いても、この PR の字は前と同じ。
+    answerPr(w, HEAD2, [{ ...log('+私の行'), patch: '@@ -1,2 +1,3 @@\n # 変更\n ほかの行\n+私の行' }]);
+    expect((await askWording(w.se, { url: PR }))[0]).toMatch(/判定 Approved を引き継ぎました/);
+  });
+
+  test('前に足した字を消した行は残す（Needs changes の直し）。main が消した行は除く', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [log('+私の行', '+残す行')]);
+    await askWording(w.se, { url: PR });
+    await reportWording(w.editor!, { request: 1, verdict: 'reject', url: await put(w), summary: '直す' });
+    // 足した行の無い file は見ない file にもならずに外れる（pickFiles の前からの振る舞い）ので、直した行も 1 つ足す。
+    answerPr(w, HEAD2, [log('-私の行', '+直した行', '+ほかの行', '-main が消した行')], { from: HEAD1 });
+    answerPr(w, HEAD2, [log('+残す行', '+直した行')]);
+    await askWording(w.se, { url: PR });
+    const text = readFileSync(readWordingAsks(w.se)[1]!.diff, 'utf8');
+    expect(text).toContain('-私の行');
+    expect(text).not.toContain('main が消した行');
+    expect(text).not.toContain('+ほかの行');
+    expect(text).toContain('# 除いた行: CHANGELOG.md の 2 行');
+  });
+
+  test('前の head までの差分を読めない時は、今までどおり file だけを除き、その事を頭に書く', async () => {
+    const w = await setup();
+    answerPr(w, HEAD1, [log('+私の行')]);
+    await askWording(w.se, { url: PR });
+    await reportWording(w.editor!, { request: 1, verdict: 'concerns', url: await put(w), summary: 'x' });
+    answerPr(w, HEAD2, [log('+ほかの行', '+私の直し'), other], { from: HEAD1 });
+    answerPr(w, HEAD2, [log('+私の行', '+私の直し')]);
+    w.answers.set(`gh api repos/uraitakahito/roster/compare/main...${HEAD1} --jq ${WORDING_COMPARE_JQ}`, { status: 1, stdout: '', stderr: 'HTTP 502' });
+    await askWording(w.se, { url: PR });
+    const text = readFileSync(readWordingAsks(w.se)[1]!.diff, 'utf8');
+    expect(text).toContain('# 前の head までの差分を読めないので、main を取り込んで入った行は除いていない（file だけを除いた）');
+    expect(text).toContain('+ほかの行');
+    expect(text).not.toContain('=== docs/other.md');
+  });
+});
