@@ -10,6 +10,8 @@ import { askDirector, directorRouteList, directorRouteSwitch, instruct, reportDi
 import { askHeavy, ASK_WAIT_MAX, ASK_WAIT_MINUTES, type HeavyAskOptions, realHeavyAskDeps } from './heavy-ask.ts';
 import { answer, askDevops, askHuman, askLead, askTpm, dismiss, DONE_KINDS, doneKind, notify, reportAudit, reportDecided, reportDependabot, reportDocFix, reportDone, reportEnd, reportIncident, reportMerged, reportNote, show, wait, waitHeavy } from './messages.ts';
 import { askReview, reportReview } from './staff.ts';
+import { askWording, reportWording } from './wording.ts';
+import { WORDING_VERDICTS } from '../wording.ts';
 import { currentWaitKind, formerNameUsed, formerOptions, renamedOption } from '../renamed.ts';
 
 const collect = (value: string, all: string[]): string[] => [...all, value];
@@ -135,6 +137,10 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す（無ければ、PR の head の branch が <課題の Key>/ で始まらず題にも Key が無い PR と、開いていない PR は止める）')
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
     .action(async (options: { url: string[], focus?: string, light: boolean, notMine?: string, needsReply: boolean }) => print(await askReview(createContext(), options)));
+  ask.command('wording').description('【ask-wording】PR の文言の確かめを Managing Editor に頼む（じかに届く。命令が PR の head を読み、その head の差分を file に書いて渡す。見直しは前の head からの差分だけ）')
+    .requiredOption('--url <URL>', '確かめる PR の URL')
+    .option('--not-mine <訳>', '自分の課題の物でない PR を、訳を書いて名指す')
+    .action(async (options: { url: string, notMine?: string }) => print(await askWording(createContext(), options)));
 
   const report = program.command('report').description('メンバーが TPM メンバーに知らせる');
   humanQuoteOptions(report.command('director <text>').description('【report-director】部下の TPM メンバーが、上の Director へ、【instruct】への答え・知らせを送る（返事は要らない）。答えていない【instruct】が 1 つあれば、それを返事の先にする')
@@ -203,6 +209,15 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .option('--accept <勧告の題>', '受け入れる（直さない。繰り返せる）', collect, [] as string[])
     .option('--later <勧告の題>', '見送る（今は決めない。繰り返せる）', collect, [] as string[])
     .action(async (options: { url: string, do: string[], accept: string[], later: string[] }) => print(await reportDecided(createContext(), { url: options.url, adopted: options.do, accepted: options.accept, later: options.later })));
+  report.command('wording').description('【wording】（Managing Editor）判定のページと文言の判定を、頼んだメンバーへじかに返す（判定と見た head を記録する）')
+    .requiredOption('--request <番号>', '判定を返す頼みの番号（roster wording list --open で見る）')
+    .requiredOption('--verdict <判定>', Object.entries(WORDING_VERDICTS).map(([id, label]) => `${id}（${label}）`).join('・'))
+    .requiredOption('--url <URL>', '判定のページ（roster page put で置いた URL）')
+    .requiredOption('--summary <一言>')
+    .action(async (options: { request: string, verdict: string, url: string, summary: string }) => {
+      if (!/^[1-9]\d*$/.test(options.request)) throw new TpmError('--request は、文言の確かめの頼みの番号（1 以上の数）にしてください');
+      print(await reportWording(createContext(), { ...options, request: Number(options.request) }));
+    });
   report.command('review').description('【review】（Staff Engineer メンバー。repo のメンバーの頼みは Tech Lead メンバー）レビューのページと判定を、頼んだメンバーへじかに返す（課題に「レビュー」の記録も書く）')
     .requiredOption('--url <URL>', 'レビューのページ（roster page put --kind review で置いた URL）')
     .requiredOption('--verdict <判定>', Object.entries(VERDICTS).map(([id, label]) => `${id}（${label}）`).join('・'))

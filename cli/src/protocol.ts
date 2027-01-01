@@ -31,6 +31,7 @@ export const COMMANDS = [
   'ask human',
   'ask devops',
   'ask review',
+  'ask wording',
   'ask lead',
   'report note',
   'report merged',
@@ -41,6 +42,7 @@ export const COMMANDS = [
   'report audit',
   'report decided',
   'report review',
+  'report wording',
   'report merge-request',
   'report not-yet',
   'report recreated',
@@ -54,6 +56,7 @@ export const COMMANDS = [
   'director-route on',
   'dismiss',
   'review list',
+  'wording list',
   'review checkout',
   'review git',
   'review clean',
@@ -415,6 +418,10 @@ export const HEADINGS = {
   'decided': { from: 'role', turn: 'oneway' },
   // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
   'review': { from: 'role', record: 'レビュー', peer: true, turn: { answers: ['ask-review'] } },
+  // 課題のメンバーが、PR の文言の確かめを Managing Editor に頼む（roster ask wording）。Managing Editor へじかに届く（居なければ頼みを残す。AI-141）。
+  'ask-wording': { from: 'role', peer: true, turn: 'request' },
+  // Managing Editor だけが送る。判定のページと判定。頼んだ課題のメンバーへじかに届く（AI-141）。
+  'wording': { from: 'role', peer: true, turn: { answers: ['ask-wording'] } },
   // 前の版で、session の始まりの hook（roster returned check）が、前の session 宛てに届いたメッセージを TPM メンバーへ返した見出し。今は送らない（古い行を読む・見せるために残す）。
   'returned': { from: 'role', turn: 'oneway' },
   'merge-request': { from: 'role', turn: 'oneway' },

@@ -71,3 +71,80 @@ export function wordingDenies(state: Pick<Context['state'], 'dir'>, role: RoleNa
   if (role === 'managing-editor') return [];
   return [`Edit(/${wordingFiles(state).dir}/**)`];
 }
+
+/** 文言の確かめの頼み 1 件（状態の folder の wording/asks/番号.jsonc。レビューの reviews/ と同じ形）。 */
+export interface WordingAsk {
+  /** 頼みの番号（project の中の通し）。 */
+  n: number
+  /** 頼んだメンバーの名簿の Key。 */
+  key: string
+  /** PR の URL。 */
+  url: string
+  /** 頼んだメンバーの居場所の題。 */
+  by: string
+  askedAt: string
+  /** 見る head（命令が先に読み、差分もこの head を名指して取る）。 */
+  head: string
+  /** 差分の元（初めての頼みは PR の base の branch、見直しは前の頼みの head）。 */
+  from: string
+  /** 差分の file（足した行を持つ。常駐とサブエージェントが読む）。 */
+  diff: string
+  /** 差分の足した行の数（PR の本文の行も入れる）。 */
+  lines: number
+  /** PR の base から head までの、見る足した行の指紋（見直しで字が同じなら、前の判定を引き継ぐ）。 */
+  print: string
+  /** 見直しの時、前の頼みの番号。 */
+  previous?: number
+  /** 頼みを渡したメッセージの id（判定の返事の先）。常駐が起きていなかった頼みには無い（名乗りの時に渡す）。 */
+  ask?: string
+  verdict?: WordingVerdict
+  /** 判定のページの URL。 */
+  page?: string
+  summary?: string
+  checkedAt?: string
+  /** 字が前と同じで、前の頼みの判定を引き継いだ時の、前の頼みの番号（常駐を通していない）。 */
+  inherited?: number
+  /** 返る前に PR の head が替わり、新しい頼みに替わった時の、新しい頼みの番号（返していない頼みの一覧に出さない）。 */
+  superseded?: number
+}
+
+/** 返していない頼みか（判定が無く、新しい頼みに替わってもいない）。 */
+export const isOpenAsk = (a: WordingAsk): boolean => a.verdict === undefined && a.superseded === undefined;
+
+/** 判定の語（レビューと同じ 4 つ）と、字。 */
+export const WORDING_VERDICTS = {
+  'approve': 'Approved',
+  'concerns': 'Concerns',
+  'reject': 'Needs changes',
+  'not-assessed': 'Not assessed',
+} as const;
+/** 判定の語（`roster report wording --verdict`）。 */
+export type WordingVerdict = keyof typeof WORDING_VERDICTS;
+
+const askFile = (n: number): string => `${WORDING_DIR}/asks/${n}.jsonc`;
+
+/** 頼みの一覧（番号の順）。 */
+export function readWordingAsks(ctx: Pick<Context, 'state'>): WordingAsk[] {
+  return ctx.state.list(`${WORDING_DIR}/asks`).map(name => ctx.state.read<WordingAsk>(`${WORDING_DIR}/asks/${name}.jsonc`)).filter(a => a !== undefined).sort((a, b) => a.n - b.n);
+}
+
+/** 頼みを足す（番号は、無い番号の file を「在れば失敗」で作って決める。同時に頼んでも同じ番号にならない）。diff は番号から決まるので、make が番号を受けて書く。 */
+export function addWordingAsk(ctx: Pick<Context, 'state' | 'now'>, make: (n: number) => Omit<WordingAsk, 'n' | 'askedAt'>): WordingAsk {
+  const askedAt = ctx.now().toISOString();
+  for (let n = Math.max(0, ...readWordingAsks(ctx).map(a => a.n)) + 1; ; n++) {
+    const ask: WordingAsk = { n, ...make(n), askedAt };
+    if (ctx.state.create(askFile(n), ask)) return ask;
+  }
+}
+
+/** 頼みに欄を足す。 */
+export function patchWordingAsk(ctx: Pick<Context, 'state'>, n: number, fields: Partial<Omit<WordingAsk, 'n'>>): void {
+  const ask = ctx.state.read<WordingAsk>(askFile(n));
+  if (ask !== undefined) ctx.state.write(askFile(n), { ...ask, ...fields });
+}
+
+/** 頼みを消す（送る前に止まった回）。 */
+export const removeWordingAsk = (ctx: Pick<Context, 'state'>, n: number): void => ctx.state.remove(askFile(n));
+
+/** 差分の file の在り処（状態の folder の wording/diffs/番号.patch）。 */
+export const diffFile = (state: Pick<Context['state'], 'dir'>, n: number): string => join(wordingFiles(state).dir, 'diffs', `${n}.patch`);
