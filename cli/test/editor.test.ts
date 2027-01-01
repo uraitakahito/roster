@@ -120,7 +120,7 @@ describe('Managing Editor の roster hello', () => {
       '知らせの先（組織の上の TPM 側の行）: Technical Program Manager（file:tpm）',
       '自分の宛先: file:1',
     ]);
-    expect(w.wire.status('file:1')).toEqual({ model: 'Opus 5.5 · medium', wait: '回答待ち(HUMAN): 文言の方針・確かめの頼み' });
+    expect(w.wire.status('file:1')).toEqual({ model: 'Opus 5.5 · medium', wait: '回答待ち(HUMAN): 文言の方針・確認の依頼' });
     expect(w.wire.look('file:1')).toEqual({ title: 'Managing Editor', color: 'Yellow' });
   });
 

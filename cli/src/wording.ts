@@ -73,7 +73,7 @@ export function wordingDenies(state: Pick<Context['state'], 'dir'>, role: RoleNa
   return [`Edit(/${wordingFiles(state).dir}/**)`];
 }
 
-/** 文言の確かめの頼み 1 件（状態の folder の wording/asks/番号.jsonc。レビューの reviews/ と同じ形）。 */
+/** 文言の確認の依頼 1 件（状態の folder の wording/asks/番号.jsonc。レビューの reviews/ と同じ形）。 */
 export interface WordingAsk {
   /** 頼みの番号（project の中の通し）。 */
   n: number
@@ -109,7 +109,7 @@ export interface WordingAsk {
   escalatedAt?: string
   /** 返る前に PR の head が替わり、新しい頼みに替わった時の、新しい頼みの番号（返していない頼みの一覧に出さない）。 */
   superseded?: number
-  /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない頼み（merge の門は通す。常駐が後で一覧で見る）。 */
+  /** 見る足した行が無い（lock・画像・版の字だけ）ので、判定を待たない頼み（merge 条件は満たしたとする。常駐が後で一覧で見る）。 */
   exempt?: true
   /** 判定を待たずに通すと決めた記録（roster wording allow。その頼みの head にだけ効く）。 */
   allowed?: WordingAllowed
@@ -124,7 +124,7 @@ export interface WordingAllowed {
   note: string
 }
 
-/** 文言の門（merge の前に文言の判定を見るか）の記録（状態の folder の wording/gate.jsonc。組織では全ての班で同じ folder なので、全ての班に効く）。無ければ門を見ない。 */
+/** 文言の merge 条件（merge の前に文言の判定を見るか）の記録（状態の folder の wording/gate.jsonc。組織では全ての班で同じ folder なので、全ての班に効く）。無ければ merge 条件を見ない。 */
 export interface WordingGate {
   on: boolean
   at: string
@@ -135,33 +135,33 @@ export interface WordingGate {
 
 const GATE_FILE = `${WORDING_DIR}/gate.jsonc`;
 
-/** 文言の門の記録（無ければ undefined = 門を見ない。既定は切れている。計画の 4 の表）。 */
+/** 文言の merge 条件の記録（無ければ undefined = merge 条件を見ない。既定は切れている。計画の 4 の表）。 */
 export const readGate = (ctx: Pick<Context, 'state'>): WordingGate | undefined => ctx.state.read<WordingGate>(GATE_FILE);
 
-/** 文言の門を替える。 */
+/** 文言の merge 条件を替える。 */
 export const writeGate = (ctx: Pick<Context, 'state'>, gate: WordingGate): void => ctx.state.write(GATE_FILE, gate);
 
-/** merge の門の答え。 */
+/** merge 条件を満たすかの答え。 */
 export type WordingJudge = { ok: true, ask: WordingAsk } | { ok: false, why: string };
 
 /**
- * 文言の判定で merge を通すか（門が効いている時だけ呼ぶ。pr.ts の prepareMerge）。その PR のいちばん新しい頼みを見る:
+ * 文言の判定で merge を通すか（merge 条件が入っている時だけ呼ぶ。pr.ts の prepareMerge）。その PR のいちばん新しい頼みを見る:
  * 頼みが無い・見た head が今の head と違う・判定がまだ・Not assessed・Needs changes（allow が無い）なら止める。対象外・allow・Approved・Concerns なら通す。
  */
 export function judgeWording(asks: WordingAsk[], url: string, head: string): WordingJudge {
-  const no = (why: string): WordingJudge => ({ ok: false, why: `${why}。merge していません（文言の門が効いている。AI-141）` });
+  const no = (why: string): WordingJudge => ({ ok: false, why: `${why}。merge していません（文言の merge 条件が入っている。AI-141）` });
   const key = pullKey(url);
   const latest = key === undefined ? undefined : asks.filter(a => pullKey(a.url) === key).at(-1);
-  if (latest === undefined) return no(`この PR の文言の確かめの頼みがありません。roster ask wording --url ${url} で頼んでください`);
-  if (latest.head !== head) return no(`文言の確かめ #${latest.n} の後に commit が入った（見た ${latest.head.slice(0, 7)}・今 ${head.slice(0, 7)}）。roster ask wording --url ${url} で見直しを頼んでください（字が同じなら前の判定を引き継ぐ）`);
+  if (latest === undefined) return no(`この PR の文言の確認の依頼がありません。roster ask wording --url ${url} で頼んでください`);
+  if (latest.head !== head) return no(`文言の確認 #${latest.n} の後に commit が入った（見た ${latest.head.slice(0, 7)}・今 ${head.slice(0, 7)}）。roster ask wording --url ${url} で見直しを頼んでください（字が同じなら前の判定を引き継ぐ）`);
   if (latest.exempt === true || latest.allowed !== undefined) return { ok: true, ask: latest };
   switch (latest.verdict) {
     case undefined:
-      return no(`文言の確かめ #${latest.n} の判定がまだです（判定が【wording】で届いてから打ってください）`);
+      return no(`文言の確認 #${latest.n} の判定がまだです（判定が【wording】で届いてから打ってください）`);
     case 'not-assessed':
-      return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS['not-assessed']}」です。もう 1 度頼んでください（roster ask wording --url ${url}）`);
+      return no(`文言の確認 #${latest.n} の判定は「${WORDING_VERDICTS['not-assessed']}」です。もう 1 度頼んでください（roster ask wording --url ${url}）`);
     case 'reject':
-      return no(`文言の確かめ #${latest.n} の判定は「${WORDING_VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm "<訳と案>" --waiting-for "<何を>" --wording ${latest.n} で上げてください`);
+      return no(`文言の確認 #${latest.n} の判定は「${WORDING_VERDICTS.reject}」です。直して見直しを頼むか、受けないなら roster ask tpm "<訳と案>" --waiting-for "<何を>" --wording ${latest.n} で上げてください`);
     case 'approve':
     case 'concerns':
       return { ok: true, ask: latest };

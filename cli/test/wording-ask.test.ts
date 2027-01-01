@@ -1,4 +1,4 @@
-// 文言の確かめの頼みと判定（AI-141 の段 4）。
+// 文言の確認の依頼と判定（AI-141 の段 4）。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -171,7 +171,7 @@ describe('roster ask wording と roster report wording', () => {
     const address = w.wire.list().find(s => s.title === 'Managing Editor')?.address ?? '';
     const base = w.role('managing-editor', address);
     const lines = await hello({ ...base, root, env: { ...base.env, ROSTER_ROLE: 'managing-editor' } });
-    expect(lines).toContain('返していない文言の確かめの頼み（1 件。まだ渡していない物も）:');
+    expect(lines).toContain('返していない文言の確認の依頼（1 件。まだ渡していない物も）:');
   });
 
   test('見る字が無い PR は対象外と記録し、Managing Editor へ送らない（段 5）', async () => {
@@ -215,7 +215,7 @@ describe('roster ask wording と roster report wording', () => {
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 1, review: 1 })).rejects.toThrow(/一緒に書けません/);
     await askTpm(w.se, { text: '用語集の字に合わせた', waitingFor: '文言の判定', wording: 1 });
     const sent = sentLog(w.se.state).filter(l => l.heading === 'ask-tpm').at(-1);
-    expect(sent?.text).toContain(`文言の確かめ #1（判定: Needs changes。${page}・${PR}）を受けない: 用語集の字に合わせた`);
+    expect(sent?.text).toContain(`文言の確認 #1（判定: Needs changes。${page}・${PR}）を受けない: 用語集の字に合わせた`);
     expect(readWordingAsks(w.se)[0]?.escalatedAt).toBeDefined();
     await expect(askTpm(w.se, { text: 'x', waitingFor: 'x', wording: 9 })).rejects.toThrow(/自分の課題/);
     answerPr(w, HEAD2, [doc('直した字')]);

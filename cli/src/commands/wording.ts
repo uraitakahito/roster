@@ -1,4 +1,4 @@
-// 文言の確かめの頼みと判定（AI-141 の段 4）。
+// 文言の確認の依頼と判定（AI-141 の段 4）。
 // 課題のメンバーが roster ask wording で PR を名指して頼む（状態は レビュー待ちの種類で「文言 roster#12」。castlist の待ちの種類は替えない）。命令は先に PR の head を読み、差分はその head を名指して GitHub の compare で取り、差分の file を書いて、
 // 【ask-wording】を Managing Editor へじかに届ける。Managing Editor は、方針の抜き書きを書いて skill wording-check を呼び、判定のページを置いて
 // roster report wording で返す（【wording】は頼んだメンバーへじかに届く）。見直しは前の head からの差分だけを渡し、字が前と同じなら前の判定を引き継ぐ。
@@ -63,7 +63,7 @@ export interface AskWordingOptions {
 }
 
 /**
- * 課題のメンバーが、PR の文言の確かめを Managing Editor に頼む（【ask-wording】）。
+ * 課題のメンバーが、PR の文言の確認を Managing Editor に頼む（【ask-wording】）。
  * 字が前の判定の時と同じ（rebase だけ）なら、前の判定を引き継いで、Managing Editor を通さない。Managing Editor が起きていなければ、頼みを残して TPM メンバーへ知らせる。
  */
 export async function askWording(ctx: Context, options: AskWordingOptions): Promise<string[]> {
@@ -77,9 +77,9 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   // 先に head を読み、差分はその head を名指して取る（読んだ head と差分がずれない。計画の review-1 の指摘 6）。
   const pr = viewForWording(ctx, pull.url);
   if (pr === undefined) throw new TpmError(`PR の head を読めません（gh pr view ${pull.url}）。頼んでいません。GitHub が応えているかを確かめて、打ち直してください`);
-  // 返っていない頼みが同じ head なら断る。head が替わっていれば、古い頼みを「替わった」と記録して、新しい頼みを出す（古い head の判定は門で使えない。review-7 の指摘 5）。
+  // 返っていない頼みが同じ head なら断る。head が替わっていれば、古い頼みを「替わった」と記録して、新しい頼みを出す（古い head の判定は merge 条件で使えない。review-7 の指摘 5）。
   const open = mine.find(isOpenAsk);
-  if (open !== undefined && open.head === pr.head) throw new TpmError(`同じ PR の文言の確かめを、もう頼んであります（#${open.n}。${open.askedAt} に頼んだ・同じ head）。2 度目は送っていません。判定は Managing Editor から【wording】で届きます`);
+  if (open !== undefined && open.head === pr.head) throw new TpmError(`同じ PR の文言の確認を、もう頼んであります（#${open.n}。${open.askedAt} に頼んだ・同じ head）。2 度目は送っていません。判定は Managing Editor から【wording】で届きます`);
   const full = compare(ctx, pull, pr.base, pr.head);
   if (full === undefined) throw new TpmError(`PR の差分を読めません（GitHub の compare ${pr.base}...${pr.head.slice(0, 12)}）。頼んでいません。打ち直してください`);
   const picked = pickFiles(full.files);
@@ -90,7 +90,7 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   if (picked.kept.length === 0 && !truncated && picked.skipped.every(s => !s.unseen)) {
     const exempt = addWordingAsk(ctx, n => ({ key: self.key, url: pull.url, by: self.title, head: pr.head, from: pr.base, diff: diffFile(ctx.state, n), lines: 0, print, exempt: true }));
     if (open !== undefined) patchWordingAsk(ctx, open.n, { superseded: exempt.n });
-    return [`見る字が無いので、対象外と記録しました（頼み #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の門も通る）`, ...notMine];
+    return [`見る字が無いので、対象外と記録しました（頼み #${exempt.n}。${picked.skipped.map(s => `${s.filename}: ${s.why}`).join('・') || '足した行が無い'}。Managing Editor を通さず、文言の merge 条件も満たしたとする）`, ...notMine];
   }
   // 引き継ぎの元と、差分の起点は、見た判定（Approved・Concerns・Needs changes）の頼みだけ。Not assessed は「見ていない」ので飛ばす（review-7 の指摘 1）。
   const previous = mine.filter(a => a.verdict === 'approve' || a.verdict === 'concerns' || a.verdict === 'reject').at(-1);
@@ -138,7 +138,7 @@ export async function askWording(ctx: Context, options: AskWordingOptions): Prom
   else {
     // 常駐は HUMAN が起こすので、命令は起こさない。頼みは残し（起きた時の名乗りで渡る）、班の TPM メンバーへ知らせる（TPM 側が Director・HUMAN へ伝える）。
     supersede();
-    const told = await reportNote(ctx, { text: `Managing Editor が起きていないので、文言の確かめの頼み #${ask.n}（${pull.url}）を渡せませんでした。頼みは残してあり、Managing Editor が起きた時の名乗りで渡ります。HUMAN に roster editor start で起こしてもらうよう伝えてください` });
+    const told = await reportNote(ctx, { text: `Managing Editor が起きていないので、文言の確認の依頼 #${ask.n}（${pull.url}）を渡せませんでした。頼みは残してあり、Managing Editor が起きた時の名乗りで渡ります。HUMAN に roster editor start で起こしてもらうよう伝えてください` });
     out = [`Managing Editor が起きていません。頼み #${ask.n} は残しました（起きた時の名乗りで渡る。足した行 ${lines}）`, ...told];
   }
   return [...out, ...notMine, ...wait(ctx, 'review', `文言 ${label}`)];
@@ -171,20 +171,20 @@ export interface ReportWordingOptions {
 /** Managing Editor が、判定のページと判定を、頼んだメンバーへじかに返す（【wording】）。 */
 export async function reportWording(ctx: Context, options: ReportWordingOptions): Promise<string[]> {
   const self = await sender(ctx);
-  if (self.role !== 'managing-editor') throw new TpmError('roster report wording は、Managing Editor が打ちます。文言の確かめを頼むのは roster ask wording');
+  if (self.role !== 'managing-editor') throw new TpmError('roster report wording は、Managing Editor が打ちます。文言の確認を頼むのは roster ask wording');
   if (!Object.hasOwn(WORDING_VERDICTS, options.verdict)) throw new TpmError(`--verdict は ${Object.entries(WORDING_VERDICTS).map(([id, label]) => `${id}＝${label}`).join('・')} のどれかにしてください`);
   const verdict = options.verdict as WordingVerdict;
   if (!isPageUrl(ctx.env, options.url)) throw new TpmError(`--url は、roster page put で置いた判定のページの URL にしてください: ${options.url}`);
   const asks = readWordingAsks(ctx);
   const ask = asks.find(a => a.n === options.request);
-  if (ask === undefined) throw new TpmError(`文言の確かめの頼み #${options.request} がありません（roster wording list --open で見る）。送っていません`);
+  if (ask === undefined) throw new TpmError(`文言の確認の依頼 #${options.request} がありません（roster wording list --open で見る）。送っていません`);
   if (ask.superseded !== undefined) throw new TpmError(`頼み #${ask.n} は、新しい head の頼み #${ask.superseded} に替わりました。そちらに返してください（roster wording list --open）。送っていません`);
   if (ask.verdict !== undefined) throw new TpmError(`頼み #${ask.n} には、もう判定を返しています（${WORDING_VERDICTS[ask.verdict]}・${ask.checkedAt ?? ''}）。送っていません`);
   const label = WORDING_VERDICTS[verdict];
   const body = `${options.url} 判定: ${label}／一言: ${options.summary}／頼み: #${ask.n} ${ask.url}／見た head: ${ask.head.slice(0, 12)}`;
   const owner: RoleRecord | undefined = readRole(ctx, ask.key);
   const checkedAt = ctx.now().toISOString();
-  // 判定は、送る前に記録する（merge の門は記録を見る。頼んだメンバーが閉じていても・送りが落ちても、次のメンバーが引ける。review-7 の指摘 3）。
+  // 判定は、送る前に記録する（merge 条件は記録を見る。頼んだメンバーが閉じていても・送りが落ちても、次のメンバーが引ける。review-7 の指摘 3）。
   patchWordingAsk(ctx, ask.n, { verdict, page: options.url, summary: options.summary, checkedAt });
   let sent: { note: string } | string;
   try {
@@ -194,7 +194,7 @@ export async function reportWording(ctx: Context, options: ReportWordingOptions)
     sent = `${ask.key} のメンバーへ送れませんでした（判定は記録した。メンバーは roster wording list で引ける）: ${(e instanceof Error ? e.message : String(e)).split('\n')[0] ?? ''}`;
   }
   const left = asks.filter(a => isOpenAsk(a) && a.n !== ask.n);
-  if (left.length === 0) showWait(ctx, WAIT.human('文言の方針・確かめの頼み'));
+  if (left.length === 0) showWait(ctx, WAIT.human('文言の方針・確認の依頼'));
   return [
     typeof sent === 'string' ? sent : sent.note,
     `記録した: 頼み #${ask.n} ${label}（見た head: ${ask.head.slice(0, 12)}）`,
@@ -209,7 +209,7 @@ export const askLine = (a: WordingAsk): string =>
 /** 頼みの一覧（open なら、返していない物だけ）。 */
 export function wordingList(ctx: Context, options: { open: boolean }): string[] {
   const asks = readWordingAsks(ctx).filter(a => !options.open || isOpenAsk(a));
-  if (asks.length === 0) return [options.open ? '返していない文言の確かめの頼みは無い' : '文言の確かめの頼みは無い'];
+  if (asks.length === 0) return [options.open ? '返していない文言の確認の依頼は無い' : '文言の確認の依頼は無い'];
   return asks.map(askLine);
 }
 
@@ -217,8 +217,8 @@ export function wordingList(ctx: Context, options: { open: boolean }): string[] 
 const humanTerminal = (env: NodeJS.ProcessEnv): boolean => selfOf(env).key === undefined && selfOf(env).roleText === undefined;
 
 /**
- * 門を替える・外す命令を打てる者: --human の形は HUMAN の terminal だけ（HUMAN の言葉の原文を残す）、--note の形は Managing Editor だけ。
- * 課題のメンバー・TPM メンバー・Director は打てない（課題のメンバーが自分で門を外せないように。guard も止める。計画の 4 の表）。
+ * merge 条件を入れる・切る・外す命令を打てる者: --human の形は HUMAN の terminal だけ（HUMAN の言葉の原文を残す）、--note の形は Managing Editor だけ。
+ * 課題のメンバー・TPM メンバー・Director は打てない（課題のメンバーが自分で merge 条件を外せないように。guard も止める。計画の 4 の表）。
  */
 function decider(ctx: Context, options: { human?: string, note?: string }, command: string): { by: 'managing-editor' | 'human', note: string } {
   const human = options.human?.trim();
@@ -236,23 +236,23 @@ function decider(ctx: Context, options: { human?: string, note?: string }, comma
 export function wordingAllow(ctx: Context, n: number, options: { human?: string, note?: string }): string[] {
   const who = decider(ctx, options, 'roster wording allow');
   const ask = readWordingAsks(ctx).find(a => a.n === n);
-  if (ask === undefined) throw new TpmError(`文言の確かめの頼み #${n} がありません（roster wording list で見る）`);
+  if (ask === undefined) throw new TpmError(`文言の確認の依頼 #${n} がありません（roster wording list で見る）`);
   const later = readWordingAsks(ctx).find(a => a.n > n && sameTarget(a.url, ask.url));
-  if (later !== undefined) throw new TpmError(`頼み #${n} の後に、同じ PR の頼み #${later.n} があります。merge の門が見るのは、いちばん新しい頼み（#${later.n}）です。そちらを名指してください`);
+  if (later !== undefined) throw new TpmError(`頼み #${n} の後に、同じ PR の頼み #${later.n} があります。merge 条件の確認で見るのは、いちばん新しい依頼（#${later.n}）です。そちらを名指してください`);
   patchWordingAsk(ctx, n, { allowed: { by: who.by, at: ctx.now().toISOString(), note: who.note } });
   return [`通した: 頼み #${n} ${ask.url}（見た head ${ask.head.slice(0, 12)} にだけ効く。後に commit が入れば、また止まる）`, `訳: ${who.note}`, 'Managing Editor は、後でこの PR の字を見直す（roster wording list に「通した」と出る）'];
 }
 
-/** 文言の門を入れる・切る（roster wording gate on|off）。状態の folder の wording/gate.jsonc に書く（組織では全ての班に効く）。 */
+/** 文言の merge 条件を入れる・切る（roster wording gate on|off）。状態の folder の wording/gate.jsonc に書く（組織では全ての班に効く）。 */
 export function wordingGate(ctx: Context, state: string, options: { human?: string, note?: string }): string[] {
   if (state !== 'on' && state !== 'off' && state !== 'show') throw new TpmError('roster wording gate の後ろは on・off・show のどれかにしてください');
   if (state === 'show') {
     const gate = readGate(ctx);
-    return [gate === undefined ? '文言の門: 切れている（記録が無い。既定）' : `文言の門: ${gate.on ? '効いている' : '切れている'}（${gate.at}・${gate.by === 'human' ? 'HUMAN' : 'Managing Editor'}: ${gate.note}）`];
+    return [gate === undefined ? '文言の merge 条件: 切れている（記録が無い。既定）' : `文言の merge 条件: ${gate.on ? '入っている' : '切れている'}（${gate.at}・${gate.by === 'human' ? 'HUMAN' : 'Managing Editor'}: ${gate.note}）`];
   }
   const who = decider(ctx, options, 'roster wording gate');
   writeGate(ctx, { on: state === 'on', at: ctx.now().toISOString(), by: who.by, note: who.note });
   return [state === 'on'
-    ? '文言の門を入れた: 次の roster pr merge・roster ship から、文言の判定（と判定が見た head）が無い PR は merge しない'
-    : '文言の門を切った: merge の命令は文言の判定を見ない（頼みと Managing Editor は残る）', `訳: ${who.note}`];
+    ? '文言の merge 条件を入れた: 次の roster pr merge・roster ship から、文言の判定（と判定が見た head）が無い PR は merge しない'
+    : '文言の merge 条件を切った: merge の命令は文言の判定を見ない（頼みと Managing Editor は残る）', `訳: ${who.note}`];
 }

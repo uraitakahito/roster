@@ -343,7 +343,7 @@ export const ROLES = {
   },
   'managing-editor': {
     label: 'Managing Editor',
-    /** 起きたら名乗って待つ。文言の方針は HUMAN がその居場所でじかに伝え、確かめの頼みは【ask-wording】で届く（AI-141）。 */
+    /** 起きたら名乗って待つ。文言の方針は HUMAN がその居場所でじかに伝え、確認の依頼は【ask-wording】で届く（AI-141）。 */
     prompt: '/managing-editor hello',
     /** 確かめは読むだけのサブエージェントがし、常駐は方針と判定をまとめる（AI-141 の計画 plan-2 の 7）。Codex CLI では起こさない（3-2）。 */
     defaults: { model: 'claude-opus-5-5', effort: 'medium', permissionMode: 'bypassPermissions' },
@@ -424,7 +424,7 @@ export const HEADINGS = {
   'decided': { from: 'role', turn: 'oneway' },
   // Staff Engineer メンバーだけが送る。レビューのページと判定。頼んだ課題のメンバーへじかに届く。
   'review': { from: 'role', record: 'レビュー', peer: true, turn: { answers: ['ask-review'] } },
-  // 課題のメンバーが、PR の文言の確かめを Managing Editor に頼む（roster ask wording）。Managing Editor へじかに届く（居なければ頼みを残す。AI-141）。
+  // 課題のメンバーが、PR の文言の確認を Managing Editor に頼む（roster ask wording）。Managing Editor へじかに届く（居なければ頼みを残す。AI-141）。
   'ask-wording': { from: 'role', peer: true, turn: 'request' },
   // Managing Editor だけが送る。判定のページと判定。頼んだ課題のメンバーへじかに届く（AI-141）。
   'wording': { from: 'role', peer: true, turn: { answers: ['ask-wording'] } },
