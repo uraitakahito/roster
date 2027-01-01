@@ -128,13 +128,25 @@ const removesPages = (head: string): boolean =>
  * httpie・xh の POST・PUT・PATCH・DELETE の語と、本文の `k=v`・`k:=v`・`@file`。
  */
 const LOCAL_ISSUES_URL = /(?:127\.0\.0\.1|localhost):8811\b|\blocal-issues\.box\b/;
-const LOCAL_ISSUES_WRITES: [RegExp, RegExp][] = [
+const DIRECT_WRITES: [RegExp, RegExp][] = [
   [/^curl\b/, /\s(?:-X ?|--request[ =])(?!GET\b|HEAD\b)[A-Za-z]+|\s(?:-d|--data(?:-[a-z]+)?|--json|-F|--form(?:-string)?|-T|--upload-file)(?:[ =]|\S)/],
   [/^wget\b/, /\s--method[ =](?!GET\b|HEAD\b)[A-Za-z]+|\s--(?:post|body)-(?:data|file)\b/],
   [/^(?:http|https|xh|xhs)\b/, /\s(?:POST|PUT|PATCH|DELETE)\b|\s[^\s=:]+(?::=|=|@)\S|\s@\S/],
 ];
-const writesLocalIssues = (head: string): boolean =>
-  LOCAL_ISSUES_URL.test(head) && LOCAL_ISSUES_WRITES.some(([tool, write]) => tool.test(head) && write.test(` ${head.split(' ').slice(1).join(' ')}`));
+/** 単純な命令の頭が、的（`url`）へ GET でない要求を直に送る形か（書く形は上の注）。 */
+const writesDirect = (url: RegExp, head: string): boolean =>
+  url.test(head) && DIRECT_WRITES.some(([tool, write]) => tool.test(head) && write.test(` ${head.split(' ').slice(1).join(' ')}`));
+const writesLocalIssues = (head: string): boolean => writesDirect(LOCAL_ISSUES_URL, head);
+
+/**
+ * resource-scheduler（CPU の割り当てのサービス。8812）と、その画面の resource-scheduler-view（8825）の口へ、GET でない要求を直に送る命令（AI-138）。
+ * どちらの口にも認証が無い。割り当て・頼み・回を書くのは roster heavy の命令だけにする（命令が役割と割り当ての線を見る。直に書くと、線を通らずに割り当てを置ける）。
+ * 画面は、手の卓を入れて起こすと、自動の入り切り・範囲・知らせの受け取りを 8812 へ中継するので、同じに止める。書く形の読み方は local-issues の口と同じ。
+ * 的は、口の番号（127.0.0.1・localhost の 8812・8825）と、container の名（DNS が答える resource-scheduler.box・resource-scheduler-view.box と、URL の host の位置の resource-scheduler-view。
+ * GitHub の repo の path に在る同じ名は的にしない）。
+ */
+const RESOURCE_SCHEDULER_URL = /(?:127\.0\.0\.1|localhost):(?:8812|8825)\b|\bresource-scheduler(?:-view)?\.box\b|(?:\/\/|\s)resource-scheduler-view(?::\d+)?(?=[/\s?#]|$)/;
+const writesResourceScheduler = (head: string): boolean => writesDirect(RESOURCE_SCHEDULER_URL, head);
 
 /** git の、命令の前に置く旗のうち、値を取る物（`git -C <folder> pull` の pull を命令と読むため）。 */
 export const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
@@ -1459,6 +1471,10 @@ export function judge(asked: Asked): Verdict {
   // (11) local-issues の口へ直に書く命令（AI-119 段 5）。役割の無い session（TPM メンバー）も止める。ROSTER_RAW=1 は効かない（守りを外す道にしない）。
   if (commands.some(words => writesLocalIssues(words.join(' ')))) {
     return { allow: false, reason: 'local-issues（手元の課題の置き場。127.0.0.1:8811・local-issues.box）へは、GET のほかの要求を直に送りません。課題を書くのは roster task の命令、出してよい owner の一覧は HUMAN が自分の terminal で roster task allow-owners を打ちます（host の口には一覧を書く操作が無い）。読むだけ（GET）は通ります。' };
+  }
+  // (13) resource-scheduler と、その画面の口へ直に書く命令（AI-138）。役割に依らず止める（DevOps Engineer メンバーも roster heavy の命令で書く）。ROSTER_RAW=1 は効かない。
+  if (commands.some(words => writesResourceScheduler(words.join(' ')))) {
+    return { allow: false, reason: 'resource-scheduler（CPU の割り当てのサービス。127.0.0.1:8812・resource-scheduler.box）と、その画面の resource-scheduler-view（127.0.0.1:8825・resource-scheduler-view.box）へは、GET のほかの要求を直に送りません。割り当て・頼み・回を書くのは roster heavy の命令です（自動の入り切りと範囲は、DevOps Engineer メンバーの roster heavy auto・roster heavy scope set）。読むだけ（GET）は通ります。' };
   }
   if (!asked.command.includes(RAW)) {
     const heads = commands.map(words => words.join(' '));

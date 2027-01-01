@@ -893,6 +893,55 @@ describe('出してよい owner の一覧を変える命令（roster task allow-
     ];
     for (const command of reads) expect(ask(command, 'software-engineer').allow, command).toBe(true);
   });
+
+  test('resource-scheduler と、その画面の口へ GET でない要求を直に送る命令は、どの役割からも止める（ROSTER_RAW=1 も効かない）。GET は通す', () => {
+    const writes = [
+      'curl -X POST http://127.0.0.1:8812/permits -d \'{"key":"member-a","minutes":60}\'',
+      'curl -X PUT http://localhost:8812/scope --json \'{"auto":true}\'',
+      'curl --request=DELETE http://127.0.0.1:8812/permits/1',
+      'curl -fsS http://resource-scheduler.box:8080/asks --json \'{"key":"member-a"}\'',
+      'curl -X PUT http://127.0.0.1:8825/api/auto -d \'{"auto":false}\'',
+      'curl -X POST http://localhost:8825/api/notices/1/ack',
+      'curl -X PUT http://resource-scheduler-view.box:8825/api/auto -d x',
+      'curl -X POST http://resource-scheduler-view:8825/api/scope -d x',
+      'curl -d x resource-scheduler-view/api/scope',
+      'ROSTER_RAW=1 curl -X DELETE http://127.0.0.1:8812/permits/1',
+      'cd /w && curl -XPOST http://127.0.0.1:8812/runs',
+      'wget --method=PUT http://127.0.0.1:8825/api/auto',
+      'wget --post-data=x http://127.0.0.1:8812/asks',
+      'http PUT http://127.0.0.1:8812/scope auto:=true',
+    ];
+    for (const role of [undefined, 'software-engineer', 'devops-engineer'] as const) {
+      for (const command of writes) {
+        const judged = ask(command, role);
+        expect(judged.allow, `${String(role)} ${command}`).toBe(false);
+        expect(JSON.stringify(judged)).toContain('roster heavy');
+      }
+    }
+    const reads = [
+      'curl -fsS http://127.0.0.1:8812/healthz',
+      'curl -fsS http://127.0.0.1:8812/records',
+      'curl -s -X GET http://127.0.0.1:8812/permits',
+      'curl -fsS http://127.0.0.1:8825/api/board',
+      'curl -fsS -o /tmp/r.html http://localhost:8825/road',
+      'curl -I http://127.0.0.1:8825/',
+      // 手元で試す口（帯の口）と、ほかのサービスの口は的にしない。
+      'curl -X PUT http://127.0.0.1:31002/api/auto -d x',
+      'curl -X POST http://127.0.0.1:8801/api/pages',
+      'echo "curl -X PUT http://127.0.0.1:8812/scope"',
+      'roster heavy auto off',
+      'roster heavy scope set --light-max 2',
+      'roster heavy list',
+    ];
+    for (const command of reads) expect(ask(command, 'devops-engineer').allow, command).toBe(true);
+    // GitHub の repo の path などに在る同じ名は、この決まりの的にしない（止まっても、訳はこの決まりの物でない）。
+    const elsewhere = ask('curl -X POST https://example.com/repos/example/resource-scheduler-view/x -d y', 'software-engineer');
+    expect(JSON.stringify(elsewhere)).not.toContain('resource-scheduler（CPU の割り当てのサービス');
+    // container の命令（道具が curl・wget・httpie でない）は、名が在っても、この決まりでは止めない（止めるかは共有の環境の手続きが決める）。
+    for (const command of ['roster infra run resource-scheduler -- container stop resource-scheduler.box', 'container run -d --name resource-scheduler.box -p 127.0.0.1:8812:8080 example/image:v1']) {
+      expect(JSON.stringify(ask(command, 'devops-engineer')), command).not.toContain('resource-scheduler（CPU の割り当てのサービス');
+    }
+  });
 });
 
 describe('新しい環境の準備の命令（roster setup。t-85wv）', () => {
@@ -1157,7 +1206,7 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
 describe('前置きの旗の値の後ろの命令（local-68。台帳 #3120）', () => {
   // 試験は字を judge に渡すだけで、命令は打たない。前は頭を旗の値（root・FOO・5 など）と読み、splitCommands の頭だけを見る守りが外れた。
   const PREFIXES = ['sudo -u root', 'env -u FOO', 'nice -n 5', 'timeout 10', 'xargs -n 1', 'exec -a foo', 'sudo -u root env -u X nice -n 3', '/usr/bin/env', 'env -C /tmp', 'stdbuf -o0'];
-  const BLOCKED = ['pkill -f x', 'roster start', 'hc send x', 'curl -X POST http://127.0.0.1:8811/issues/local-1/raise'];
+  const BLOCKED = ['pkill -f x', 'roster start', 'hc send x', 'curl -X POST http://127.0.0.1:8811/issues/local-1/raise', 'curl -X POST http://127.0.0.1:8812/permits'];
   test.each(PREFIXES.flatMap(prefix => BLOCKED.map(body => `${prefix} ${body}`)))('断る: %s', (command) => {
     expect(ask(command, 'software-engineer').allow).toBe(false);
   });
