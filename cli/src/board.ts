@@ -104,3 +104,6 @@ export const MODEL_MOUNT = '/etc/lightboard-model';
 
 /** 看板のモデルの file の在る folder を、画面のサーバーの中で見せる所（作る 1 行（setup.ts の boardRun）と、版上げで写さない行き先が使う）。 */
 export const SIGN_MOUNT = '/etc/lightboard-sign';
+
+/** スキンの folder を、画面のサーバーの中で見せる所（lightboard 1.36.0 から。作る 1 行と、版上げで写さない行き先が使う）。 */
+export const SKINS_MOUNT = '/etc/lightboard-skins';
