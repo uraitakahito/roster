@@ -203,15 +203,27 @@ describe.skipIf(URL_ === '')('cli と resource-scheduler のつなぎ', () => {
       await heavyScope(s.devops, 'set', { maxMinutes: '20' });
       expect((await heavyAuto(s.devops, 'on'))[0]).toContain('自動を効かせた');
       const askW = { ...askE, id: `ask-w-${RUN}` };
+      // 置くかは、サービスが計測（machine-metrics）を読めるかで分かれる: 読める所（手元の使い捨ての container は、共有の計測を読む）では置き、
+      // 読めない所（CI。計測が無い）では「計測の値が欠けている」で列に待たせる。どちらの答えも、本物の形で読む。
       const auto = await queue.ask(askW);
-      expect(auto.outcome, JSON.stringify(auto.ask)).toBe('placed');
-      expect(auto.ask?.auto).toBe(true);
-      expect(auto.permit?.key).toBe(E);
-      expect(auto.permit?.light).toBe(true);
-      // 同じ id の聞き直し（受け取りの印）も「置いた」。
-      expect((await queue.ask(askW)).outcome).toBe('placed');
-      expect((await keys()).sort()).toEqual([B, E].sort());
-      expect((await heavyReturn(s.as('software-engineer', E), {})).join('\n')).toContain('返した');
+      if (auto.outcome === 'placed') {
+        expect(auto.ask?.auto).toBe(true);
+        expect(auto.permit?.key).toBe(E);
+        expect(auto.permit?.light).toBe(true);
+        // 同じ id の聞き直し（受け取りの印）も「置いた」。
+        expect((await queue.ask(askW)).outcome).toBe('placed');
+        expect((await keys()).sort()).toEqual([B, E].sort());
+        expect((await heavyReturn(s.as('software-engineer', E), {})).join('\n')).toContain('返した');
+      }
+      else {
+        expect(auto.outcome, JSON.stringify(auto.ask)).toBe('waiting');
+        expect(auto.ask?.hold).toBe('metrics');
+        expect((await heavyAsks(s.devops)).join('\n')).toContain('列で待つ（計測の値が古いか、欠けている）');
+        // 聞き直しても待つ（列に残る）。取り下げると外れる。
+        expect((await queue.ask(askW)).outcome).toBe('waiting');
+        expect(await queue.withdraw(askW.id)).toBe(true);
+        expect(await heavyAsks(s.devops)).toEqual(['待っている頼み: 無し']);
+      }
       // 範囲の外（軽い形でない）の頼みは、自動を効かせていても受け持ちの判じに回る。取り下げた後に聞くと「閉じている」。
       const askK = { id: `ask-k-${RUN}`, key: E, project: 'ai', what: 'cargo build --release', minutes: 30 };
       const kept = await queue.ask(askK);
