@@ -113,6 +113,7 @@ export const COMMANDS = [
   'page reply',
   'page import',
   'page delete',
+  'reads show',
   'file put',
   'file path',
   'file list',
