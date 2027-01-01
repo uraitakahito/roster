@@ -57,7 +57,23 @@ export interface Shot {
   dir: string
   began: number
   light?: Permit
+  /** 始まりの行の load（1 分）。終わりの行の loadMax に含める（local-102）。 */
+  load: number
 }
+
+/** beginShot の求め（roster chrome shot。local-102）。 */
+export interface ShotAsk {
+  /** 共有の口でない頁（file://・手元の dev server・外の URL）の撮りも数える（Chrome を数える回として記す）。 */
+  every?: boolean
+  /** 始まりの行の pages の欄に残す、撮る頁の種。 */
+  pages?: string[]
+}
+
+/** 撮りが開く頁の字（断りの字。共有の口の撮りは口、roster chrome shot のそのほかの頁は「開く頁」）。 */
+const shotLabel = (hits: number[]): string => hits.length > 0 ? `共有の口 ${hits.join('・')}` : '開く頁';
+
+/** roster chrome shot が口に依らず数える訳（短い物の断りに添える。DevOps の添え 1）。 */
+const EVERY_PAGE = 'roster chrome run は共有の口だけを数え、roster chrome shot はどの頁も数える（shot は描き続ける頁を開いて待つ命令で、重さは口でなく開く頁で決まるから）';
 
 /** 待ち直しの時刻の目安（分）。 */
 const RETRY_MINUTES = 10;
@@ -99,11 +115,11 @@ export function localPorts(args: string[]): number[] {
  * 撮りを数える: 共有の口を開くなら、鍵の中で 30 分の数と load を見て、通すなら始めの行を書く。数えない撮りは undefined。
  * 断る時は TpmError（訳と、待つか頼むかの 1 行）。設定が読めない時も断る（通す向きに判じない）。
  */
-export async function beginShot(ctx: Context, what: string, args: string[], deps: ShotDeps): Promise<Shot | undefined> {
+export async function beginShot(ctx: Context, what: string, args: string[], deps: ShotDeps, ask: ShotAsk = {}): Promise<Shot | undefined> {
   const key = keyOf(ctx.env);
   if (key === undefined) return undefined;
   const asked = localPorts(args);
-  if (asked.length === 0) return undefined;
+  if (asked.length === 0 && ask.every !== true) return undefined;
   let shared: number[];
   try {
     shared = deps.ports(ctx.project);
@@ -112,11 +128,13 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
     throw new TpmError(`撮りを数える共有の口の設定（組織の project の heavy.shared-ports）を読めません（${e instanceof Error ? e.message : String(e)}）。手元の URL の撮りは、共有の口かを決められないので起こしません。設定の持ち主（DevOps Engineer メンバー）に roster ask devops で直しを頼んでください（docs-site の設定のページの「heavy」）`);
   }
   const hits = asked.filter(p => shared.includes(p));
-  if (hits.length === 0) return undefined;
+  if (hits.length === 0 && ask.every !== true) return undefined;
+  const label = shotLabel(hits);
+  const why = hits.length === 0 ? [EVERY_PAGE] : [];
   const dir = permitsDir(ctx);
   const id = randomUUID();
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
-  type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
+  type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined, load: number };
   // process の照会（ps）と GPU の使用率の読み（ioreg）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7・review-8 の 1）。
   // roster chrome start の裏の Chrome は、道に依らず host で数える（サービスは知らない）。鍵の外で読み、下の流れている回の待ちと同じ所で見る。
   // start 自身は、自分の Key の start の Chrome を数えない（重い割り当ての内で、押す操作の要る撮りを続けて起こす。別の Key の物は数える）。
@@ -159,7 +177,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       const pair = lightPairUntil(permits, now, hold);
       if (pair !== undefined) {
         return { rows: [], answer: { refuse: [
-          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（共有の口 ${hits.join('・')}）を起こしません`,
+          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（${label}）を起こしません`,
           `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --queue --until ${pair}`,
         ] } };
       }
@@ -170,7 +188,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
     const refusal = ((): string[] | undefined => {
       if (slot !== undefined && load >= LOAD_LIMIT) {
         return [
-          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot.from} から）の内でも始めません`,
+          `撮り（${label}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot.from} から）の内でも始めません`,
           `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
         ];
       }
@@ -178,13 +196,14 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         const count = shortCount(runs, key, now);
         if (count >= SHORT_COUNT) {
           return [
-            `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${count} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            `撮り（${label}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${count} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            ...why,
             `CPU の割り当てを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
           ];
         }
         if (load >= SHORT_LOAD) {
           return [
-            `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
+            `撮り（${label}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
             `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
           ];
         }
@@ -211,7 +230,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       command,
       worktree: ctx.project,
       dir: '.',
-      shape: `chrome ${hits.join(',')}`,
+      shape: `chrome ${hits.length > 0 ? hits.join(',') : 'page'}`,
       print: '',
       load: Number(load.toFixed(2)),
       mode: slot === undefined ? 'short' : 'permit',
@@ -219,8 +238,9 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
       // 名指しの割り当ての内の撮りは、重なるかに依らず軽い撮りと記す（resource-scheduler の review-11 の 2）。
       ...(slot?.light === true || slot?.pair === true ? { light: true as const } : {}),
       ...gpu,
+      ...(ask.pages === undefined ? {} : { pages: ask.pages }),
     };
-    return { rows: [start], answer: { slot } };
+    return { rows: [start], answer: { slot, load } };
   }, way => viaService(way, procs, gpu, chromes));
   // サービスの道の頼み方（AI-130 の段 9b）: host で読んだ load と居なくなった回を BeginShot に渡し、答えを手の道と同じ形（断り・待ち・通す）に直す。
   // 始めてよいと答えた撮りの始めの行は、host の控えに書く。
@@ -235,7 +255,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
     const role = roleOf(ctx.env);
     const stamp = (d: Date | undefined): string => d === undefined ? '?' : `${d.toISOString().slice(0, 19)}Z`;
     const retry = stamp(new Date(now.getTime() + RETRY_MINUTES * 60_000));
-    const shape = `chrome ${hits.join(',')}`;
+    const shape = `chrome ${hits.length > 0 ? hits.join(',') : 'page'}`;
     const out = await way.ask('撮りを始める判じ', (client, options) => client.send(new (resourceSchedulerApi().BeginShotCommand)({
       id,
       key,
@@ -280,6 +300,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         ...(inPermit ? { slot: slot.from } : {}),
         ...(out.run.light === true ? { light: true as const } : {}),
         ...gpu,
+        ...(ask.pages === undefined ? {} : { pages: ask.pages }),
       };
       if (out.replayed !== true || host.peekRuns()?.starts.some(s => s.id === id) !== true) {
         try {
@@ -291,7 +312,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
           throw e;
         }
       }
-      return { slot: inPermit ? slot : undefined };
+      return { slot: inPermit ? slot : undefined, load };
     }
     const r = out.refusal;
     const partner = r?.partner === undefined ? undefined : permitOf(r.partner);
@@ -311,26 +332,27 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         return { wait: `  前の割り当てが、いつまでを過ぎても空いていない（内の回が流れている）: ${partner === undefined ? '?' : `${partner.key} の「${partner.what}」${partner.from} 〜 ${partner.until}`}` };
       case 'loadLimit':
         return { refuse: [
-          `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot?.from ?? '?'} から）の内でも始めません`,
+          `撮り（${label}）の前の load（1 分）が ${load.toFixed(2)} で、線（${LOAD_LIMIT}）以上です。CPU の割り当て（${slot?.from ?? '?'} から）の内でも始めません`,
           `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
         ] };
       case 'lightPair': {
         const pair = stamp(r.until);
         return { refuse: [
-          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（共有の口 ${hits.join('・')}）を起こしません`,
+          `軽い割り当てが 2 つ重なっている間（${pair} まで）は、割り当ての外の撮り（${label}）を起こしません`,
           `${pair} の後に打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --queue --until ${pair}`,
         ] };
       }
       case 'notShort':
         if ((r.short ?? []).includes('count')) {
           return { refuse: [
-            `撮り（共有の口 ${hits.join('・')}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${r.shortCount ?? SHORT_COUNT} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            `撮り（${label}）は短い物に数えます。${SHORT_WINDOW_MINUTES} 分の内に、割り当ての外で ${r.shortCount ?? SHORT_COUNT} 回流しています（種を合わせて ${SHORT_COUNT} 回まで）`,
+            ...why,
             `CPU の割り当てを頼んでください: roster ask devops --heavy ${shellQuote(command)} --minutes <分> --why "<なぜ>"（回数も書く）`,
           ] };
         }
         if ((r.short ?? []).includes('load')) {
           return { refuse: [
-            `撮り（共有の口 ${hits.join('・')}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
+            `撮り（${label}）の前の load（1 分）が ${load.toFixed(2)} で、短い物の線（${SHORT_LOAD}）以上です`,
             `下がってから打ち直してください。待つ間の状態: roster wait heavy ${shellQuote(command)} --load --until ${retry}`,
           ] };
         }
@@ -356,7 +378,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   if ('wait' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', `  ${SHOT_WAIT_MS / 60_000} 分待っても空きませんでした:`, answer.wait, `  空いてから打ち直してください`].join('\n'));
   if ('refuse' in answer) throw new TpmError(['roster chrome が断った（Chrome を起こしていない）:', ...answer.refuse.map(l => `  ${l}`)].join('\n'));
   // 名指しの割り当ての内の撮りも、軽い撮りの止め（1 回の長さ・load の止め）をかける（始めの行の light と揃える。review-13 の 1）。
-  return { id, dir, began: Date.now(), ...(answer.slot?.light === true || answer.slot?.pair === true ? { light: answer.slot } : {}) };
+  return { id, dir, began: Date.now(), load: answer.load, ...(answer.slot?.light === true || answer.slot?.pair === true ? { light: answer.slot } : {}) };
 }
 
 /** Chrome を起こす回が流れている時の待ちの字（撮りの判じ・playwright の heavy run が使う）。at は時刻の字（秒まで・UTC）。 */
@@ -364,7 +386,7 @@ export const chromeBusyWait = (other: { key: string, kind: string, command: stri
   `  Chrome を起こす回が流れている（${other.key} の${other.kind === 'playwright' ? ' playwright' : '撮り'} ${other.command}、${other.at} から。Chrome は撮りと playwright を通じて同時に 1 つ）`;
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */
-export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}, gpu?: ShotDeps['gpu']): Promise<string | undefined> {
+export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck' | 'loadMax' | 'gpuMax'> = {}, gpu?: ShotDeps['gpu']): Promise<string | undefined> {
   const end: RunEnd = { type: 'end', id: shot.id, end: ctx.now().toISOString(), seconds: Math.round((Date.now() - shot.began) / 100) / 10, status, ...kept, ...gpuField({ gpu }) };
   try {
     await recordsFor(ctx).end(ctx.now, end);

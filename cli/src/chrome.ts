@@ -195,3 +195,14 @@ export function readListeningPort(log: string, offset: number): number | undefin
   const port = Number(/DevTools listening on ws:\/\/[^/\s]*:(\d+)\//.exec(text)?.[1]);
   return Number.isInteger(port) && port > 0 ? port : undefined;
 }
+
+/**
+ * profile の DevToolsActivePort から、CDP の口と browser の道（2 行目の `/devtools/browser/<id>`）を読む（roster chrome shot が WebSocket で繋ぐ。
+ * HTTP の /json/* を使わない。local-102）。古い・読めない・2 行目が無ければ undefined。
+ */
+export function readDevToolsBrowser(profile: string, since: number): { port: number, path: string } | undefined {
+  const port = readDevToolsPort(profile, since);
+  if (port === undefined) return undefined;
+  const path = readFileSync(join(profile, DEVTOOLS_PORT_FILE), 'utf8').split('\n')[1]?.trim() ?? '';
+  return /^\/devtools\/browser\/[\w-]+$/.test(path) ? { port, path } : undefined;
+}

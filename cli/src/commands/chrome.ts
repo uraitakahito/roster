@@ -10,7 +10,7 @@ import type { Context } from '../context.ts';
 import { LIGHT_RUN_SECONDS, LIGHT_STOP_LOAD, lightStop, type Permit } from '../heavy.ts';
 import { holdOf } from '../heavy-hold.ts';
 import { groupMembers, realGroupOps, runInGroup } from '../heavy-group.ts';
-import { beating, beatSend, mirrorSend } from '../heavy-mirror.ts';
+import { beatLoadOnce, beating, beatSend, mirrorSend } from '../heavy-mirror.ts';
 import { type RunEnd, type StuckProc, stuckGuide, stuckText } from '../heavy-runs.ts';
 import { beginShot, endShot, realShotPorts, type ShotDeps } from '../heavy-shot.ts';
 import { readGpu } from '../heavy-gpu.ts';
@@ -20,6 +20,7 @@ import { TpmError } from '../skill-sets.ts';
 import { keyOf } from '../self.ts';
 import { recordsOf } from '../heavy-records.ts';
 import { rereadPermits } from '../heavy-service.ts';
+import { type Cdp, openCdp } from '../cdp.ts';
 
 /** 起こした・止めた記録の file（state の中）。 */
 export const CHROME_RECORD = 'chrome.jsonl';
@@ -46,7 +47,9 @@ export interface ChromeOps {
    * 軽い割り当ての内の撮り（local-5）: process group で起こし、everyMs おきに check を呼び、訳が返るか timeoutMs を越えれば group ごと止める
    * （heavy-group.ts の runInGroup。stopped に訳、stuck に止めきれなかった process）。無ければ run で撮る（見張らない。試験の替えの口）。
    */
-  runWatched?(exe: string, args: string[], timeoutMs: number, control: { everyMs: number, check: () => string | undefined }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck: StuckProc[] }>
+  runWatched?(exe: string, args: string[], timeoutMs: number, control: { everyMs: number, check: () => string | undefined, done?: AbortSignal }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck: StuckProc[] }>
+  /** CDP の browser の道（`ws://127.0.0.1:<口>/devtools/browser/<id>`）に繋ぐ（roster chrome shot。無ければ本物の WebSocket。試験の替えの口）。 */
+  cdp?(url: string): Promise<Cdp>
   /** pid の process の command line。居なければ undefined。 */
   commandLine(pid: number): string | undefined
   /** profile を使う process（command line に profile の path があり、その後ろが /・空白・終わり）の pid（自分は除く）。 */
@@ -97,7 +100,7 @@ export const realChromeOps: ChromeOps = {
   },
   runWatched(exe, args, timeoutMs, control) {
     // process group で起こし、出力を集めながら見張る（Chrome の helper ごと止め、残りを返す。heavy run と同じ止め方。review-6 の 2）。
-    return runInGroup([exe, ...args], process.env, { limitMs: timeoutMs, everyMs: control.everyMs, check: control.check }, realGroupOps(pid => realProcs.startedAt(pid)), { capture: true })
+    return runInGroup([exe, ...args], process.env, { limitMs: timeoutMs, everyMs: control.everyMs, check: control.check, ...(control.done === undefined ? {} : { done: control.done }) }, realGroupOps(pid => realProcs.startedAt(pid)), { capture: true })
       .then(r => ({ status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', ...(r.stopped === undefined ? {} : { stopped: r.stopped }), stuck: r.stuck }));
   },
   commandLine(pid) {
@@ -152,6 +155,7 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
+  cdp: openCdp,
   shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts, gpu: readGpu, chromes: (ctx, except) => startedChromeLines(ctx, realChromeOps, except) },
 };
 
@@ -178,14 +182,14 @@ export interface ChromeOptions {
  * 撮りを数える前の確かめ（Chrome の在り処と、使わせない旗）。数えてから断ると、打ち違えでも 30 分の数を使うため（review-7 の指摘 3）。
  * prepare も同じ物を見る（ここは数えの前に、folder を作らずに見るだけ）。
  */
-function precheck(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number): void {
+export function precheck(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number): void {
   const exe = resolveChrome(options.bin, ctx.env);
   if (!ops.exists(exe)) throw new TpmError(`Chrome がありません: ${exe}（--bin か $ROSTER_CHROME で在り処を渡す）`);
   checkChromeArgs({ args, ...(options.headed === true ? { headed: true } : {}), ...(port === undefined ? {} : { port }), profile: options.profile === undefined ? tmpdir() : resolve(options.profile) });
 }
 
 /** 起こす前の支度: Chrome を選んで在るかを見る・使わせない旗を見る・profile を決める（渡されなければ一時の folder を作り、roster が片付ける）。 */
-function prepare(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number): { exe: string, profile: string, own: boolean, full: string[] } {
+export function prepare(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, port?: number, prefix?: string): { exe: string, profile: string, own: boolean, full: string[] } {
   const exe = resolveChrome(options.bin, ctx.env);
   if (!ops.exists(exe)) throw new TpmError(`Chrome がありません: ${exe}（--bin か $ROSTER_CHROME で在り処を渡す）`);
   const launch = { args, ...(options.headed === true ? { headed: true } : {}), ...(port === undefined ? {} : { port }) };
@@ -198,12 +202,12 @@ function prepare(ctx: Context, args: string[], options: ChromeOptions, ops: Chro
   // 旗は、一時の folder を作る前に見る（断った時に folder を残さない。review-3 の指摘 5）。
   checkChromeArgs({ ...launch, profile: tmpdir() });
   const key = (keyOf(ctx.env) ?? 'x').replaceAll(/[^A-Za-z0-9.-]/g, '-');
-  const profile = mkdtempSync(join(tmpdir(), `roster-chrome-${key}-`));
+  const profile = mkdtempSync(join(tmpdir(), prefix ?? `roster-chrome-${key}-`));
   return { exe, profile, own: true, full: chromeArgs({ ...launch, profile }) };
 }
 
 /** 待つ（ctx.sleep で。試験は待たない）。 */
-async function waitUntil(ctx: Context, ms: number, done: () => boolean): Promise<boolean> {
+export async function waitUntil(ctx: Context, ms: number, done: () => boolean): Promise<boolean> {
   for (let waited = 0; ; waited += POLL_MS) {
     if (done()) return true;
     if (waited >= ms) return false;
@@ -234,6 +238,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
   const shot = ops.shot === undefined ? undefined : await beginShot(ctx, 'roster chrome run', args, ops.shot);
   let status = 1;
   let kept: Pick<RunEnd, 'stopped' | 'stuck'> = {};
+  let peak: { load: number, gpu?: number } | undefined;
   // 撮りの始めの行の写しを送り、撮っている間は心拍を送る（写しの印が在る時だけ。AI-130 の段 6）。
   const stopBeat = shot === undefined ? (): void => undefined : beating(shot.dir, shot.id, mirrorSend(url => ctx.clients.resourceScheduler(url)), undefined, ctx.now, { beat: beatSend(url => ctx.clients.resourceScheduler(url)), idle: () => false });
   try {
@@ -242,15 +247,19 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
       const stale = await rereadPermits(shot.dir, url => ctx.clients.resourceScheduler(url), ctx.now);
       if (stale !== undefined) process.stderr.write(`roster chrome: ${stale}\n`);
     }
-    const r = await runChrome(ctx, args, options, ops, shot?.light === undefined || ops.shot === undefined ? undefined : { slot: shot.light, dir: shot.dir, load: ops.shot.load });
+    // 見張る回（軽い・名指しの割り当ての内）は、見張りで読んだ load と GPU の最大を終わりの行に残す（始まりの load を含む。local-102）。
+    if (shot?.light !== undefined) peak = { load: shot.load };
+    const r = await runChrome(ctx, args, options, ops, shot?.light === undefined || ops.shot === undefined ? undefined : { slot: shot.light, dir: shot.dir, load: ops.shot.load, gpu: ops.shot.gpu, peak });
     status = r.status;
     kept = { ...(r.stopped === undefined ? {} : { stopped: r.stopped }), ...(r.stuck === undefined ? {} : { stuck: r.stuck }) };
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   }
   finally {
     stopBeat();
+    if (shot !== undefined && peak !== undefined) await beatLoadOnce(shot.dir, shot.id, beatSend(url => ctx.clients.resourceScheduler(url)), peak.load).catch(() => undefined);
+    const maxima = peak === undefined ? {} : { loadMax: Number(peak.load.toFixed(2)), ...(peak.gpu === undefined ? {} : { gpuMax: peak.gpu }) };
     // 止めた訳と止めきれなかった process を終わりの行に残す（残りが居る間、次の撮りはこの撮りを流れている回に数えて待つ。review-6 の 2）。
-    const note = shot === undefined ? undefined : await endShot(ctx, shot, status, kept, ops.shot?.gpu);
+    const note = shot === undefined ? undefined : await endShot(ctx, shot, status, { ...kept, ...maxima }, ops.shot?.gpu);
     if (note !== undefined) process.stderr.write(`${note}\n`);
   }
 }
@@ -259,7 +268,7 @@ export async function chromeRun(ctx: Context, args: string[], options: ChromeOpt
 export const LIGHT_SHOT_WATCH_MS = 10_000;
 
 /** chromeRun の中身（撮りの数えの内側）。light は軽い割り当ての内の撮り（1 回 LIGHT_RUN_SECONDS 秒まで・後の枠なら load 40 で止める。local-5）。 */
-async function runChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, light?: { slot: Permit, dir: string, load: () => number }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck?: StuckProc[] }> {
+async function runChrome(ctx: Context, args: string[], options: ChromeOptions, ops: ChromeOps, light?: { slot: Permit, dir: string, load: () => number, gpu?: () => number | undefined, peak?: { load: number, gpu?: number } }): Promise<{ status: number, stdout: string, stderr: string, stopped?: string, stuck?: StuckProc[] }> {
   const { exe, profile, own, full } = prepare(ctx, args, options, ops);
   try {
     const asked = options.timeout ?? RUN_TIMEOUT_SECONDS;
@@ -267,6 +276,11 @@ async function runChrome(ctx: Context, args: string[], options: ChromeOptions, o
     if (light !== undefined && ops.runWatched !== undefined) {
       let stop: { load: number, partner: Permit } | undefined;
       const r = await ops.runWatched(exe, full, seconds * 1000, { everyMs: LIGHT_SHOT_WATCH_MS, check: () => {
+        if (light.peak !== undefined) {
+          light.peak.load = Math.max(light.peak.load, light.load());
+          const gpu = light.gpu?.();
+          if (gpu !== undefined) light.peak.gpu = Math.max(light.peak.gpu ?? 0, gpu);
+        }
         stop = lightStop(recordsOf(light.dir).host.readPermits().permits, light.slot, ctx.now(), light.load, holdOf(light.dir, ctx.now, { ...ctx.procs, group: groupMembers }));
         return stop === undefined ? undefined : `load ${stop.load.toFixed(2)} が ${LIGHT_STOP_LOAD} を越えた（後から始まった軽い割り当て）`;
       } });

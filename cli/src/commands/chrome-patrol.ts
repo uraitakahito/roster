@@ -14,6 +14,9 @@ import { readRole, sweepsOrg, teamTpmOf } from '../roster.ts';
 import { keyOf, rowKeyOf } from '../self.ts';
 import { aliveStarts, realChromeOps, records, stopProfile, stopStarted, type ChromeOps, type StartRecord } from './chrome.ts';
 import { incidentWork, sendWork } from './work.ts';
+import { SHOT_PROFILE } from './chrome-shot.ts';
+import { permitsDir } from '../heavy.ts';
+import { recordsOf } from '../heavy-records.ts';
 
 /** roster chrome start の Chrome を「長く残った」と見る長さ（ミリ秒。2 時間）。t-nast の起こした回は 25〜30 分で止めていた。 */
 export const CHROME_LONG_MS = 7_200_000;
@@ -87,7 +90,7 @@ async function look(ctx: Context, options: { sweep: boolean }, deps: ChromePatro
   }
   ctx.state.write(NOTICED_FILE, written);
   ctx.state.write(toldFile, told);
-  if (org) out.push(...await archifyOrphans(ctx, deps), ...archifyDirs(ctx, deps));
+  if (org) out.push(...await archifyOrphans(ctx, deps), ...archifyDirs(ctx, deps), ...await shotOrphans(ctx, deps));
   return out;
 }
 
@@ -204,4 +207,55 @@ function archifyDirs(ctx: Context, deps: ChromePatrolDeps): string[] {
     }
   }
   return removed === 0 ? [] : [`残った Chrome: 使う process の無い Archify の profile の folder を ${String(removed)} 個消した（${base}）`];
+}
+
+/** command line の中の roster chrome shot の profile の path（`roster-shot-<Key>-<回の id>-<印>`）。無ければ undefined。 */
+export function shotProfileIn(args: string): string | undefined {
+  return new RegExp(`(?:^|[ =])(/\\S*/${SHOT_PROFILE}[A-Za-z0-9.-]+)(?=/| |$)`).exec(args)?.[1];
+}
+
+/** profile の名の中の回の id（heavy-runs.jsonl の始まりの行と結ぶ）。 */
+const SHOT_ID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-[A-Za-z0-9]+$/;
+
+/**
+ * roster chrome shot の Chrome の孤児（roster が SIGKILL・Bash の時間切れで消え、新しい process group の Chrome が残った物。local-102）:
+ * profile の名の回の id から heavy-runs.jsonl の始まりの行を引き、その roster の pid が居なければ（始まった時刻で pid の使い回しを見分ける）、
+ * 本体を止め、残りを片付け、profile の folder を消してから台帳に書く。始まりの行が無い（Key の無い撮り）時は、本体が全て親 1 の物だけを止める。
+ */
+async function shotOrphans(ctx: Context, deps: ChromePatrolDeps): Promise<string[]> {
+  const rows = ctx.procs.list();
+  if (rows === undefined) return [];
+  const groups = new Map<string, ProcRow[]>();
+  for (const row of rows) {
+    const profile = shotProfileIn(row.args);
+    if (profile === undefined || !isChromeExe(exeName(row.args))) continue;
+    groups.set(profile, [...groups.get(profile) ?? [], row]);
+  }
+  if (groups.size === 0) return [];
+  const starts = recordsOf(permitsDir(ctx)).host.peekRuns()?.starts ?? [];
+  const out: string[] = [];
+  for (const [profile, group] of groups) {
+    const pids = new Set(group.map(r => r.pid));
+    const roots = group.filter(r => !pids.has(r.ppid));
+    if (roots.length === 0) continue;
+    const id = SHOT_ID.exec(basename(profile))?.[1];
+    const start = id === undefined ? undefined : starts.find(s => s.id === id);
+    if (start === undefined ? roots.some(r => r.ppid !== 1) : start.pid !== undefined && ctx.procs.startedAt(start.pid) !== undefined && (start.started === undefined || ctx.procs.startedAt(start.pid) === start.started)) continue;
+    const own = ownedByShot(profile, deps.tmp);
+    await stopProfile(ctx, deps.ops, roots.map(r => r.pid), profile, own);
+    const who = start === undefined ? 'Key の無い' : `${start.key} の`;
+    const n = await record(ctx, start?.key ?? '-', `${who} roster chrome shot の Chrome（profile ${profile}・本体 pid ${roots.map(r => String(r.pid)).join('・')}・process ${String(group.length)} 個${start === undefined ? '' : `・回 ${start.id}・${start.at} から`}）が、起こした roster が居ないまま動いていた。見回りが止めた${own ? '（profile の folder も消した）' : ''}。`);
+    out.push(`残った Chrome: roster chrome shot の孤児を止めた（${who}撮り・pid ${roots.map(r => String(r.pid)).join('・')}・${basename(profile)}）。台帳 #${String(n)}`);
+  }
+  return out;
+}
+
+/** profile の folder を消してよいか: 一時の folder の直下の、roster chrome shot の名の形の folder。 */
+function ownedByShot(profile: string, tmp: string): boolean {
+  try {
+    return basename(profile).startsWith(SHOT_PROFILE) && realpathSync(dirname(profile)) === realpathSync(tmp);
+  }
+  catch {
+    return false;
+  }
 }

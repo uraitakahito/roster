@@ -22,6 +22,11 @@ export interface RunControl {
   everyMs: number
   /** 見張りのたびに呼ぶ。止める訳を返せば止める（load 40 を越えた後の枠など）。 */
   check: () => string | undefined
+  /**
+   * 呼ぶ側が終えた時の合図（roster chrome shot が撮り終えた時。local-102）。合図が来たら group を片付けるが、止めた訳（stopped）は書かず、
+   * 片付けきれば 0 で終える（撮り終えた回を「止めた回」と記さない）。上限・check の止めは今のまま。
+   */
+  done?: AbortSignal
 }
 
 /** group を見る・止める口（試験で替える）。 */
@@ -143,7 +148,12 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
       finished = true;
       clearInterval(watch);
       for (const sig of signals) process.off(sig, pass);
+      control.done?.removeEventListener('abort', end);
       const failed = stopped !== undefined || stuck.length > 0;
+      if (ended && !failed) {
+        done({ status: 0, signal: null, stuck, ...(how.capture === true ? { stdout, stderr } : {}) });
+        return;
+      }
       done({ status: failed && (status === 0 || status === null) ? 1 : status, signal, ...(stopped === undefined ? {} : { stopped }), stuck, ...(how.capture === true ? { stdout, stderr } : {}) });
     };
     let stopping: Promise<StuckProc[]> | undefined;
@@ -159,6 +169,21 @@ export function runInGroup(argv: string[], env: NodeJS.ProcessEnv, control: RunC
         }
       });
     };
+    // 呼ぶ側が終えた: 止めた訳を書かずに group を片付ける（片付けきれば、子の終わり方に依らず 0）。
+    let ended = false;
+    const end = (): void => {
+      if (stopping !== undefined || pgid === undefined || exited) return;
+      ended = true;
+      stopping = settleGroup(pgid, ops);
+      void stopping.then((stuck) => {
+        if (stuck.length > 0 && !exited) {
+          release();
+          finish(null, 'SIGKILL', stuck);
+        }
+      });
+    };
+    if (control.done?.aborted === true) queueMicrotask(end);
+    else control.done?.addEventListener('abort', end, { once: true });
     const watch = setInterval(() => {
       if (Date.now() - began >= control.limitMs) {
         stop(control.limitMs % 60_000 === 0 ? `${control.limitMs / 60_000} 分を越えた` : `${control.limitMs / 1000} 秒を越えた`);

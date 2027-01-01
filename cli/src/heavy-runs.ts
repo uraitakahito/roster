@@ -73,6 +73,8 @@ export interface RunStart {
   cap?: number
   /** 撮りの回の始まりの GPU の使用率（%。ioreg で読めた時だけ。線には使わない測り。local-91 の B-2）。 */
   gpu?: number
+  /** roster chrome shot の撮る頁の種（口と path の頭。例 8803/board・file。command は 300 字で切られるため。local-102）。 */
+  pages?: string[]
   /** 軽い割り当ての内の cargo の回の出力先（realpath）。重なる相手の割り当ての回と照らす（review-3 の 1）。 */
   target?: string
 }
@@ -105,6 +107,10 @@ export interface RunEnd {
   stopped?: string
   /** 撮りの回の終わりの GPU の使用率（%。ioreg で読めた時だけ。local-91 の B-2）。 */
   gpu?: number
+  /** 撮りの回の見張りで読んだ load（1 分）の最大（始まりの load を含む。roster chrome shot と見張る chrome run。local-102）。 */
+  loadMax?: number
+  /** 撮りの回の見張りで読んだ GPU の使用率の最大（%。読めた時だけ。local-102）。 */
+  gpuMax?: number
   /** cargo run が組み終えて自分の binary を流し始めるまでの秒（見えた時だけ。長さの覚えは、これを長さに使い、組み終えたので 0 で終わった回と見る。review-11 の指摘 1）。 */
   built?: number
 }

@@ -122,6 +122,7 @@ export const COMMANDS = [
   'figure shot',
   'figure svg',
   'chrome run',
+  'chrome shot',
   'chrome start',
   'chrome list',
   'chrome stop',
