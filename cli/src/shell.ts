@@ -51,7 +51,7 @@ const PREFIX_COMMANDS: Readonly<Record<string, Prefix>> = {
   time: { values: new Set(['-o', '-f', '--output', '--format']) },
   caffeinate: { values: new Set(['-t', '-w']) },
   stdbuf: { values: new Set(['-i', '-o', '-e', '--input', '--output', '--error']) },
-  arch: { values: new Set(['-arch', '-e', '-d']), whole: true, assigns: new Set(['-e']), unsets: new Set(['-d']) },
+  arch: { values: new Set(['-arch', '-e', '-d']), whole: true, assigns: new Set(['-e']), unsets: new Set(['-d']), clears: new Set(['-c']) },
   setsid: { values: new Set() },
   ionice: { values: new Set(['-c', '-n', '--class', '--classdata']) },
   taskset: { values: new Set(), operands: 1 },
@@ -110,13 +110,15 @@ export function readFlag(prefix: Prefix, flag: string): FlagRead {
 export function flagIn(names: ReadonlySet<string> | undefined, word: string, read: FlagRead): boolean {
   if (names === undefined) return false;
   if (word.startsWith('--')) return names.has(word.split('=')[0] ?? '');
+  // 字ごとに読まない前置き（arch）は、語の全体で当てる（`arch -c`。review-5 の指摘 4）。
+  if (read.letters === undefined) return names.has(word);
   return [...(read.letters ?? '')].some(c => names.has(`-${c}`));
 }
 
 /**
  * 前置きの並びの中の `env -S '<字>'`（`-S<字>`・`--split-string=<字>`・まとめた `-iS <字>` も）を、envSplit で割った語にその場で差し替える（重なれば繰り返す）。
  * 頭を整える head() と、書いたままの語を辿る guard の walkPrefix（役割と Key の替えの判じ）が使う（local-68。前は rawCommands の側で開かず、
- * `env -S 'ROSTER_ROLE= roster …'` の替えを見落とした）。決めるのは印を除いた字で、字は印の残った語から取る。読み分けられない旗（sudo -h）の後ろは開かない（head() が両方の読みで開き直す）。
+ * `env -S 'ROSTER_ROLE= roster …'` の替えを見落とした）。決めるのは印を除いた字で、字は印の残った語から取る。
  */
 export function openEnvSplit(words: string[]): string[] {
   const plain = unmarkAll(words);
@@ -136,7 +138,9 @@ export function openEnvSplit(words: string[]): string[] {
         break;
       }
       const read = readFlag(prefix, flag);
-      if (read.kind === 'ambiguous') return words;
+      // 読み分けられない旗（sudo -h）は、次の語が前置きの名なら値でないと読み、ほかは値と読んで開き進む（どちらの読みでも、後ろの env -S の字は同じに開く。
+      // walkPrefix は head() の両方の読みを通らないので、ここで止めると `sudo -E -h env -S '…'` の中を見落とす。review-5 の指摘 6）。
+      if (read.kind === 'ambiguous' && prefixOf(plain[k + 1]) === undefined && !(plain[k + 1] ?? '-').startsWith('-')) k += 1;
       if (read.kind === 'next') k += 1;
       if (read.kind !== 'split') continue;
       const marked = readFlag(prefix, words[k] ?? '');

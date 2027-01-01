@@ -49,10 +49,12 @@ describe('軽い割り当ての形（lightShape）', () => {
     ['cargo test --target-dir a --target-dir b', '1 度だけ'],
     ['wasm-pack test', 'cargo を直に起こす'],
     // 環境を替える前置き（local-68 の review-4 の指摘 1。walkPrefix が arch・doas を辿るようになっても通さない）。
-    ['arch -e CARGO_TARGET_DIR=/tmp/x cargo test', '前置きで env を替える'],
-    ['arch -e CARGO_BUILD_JOBS=64 cargo test', '前置きで env を替える'],
-    ['doas cargo test', '前置きで env を替える'],
-    ['exec -c cargo test', '前置きで env を替える'],
+    ['arch -e CARGO_TARGET_DIR=/tmp/x cargo test', '前置きで env か process の組を替える'],
+    ['arch -e CARGO_BUILD_JOBS=64 cargo test', '前置きで env か process の組を替える'],
+    ['doas cargo test', '前置きで env か process の組を替える'],
+    ['exec -c cargo test', '前置きで env か process の組を替える'],
+    // setsid は heavy run の process group の外へ逃げる（review-5 の指摘 2）。
+    ['setsid cargo test', '前置きで env か process の組を替える'],
   ])('%s は断る（%s）', (cmd, why) => {
     expect(cargo(cmd).problem).toContain(why);
   });

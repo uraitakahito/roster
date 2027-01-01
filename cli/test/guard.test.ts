@@ -1010,6 +1010,15 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `doas ${R}`,
     // 表に無い旗の後ろの前置き（headWord は shell.ts の表で見る。指摘 4）。
     `sudo -E stdbuf -o0 env -u ROSTER_ROLE ${R}`,
+    // review-5 の指摘 1・3〜6: -- の後の operand・sh -c と eval の中の env -S・arch -c・命令の名の字の operand・sudo -h の後ろの env -S。
+    `timeout -- 10 env -u ROSTER_ROLE ${R}`,
+    `sh -c "env -S 'ROSTER_ROLE= ${R}'"`,
+    `eval "env -S '-u ROSTER_ROLE ${R}'"`,
+    `arch -c ${R}`,
+    `flock /tmp/roster env -i ${R}`,
+    `sudo -E -h env -S 'ROSTER_ROLE= ${R}'`,
+    // 後ろの命令に効く替え（export・unset）は、別の命令でも見る。
+    `export ROSTER_ROLE=x; ${R}`,
     // 前から止めていた形（変わらない）。
     `env -u ROSTER_ROLE ${R}`,
     `env -uROSTER_ROLE ${R}`,
@@ -1031,6 +1040,10 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     `sudo --preserve-env=ROSTER_ROLE,ROSTER_KEY ${R}`,
     `exec -a foo ${R}`,
     `arch -e FOO=1 ${R}`,
+    // 子にだけ効く替えは、同じ単純な命令の中の roster の時だけ見る（review-5 の指摘 7）。
+    `sudo ls; ${R}`,
+    'sudo -n true && roster inbox',
+    `ROSTER_ROLE= true; ${R}`,
   ])('通す: %s', (command) => {
     expect(ask(command, 'software-engineer')).toEqual({ allow: true });
   });
@@ -1048,6 +1061,9 @@ describe('役割と Key の替えの判じが前置きを辿る（walkPrefix。l
     ['env --unset=ROSTER_KEY roster x', 2, true],
     ['env -C /tmp roster x', 3, false],
     ['env FOO roster x', 1, false],
+    ['timeout -- 600 cargo test', 3, false],
+    ['env -Sx cargo test', 2, false],
+    ['flock /tmp/roster roster x', 2, false],
   ])('walkPrefix: %s', (command, at, sets) => {
     expect(walkPrefix(command.split(' '))).toEqual({ at, sets });
   });

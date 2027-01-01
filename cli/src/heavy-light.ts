@@ -123,8 +123,11 @@ function cargoConfigs(cwd: string, fs: LightFs): string[] {
   return files.filter(f => fs.exists(f));
 }
 
-/** 軽い割り当ての内で通す前置き（環境と、後ろの命令の引数を替えない物）。 */
-const LIGHT_PREFIXES: ReadonlySet<string> = new Set(['nice', 'timeout', 'gtimeout', 'time', 'nohup', 'caffeinate', 'taskset', 'chrt', 'ionice', 'setsid', 'stdbuf', 'flock', 'command', 'builtin']);
+/**
+ * 軽い割り当ての内で通す前置き（環境と、後ろの命令の引数を替えない物）。setsid は入れない: 新しい session に移り、heavy run の process group の外で
+ * 命令が走り続ける（長さの見張りも止める合図も届かない。local-68 の review-5 の指摘 2）。
+ */
+const LIGHT_PREFIXES: ReadonlySet<string> = new Set(['nice', 'timeout', 'gtimeout', 'time', 'nohup', 'caffeinate', 'taskset', 'chrt', 'ionice', 'stdbuf', 'flock', 'command', 'builtin']);
 
 /** 判じの答え: 受けないなら problem（訳）、受けるなら cargo の出力先（realpath）。 */
 export interface LightShape { problem?: string, target?: string }
@@ -142,7 +145,7 @@ export function lightShape(kind: RunKind, words: string[], env: NodeJS.ProcessEn
   // 前置きは、環境と引数を替えない物（LIGHT_PREFIXES）だけを通す。並べた物のほか（env・sudo・doas・xargs・arch・exec など）は断る（local-68 の review-4 の指摘 1。
   // 前は env・sudo・xargs だけを断り、walkPrefix が辿らない arch・doas で止まっていたので、walkPrefix が広がると arch -e … cargo test が通った）。
   const changing = prefix.filter(w => /^[A-Za-z_]\w*=/.test(w) || (prefixOf(w) !== undefined && !LIGHT_PREFIXES.has(nameOf(w))));
-  if (changing.length > 0) return { problem: `軽い割り当てでは、前置きで env を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
+  if (changing.length > 0) return { problem: `軽い割り当てでは、前置きで env か process の組を替える形（${changing.join(' ')}）を受けません。頭の代入は roster heavy run の前に書いてください（CARGO_TARGET_DIR=… roster heavy run -- cargo test）` };
   const cmd = words.slice(at);
   if (kind === 'cargo') {
     if (nameOf(cmd[0]) !== 'cargo') return { problem: '軽い割り当ての cargo は、cargo を直に起こす cargo test・cargo nextest run だけです（wasm-pack・trunk・maturin などの包みは重い割り当てで）' };

@@ -333,7 +333,8 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
         continue;
       }
       if (word === '--') {
-        k += 1;
+        // `--` の後も、残りの operand（`timeout -- 10`）を飛ばしてから次の前置きへ進む（review-5 の指摘 1）。
+        k += 1 + operands;
         break;
       }
       if (word.startsWith('-')) {
@@ -346,14 +347,15 @@ export function walkPrefix(words: string[]): { at: number, sets: boolean } {
         if (flagIn(prefix.preserves, word, read)) preserved = !word.includes('=') || preservesWorkspaceEnv(word);
         if (flagIn(prefix.logins, word, read)) login = true;
         // 読み分けられない旗（sudo -h）は、次の語が命令の名になる語でなければ値と読む。
-        if (read.kind === 'next' || read.kind === 'split' || (read.kind === 'ambiguous' && !headWord(words[k + 1]) && !(words[k + 1] ?? '-').startsWith('-'))) k += 1;
+        if (read.kind === 'next' || (read.kind === 'split' && read.value === undefined) || (read.kind === 'ambiguous' && !headWord(words[k + 1]) && !(words[k + 1] ?? '-').startsWith('-'))) k += 1;
         continue;
       }
-      if (headWord(word)) break;
+      // operand（lock の file・時間・mask）は、命令の名の字（`flock /tmp/roster`）でも先に飛ばす（review-5 の指摘 5）。
       if (operands > 0) {
         operands -= 1;
         continue;
       }
+      if (headWord(word)) break;
       if (env) break;
       const prev = words[k - 1] ?? '';
       if (/^\d+(?:\.\d+)?[smhd]?$/.test(word) || (prev.startsWith('-') && prev !== '--' && readFlag(prefix, prev).opt === undefined)) continue;
@@ -402,19 +404,21 @@ function runsRosterScript(words: string[], at: number): boolean {
 }
 
 /**
- * 単純な命令（書いたままの語）が、WORKSPACE_ENV を替えるか: 頭と前置きの後ろの代入・env の `-u`・`--unset`・環境を空にする旗（walkPrefix）と、
- * 変数を書く命令（`export ROSTER_KEY=x`・`unset ROSTER_ROLE`）。sh -c・eval の字の中も見る。
+ * 単純な命令（書いたままの語）が、WORKSPACE_ENV を替えるか、替えるならどこに効くか。same はその命令の子にだけ効く替え（頭と前置きの後ろの代入・env の `-u`・
+ * 環境を空にする旗・既定で環境を絞る sudo・doas。walkPrefix）、later は後ろの命令に効く替え（変数を書く命令 `export ROSTER_KEY=x`・`unset ROSTER_ROLE` と、命令の無い代入 `ROSTER_ROLE=`）。
+ * sh -c・eval の字の中も見る（中の替えは、その命令の中の roster に効くので same）。env -S の字は開いてから辿る（local-68）。
  */
-function setsWorkspaceEnv(raw: string[]): boolean {
-  const words = withoutShellWords(raw);
-  if (ENV_SETTERS.has(words[0] ?? '')) return words.slice(1).some(namesWorkspaceEnv);
+function workspaceChange(raw: string[]): 'same' | 'later' | undefined {
+  const words = openEnvSplit(withoutShellWords(raw));
+  if (ENV_SETTERS.has(words[0] ?? '')) return words.slice(1).some(namesWorkspaceEnv) ? 'later' : undefined;
+  // 命令の無い代入（`ROSTER_ROLE=; roster …`）は shell の変数を書き、後ろの命令に効く（export された変数なら子にも渡る）。
+  if (words.length > 0 && words.every(w => ASSIGNMENT.test(w))) return words.some(namesWorkspaceEnv) ? 'later' : undefined;
   const { at, sets } = walkPrefix(words);
-  if (sets) return true;
+  if (sets) return 'same';
   // sh -c・eval の字は、中の命令を書いたままの語で見る。
   const name = baseName(words[at]);
-  if (name === 'eval') return rawCommands(words.slice(at + 1).join(' ')).some(setsWorkspaceEnv);
-  const script = SHELLS.has(name) ? shellScript(words, at) : undefined;
-  return script !== undefined && rawCommands(script).some(setsWorkspaceEnv);
+  const script = name === 'eval' ? words.slice(at + 1).join(' ') : SHELLS.has(name) ? shellScript(words, at) : undefined;
+  return script !== undefined && rawCommands(script).some(inner => workspaceChange(inner) !== undefined) ? 'same' : undefined;
 }
 
 /**
@@ -423,7 +427,7 @@ function setsWorkspaceEnv(raw: string[]): boolean {
  * review-10 の提案 1 の (a)）。sh -c・eval の字の中も見る。引数に roster の path がある命令（`cd …/roster && …`）は動かさない（review-9 の提案 3）。
  */
 function runsRoster(raw: string[]): boolean {
-  const words = withoutShellWords(raw);
+  const words = openEnvSplit(withoutShellWords(raw));
   const { at } = walkPrefix(words);
   const name = baseName(words[at]);
   if (name === 'roster') return true;
@@ -433,11 +437,13 @@ function runsRoster(raw: string[]): boolean {
   return (SHELLS.has(name) || RUNNERS.has(name)) && runsRosterScript(words, at);
 }
 
-/** 命令が roster を動かし（runsRoster）、同じ命令で WORKSPACE_ENV を替えるか（t-pq5v の段 3。review-5 の提案 1）。 */
+/**
+ * 命令が roster を動かし（runsRoster）、WORKSPACE_ENV を替えるか（t-pq5v の段 3。review-5 の提案 1）。子にだけ効く替え（same）は、同じ単純な命令の中の
+ * roster の時だけ見る（`sudo ls; roster …` の sudo は roster に効かない。local-68 の review-5 の指摘 7）。後ろに効く替え（export・unset）は、1 行の中のどの命令でも見る。
+ */
 const spoofsWorkspace = (command: string): boolean => {
-  // env -S の字は、語に割って差し込んでから辿る（`env -S 'ROSTER_ROLE= roster …'`。local-68）。
-  const raws = rawCommands(command).map(openEnvSplit);
-  return raws.some(runsRoster) && raws.some(setsWorkspaceEnv);
+  const raws = rawCommands(command);
+  return raws.some(raw => runsRoster(raw) && workspaceChange(raw) === 'same') || (raws.some(runsRoster) && raws.some(raw => workspaceChange(raw) === 'later'));
 };
 
 /** 消すだけの push に並べてよい、出力の量だけを替える旗（字のまま。略しは数えない）。 */
