@@ -152,7 +152,7 @@ export const realChromeOps: ChromeOps = {
       // もう居ない。
     }
   },
-  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts, gpu: readGpu },
+  shot: { load: () => loadavg()[0] ?? 0, procs: { self: process.pid, startedAt: pid => realProcs.startedAt(pid), list: () => realProcs.list(), group: groupMembers }, ports: realShotPorts, gpu: readGpu, chromes: ctx => startedChromeLines(ctx, realChromeOps) },
 };
 
 /** 起こした行・止めた行。 */
@@ -306,6 +306,14 @@ export function aliveStarts(all: ChromeRecord[], ops: ChromeOps): StartRecord[] 
   return all.filter((r): r is StartRecord => r.event === 'start')
     .filter(r => !stopped.has(`${r.pid} ${r.profile}`))
     .filter(r => usesProfile(ops.commandLine(r.pid) ?? '', r.profile));
+}
+
+/**
+ * roster chrome start で起こして、まだ動いている Chrome（全ての Key の物）の字（1 つ 1 行）。撮りと playwright の heavy run が、
+ * 起こす前に Chrome 1 つに数える（裏の Chrome は流れている回の記録に出ず、サービスも知らないので、host で見る）。
+ */
+export function startedChromeLines(ctx: Pick<Context, 'state'>, ops: ChromeOps): string[] {
+  return aliveStarts(records(ctx), ops).map(r => `pid ${r.pid}（${r.key ?? '-'}・${r.at.slice(0, 19)}Z に起こした${r.until === undefined ? '' : `・${r.until.slice(0, 19)}Z に止める`}）`);
 }
 
 /** roster chrome start: 裏で起こし、pid・CDP の URL・profile・log を出す。 */

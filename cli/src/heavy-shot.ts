@@ -30,7 +30,16 @@ export interface ShotDeps {
   service?: Pick<ServiceDeps, 'sleep' | 'clock'>
   /** GPU の使用率（%）。撮りの始まりと終わりの行に残す（無いか読めなければ書かない。local-91 の B-2）。 */
   gpu?: () => number | undefined
+  /** roster chrome start で起こして、まだ動いている Chrome の字（1 つ 1 行。無ければ数えない）。裏の Chrome は記録の流れている回に出ないので、host で数える。 */
+  chromes?: (ctx: Context) => string[]
 }
+
+/** 動いている roster chrome start の Chrome を待つ時の字（止め忘れなら止める道も出す。共通の DevOps の添え）。 */
+export const startedChromeWait = (lines: string[]): string => [
+  `  roster chrome start の Chrome が動いている（Chrome は撮りと playwright を通じて同時に 1 つ）:`,
+  ...lines.map(l => `    ${l}`),
+  '  止め忘れなら、roster chrome list で見て roster chrome stop <pid> で止める',
+].join('\n');
 
 /** 軽い割り当ての内の撮りが、ほかの撮り・load を見直す間（ms）と、待つ上限（ms）。heavy run と同じ 30 秒・10 分。 */
 export const SHOT_RECHECK_MS = 30_000;
@@ -109,7 +118,12 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   const command = `${what} ${args.map(shellQuote).join(' ')}`.slice(0, 300);
   type Answer = { refuse: string[] } | { wait: string } | { slot: Permit | undefined };
   // process の照会（ps）と GPU の使用率の読み（ioreg）は、記録の鍵を取る前に済ませて控える（heavy run と同じ。AI-130 の段 7・review-8 の 1）。
-  const decide = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]), gpuField(deps));
+  // roster chrome start の裏の Chrome は、道に依らず host で数える（サービスは知らない。start 自身は重い割り当ての内の押す操作の要る撮りなので数えない）。
+  const decide = (): Promise<Answer> => {
+    const started = what === 'roster chrome start' ? [] : deps.chromes?.(ctx) ?? [];
+    return started.length > 0 ? Promise.resolve({ wait: startedChromeWait(started) }) : decideOn();
+  };
+  const decideOn = (): Promise<Answer> => decideWith(snapProcs(deps.procs, recordsOf(dir).host.peekRuns(), ctx.now(), [deps.procs.self]), gpuField(deps));
   const decideWith = (procs: ShotDeps['procs'], gpu: { gpu?: number }): Promise<Answer> => recordsOf(dir, { make: url => ctx.clients.resourceScheduler(url), ...deps.service }).begin<Answer>(ctx.now, (runs) => {
     const now = ctx.now();
     const load = deps.load();
@@ -128,8 +142,11 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
           'roster chrome run で撮るか、CDP に繋ぐ撮りが要るなら、ふつうの（重い）割り当てを roster ask devops --heavy で頼んでください',
         ] } };
       }
-      const other = runs.starts.find(s => s.kind === 'shot' && s.light === true && !(s.pid === procs.self && !runs.ends.has(s.id)) && running(s, runs, now, procs));
-      if (other !== undefined) return { rows: [], answer: { wait: `  軽い割り当ての撮りが流れている（${other.key} の ${other.command}、${other.at.slice(0, 19)}Z から。2 つの割り当てを通じて Chrome は同時に 1 つ）` } };
+    }
+    // Chrome を起こす回（撮りと playwright）は、種と割り当てをまたいで同時に 1 つ（割り当ての内・外とも。resource-scheduler の decide_shot と同じ。local-91 の review-4 の指摘 3）。
+    const other = runs.starts.find(s => (s.kind === 'shot' || s.kind === 'playwright') && !(s.pid === procs.self && !runs.ends.has(s.id)) && running(s, runs, now, procs));
+    if (other !== undefined) return { rows: [], answer: { wait: chromeBusyWait({ ...other, at: `${other.at.slice(0, 19)}Z` }) } };
+    if (slot?.light === true || slot?.pair === true) {
       const partner = lightPartner(permits, slot, now, hold);
       if (partner !== undefined && load >= LIGHT_LOAD) return { rows: [], answer: { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner.key} の ${partner.from} から）` } };
     }
@@ -276,7 +293,7 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
         ] };
       case 'busyKind': {
         const other = r.busyRuns?.[0];
-        return { wait: `  軽い割り当ての撮りが流れている（${other?.key ?? '?'} の ${other?.command ?? '?'}、${stamp(other?.at)} から。2 つの割り当てを通じて Chrome は同時に 1 つ）` };
+        return { wait: chromeBusyWait({ key: other?.key ?? '?', kind: other?.kind ?? '?', command: other?.command ?? '?', at: stamp(other?.at) }) };
       }
       case 'lightLoad':
         return { wait: `  load（1 分）${load.toFixed(2)} が、軽い割り当てを重ねる間の線（${LIGHT_LOAD}）以上（重なる割り当て: ${partner?.key ?? '?'} の ${partner?.from ?? '?'} から）` };
@@ -331,6 +348,10 @@ export async function beginShot(ctx: Context, what: string, args: string[], deps
   // 名指しの割り当ての内の撮りも、軽い撮りの止め（1 回の長さ・load の止め）をかける（始めの行の light と揃える。review-13 の 1）。
   return { id, dir, began: Date.now(), ...(answer.slot?.light === true || answer.slot?.pair === true ? { light: answer.slot } : {}) };
 }
+
+/** Chrome を起こす回が流れている時の待ちの字（撮りの判じ・playwright の heavy run が使う）。at は時刻の字（秒まで・UTC）。 */
+export const chromeBusyWait = (other: { key: string, kind: string, command: string, at: string }): string =>
+  `  Chrome を起こす回が流れている（${other.key} の${other.kind === 'playwright' ? ' playwright' : '撮り'} ${other.command}、${other.at} から。Chrome は撮りと playwright を通じて同時に 1 つ）`;
 
 /** 撮りの終わりの行を書く（書けなくても撮りの結果は返す。その時は undefined でなく訳の字を返す）。 */
 export async function endShot(ctx: Context, shot: Shot, status: number, kept: Pick<RunEnd, 'stopped' | 'stuck'> = {}, gpu?: ShotDeps['gpu']): Promise<string | undefined> {

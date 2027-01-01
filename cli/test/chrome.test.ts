@@ -588,8 +588,51 @@ describe('軽い割り当ての内の撮り（local-5）', () => {
     const next = { ...ops, runWatched: () => Promise.resolve({ status: 0, stdout: '', stderr: '', stuck: [] }) };
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, next)).status).toBe(0);
-    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('軽い割り当ての撮りが流れている');
+    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('Chrome を起こす回が流れている（t-x の撮り');
     stderr.mockRestore();
+  });
+
+  test('Chrome は撮りと playwright を通じて 1 つ: 割り当ての外の撮りも、流れている playwright の回で待ち、終われば撮る（local-102）', async () => {
+    const w = world();
+    const ctx = w.role('t-x', 'file:x');
+    appendFileSync(join(dirname(ctx.state.dir), 'heavy-runs.jsonl'), `${JSON.stringify({ type: 'start', id: 'p1', at: ctx.now().toISOString(), project: 'x', key: 't-y', kind: 'playwright', command: 'npx playwright test --workers=1', worktree: '/w', dir: '.', shape: 'playwright test', print: '', load: 2, mode: 'short', pid: 999, started: 'S' })}\n`);
+    let alive = true;
+    const procs = { self: 4242, startedAt: (pid: number) => pid === 999 && alive ? 'S' : 'T', list: () => [] };
+    const ops = { ...fakeOps(), shot: { ...shot(), procs, sleep: (ms: number) => {
+      w.pass(ms);
+      alive = false;
+    } } };
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    expect(stderr.mock.calls.map(c => String(c[0])).join('')).toContain('Chrome を起こす回が流れている（t-y の playwright npx playwright test --workers=1');
+    stderr.mockRestore();
+    expect(ops.runs).toHaveLength(1);
+  });
+
+  test('割り当ての外の撮りは、流れている軽くない撮りでも待つ（Chrome は軽い割り当ての内かに依らず 1 つ。local-102）', async () => {
+    const w = world();
+    const ctx = w.role('t-x', 'file:x');
+    seedShot(ctx, { mode: 'short', light: undefined });
+    const ops = { ...fakeOps(), shot: { ...shot(), sleep: (ms: number) => w.pass(ms) } };
+    await expect(chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).rejects.toThrow('10 分待っても空きませんでした');
+    expect(ops.runs).toHaveLength(0);
+  });
+
+  test('roster chrome start の Chrome が動いている間は、撮りを待ち、止め忘れの止め方を出す。start 自身は数えない（local-102）', async () => {
+    const w = world();
+    const ctx = w.role('t-x', 'file:x');
+    const live = [['pid 5（t-z・2026-12-23T14:00:00Z に起こした）']];
+    const ops = { ...fakeOps(), shot: { ...shot(), chromes: () => live.shift() ?? [], sleep: (ms: number) => w.pass(ms) } };
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect((await chromeRun(ctx, [URL], { bin: '/x/chromium' }, ops)).status).toBe(0);
+    const said = stderr.mock.calls.map(c => String(c[0])).join('');
+    stderr.mockRestore();
+    expect(said).toContain('roster chrome start の Chrome が動いている');
+    expect(said).toContain('pid 5（t-z');
+    expect(said).toContain('roster chrome list で見て roster chrome stop <pid> で止める');
+    const always = { ...fakeOps(), shot: { ...shot(), chromes: () => ['pid 5（t-z）'] } };
+    await chromeStart(ctx, [URL], { bin: '/x/chromium' }, always);
+    expect(always.procs.size).toBe(1);
   });
 
   test('2 つの軽い割り当てが重なる間は、割り当ての外の撮りを断る', async () => {

@@ -1167,3 +1167,61 @@ describe('process の照会は、記録の鍵を取る前に済ませる（AI-13
     expect(snapProcs({ startedAt: (pid: number) => `S${pid}` }, undefined, new Date(NOW), [5]).startedAt(5)).toBe('S5');
   });
 });
+
+describe('playwright は Chrome を起こすほかの物を待つ（撮りの回・roster chrome start の Chrome。local-102）', () => {
+  test('流れている撮りの回が在れば、playwright は待ち、空かなければ断る。cargo は撮りを見ない', async () => {
+    const { ctx, base, worktree } = setup();
+    expect((await permit(ctx)).code).toBe(0);
+    seed(base, [startRow(worktree, { id: 's1', key: 't-y', kind: 'shot', command: 'roster chrome run http://127.0.0.1:8801/', shape: 'chrome 8801', at: new Date(NOW).toISOString(), pid: 900, started: 'S' })]);
+    const f = fake(worktree, { alive: { 900: 'S' } });
+    expect(await heavyRun(ctx, ['npx', 'playwright', 'test', '--workers=1'], f.deps)).toBe(RUN_BUSY);
+    const said = f.lines.join('\n');
+    expect(said).toContain('Chrome を起こすほかの物が動いている');
+    expect(said).toContain('t-y の撮り roster chrome run http://127.0.0.1:8801/');
+    expect(f.ran).toHaveLength(0);
+    const g = fake(worktree, { alive: { 900: 'S' } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], g.deps)).toBe(0);
+  });
+
+  test('roster chrome start の Chrome が動いていれば、playwright は待ち、止め忘れの止め方を出す。止まれば流す', async () => {
+    const { ctx, worktree } = setup();
+    expect((await permit(ctx)).code).toBe(0);
+    const live = [['pid 5（t-z・2026-12-23T14:00:00Z に起こした）']];
+    const f = fake(worktree, { chromes: () => live.shift() ?? [] });
+    expect(await heavyRun(ctx, ['npx', 'playwright', 'test', '--workers=1'], f.deps)).toBe(0);
+    const said = f.lines.join('\n');
+    expect(said).toContain('roster chrome start の Chrome: pid 5（t-z');
+    expect(said).toContain('roster chrome list で見て roster chrome stop <pid> で止める');
+    expect(f.ran).toHaveLength(1);
+  });
+});
+
+describe('手の道: 前の名指しの割り当ての軽い形の外の回で、次の軽い割り当ての回を待たせる（local-91 の残り (c)）', () => {
+  const MIN = 60_000;
+  const T0 = Date.parse(NOW);
+  function lay(shaped: boolean) {
+    const s = setup();
+    // 名指しの割り当て（サービスの道から残った行の形。手の道の命令は名指しを断るので、記録の口で置く）と、その後ろに続く軽い割り当て。
+    givePermit(permitsDir(s.ctx), { project: 'ai', key: 't-aaaa', what: 'a', minutes: 10, kinds: ['cargo'], pair: true, start: T0 }, () => new Date(T0), undefined, () => 3);
+    givePermit(permitsDir(s.ctx), { project: 'ai', key: 't-x7k2', what: 'x', minutes: 20, kinds: ['cargo'], light: true, start: T0 + 10 * MIN }, () => new Date(T0), undefined, () => 3);
+    // 名指しの割り当ての内で、軽い形の外（shaped でない）か軽い形の回が、いつまでを過ぎても流れている。
+    seed(s.base, [startRow('/other', { id: 'a1', key: 't-aaaa', mode: 'permit', slot: new Date(T0).toISOString().slice(0, 19) + 'Z', at: new Date(T0 + MIN).toISOString(), pid: 900, started: 'S', ...(shaped ? { shaped: true } : {}) })]);
+    s.clock.now = new Date(T0 + 10 * MIN + 1000);
+    return s;
+  }
+
+  test('軽い形の外の回が流れていれば、軽い割り当ての回を始めずに待つ', async () => {
+    const { ctx, worktree } = lay(false);
+    const f = fake(worktree, { alive: { 900: 'S' } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(RUN_BUSY);
+    expect(f.lines.join('\n')).toContain('前の割り当てが、いつまでを過ぎても空いていない');
+    expect(f.ran).toHaveLength(0);
+  });
+
+  test('流れているのが軽い形の回なら、重ねてよい相手として待たない', async () => {
+    const { ctx, worktree } = lay(true);
+    const f = fake(worktree, { alive: { 900: 'S' } });
+    expect(await heavyRun(ctx, ['cargo', 'test'], f.deps)).toBe(0);
+    expect(f.lines.join('\n')).not.toContain('前の割り当てが');
+  });
+});

@@ -175,6 +175,13 @@ describe('サービスの道の roster heavy run', () => {
     }
   });
 
+  test('playwright の前の busyKind に撮りの回が載れば、Chrome を起こすほかの物として待つ（local-102）', async () => {
+    const busy = { code: 'busy', reason: 'busyKind', wait: true, busyRuns: [{ id: 'shot-001', key: 't-aaaa', kind: 'shot', command: 'roster chrome run http://127.0.0.1:8801/', at: '2026-12-27T11:58:00Z' }], busyPids: [] };
+    const w = world((s, count) => (count < 2 ? no(busy) : go(s)));
+    expect(await heavyRun(w.ctx, ['npx', 'playwright', 'test', '--workers=1'], w.deps)).toBe(0);
+    expect(w.lines.join('\n')).toMatch(/Chrome を起こすほかの物が動いているので、30 秒おきに見直して待つ.*\n {2}記録: t-aaaa の撮り roster chrome run http:\/\/127.0.0.1:8801\/（2026-12-27T11:58:00Z から）/);
+  });
+
   test('待てる断り（ほかの同じ種・前の割り当ての空き待ち）は、見直しながら待ち、空いたら流す', async () => {
     const busy = { code: 'busy', reason: 'busyKind', wait: true, busyRuns: [{ id: 'other-001', key: 't-aaaa', command: 'cargo build', at: '2026-12-27T11:58:00Z' }], busyPids: [] };
     const w = world((s, count) => (count < 3 ? no(busy) : go(s)));
