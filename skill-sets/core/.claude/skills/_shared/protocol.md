@@ -250,7 +250,7 @@ Auditor（監査のメンバー。居場所の題 `Audit` で HUMAN が起こす
 PR の文言（自然な日本語か・専門用語を正しく使っているか）を見るのは、Managing Editor（組織に 1 人。名簿の Key は `managing-editor`、skill `/managing-editor`）。文言の方針は HUMAN から Managing Editor がじかに受け、状態の folder の `wording/policy.md` に書く（書けるのは Managing Editor の主の会話だけ。語の定義は用語集のまま）。Managing Editor は、頼みごとに読むだけのサブエージェント（skill `wording-check`）を起こして確かめ、判定を返す。**起こすのは HUMAN の `roster editor start` だけ**で、TPM メンバー・Director・メンバーは起こさない・閉じない。
 
 1. **頼む**（課題のメンバー）: PR を出したら、`roster ask wording --url <PR の URL>`。命令が PR の head を読み、その head の差分（PR の本文と、見る file の足した行）を file に書いて、【ask-wording】を Managing Editor へじかに送る。
-   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。字が前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。字が替われば、前の head からの差分だけを渡す。返る前に head が替われば、前の頼みを「替わった」と記録して新しい頼みを出す（同じ head なら断る）。
+   - **見直し**: 判定の後に commit を足したら、もう 1 度打つ。file の字も PR の本文も前の判定の時と同じ（rebase だけ）なら、前の判定を引き継ぎ、Managing Editor を通さない。file の字が替われば、前の head からの差分だけを渡す。PR の本文だけを直した時は、本文だけを渡す（本文も文言の確認で見るので、直したら打ち直す）。返る前に head が替われば、前の頼みを「替わった」と記録して新しい頼みを出す（同じ head なら断る）。
    - **対象外**: 見る字が無い PR（足した行が lock・画像・版の字だけ）は、対象外と記録し、Managing Editor を通さない（PR の本文も見ない）。GitHub が差分の字を返さない file が在る PR と、file の数が GitHub の上限に達した PR は、対象外にしない。
    - Managing Editor が起きていなければ、頼みは残り（起きた時の名乗りで渡る）、班の TPM メンバーへ【note】で知らせが行く。
 2. **見て返す**（Managing Editor）: 判定のページを置き、`roster report wording` で返す。判定は「レビュー」と同じ 4 つ（Approved・Concerns・Needs changes・Not assessed）。判定と、判定が見た head が記録に残る（課題管理の課題には書かない。判定のページと `roster wording list` で見る）。
