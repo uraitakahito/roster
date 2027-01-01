@@ -245,6 +245,71 @@ describe('看板のモデルの file（lightboard 1.36.0 から）', () => {
   });
 });
 
+describe('スキンの folder（lightboard 1.36.0 から）', () => {
+  /** スキンの folder（`made` なら、folder も作る）。 */
+  const skins = (made = true): string => {
+    const dir = join(realpathSync(mkdtempSync(join(tmpdir(), 'roster-board-skins-'))), 'skins');
+    if (made) mkdirSync(dir);
+    return dir;
+  };
+  const note = (dir: string): string => `設定の board の skins-dir の folder（${dir}）が無いので、スキンを渡さない（設定の画面のスキンは「標準」だけ）。folder を置き、画面のサーバーを作り直すと渡す`;
+  const MOUNT = '/etc/lightboard-skins';
+  const CARRIED = { name: 'lightboard', reference: 'old', version: 'v1.36.0', imageEnv: [] };
+
+  test('folder が在れば、読むだけで mount し、中の path を渡す（image の前に）', () => {
+    const dir = skins();
+    const argv = boardRun(ctxWith({ skinsDir: dir }), BOARDS.lightboard);
+    const at = argv.indexOf('-v');
+    expect(argv.slice(at, at + 2)).toEqual(['-v', `${dir}:${MOUNT}:ro`]);
+    expect(at).toBeLessThan(argv.length - 1);
+    expect(envs(argv).LIGHTBOARD_SKINS_DIR).toBe(MOUNT);
+    expect(boardNotes({ board: { skinsDir: dir } })).toEqual([]);
+  });
+
+  test('欄は在るが folder が無い・file を指す時は、mount と -e を足さず、注を 1 行出す', () => {
+    const file = join(skins(), 'skin.json');
+    writeFileSync(file, '{}');
+    for (const dir of [skins(false), file]) {
+      const argv = boardRun(ctxWith({ skinsDir: dir }), BOARDS.lightboard);
+      expect(argv).not.toContain('-v');
+      expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_SKINS_DIR');
+      expect(boardNotes({ board: { skinsDir: dir } })).toEqual([note(dir)]);
+    }
+  });
+
+  test('版上げの作り直しの 1 行は、設定の folder を渡す（今の container の前の folder の mount を写さず、2 つにしない）', () => {
+    const dir = skins();
+    const run = boardRun(ctxWith({ skinsDir: dir }), BOARDS.lightboard);
+    const env = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SKINS_DIR=${MOUNT}`];
+    const mounts = [{ destination: MOUNT, value: `/old/skins:${MOUNT}:ro` }];
+    const { argv } = carryRun(run, run.at(-1) ?? '', { ...CARRIED, env, mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+    expect(argv).toContain(`${dir}:${MOUNT}:ro`);
+    expect(argv.filter(w => w === '-v')).toHaveLength(1);
+    expect(argv.filter(w => w.startsWith('LIGHTBOARD_SKINS_DIR='))).toEqual([`LIGHTBOARD_SKINS_DIR=${MOUNT}`]);
+    expect(envs(argv).LIGHTBOARD_EXCHANGES_SINCE).toBe('2026-11-28T08:21:46Z');
+  });
+
+  test('渡した後に folder を消して版を上げても、今の container の -e と mount は写らない', () => {
+    const run = boardRun(ctxWith({ skinsDir: skins(false) }), BOARDS.lightboard);
+    const env = ['LIGHTBOARD_EXCHANGES_SINCE=2026-11-28T08:21:46Z', `LIGHTBOARD_SKINS_DIR=${MOUNT}`];
+    const mounts = [{ destination: MOUNT, value: `/gone/skins:${MOUNT}:ro` }];
+    const { argv, unmounted } = carryRun(run, run.at(-1) ?? '', { ...CARRIED, env, mounts }, boardGiven(BOARDS.lightboard), LIGHTBOARD_RETIRED, LIGHTBOARD_RETIRED_MOUNTS);
+    expect(unmounted).toBe(false);
+    expect(argv).not.toContain('-v');
+    expect(envs(argv)).not.toHaveProperty('LIGHTBOARD_SKINS_DIR');
+  });
+
+  test('看板のモデルとスキンを両方書けば、mount は 2 つ', () => {
+    const dir = skins();
+    const file = join(dir, 'sign.glb');
+    writeFileSync(file, 'glTF');
+    const argv = boardRun(ctxWith({ signModelFile: file, skinsDir: dir }), BOARDS.lightboard);
+    expect(argv.filter(w => w === '-v')).toHaveLength(2);
+    expect(envs(argv).LIGHTBOARD_SIGN_MODEL_FILE).toBe('/etc/lightboard-sign/sign.glb');
+    expect(envs(argv).LIGHTBOARD_SKINS_DIR).toBe(MOUNT);
+  });
+});
+
 describe('設定の board の欄', () => {
   const read = (value: unknown) => {
     const dir = mkdtempSync(join(tmpdir(), 'roster-board-config-'));
@@ -259,6 +324,7 @@ describe('設定の board の欄', () => {
     expect(read({})().board).toEqual({});
     expect(read({ 'github-mark-dir': '/Users/me/.local/state/roster/lightboard-assets' })().board).toEqual({ githubMarkDir: '/Users/me/.local/state/roster/lightboard-assets' });
     expect(read({ 'sign-model-file': '/Users/me/models/sign.glb' })().board).toEqual({ signModelFile: '/Users/me/models/sign.glb' });
+    expect(read({ 'skins-dir': '/Users/me/skins' })().board).toEqual({ skinsDir: '/Users/me/skins' });
   });
 
   test('暦の端と口の端は通す（閏年の 2 月 29 日・23:59:59・口 1 と 65535）', () => {
@@ -294,6 +360,12 @@ describe('設定の board の欄', () => {
     ['mark の folder が / だけ', { 'github-mark-dir': '/' }, /github-mark-dir/],
     ['mark の folder に .. の段', { 'github-mark-dir': '/Users/me/../other' }, /github-mark-dir/],
     ['mark の folder の後ろに空白', { 'github-mark-dir': '/Users/me/assets ' }, /github-mark-dir/],
+    ['スキンの folder が相対', { 'skins-dir': 'skins' }, /skins-dir は \/ で始まる/],
+    ['スキンの folder に ~', { 'skins-dir': '~/skins' }, /skins-dir/],
+    ['スキンの folder に :（-v の区切り）', { 'skins-dir': '/a:/b' }, /skins-dir/],
+    ['スキンの folder が / だけ', { 'skins-dir': '/' }, /skins-dir/],
+    ['スキンの folder に .. の段', { 'skins-dir': '/Users/me/../other' }, /skins-dir/],
+    ['スキンの folder が字でない', { 'skins-dir': 1 }, /skins-dir/],
     ['モデルの file が相対', { 'sign-model-file': 'out/sign.glb' }, /sign-model-file は \/ で始まる/],
     ['モデルの file に ~', { 'sign-model-file': '~/models/sign.glb' }, /sign-model-file/],
     ['モデルの file に :（-v の区切り）', { 'sign-model-file': '/a:/b/sign.glb' }, /sign-model-file/],

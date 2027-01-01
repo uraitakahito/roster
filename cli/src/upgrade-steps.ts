@@ -1,7 +1,7 @@
 // 版が違う container を上げる手順（t-q6sq）。roster setup は版を上げない（setup.ts の決め #3）。
 // 版が違う物ごとに、上から順に打つ 1 行（写し・pull・作り直し・名が引けるまでの待ち・確かめ）と、読む頁・打つ人・戻し方を組んで出すだけ。
 // 頁は公開の docs（GitHub Pages）だけを指す（ほかの環境・project の外の folder で打っても開ける。repo の中の path と 127.0.0.1 の頁は出さない）。
-import { MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT } from './board.ts';
+import { MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT, SKINS_MOUNT } from './board.ts';
 import { pinnedImage, readPinned, type PinnedName } from './images.ts';
 import type { Read } from './probe.ts';
 import { shellQuote } from './shell.ts';
@@ -63,16 +63,17 @@ const DOCS = 'https://uraitakahito.github.io';
  * lightboard を作り直す時に、今の container に在っても写さない -e。前の鍵 LIGHTBOARD_PAGETRAY_URL（AI-110）と、読まなくなった
  * LIGHTBOARD_FOUR_KEYS_URL（AI-114）・LIGHTBOARD_GITHUB_MARK_FILE（1.36.0 で紋の看板を外した。t-c53r）・LIGHTBOARD_MODEL_FILE（1.36.0 で床の置物を
  * 外した）と、作る 1 行が設定の sign-model-file から mount と一緒に渡す LIGHTBOARD_SIGN_MODEL_FILE（写すと、file を消した後も mount の無い path が
- * 渡り続ける。review-17 の指摘 1 と同じ訳）。
+ * 渡り続ける。review-17 の指摘 1 と同じ訳）。設定の skins-dir から渡す LIGHTBOARD_SKINS_DIR も同じ。
  */
-export const LIGHTBOARD_RETIRED = ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL', 'LIGHTBOARD_GITHUB_MARK_FILE', 'LIGHTBOARD_MODEL_FILE', 'LIGHTBOARD_SIGN_MODEL_FILE'];
+export const LIGHTBOARD_RETIRED = ['LIGHTBOARD_PAGETRAY_URL', 'LIGHTBOARD_FOUR_KEYS_URL', 'LIGHTBOARD_GITHUB_MARK_FILE', 'LIGHTBOARD_MODEL_FILE', 'LIGHTBOARD_SIGN_MODEL_FILE', 'LIGHTBOARD_SKINS_DIR'];
 
 /**
  * lightboard を作り直す時に、今の container に在っても写さない mount の行き先（local-62）。看板のモデルの folder は、作る 1 行が設定の
  * sign-model-file の file が在る時だけ付ける。在れば作る 1 行に同じ行き先が在るので写さず、外した後に写すと無い folder の -v で起きなくなる。
- * 前の GitHub の mark の folder（t-c53r）と床の置物のモデルの folder（手で足した mount）は、1.36.0 から読まないので写さない。
+ * スキンの folder（設定の skins-dir）も同じ。前の GitHub の mark の folder（t-c53r）と床の置物のモデルの folder（手で足した mount）は、1.36.0 から
+ * 読まないので写さない。
  */
-export const LIGHTBOARD_RETIRED_MOUNTS = [MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT];
+export const LIGHTBOARD_RETIRED_MOUNTS = [MARK_MOUNT, MODEL_MOUNT, SIGN_MOUNT, SKINS_MOUNT];
 
 /** 物ごとの決まり（手で打つ物）。 */
 export interface HandRecipe {

@@ -135,6 +135,11 @@ export interface BoardSettings {
    * 在る時だけ、file の在る folder を画面のサーバーに読むだけで mount し、中の path を渡す（setup.ts の boardRun。無ければ渡さず、注を出す）。
    */
   signModelFile?: string
+  /**
+   * スキン（図の見た目をまとめて替える 1 組）を置いた手元の folder（`skins-dir`。絶対の path。lightboard 1.36.0 から）。
+   * 在る時だけ、画面のサーバーに読むだけで mount し、中の path を渡す（setup.ts の boardRun。無ければ渡さず、注を出す）。
+   */
+  skinsDir?: string
 }
 
 /** 設定の file 1 つ（`.claude/roles/` の config）を読んだ物。書かない欄は既定で埋める。 */
@@ -391,7 +396,7 @@ function castlistFrameField(value: unknown, configFile: string): Pick<FileConfig
 
 // four-keys-url（lightboard 1.17.0 から渡さない。AI-114）と github-mark-dir（lightboard 1.36.0 から渡さない）は古い欄。消すと、設定と roster の版を揃えて
 // 替える順の縛りが出て戻しも難しくなるので、受ける。
-const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url', 'github-mark-dir', 'sign-model-file'];
+const BOARD_FIELDS = ['exchanges-since', 'four-keys-url', 'actions-stopwatch-url', 'github-mark-dir', 'sign-model-file', 'skins-dir'];
 /** 秒までの UTC の時刻（画面のサーバーが受ける形）。 */
 const BOARD_SINCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /** container の中から container の名で引く URL（`http://actions-stopwatch.box:8809` など。host の 127.0.0.1 は、container の中では container 自身）。口は要る（lightboard が起きる時に、口の無い・範囲の外の URL を断る）。 */
@@ -410,7 +415,7 @@ function onCalendar(since: string): boolean {
 /** board の欄。書いた欄だけを返す。 */
 function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board'> {
   if (value === undefined) return {};
-  const shape = `${configFile} の board は { "exchanges-since": "<UTC の時刻>", "four-keys-url": "<URL>", "actions-stopwatch-url": "<URL>", "github-mark-dir": "<folder の絶対の path>", "sign-model-file": "<.glb の file の絶対の path>" } の形にしてください（書く欄だけ）`;
+  const shape = `${configFile} の board は { "exchanges-since": "<UTC の時刻>", "four-keys-url": "<URL>", "actions-stopwatch-url": "<URL>", "github-mark-dir": "<folder の絶対の path>", "sign-model-file": "<.glb の file の絶対の path>", "skins-dir": "<folder の絶対の path>" } の形にしてください（書く欄だけ）`;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TpmError(shape);
   const fields = value as Record<string, unknown>;
   const unknown = Object.keys(fields).filter(k => !BOARD_FIELDS.includes(k));
@@ -434,6 +439,8 @@ function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board
   // file の在る folder を -v で見せるので、folder の段は github-mark-dir と同じく断る（/ の直下の file は、/ を見せるので断る）。
   const signModel = fields['sign-model-file'];
   if (signModel !== undefined && (typeof signModel !== 'string' || !BOARD_GLB.test(signModel) || wide(dirname(signModel)))) throw new TpmError(`${configFile} の board の sign-model-file は / で始まる .glb の file の絶対の path（~ は使えない。: と , と改行を含めず、名に = を含めない。/ の直下・.. の段も断る）にしてください`);
+  const skinsDir = fields['skins-dir'];
+  if (skinsDir !== undefined && (typeof skinsDir !== 'string' || !BOARD_DIR.test(skinsDir) || wide(skinsDir))) throw new TpmError(`${configFile} の board の skins-dir は / で始まる folder の絶対の path（~ は使えない。: と , と改行を含めない。/ だけ・.. の段・後ろの空白も断る）にしてください`);
   return {
     board: {
       ...(typeof since === 'string' ? { exchangesSince: since } : {}),
@@ -441,6 +448,7 @@ function boardField(value: unknown, configFile: string): Pick<FileConfig, 'board
       ...(actionsStopwatchUrl === undefined ? {} : { actionsStopwatchUrl }),
       ...(typeof markDir === 'string' ? { githubMarkDir: markDir } : {}),
       ...(typeof signModel === 'string' ? { signModelFile: signModel } : {}),
+      ...(typeof skinsDir === 'string' ? { skinsDir } : {}),
     },
   };
 }
