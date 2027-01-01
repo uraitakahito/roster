@@ -54,7 +54,8 @@ describe('Managing Editor と上の TPM 側の行の道', () => {
     const asked = await askEditor(w.tpm, '課題のメンバーが判定 #3 の指摘 2 を受けないと言う。訳: 用語集の字に合わせた。通してよいか');
     expect(asked).toEqual([expect.stringMatching(/^送った: 【ask-editor】→ /) as string, '相談 #1（答えは【editor-answer】で届く）']);
     const ask = sentLog(w.tpm.state).find(l => l.heading === 'ask-editor');
-    expect(readEditorAsks(w.tpm)).toMatchObject([{ n: 1, id: ask?.id, answered: undefined }]);
+    expect(readEditorAsks(w.tpm)).toMatchObject([{ n: 1, id: ask?.id }]);
+    expect(readEditorAsks(w.tpm)[0]?.answered).toBeUndefined();
     await expect(editorAnswer(w.se, 'x')).rejects.toThrow(/Managing Editor が打ちます/);
     const answered = await editorAnswer(w.editor!, '通してよい。roster wording allow 3 --note で通した');
     expect(answered).toEqual([expect.stringMatching(/^送った: 【editor-answer】→ /) as string, '答えた: 相談 #1']);
