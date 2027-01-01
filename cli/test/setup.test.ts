@@ -48,7 +48,7 @@ const REFS: Record<string, string> = {
   'artifact-shelf.box': 'ghcr.io/uraitakahito/artifact-shelf:v2.3.0',
   'message-records.box': 'ghcr.io/uraitakahito/message-records:v5.1.3',
   'pagetray.box': 'ghcr.io/uraitakahito/pagetray:v4.2.0',
-  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.43.0',
+  'lightboard': 'ghcr.io/uraitakahito/lightboard:v1.44.0',
   'local-issues.box': 'ghcr.io/uraitakahito/local-issues:v0.3.0',
 };
 
@@ -172,8 +172,8 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
     expect(changes(w)).toEqual([]);
-    expect(w.printed).toContain('    注: バージョンが違う（今は v0.9.0、roster が求めるのは v1.43.0）。下の「バージョンを上げる手順」の 1 を見る');
-    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.43.0');
+    expect(w.printed).toContain('    注: バージョンが違う（今は v0.9.0、roster が求めるのは v1.44.0）。下の「バージョンを上げる手順」の 1 を見る');
+    expect(w.printed).toContain('  1. lightboard  v0.9.0 → v1.44.0');
   });
 
   test('digest で名指して動いている物（tag の無い参照）も、同じバージョンと読む', async () => {
@@ -783,14 +783,14 @@ describe('roster setup: バージョンが違う物の上げる手順（t-q6sq�
     expect(changes(w)).toEqual([]);
     const out = masked(ctx, w.printed);
     expect(out).toContain('    注: バージョンが違う（今は v2.3.1、roster が求めるのは v7.4.0）。下の「バージョンを上げる手順」の 2 を見る');
-    expect(out).toContain('    注: バージョンが違う（今は v0.9.0、roster が求めるのは v1.43.0）。下の「バージョンを上げる手順」の 1 を見る');
+    expect(out).toContain('    注: バージョンが違う（今は v0.9.0、roster が求めるのは v1.44.0）。下の「バージョンを上げる手順」の 1 を見る');
     const from = out.indexOf('バージョンを上げる手順:');
     expect(out.slice(from)).toEqual([
       'バージョンを上げる手順:',
       '  roster setup はバージョンを上げない。下の手順を 1 から順に実行する。',
       '  実行する前に、それぞれの手順のページと CHANGELOG を読む。',
       '  image に latest の tag は無い（バージョンの tag だけ）。下に書いたバージョンと digest で取る。',
-      '  1. lightboard  v0.9.0 → v1.43.0',
+      '  1. lightboard  v0.9.0 → v1.44.0',
       '     実行する人: DevOps Engineer メンバー（container の行の頭に roster infra run lightboard -- を付けて打つ。TPM メンバーに頼む）',
       '     手順: https://uraitakahito.github.io/roster/operations/ の「画面のサーバー（lightboard）」の「バージョンを上げる」',
       '     取る（digest で名指すので、合わなければ落ちる）:',
