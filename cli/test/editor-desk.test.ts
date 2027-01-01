@@ -1,7 +1,7 @@
 // Managing Editor と組織の上の TPM 側の行の間の道（AI-141 の段 6）: 【edit-request】【ask-editor】【editor-answer】。
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { askEditor, editorAnswer, editRequest, readEditorAsks } from '../src/commands/editor-desk.ts';
 import { editorStart } from '../src/commands/editor.ts';
@@ -9,6 +9,7 @@ import { hello } from '../src/commands/role-side.ts';
 import { assign } from '../src/commands/tpm-side.ts';
 import type { Context } from '../src/context.ts';
 import { sentLog } from '../src/renamed.ts';
+import { writeRole } from '../src/roster.ts';
 import { BRIEF, world, type World } from './helpers.ts';
 
 function fakeRoot(): string {
@@ -78,6 +79,36 @@ describe('Managing Editor と上の TPM 側の行の道', () => {
   test('Managing Editor が起きていなければ相談を送らず、記録も書かない', async () => {
     const w = await setup(false);
     await expect(askEditor(w.tpm, 'x')).rejects.toThrow(/Managing Editor が起きていません.*roster editor start/);
+    expect(readEditorAsks(w.tpm)).toEqual([]);
+  });
+
+  test('組織: Director は打て、部下の TPM メンバーは断られ（roster ask director を示す）、【edit-request】は Director へ届く（review-11 の提案 5）', async () => {
+    const w = world({ org: true }, {}, {}, { name: 'engineering' });
+    await hello(w.tpm, { model: 'claude-opus-5-5', effort: 'medium' });
+    const aiDir = join(dirname(w.project), 'ai');
+    mkdirSync(join(aiDir, '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(aiDir, '.claude', 'roles', 'config.jsonc'), JSON.stringify({ director: 'engineering', transport: 'file' }));
+    writeRole(w.tpm, { key: 'tpm/ai', role: 'tpm', title: 'ai｜Technical Program Manager', cwd: aiDir, team: aiDir, boss: 'director', addDirs: [], model: 'm', effort: 'e', permissionMode: 'p' });
+    const ai = w.role('tpm/ai', 'file:ai', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: aiDir });
+    await hello(ai, { model: 'claude-opus-5-5', effort: 'medium' });
+    const root = fakeRoot();
+    await editorStart({ ...w.tpm, root }, { wait: 0 });
+    const address = w.wire.list().find(s => s.title === 'Managing Editor')?.address ?? '';
+    const base = w.role('managing-editor', address);
+    const editor = { ...base, root, env: { ...base.env, ROSTER_ROLE: 'managing-editor' } };
+    await hello(editor);
+    await expect(askEditor(ai, 'x')).rejects.toThrow(/部下の TPM メンバーは roster ask director/);
+    expect((await askEditor(w.tpm, '相談'))[1]).toBe('相談 #1（答えは【editor-answer】で届く）');
+    await editRequest(editor, '直して');
+    const req = sentLog(editor.state).find(l => l.heading === 'edit-request');
+    expect(req?.recipient?.key).toBe('director');
+  });
+
+  test('送りが落ちたら、取った番号を消す（記録の無い相談を残さない。review-11 の指摘 2）', async () => {
+    const w = await setup();
+    const address = w.wire.list().find(s => s.title === 'Managing Editor')?.address ?? '';
+    w.wire.stop(address);
+    await expect(askEditor(w.tpm, 'x')).rejects.toThrow();
     expect(readEditorAsks(w.tpm)).toEqual([]);
   });
 });

@@ -61,7 +61,7 @@ roster hello
 - **相談に答える:** 【ask-editor】が届いたら（判定を受けない課題のメンバーの訳と案も、TPM メンバー → Director を通ってこの道で届く）、`roster report editor-answer "<答え>" --request <相談の番号>`（【editor-answer】）で返す。答えていない相談は `roster hello` に出る。
   - 課題のメンバーの訳を受けて通すなら、先に `roster wording allow <頼みの番号> --note "<訳>"` を打ってから答える（その PR の、その head にだけ効く）。受けないなら、直す所を答えに書く。
 
-## 3. 文脈の区切り
+## 4. 文脈の区切り
 
 - 返していない頼みが無い時は、`/clear` してよい（方針は file に在る）。
 - 圧縮・`/clear` の後は、`roster hello` を打ち直して、方針の file の在り処と返していない頼みを読み直す（方針の file も Read で読む）。

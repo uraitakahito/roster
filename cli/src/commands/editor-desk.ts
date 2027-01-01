@@ -3,29 +3,36 @@
 // 【ask-editor】: 上の TPM 側の行 → Managing Editor（相談。判定を受けない課題のメンバーの訳と案も、この道で届く。計画の上げ先 Y）。答えは【editor-answer】。
 import type { Context } from '../context.ts';
 import { isTpmRole } from '../protocol.ts';
-import { isAlive, readRole, requireRole, topTpm, type RoleRecord } from '../roster.ts';
+import { isAlive, readRole, topTpm, type RoleRecord } from '../roster.ts';
 import { rowKeyOf, selfOf } from '../self.ts';
 import { TpmError } from '../skill-sets.ts';
 import { sender, toPeer } from './messages.ts';
 import { EDITOR_KEY } from './wording.ts';
 
-/** 相談の記録（状態の folder の wording/desk.jsonl。組織では全ての班で同じ folder）。 */
-const DESK = 'wording/desk.jsonl';
+/** 相談の記録の folder（状態の folder の wording/desk の、番号の名の jsonc。組織では全ての班で同じ folder）。 */
+const DESK = 'wording/desk';
+const deskFile = (n: number): string => `${DESK}/${n}.jsonc`;
 
-/** 記録の行: 相談（ask）と、その答え（answer）。 */
-export type DeskEvent =
-  | { kind: 'ask', n: number, id: string, from: string, at: string, text: string }
-  | { kind: 'answer', n: number, id: string, at: string };
+/** 相談 1 件。id は【ask-editor】の id（送る前に番号を取るので、送るまでは無い）、answered は答えた時刻。 */
+export interface EditorAsk { n: number, id?: string, from: string, at: string, text: string, answered?: string }
 
-/** 相談 1 件（答えの有無つき）。 */
-export interface EditorAsk { n: number, id: string, from: string, at: string, text: string, answered?: string }
-
-/** 相談の一覧（古い順）。 */
+/** 相談の一覧（番号の順）。 */
 export function readEditorAsks(ctx: Pick<Context, 'state'>): EditorAsk[] {
-  const events = ctx.state.lines<DeskEvent>(DESK);
-  const answered = new Map(events.flatMap(e => e.kind === 'answer' ? [[e.n, e.at] as const] : []));
-  return events.flatMap(e => e.kind === 'ask' ? [{ n: e.n, id: e.id, from: e.from, at: e.at, text: e.text, ...(answered.has(e.n) ? { answered: answered.get(e.n) } : {}) }] : []);
+  return ctx.state.list(DESK).filter(f => /^\d+\.jsonc$/.test(f)).flatMap((f) => {
+    const ask = ctx.state.read<EditorAsk>(`${DESK}/${f}`);
+    return ask === undefined ? [] : [ask];
+  }).sort((a, b) => a.n - b.n);
 }
+
+/** 番号を先に取って相談を記録する（無い番号の file を、在れば失敗で作る。重なった 2 つの相談が同じ番号にならない。review-11 の指摘 2）。 */
+function addEditorAsk(ctx: Pick<Context, 'state'>, make: (n: number) => Omit<EditorAsk, 'n'>): EditorAsk {
+  for (let n = Math.max(0, ...readEditorAsks(ctx).map(a => a.n)) + 1; ; n++) {
+    const ask: EditorAsk = { n, ...make(n) };
+    if (ctx.state.create(deskFile(n), ask)) return ask;
+  }
+}
+
+const patchEditorAsk = (ctx: Pick<Context, 'state'>, ask: EditorAsk, fields: Partial<EditorAsk>): void => ctx.state.write(deskFile(ask.n), { ...ask, ...fields });
 
 const firstLine = (text: string): string => (text.split('\n')[0] ?? '').slice(0, 80);
 
@@ -77,12 +84,21 @@ export async function askEditor(ctx: Context, text: string): Promise<string[]> {
     throw new TpmError(`${command} は、組織の上の TPM 側の行（組織では Director、組織でない project では TPM メンバー）が打ちます。課題のメンバーは roster ask tpm、部下の TPM メンバーは roster ask director で上げてください`);
   }
   const body = bodyOf(text, command);
-  const self = requireRole(ctx, me);
+  // ほかの送りと同じ、送る前の確かめ（読んでいないメッセージ・相手に届くか。review-11 の提案 3）。
+  const self = await sender(ctx);
   const editor = liveEditor(ctx);
-  const n = readEditorAsks(ctx).length + 1;
-  const sent = await toPeer(ctx, self, editor, 'ask-editor', `${body}\n（相談 #${n}。答えは roster report editor-answer --request ${n} "<答え>"）`);
-  ctx.state.append(DESK, { kind: 'ask', n, id: sent.id, from: me, at: ctx.now().toISOString(), text: body } satisfies DeskEvent);
-  return [sent.note, `相談 #${n}（答えは【editor-answer】で届く）`];
+  // 番号を先に取り、送りが落ちたら消す（送った後に記録が落ちて、Managing Editor が答えられない形を作らない。review-11 の指摘 2）。
+  const ask = addEditorAsk(ctx, () => ({ from: me, at: ctx.now().toISOString(), text: body }));
+  let sent: { note: string, id: string };
+  try {
+    sent = await toPeer(ctx, self, editor, 'ask-editor', `${body}\n（相談 #${ask.n}。答えは roster report editor-answer --request ${ask.n} "<答え>"）`);
+  }
+  catch (e) {
+    ctx.state.remove(deskFile(ask.n));
+    throw e;
+  }
+  patchEditorAsk(ctx, ask, { id: sent.id });
+  return [sent.note, `相談 #${ask.n}（答えは【editor-answer】で届く）`];
 }
 
 /** Managing Editor が、相談に答える（roster report editor-answer）。--request が無ければ、答えていない相談が 1 つの時だけそれに答える。 */
@@ -102,7 +118,7 @@ export async function editorAnswer(ctx: Context, text: string, request?: number)
   const asker = readRole(ctx, ask.from);
   if (asker === undefined) throw new TpmError(`相談 #${ask.n} を送った ${ask.from} が名簿にいません。送っていません`);
   const sent = await toPeer(ctx, self, asker, 'editor-answer', `${body}\n（相談 #${ask.n} への答え）`, ask.id);
-  ctx.state.append(DESK, { kind: 'answer', n: ask.n, id: sent.id, at: ctx.now().toISOString() } satisfies DeskEvent);
+  patchEditorAsk(ctx, ask, { answered: ctx.now().toISOString() });
   return [sent.note, `答えた: 相談 #${ask.n}`];
 }
 

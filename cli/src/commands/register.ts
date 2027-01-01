@@ -78,11 +78,13 @@ export function registerMessages(program: Command, print: (lines: string[]) => v
     .requiredOption('--waiting-for <何を>', '状態に出す、待っている物')
     .option('--reply-to <id>', '返事の先のメッセージの id')
     .option('--review <番号>', 'レビューの判定（Needs changes など）を受けずに上げる時の、頼みの番号（roster review list で見る）。レビューのページの URL が本文に付く')
+    .option('--wording <番号>', '文言の判定（Needs changes）を受けずに上げる時の、文言の確かめの頼みの番号（roster wording list で見る）。判定のページと PR の URL が本文に付く')
     .option('--needs-reply', NEEDS_REPLY_HELP, false)
-    .action(async (text: string, options: { waitingFor: string, replyTo?: string, review?: string, needsReply: boolean }) => {
-      const { review, ...rest } = options;
+    .action(async (text: string, options: { waitingFor: string, replyTo?: string, review?: string, wording?: string, needsReply: boolean }) => {
+      const { review, wording, ...rest } = options;
       if (review !== undefined && !/^[1-9]\d*$/.test(review)) throw new TpmError('--review は、レビューの頼みの番号（1 以上の数）にしてください');
-      print(await askTpm(createContext(), { text, ...rest, ...(review === undefined ? {} : { review: Number(review) }) }));
+      if (wording !== undefined && !/^[1-9]\d*$/.test(wording)) throw new TpmError('--wording は、文言の確かめの頼みの番号（1 以上の数）にしてください');
+      print(await askTpm(createContext(), { text, ...rest, ...(review === undefined ? {} : { review: Number(review) }), ...(wording === undefined ? {} : { wording: Number(wording) }) }));
     });
   const askHumanCommand = (name: string, hidden: boolean): Command => ask.command(name, { hidden }).description('【ask-human】確認のページを送る（課題に「確認」の記録も書く）')
     .requiredOption('--url <URL>', '確認のページ（roster page put で置いた URL）')
