@@ -927,7 +927,7 @@ function survey(ctx: Context, url: string): { rows: Row[], deferred: boolean, le
   if (!domains.includes('box')) waiting.set('dns', '無い');
   rows.push(domains.includes('box')
     ? { title: '2. DNS の domain box', state: '在る', actions: [], notes: [] }
-    : { title: '2. DNS の domain box', state: '無い（作る）', actions: [{ argv: [...DNS_CREATE], tty: true }], notes: ['管理者のパスワードを聞きます（この命令が sudo で打つのは、この 1 行だけ）'] });
+    : { title: '2. DNS の domain box', state: '無い（作る）', actions: [{ argv: [...DNS_CREATE], tty: true }], notes: ['管理者のパスワードを聞く（この命令が sudo で打つのは、この 1 行だけ）'] });
   const runs = serviceRuns(ctx, url);
   // 前の名で動かしている container（新しい名 → 前の名）。前の名は DNS で引けないので、それに名でつなぐ物を作っても、つながらない（review-5 の指摘 2）。
   const legacy = new Map<string, string>();
@@ -1071,7 +1071,7 @@ async function verifyDeclared(ctx: Context, deps: SetupDeps, d: Declared, second
       return p.kind === 'missing' || (p.kind === 'ok' && !p.value.running);
     });
     let r = await deps.get(d.healthz);
-    if (r?.status !== 200 && seconds !== undefined) ctx.print([`${d.env} が答えるのを待っています（${d.healthz}。${seconds} 秒まで）`]);
+    if (r?.status !== 200 && seconds !== undefined) ctx.print([`${d.env} が答えるのを待っている（${d.healthz}。${seconds} 秒まで）`]);
     for (let i = 0; i < (seconds ?? HEALTHZ_RETRIES) && r?.status !== 200 && ctx.now().getTime() < until && !fell(); i++) {
       await ctx.sleep(1000);
       r = await deps.get(d.healthz);
@@ -1218,22 +1218,22 @@ async function verify(ctx: Context, deps: SetupDeps, url: string, legacy: string
 
 /** 段 9 に無い物がある時の、終わりの文に添える 1 行（review-1 の指摘 8）。 */
 const absentNote = (rows: Row[]): string[] => [
-  ...rows.some(r => r.absent === true) ? ['宣言した container で無い物があります（setup は作りません。上の注）'] : [],
-  ...rows.some(r => r.outside === true) ? ['宣言の match の守りの外の名がある環境は、起こしていません（上の注）'] : [],
+  ...rows.some(r => r.absent === true) ? ['宣言した container で無い物がある（setup は作らない。上の注）'] : [],
+  ...rows.some(r => r.outside === true) ? ['宣言の match の守りの外の名がある環境は、起動していない（上の注）'] : [],
 ];
 
 /**
  * この回で local-issues を作った時の、終わりの文の 1 行（local-27）。作る 1 行は出してよい owner の一覧を入れないので、一覧は空のまま
  * （どの repo へ出す字も当てる。安全の側）。入れるのは HUMAN の roster task allow-owners だけ。
  */
-const ownersNote = (rows: Row[]): string[] => rows.some(r => r.title === LOCAL_ISSUES_TITLE && r.state.startsWith('無い')) ? ['local-issues を作りました。出してよい owner の一覧は空です（どの repo へ出す字も、ローカルの課題に照らす。課題の字があれば止まる）。ローカルの課題の字を出してよい個人の repo の owner があれば、HUMAN が Claude Code の外の terminal で roster task allow-owners <owner> を打ちます（PATH に roster が無ければ <roster の clone>/cli/bin/roster の道で）'] : [];
+const ownersNote = (rows: Row[]): string[] => rows.some(r => r.title === LOCAL_ISSUES_TITLE && r.state.startsWith('無い')) ? ['local-issues を作った。出してよい owner の一覧は空（どの repo へ出す字も、ローカルの課題に照らす。課題の字があれば止まる）。ローカルの課題の字を出してよい個人の repo の owner があれば、HUMAN が Claude Code の外の terminal で roster task allow-owners <owner> を実行する（PATH に roster が無ければ <roster の clone>/cli/bin/roster の道で）'] : [];
 
 /** #0: project の folder か。 */
 function requireProject(ctx: Context): string {
   const config = join(ctx.project, '.claude', 'roles', 'config.jsonc');
   const url = castlistUrl(ctx);
   if (!existsSync(config) || url === undefined) {
-    throw new TpmError(`roster setup は、roster start を打つ project の folder（組織があれば組織の folder。.claude/roles/config.jsonc に castlist の設定がある folder）で打ちます。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定がありません' : '.claude/roles/config.jsonc がありません'}。何も作っていません`);
+    throw new TpmError(`roster setup は、roster start を打つ project の folder（組織があれば組織の folder。.claude/roles/config.jsonc に castlist の設定がある folder）で実行する。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定が無い' : '.claude/roles/config.jsonc が無い'}。何も作っていない`);
   }
   return url;
 }
@@ -1278,11 +1278,11 @@ export function schedulerDownNote(ctx: Pick<Context, 'exec' | 'state'>): string[
 
 /** #1: HUMAN の端末か。 */
 function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
-  const tail = '。roster setup は、HUMAN が自分の terminal で打ちます（見るだけなら roster setup --check）。何も作っていません';
+  const tail = '。roster setup は、HUMAN が自分の terminal で実行する（見るだけなら roster setup --check）。何も作っていない';
   const inside = insideCli(ctx.env);
-  if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは打てません（TPM メンバーもメンバーも）${tail}`);
-  if (keyOf(ctx.env) !== undefined || hasMemberRole(ctx.env)) throw new TpmError(`メンバーからは打てません${tail}`);
-  if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は打てません${tail}`);
+  if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは実行できない（TPM メンバーもメンバーも）${tail}`);
+  if (keyOf(ctx.env) !== undefined || hasMemberRole(ctx.env)) throw new TpmError(`メンバーからは実行できない${tail}`);
+  if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は実行できない${tail}`);
 }
 
 /**
@@ -1316,29 +1316,29 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
       // 作る・起こす物があっても、動いている物は確かめて出す（終了コードは 10 のまま。t-53kq の案 A）。
       const v = await verify(ctx, deps, url, legacy, declared, raised, waiting);
       return {
-        lines: [...v.lines, !v.ok ? '動いている物の確かめが通りません（上の「通らない」）。何も打っていません' : v.checked === 0 ? `動いている物がありません。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false), ...fourKeysNote(ctx)],
+        lines: [...v.lines, !v.ok ? '動いている物の確かめが通らない（上の「通らない」）。何も実行していない' : v.checked === 0 ? `動いている物が無い。${AFTER_SETUP}` : v.skipped === 0 ? '動いている物の確かめは通りました' : `動いている物の確かめは通りました。止まっている・無い物は、${AFTER_SETUP}`, ...absentNote(rows), ...cloneNote(ctx, rows, false), ...fourKeysNote(ctx)],
         status: 10,
       };
     }
     ctx.print(render(rows, deferred, steps, options.check));
     if (todo.length === 0 && !writing && blocked === undefined) {
       const v = await verify(ctx, deps, url, legacy, declared);
-      return { lines: [...v.lines, v.ok ? '全て在ります。何も打っていません' : '確かめが通りません（何も打っていません）', ...absentNote(rows), ...cloneNote(ctx, rows, false), ...(options.check ? fourKeysNote(ctx) : [])], status: v.ok ? 0 : 1 };
+      return { lines: [...v.lines, v.ok ? '全て在る。何も実行していない' : '確かめが通らない（何も実行していない）', ...absentNote(rows), ...cloneNote(ctx, rows, false), ...(options.check ? fourKeysNote(ctx) : [])], status: v.ok ? 0 : 1 };
     }
-    if (options.check) return { lines: ['止まる所があります（上の「止まる」）'], status: 1 };
+    if (options.check) return { lines: ['止まる所がある（上の「止まる」）'], status: 1 };
     if (blocked !== undefined && todo.length === 0 && !writing) return { lines: ['何も実行していない。上の「止まる」を直してから、もう 1 度 roster setup を実行する'], status: 1 };
-    if (startsAllowed && blocked === undefined && !held && !writing && todo.every(startsOnly)) ctx.print(['起こすだけなので、聞き直さずに続けます']);
+    if (startsAllowed && blocked === undefined && !held && !writing && todo.every(startsOnly)) ctx.print(['起動するだけなので、聞き直さずに続ける']);
     else {
-      if (startsAllowed) ctx.print([`${ASK_AGAIN}のどれかが見つかったので、もう 1 度聞きます`]);
+      if (startsAllowed) ctx.print([`${ASK_AGAIN}のどれかが見つかったので、もう 1 度聞く`]);
       // 宣言を書く物があれば、打つ前に書く（local-13 の段 4）。
       const writeHead = writing ? '上の「書く」を書き、' : '';
       const question = deferred
-        ? `${writeHead}上の「${ACTION_HEAD}」を打ち、続けて 2〜9 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞きます） [y/N] `
+        ? `${writeHead}上の「${ACTION_HEAD}」を打ち、続けて 2〜9 の止まっている物も起こしますか（${ASK_AGAIN}が見つかった時だけ、もう 1 度聞く） [y/N] `
         : todo.length === 0
           ? `上の「書く」を書きますか [y/N] `
           : `${writeHead}上の「${ACTION_HEAD}」を順に打ちますか${blocked !== undefined ? '（「止まる」の行より前まで）' : ''}${held ? '（「注: … が止めた」の付いた物も起こす）' : ''} [y/N] `;
       const answer = await deps.ask(question);
-      if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も打っていません', ...cloneNote(ctx, rows, false)], status: 1 };
+      if (!/^y(es)?$/i.test(answer.trim())) return { lines: ['何も実行していない', ...cloneNote(ctx, rows, false)], status: 1 };
     }
     startsAllowed = deferred;
     if (writes.length > 0) {
@@ -1359,7 +1359,7 @@ export async function setup(ctx: Context, options: { check: boolean }, deps: Set
     }
     for (const a of todo) {
       for (const w of a.after ?? []) {
-        ctx.print([`待っています: ${waitLabel(w)}`]);
+        ctx.print([`待っている: ${waitLabel(w)}`]);
         const why = await waitReady(ctx, deps, w);
         if (why !== undefined) return { lines: [`受け付けない: ${w.name}: ${why}`, `    次に起こすはずだった物: ${a.argv.map(shellQuote).join(' ')}`, REST_UNDONE], status: 1 };
       }

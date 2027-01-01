@@ -155,7 +155,7 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     expect(changes(w)).toEqual([]);
     expect(f.ttyCalls).toEqual([]);
     expect(f.asked).toEqual([]);
-    expect(r.lines.at(-1)).toBe('全て在ります。何も打っていません');
+    expect(r.lines.at(-1)).toBe('全て在る。何も実行していない');
     expect(w.printed).toContain('2. DNS の domain box: 在る');
   });
 
@@ -192,7 +192,7 @@ describe('roster setup: 今の環境（全て在って動いている）', () =>
     expect(w.printed).toContain('    y で打つ: container start artifact-shelf.box');
     expect(w.printed.join('\n')).not.toContain('手入れ');
     expect(f.asked).toEqual(['上の「y で打つ」を順に打ちますか [y/N] ']);
-    expect(r).toEqual({ lines: ['何も打っていません'], status: 1 });
+    expect(r).toEqual({ lines: ['何も実行していない'], status: 1 });
     expect(changes(w)).toEqual([]);
   });
 
@@ -307,7 +307,7 @@ describe('roster setup: 新しい環境', () => {
     expect(DNS_CREATE).toEqual(['sudo', 'container', 'system', 'dns', 'create', 'box']);
     expect(changes(w)).toEqual([]);
     expect(w.calls.some(c => c.cmd === 'sudo')).toBe(false);
-    expect(w.printed.join('\n')).toContain('管理者のパスワードを聞きます');
+    expect(w.printed.join('\n')).toContain('管理者のパスワードを聞く');
   });
 
   test('全て無い: 順に作り（image はバージョンと digest で名指す）、NATS・artifact-shelf・message-records・lightboard の手を via: setup で infra.jsonl に残す', async () => {
@@ -338,7 +338,7 @@ describe('roster setup: 新しい環境', () => {
     expect(records.every(l => l.via === 'setup' && l.status === 0 && l.role === undefined)).toBe(true);
     expect(r.lines.at(-2)).toBe('準備ができた。roster start で起動できる（組織があれば Director、無ければ TPM メンバー）');
     // 作った時は、一覧が空である事と、HUMAN の roster task allow-owners を言う。
-    expect(r.lines.at(-1)).toMatch(/^local-issues を作りました。出してよい owner の一覧は空です.*roster task allow-owners <owner>/);
+    expect(r.lines.at(-1)).toMatch(/^local-issues を作った。出してよい owner の一覧は空.*roster task allow-owners <owner>/);
   });
 
   test('設定の castlist-frame を書いた時: 「打つ:」と打った後の行は、写して shell で打てるよう語ごとに引用する（HEXASCOPE-9 の review-10）', async () => {
@@ -384,10 +384,10 @@ describe('roster setup: 新しい環境', () => {
     expect(r.status).toBe(0);
     expect(f.ttyCalls).toEqual([['container', 'system', 'start'], [...DNS_CREATE]]);
     expect(f.asked).toEqual([
-      '上の「y で打つ」を打ち、続けて 2〜9 の止まっている物も起こしますか（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞きます） [y/N] ',
+      '上の「y で打つ」を打ち、続けて 2〜9 の止まっている物も起こしますか（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く） [y/N] ',
       '上の「y で打つ」を順に打ちますか [y/N] ',
     ]);
-    expect(w.printed).toContain('作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」のどれかが見つかったので、もう 1 度聞きます');
+    expect(w.printed).toContain('作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」のどれかが見つかったので、もう 1 度聞く');
   });
 
   test('container system が止まっていて、起こした後が起こすだけなら、聞き直さずに続けて起こす（y は 1 度。t-8xwt）', async () => {
@@ -395,7 +395,7 @@ describe('roster setup: 新しい環境', () => {
     const r = await setup(ctx, { check: false }, f);
     expect(f.asked).toHaveLength(1);
     expect(w.printed).toContain('2〜9: container system が止まっている間は見られない。y なら、container system を起こしてから見て、止まっている物を続けて起こす（作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度聞く）');
-    expect(w.printed).toContain('起こすだけなので、聞き直さずに続けます');
+    expect(w.printed).toContain('起動するだけなので、聞き直さずに続ける');
     expect(f.ttyCalls).toEqual([['container', 'system', 'start']]);
     expect(changes(w)).toEqual(['castlist.box', 'roster-nats', 'artifact-shelf.box', 'message-records.box', 'lightboard', 'local-issues.box'].map(n => `container start ${n}`));
     expect(r.status).toBe(0);
@@ -412,7 +412,7 @@ describe('roster setup: 新しい環境', () => {
     const r = await setup(ctx, { check: false }, f);
     expect(f.asked).toHaveLength(2);
     expect(f.asked[1]).toBe('上の「y で打つ」を順に打ちますか（「注: … が止めた」の付いた物も起こす） [y/N] ');
-    expect(r).toEqual({ lines: ['何も打っていません'], status: 1 });
+    expect(r).toEqual({ lines: ['何も実行していない'], status: 1 });
     expect(changes(w)).toEqual([]);
   });
 
@@ -631,7 +631,7 @@ describe('roster setup: --check で止まった物があっても、動いてい
     const r = await setup(ctx, { check: true }, f);
     expect(r.status).toBe(10);
     expect(r.lines).toContain('    通らない: artifact-shelf の /healthz（http://127.0.0.1:8801/healthz・つながらない・見たい物: 200）');
-    expect(r.lines.at(-1)).toBe('動いている物の確かめが通りません（上の「通らない」）。何も打っていません');
+    expect(r.lines.at(-1)).toBe('動いている物の確かめが通らない（上の「通らない」）。何も実行していない');
     // 入口を確かめていないので、入口の答えについての案内（DNS・前の名）は出さない（review-1 の指摘 1）。
     expect(r.lines.join('\n')).not.toContain('DNS の domain box');
   });
@@ -1277,7 +1277,7 @@ describe('roster setup: 断る（何も作らない）', () => {
   test('Claude Code の中・Codex CLI の中・メンバー・端末でない時は断る（--check は通す）', async () => {
     for (const env of [{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 't-1' }, { ROSTER_KEY: 't-x' }, { ROSTER_ROLE: 'software-engineer' }]) {
       const { w, ctx } = setupWorld({ system: 'running', domains: [] }, { env });
-      await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/HUMAN が自分の terminal で打ちます/);
+      await expect(setup(ctx, { check: false }, fakes()), JSON.stringify(env)).rejects.toThrow(/HUMAN が自分の terminal で実行する/);
       expect(w.calls).toEqual([]);
       expect((await setup(ctx, { check: true }, fakes())).status).toBe(10);
     }
@@ -1291,7 +1291,7 @@ describe('roster setup: 断る（何も作らない）', () => {
   test('castlist の設定が無い folder（project でない folder）では断る', async () => {
     const { w, ctx } = setupWorld(PRESENT, { config: {} });
     await expect(setup(ctx, { check: false }, fakes())).rejects.toThrow(/roster start を打つ project の folder（組織があれば組織の folder/);
-    await expect(setup(ctx, { check: true }, fakes())).rejects.toThrow(/castlist の設定がありません/);
+    await expect(setup(ctx, { check: true }, fakes())).rejects.toThrow(/castlist の設定が無い/);
     expect(w.calls).toEqual([]);
   });
 });
@@ -1355,7 +1355,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(w.printed).toContain('9. 設定が宣言した container（heptascope）: 在る（動いている）');
     expect(r.lines).toContain('    通った: heptascope（heptascope・http://127.0.0.1:8804/healthz・状態 200）');
     expect(r.lines).toContain('    通った: authzdesk（authzdesk-pg.box・authzdesk-openfga.box・authzdesk.box・http://127.0.0.1:8805/healthz・状態 200）');
-    expect(r.lines.at(-1)).toBe('全て在ります。何も打っていません');
+    expect(r.lines.at(-1)).toBe('全て在る。何も実行していない');
   });
 
   test('止まっている heptascope は、--check で行を出して 10（ほかが動いていても）。--check の無い一覧には「y で打つ」を出す', async () => {
@@ -1388,7 +1388,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
         '    確かめていない: lightboard の入口（castlist が止まっている・artifact-shelf が止まっている・message-records が止まっている・lightboard が止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: authzdesk（止まっている。roster setup が起こした後に確かめる）',
         '    確かめていない: heptascope（止まっている。roster setup が起こした後に確かめる）',
-        '動いている物がありません。roster setup が起こした後に確かめる',
+        '動いている物が無い。roster setup が起こした後に確かめる',
       ],
       status: 10,
     });
@@ -1435,7 +1435,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(check.status).toBe(0);
     expect(w.printed).toContain('9. 設定が宣言した container（authzdesk）: 無い（setup は作らない）');
     expect(w.printed).toContain('    注: 無い: authzdesk-openfga.box。宣言した repo の docs の「動かす」で作る（宣言: authzdesk）。この環境は起こさない');
-    expect(check.lines.at(-1)).toBe('宣言した container で無い物があります（setup は作りません。上の注）');
+    expect(check.lines.at(-1)).toBe('宣言した container で無い物がある（setup は作らない。上の注）');
     expect(check.lines.some(l => l.includes('authzdesk（'))).toBe(false);
     const r = await setup(ctx, { check: false }, fakes());
     expect(r.status).toBe(0);
@@ -1514,7 +1514,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(r.status).toBe(0);
     expect(w.printed).toContain('9. 設定が宣言した container（authzdesk）: 起こさない（守りの外の名がある）');
     expect(w.printed).toContain('    注: authzdesk-pg.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
-    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
+    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起動していない（上の注）');
   });
 
   test('名の一部だけが守りの外でも、その環境は全て起こさず、確かめもしない（欠けたまま起こさない。review-10 の指摘 1）', async () => {
@@ -1524,7 +1524,7 @@ describe('roster setup: 設定が宣言した container（段 9。t-cqm7）', ()
     expect(changes(w)).toEqual([]);
     expect(w.printed).toContain('    注: authzdesk-openfga.box は宣言の match の守りの外。match に起こす項を書く（宣言: authzdesk）');
     expect(r.lines.join('\n')).not.toContain('authzdesk（');
-    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起こしていません（上の注）');
+    expect(r.lines).toContain('宣言の match の守りの外の名がある環境は、起動していない（上の注）');
   });
 
   test('--name の項だけがあれば、起こす項が無くても起こす（guard は名を宣言した container を、どの動詞でも守る。review-7 の指摘 2）', async () => {
@@ -1775,8 +1775,8 @@ describe('roster setup: 受け付けるのを待って起こす（infra の read
       '    待つ: app-search.box が受け付けるまで（9200 番の /_cluster/health が 200。30 秒まで）',
       '    y で打つ: container start app.box',
     ].join('\n'));
-    expect(w.printed).toContain('待っています: app-db.box が受け付けるまで（3306 番につながる。20 秒まで）');
-    expect(w.printed).toContain(`app が答えるのを待っています（${HEALTHZ}。40 秒まで）`);
+    expect(w.printed).toContain('待っている: app-db.box が受け付けるまで（3306 番につながる。20 秒まで）');
+    expect(w.printed).toContain(`app が答えるのを待っている（${HEALTHZ}。40 秒まで）`);
     expect(r.lines).toContain(`    通った: app（app-db.box・app-search.box・app.box・${HEALTHZ}・状態 200）`);
   });
 
@@ -1844,7 +1844,7 @@ describe('roster setup: 受け付けるのを待って起こす（infra の read
     expect((await setup(ctx, { check }, f)).status).toBe(1);
     expect(log).toHaveLength(11);
     expect(clock()).toBe(10);
-    expect(w.printed.join('\n')).not.toContain('待っています');
+    expect(w.printed.join('\n')).not.toContain('待っている');
   });
 
   test('待つ間の inspect には打ち切りを付ける（答えなくても待ちが終わる）', async () => {
@@ -1870,7 +1870,7 @@ describe('roster setup: 受け付けるのを待って起こす（infra の read
     const { w, ctx, f, log } = appWorld(STOPPED, { infra: { guard, match, start, healthz }, tries: { [HEALTHZ]: 999 } });
     expect((await setup(ctx, { check: false }, f)).status).toBe(1);
     expect(log).toEqual(['start app-db.box', 'start app-search.box', 'start app.box', ...Array.from({ length: 11 }, () => HEALTHZ)]);
-    expect(w.printed.join('\n')).not.toMatch(/待つ:|待っています/);
+    expect(w.printed.join('\n')).not.toMatch(/待つ:|待っている/);
   });
 });
 
@@ -2371,7 +2371,7 @@ describe('roster setup: clone の宣言の、組織の守りに足りない守�
     const before = readFileSync(file(ctx), 'utf8');
     const r = await setup(ctx, { check: false }, fakes('n'));
     expect(r.status).toBe(1);
-    expect(r.lines[0]).toBe('何も打っていません');
+    expect(r.lines[0]).toBe('何も実行していない');
     expect(r.lines).toContain('⚠ 守りが効いていない宣言: 3 件（上の「⚠ 守りが効いていない宣言」の注。y で書く。）');
     expect(readFileSync(file(ctx), 'utf8')).toBe(before);
   });
@@ -2431,7 +2431,7 @@ describe('roster setup: clone の宣言の、組織の守りに足りない守�
     const r = await setup(fresh, { check: true }, fakes());
     expect(r.status).toBe(0);
     expect(w.printed.join('\n')).not.toContain('⚠ 守りが効いていない宣言');
-    expect(r.lines.join('\n')).not.toContain('運びの欄を取り込んでいない環境');
+    expect(r.lines.join('\n')).not.toContain('起動の設定（start・healthz・ready・version）をまだ取り込んでいない環境');
   });
 });
 
