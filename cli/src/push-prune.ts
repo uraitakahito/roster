@@ -1,7 +1,7 @@
 // 古い push の確かめの log の folder（状態の folder の push/<時刻>-<Key>/）を片付ける（AI-142）。
-// folder は roster push 1 回ごとに 1 つ増え、消す所が無かった（2027-01-02 に 2,106 個・109 MB）。
+// folder は roster push 1 回ごとに 1 つ増え、消す処理が無かった（2027-01-02 に 2,106 個・109 MB）。
 // 状態の folder の下の folder と file が多いほど、その folder を歩く物と fseventsd の手間が増えるので、7 日より前の回を消す。
-// 消さない物: 名の頭の時刻を読めない folder・落ちた確かめのある回（pushes.jsonl の記録が log の path を持つ。たまに落ちる試験を探す所が読む）・
+// 消さない物: 名の頭の時刻を読めない folder・落ちた確かめのある回（pushes.jsonl の記録が log の path を持つ。たまに落ちる試験を探す処理が、この記録を読む）・
 // 台帳の件（ledger/incidents/）が path を指す回（監査の証拠）。消すのは 1 日に 1 度まで（状態の folder の push-prune.jsonc に時刻を残す）。
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { ledgerDir } from './incidents.ts';
 
 /** これより前の回の folder を消す（日）。 */
 export const PUSH_LOG_DAYS = 7;
-/** 片付けの間（ミリ秒）。 */
+/** 片付けの間隔（ミリ秒）。 */
 export const PRUNE_EVERY_MS = 24 * 60 * 60 * 1000;
 /** 片付けた時刻の印（状態の folder）。 */
 export const PRUNE_MARK = 'push-prune.jsonc';
@@ -40,11 +40,11 @@ export interface PruneResult {
   removed: string[]
   /** 7 日より前でも残した数（落ちた確かめのある回・台帳が指す回）と、名を読めない folder の数。 */
   kept: { failed: number, ledger: number, unreadable: number }
-  /** 消した（消す）folder の大きさの合わせ（バイト）。dryRun の時だけ数える。 */
+  /** 消した（消す）folder の大きさの合計（バイト）。dryRun の時だけ数える。 */
   bytes?: number
 }
 
-/** folder の中の file の大きさの合わせ（読めない物は 0）。 */
+/** folder の中の file の大きさの合計（読めない物は 0）。 */
 function sizeOf(dir: string): number {
   let total = 0;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
