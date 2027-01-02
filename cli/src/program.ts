@@ -448,7 +448,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
         return;
       }
       // 組めない所の --check は、訳を出して今までどおり見る（見るだけなので止めない）。
-      if (plan?.kind === 'refuse' && o.check === true) print([`注: 組織を組む案を出さない: ${plan.reason}。手順: ${ORG_STEPS_URL}`]);
+      if ((plan?.kind === 'refuse' || plan?.kind === 'skip') && o.check === true) print([`注: 組織を組む案を出さない: ${plan.reason}。手順: ${ORG_STEPS_URL}`]);
       if (plan !== undefined && process.stdin.isTTY === true && insideCli(process.env) === undefined && selfOf(process.env).key === undefined && selfOf(process.env).roleText === undefined) {
         const offered = await offerOrg({ ...planning, given: here, via: 'setup', now: new Date(), ask: prompt => askYesNo(prompt, process.stdin, process.stdout), say: line => console.log(line) });
         if (offered !== 'made') {

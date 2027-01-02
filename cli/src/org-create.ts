@@ -50,9 +50,12 @@ export interface OrgPlan {
   stateDir: string
 }
 
-/** 組めない時（案を出さずに断る）。 */
+/**
+ * 案を出さない時: refuse は組めない所（断る。名のぶつかり・clone の中など）、skip は roster が組織を探さない所（home そのもの・home の外。
+ * 訳を出して、今までどおり進む。home の外の一時の folder で起こす試験と作りの中の 1 班の道は、後の課題で抜く）。
+ */
 export interface OrgRefusal {
-  kind: 'refuse'
+  kind: 'refuse' | 'skip'
   reason: string
 }
 
@@ -76,8 +79,8 @@ export function planOrg(given: string, options: OrgPlanOptions): OrgPlan | OrgRe
   const home = realOr(options.home ?? homedir());
   const team = realOr(given);
   if (findOrg(team, home) !== team || isOrg(team)) return undefined;
-  if (team === home) return { kind: 'refuse', reason: `打った folder が home（${home}）そのものなので、隣に組織を作りません。班にする folder（例 ${join(home, 'work')}）を作り、そこで打ってください` };
-  if (!team.startsWith(`${home}/`)) return { kind: 'refuse', reason: `打った folder（${team}）が home（${home}）の外なので、組織を組みません（roster は home の外で組織を探しません）` };
+  if (team === home) return { kind: 'skip', reason: `打った folder が home（${home}）そのものなので、隣に組織を作りません。班にする folder（例 ${join(home, 'work')}）を作り、そこで打ってください` };
+  if (!team.startsWith(`${home}/`)) return { kind: 'skip', reason: `打った folder（${team}）が home（${home}）の外なので、組織を組みません（roster は home の外で組織を探しません）` };
   const clone = realOr(options.root);
   if (team === clone || team.startsWith(`${clone}/`)) return { kind: 'refuse', reason: `打った folder（${team}）は roster の clone${team === clone ? ' ' : ' の中'}です。clone の上の folder（${dirname(clone)}。班にする folder）で打ってください` };
   const teamFile = rolesConfigFile(team);
@@ -237,7 +240,11 @@ export interface OrgOfferOptions extends OrgPlanOptions {
 export async function offerOrg(o: OrgOfferOptions): Promise<OrgOffer> {
   const plan = planOrg(o.given, o);
   if (plan === undefined) return 'none';
-  if (plan.kind === 'refuse') {
+  if (plan.kind === 'skip') {
+    o.say(`組織を組む案を出しません: ${plan.reason}`);
+    return 'none';
+  }
+  if (plan.kind !== 'make') {
     o.say(`${plan.reason}。手順: ${ORG_STEPS_URL}`);
     return 'refused';
   }

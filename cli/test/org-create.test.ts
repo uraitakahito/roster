@@ -1,5 +1,5 @@
 // roster の入口で組織を組む（org-create.ts。AI-148）: 案を組む・書く・控えと記録の行・ぶつかり・断り・問いの流れ。
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
@@ -26,7 +26,7 @@ const folder = (name: string, text?: string): string => {
 };
 const opts = (extra: { name?: string } = {}) => ({ ...extra, root, env, home });
 /** 断りの訳（断りでなければ undefined）。 */
-const reasonOf = (plan: ReturnType<typeof planOrg>): string | undefined => plan?.kind === 'refuse' ? plan.reason : undefined;
+const reasonOf = (plan: ReturnType<typeof planOrg>): string | undefined => plan?.kind === 'refuse' || plan?.kind === 'skip' ? plan.reason : undefined;
 const made = (dir: string, extra: { name?: string } = {}): OrgPlan => {
   const plan = planOrg(dir, opts(extra));
   if (plan?.kind !== 'make') throw new Error(`案が組めない: ${JSON.stringify(plan)}`);
@@ -84,6 +84,7 @@ describe('planOrg: 案を組む', () => {
   });
 
   test('home そのもの・home の外・roster の clone・読めない設定・使えない名は断る', () => {
+    expect(planOrg(home, opts())?.kind).toBe('skip');
     expect(reasonOf(planOrg(home, opts()))).toMatch(/home/);
     const outside = realpathSync(mkdtempSync(join(tmpdir(), 'roster-outside-')));
     expect(reasonOf(planOrg(outside, opts()))).toMatch(/home.*の外/);
@@ -198,8 +199,13 @@ describe('offerOrg・orgHint: 問いの流れ', () => {
   });
 
   test('組めない所は聞かずに断る・組織が在れば何もしない', async () => {
-    const refused = await offer(home, 'yes');
+    const skipped = await offer(home, 'yes');
+    expect(skipped).toMatchObject({ r: 'none', asked: [] });
+    expect(skipped.said[0]).toMatch(/組織を組む案を出しません/);
+    mkdirSync(join(parent, 'engineering', 'x'), { recursive: true });
+    const refused = await offer(folder('web'), 'yes');
     expect(refused).toMatchObject({ r: 'refused', asked: [] });
+    rmSync(join(parent, 'engineering'), { recursive: true });
     folder('engineering', '{ "org": true }');
     expect((await offer(folder('ai', '{ "director": "engineering" }'), 'yes')).r).toBe('none');
   });
