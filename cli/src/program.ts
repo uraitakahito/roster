@@ -66,7 +66,7 @@ import { infraAdopt, infraDiff, infraDiffHead, infraHistoryDiff, infraLog, orgFi
 import { wordingDenies } from './wording.ts';
 import { waitSendsSettled } from './wait-send.ts';
 import { createContext, mailroomsClosed, type Context } from './context.ts';
-import { findOrg } from './org.ts';
+import { findOrg, isOrg } from './org.ts';
 import { exec } from './exec.ts';
 import { pushGate } from './signature.ts';
 import { readStdinSync } from './stdin.ts';
@@ -85,10 +85,11 @@ import { type TpmStart, waitAndCopy } from './start-copy.ts';
 import { mcpCheckLines, probeAll, roleAllows } from './mcp.ts';
 import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
-import { withEnv } from './env.ts';
+import { envOf, withEnv } from './env.ts';
 import { formerOptions } from './renamed.ts';
-import { roleOf, rowKeyOf } from './self.ts';
+import { roleOf, rowKeyOf, selfOf } from './self.ts';
 import { insideCli } from './session.ts';
+import { DEFAULT_ORG_NAME, offerOrg, orgHint, orgPlanLines, planOrg, ORG_STEPS_URL } from './org-create.ts';
 
 /** この file は <repo>/cli/src/program.ts にある。 */
 const root = join(import.meta.dirname, '..', '..');
@@ -127,13 +128,33 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定の start に書いた container に止まっている物があれば知らせ、Director（組織が無ければ TPM メンバー）を起こす時は [y/N] を聞く）')
+  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定の start に書いた container に止まっている物があれば知らせ、Director（組織が無ければ TPM メンバー）を起こす時は [y/N] を聞く。組織が見つからず端末で起こす時は、その folder を班にし隣に組織を組む案を出して [y/N] を聞く）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
-    .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
+    .option('--org-name <名>', `組織が見つからず、組織を組む案を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
+    .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean, orgName?: string }) => {
       // どこで打っても、組織（設定の欄 org が真の project。無ければ打った folder）で TPM 側の行を起こす（org.ts。t-wr54）。
       const given = resolveFolder(folder ?? process.cwd());
-      const dir = findOrg(given);
+      let dir = findOrg(given);
+      const fd = startFd(process.env);
+      const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
+      // 組織が見つからない時: 端末で起こすなら、この folder を班にし隣に組織を組む案を聞く（y で書いてから組織で起こす・N で断る）。
+      // 端末でない時は聞かず、今までどおり TPM メンバーの 1 行を出す（作りの中の 1 班の道。AI-148）。
+      if (dir === given && !isOrg(given)) {
+        const planning = { ...(options.orgName === undefined ? {} : { name: options.orgName }), root, env: process.env };
+        if (run && fd !== undefined) {
+          const offered = await offerOrg({ ...planning, given, via: 'start', now: new Date(), ask: prompt => askYesNo(`roster: ${prompt}`), say: line => process.stderr.write(`roster: ${line}\n`) });
+          if (offered === 'abort') process.exit(130);
+          if (offered === 'declined' || offered === 'refused') process.exit(1);
+          if (offered === 'made') {
+            dir = findOrg(given);
+            // 続く castlist の確かめ・止まった container の問い・共有の物の写し（w）で止まっても、組織は組めている（review-1 の指摘 9）。
+            process.stderr.write(`roster: 続けて、組織の folder で Director を起こします（castlist などが起きていないと止まります。その時は roster setup を打ってから、もう 1 度 roster start）\n`);
+          }
+        }
+        else for (const line of orgHint(given, planning)) process.stderr.write(`roster: ${line}\n`);
+      }
+      else if (options.orgName !== undefined) process.stderr.write(`roster: 組織 ${dir} が在るので、--org-name は使いません\n`);
       if (dir !== given) process.stderr.write(`roster: 組織の project ${dir} で起こします（${given} から探した。設定の欄 org が真の project）\n`);
       const sources = readConfigSources(dir);
       const skillSets = composeSkillSets(sources, root);
@@ -161,8 +182,6 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
         [...emphasize(prefixed([...s.alert, ...s.infra, ...s.mcp, ...orgWarnings(c.config), ...skippedWarnings(c.config)]), { isTTY: process.stderr.isTTY, env: process.env }), ...prefixed(s.warnings)];
       const shown = shownOf(ctx, start);
       for (const warning of shown) process.stderr.write(`${warning}\n`);
-      const fd = startFd(process.env);
-      const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
       // 組織の設定で start を書いた container のうち、止まっている物を知らせる（AI-143。起こすのは roster setup）。起こす時だけ [y/N] を聞き、既定の N でやめる。
       // 起こさない時（--print・端末でない・script から）は、知らせるだけで聞かず、起こす 1 行を出す。
       const began = performance.now();
@@ -416,7 +435,27 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   registerEditor(program, print);
   program.command('setup').description('新しい環境で、HUMAN が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 全て在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
-    .action(async (o: { check?: boolean }) => {
+    .option('--org-name <名>', `組織が見つからず、組織を組む案を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
+    .action(async (o: { check?: boolean, orgName?: string }) => {
+      // 組織が見つからない folder: その folder を班にし、隣に組織を組む案を出す（--check は案を出して 10。HUMAN の端末なら [y/N] を聞き、y で書いてから組織で準備を続ける。AI-148）。
+      // HUMAN の端末でない時は、ここで聞かずに setup に任せる（setup が断る）。
+      const here = realpathSync(envOf(process.env, 'PROJECT') || process.cwd());
+      const planning = { ...(o.orgName === undefined ? {} : { name: o.orgName }), root, env: process.env };
+      const plan = planOrg(here, planning);
+      if (plan?.kind === 'make' && o.check === true) {
+        print([...orgPlanLines(plan), 'roster setup（--check を付けずに）が、この案を出して [y/N] を聞き、y で書いてから準備を続ける。組織を組むまで、ほかの物は見ていない']);
+        process.exitCode = 10;
+        return;
+      }
+      // 組めない所の --check は、訳を出して今までどおり見る（見るだけなので止めない）。
+      if (plan?.kind === 'refuse' && o.check === true) print([`注: 組織を組む案を出さない: ${plan.reason}。手順: ${ORG_STEPS_URL}`]);
+      if (plan !== undefined && process.stdin.isTTY === true && insideCli(process.env) === undefined && selfOf(process.env).key === undefined && selfOf(process.env).roleText === undefined) {
+        const offered = await offerOrg({ ...planning, given: here, via: 'setup', now: new Date(), ask: prompt => askYesNo(prompt, process.stdin, process.stdout), say: line => console.log(line) });
+        if (offered !== 'made') {
+          process.exitCode = offered === 'abort' ? 130 : 1;
+          return;
+        }
+      }
       const r = await setup(createContext(), { check: o.check === true });
       print(r.lines);
       process.exitCode = r.status;

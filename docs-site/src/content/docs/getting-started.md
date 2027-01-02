@@ -1,37 +1,26 @@
 ---
 title: はじめる
-description: 枠の前に打つ初期化の 1 行（$roster_dir・$roster_ws と PATH）・Node と pnpm の入れ方・install と、1 班の形と組織の形の選び方・roster start で起こす 1 行の出し方・roster のバージョンの上げ方。Auditor の起こし方。信頼のダイアログ
+description: 枠の前に打つ初期化の 1 行（$roster_dir・$roster_ws と PATH）・Node と pnpm の入れ方・組織を組む手順（新しい環境の準備と、班の隣に組織の folder を作る roster setup の案）・roster start で起こす 1 行の出し方・roster のバージョンの上げ方。Auditor の起こし方。信頼のダイアログ
 ---
 
-## 形を選ぶ
-
-roster は 2 つの形で動く。どちらも HUMAN が `roster start` を打って始める。
-
-| 形 | 向く時 | `roster start` で起きる物 | ほかのメンバーを起こす物 |
-|---|---|---|---|
-| 1 班 | project を 1 つで使い始める | TPM（Technical Program Manager）メンバー（`/tpm`） | TPM メンバー（`roster assign`） |
-| 組織 | いくつもの project（班）を Director がまとめる | Director（Director of Engineering。`/director`） | Director が班の TPM メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）と共通の DevOps Engineer メンバー（`roster assign devops --role devops-engineer`）と、作品の課題ごとの Visual Designer メンバー（`roster assign <Key> --role visual-designer`）を、班の TPM メンバーが課題のメンバーを起こす |
-
-`roster start` は、名指した folder（無ければ今いる folder）を起点に組織を探す（自分 → 設定の欄 `director` が名指す兄弟 → 直下にちょうど 1 つ → 上の folder。home の外は上へ進まず、直下に組織が 2 つあれば選ばない）。設定の欄 `org` が真の folder（組織）が見つかれば、組織の folder で Director を起こし、見つからなければ名指した folder で TPM メンバーを起こす（[運用の「組織と班」](/operations/#組織と班)）。
-
-初めは、下の「新しい環境での準備」で 1 班の形を作る。組織の形にするのは、その後の「[組織の形にする](#組織の形にする)」。
+roster は組織の形で動く。HUMAN が `roster start` を打つと、組織の folder で Director（Director of Engineering。`/director`）が起き、Director が班の TPM（Technical Program Manager）メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）と共通の DevOps Engineer メンバー（`roster assign devops --role devops-engineer`）と、作品の課題ごとの Visual Designer メンバー（`roster assign <Key> --role visual-designer`）を起こし、班の TPM メンバーが課題のメンバーを起こす。HUMAN が話すのは Director だけ。初めての機械では、下の「[組織を組む](#組織を組む)」の順に準備する。
 
 ## 初期化
 
-この頁と[運用](/operations/)の命令を書いた枠は、roster の clone の置き場所を `$roster_dir`、`roster start` を打つ folder（組織か班の project の folder）を `$roster_ws` と書く。terminal を開いたら、枠を貼る前に、次の 1 行を 1 度打つ（2 度目からは履歴から呼ぶ。zsh なら Ctrl-R を押して `roster_dir` と打つ）。この 1 行の後なら、節の中で決める名（「組織の形にする」の `<parent>` など）のほかは、どの節の枠も書き替えずに貼れる。
+この頁と[運用](/operations/)の命令を書いた枠は、roster の clone の置き場所を `$roster_dir`、`roster start` を打つ folder（組織か班の project の folder）を `$roster_ws` と書く。terminal を開いたら、枠を貼る前に、次の 1 行を 1 度打つ（2 度目からは履歴から呼ぶ。zsh なら Ctrl-R を押して `roster_dir` と打つ）。この 1 行の後なら、どの節の枠も書き替えずに貼れる。
 
 ```sh
 roster_dir=~/projects/ai/roster roster_ws=~/projects/engineering; path=("$roster_dir/cli/bin" $path)
 ```
 
-- 値は例。機械ごとに、自分の置き場所に書き替える。下の「新しい環境での準備」のとおり project の folder の直下に clone したなら、`roster_dir` は `roster_ws` の path に `/roster` を足した path にする（例 `roster_dir=~/work/roster roster_ws=~/work`。左の `roster_dir` を代入する時には `roster_ws` がまだ決まっていないので、`$roster_ws/roster` とは書かない）。組織の形にした後は、`roster_ws` を組織の folder にしてよい（例の値はこの形）。
+- 値は例。機械ごとに、自分の置き場所に書き替える。下の「組織を組む」のとおり班の folder の直下に clone したなら、初めの準備の間は、`roster_ws` を班の folder に、`roster_dir` を `roster_ws` の path に `/roster` を足した path にする（例 `roster_dir=~/work/ai/roster roster_ws=~/work/ai`。左の `roster_dir` を代入する時には `roster_ws` がまだ決まっていないので、`$roster_ws/roster` とは書かない）。組織を組んだ後は、`roster_ws` を組織の folder にしてよい（例の値はこの形）。
 - 2 つは、export しない小文字の shell 変数にする。roster は `ROSTER_PROJECT`・`ROSTER_STATE` など `ROSTER_` で始まる環境変数を 30 余り読むので、`ROSTER_` で始めない・export しない（export すると、roster と、roster が起こすメンバーに渡る）。
 - `path=(…)` は zsh の書き方で、`$roster_dir/cli/bin` を PATH の頭に足す。枠の `roster` の命令は、この PATH で clone の `cli/bin/roster` を呼ぶ。bash なら `PATH="$roster_dir/cli/bin:$PATH"`。
 - 変数も PATH も、打った shell の中だけで効く。ほかの terminal（新しく開いた terminal・Herdr.app の窓で作った terminal）では、先にこの 1 行を打つ。打ち忘れた時は、`${roster_dir:?…}`・`${roster_ws:?…}` が「先に初期化の 1 行を打つ」と出して、その行を止める。bash では止まった行の次の行は動くので、枠の命令は行ごとに `cd "${…:?…}" &&` で始め、今いる folder では動かないようにしてある（folder を名指す `roster start --verbose <folder>` などは除く）。
 
 ## Node と pnpm を入れる
 
-Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。roster の clone がまだなら、先に下の「[新しい環境での準備](#新しい環境での準備)」の 2 をする。
+Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。roster の clone がまだなら、先に下の「[組織を組む](#組織を組む)」の 2 をする。
 
 ```sh
 cd "${roster_dir:?先に初期化の 1 行を打つ}" && nodenv install   # .node-version の version を入れる（入っていれば何もしない）
@@ -39,65 +28,52 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm -v   # cli/package.json の packageManager のバージョンが出る
 ```
 
-## 新しい環境での準備
+## 組織を組む
 
-新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する（1 班の形。探す範囲に、設定の欄 `org` が真の folder が無い前提）。
+新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する。初めに作る folder が班になり、4 の `roster setup` が、その隣に組織の folder（既定の名 `engineering`）を作る。下の例では、班の folder を `<parent>/ai` と書く（名と置き場は自由。home の下に置く）。
+
+```text
+<parent>/
+├── engineering/   ← 組織: .claude/roles/config.jsonc に castlist と "org": true（4 の roster setup が作る）
+└── ai/            ← 班: .claude/roles/config.jsonc に "director": "engineering" と castlist（4 の roster setup が書く。直下に roster の clone）
+```
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
-2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に roster を clone する。先に上の「[初期化](#初期化)」の 1 行を打つ。この時、`roster_ws` は作る folder の path に、`roster_dir` はその path に `/roster` を足した path にする（`$roster_ws/roster` とは書かない。上の「初期化」の注）。
+2. 班の folder を作り、その直下に roster を clone する。先に上の「[初期化](#初期化)」の 1 行を打つ。この時、`roster_ws` は作る folder の path に、`roster_dir` はその path に `/roster` を足した path にする（`$roster_ws/roster` とは書かない。上の「初期化」の注）。
 
    ```sh
    mkdir -p "${roster_ws:?先に初期化の 1 行を打つ}" && cd "$roster_ws" && git clone https://github.com/uraitakahito/roster.git
    ```
 
-   castlist・artifact-shelf・message-records・lightboard は clone しない（container は、5 の `roster setup` が公開の image から作る）。それらの container を守る宣言（`guard`・`match`）も、5 の `roster setup` が project の folder の設定に書く（roster の repo が持つ写しから。[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)）。roster は直下の folder（clone）の設定から守りの宣言を読まないので、ほかの repo を clone しても守りは増えない（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)。repo の宣言を足す道は[設定の「組織の守り」](/configuration/#組織の守り)）。バージョンの比べは、宣言の `version.repo` の GitHub の repo の tag を読む。
-3. 同じ folder に、roster の設定の file を作る。書くのは、セッションの台帳（castlist）の URL。これが無いと、5 の `roster setup` は何も作らずに断る。
-
-   ```sh
-   mkdir -p .claude/roles
-   echo '{ "castlist": "http://127.0.0.1:8802" }' > .claude/roles/config.jsonc
-   ```
-
-4. Node と pnpm を入れ（上の節）、roster の依存を入れる。
+   castlist・artifact-shelf・message-records・lightboard は clone しない（container は、4 の `roster setup` が公開の image から作る）。それらの container を守る宣言（`guard`・`match`）も、4 の `roster setup` が組織の設定に書く（roster の repo が持つ写しから。[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)）。roster は直下の folder（clone）の設定から守りの宣言を読まないので、ほかの repo を clone しても守りは増えない（[設定の「直下の folder の設定」](/configuration/#直下の-folder-の設定)。repo の宣言を足す道は[設定の「組織の守り」](/configuration/#組織の守り)）。バージョンの比べは、宣言の `version.repo` の GitHub の repo の tag を読む。
+3. Node と pnpm を入れ（上の節）、roster の依存を入れる。
 
    ```sh
    cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm install --frozen-lockfile
    ```
 
-5. project の folder で `roster setup` を打つ。
+4. 班の folder で `roster setup` を打つ。組織が見つからないので、setup は初めに組織を組む案を出して `この案で組織を組みますか？ [y/N]` と聞く（`--check` は案を出すだけで、何も書かずに 10 で終わる）。y なら、組織の設定（`castlist` と `"org": true`）を作り、班の設定に `"director"` と `castlist` を足してから、組織の準備（container を作る・起こす）に進む。書く前の控えと記録の行は、`roster infra adopt` と同じ形で組織の状態の folder に残り、出力の「戻す:」の行に戻し方が出る（[設定の「組織の守り」](/configuration/#組織の守り)）。
 
    ```sh
-   cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster setup --check   # 見るだけ（何も作らない）
-   cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster setup
+   cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster setup --check   # 見るだけ（組織を組む案を出す。何も書かない）
+   cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster setup           # 案に y で組織を組み、続けて準備の一覧を見せ、y で作る
    ```
 
    詳しくは、[運用の「新しい環境の準備（roster setup）」](/operations/#新しい環境の準備roster-setup)にある。前のバージョンの roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「バージョンを上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行のバージョンと digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
-   画面（heptascope などの、lightboard の上の帯から開く画面とその聞く先）は、setup が宣言を組織の設定に書き、段 9 に並べるが、作らない。無い画面は段 9 に「作る手順」の URL と一緒に出るので、roster start の後に、TPM メンバー（組織なら Director）に「無い container を作る」と頼む（作るのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
-6. 下の「起動のしかた」で TPM メンバーを起こす。
+   画面（heptascope などの、lightboard の上の帯から開く画面とその聞く先）は、setup が宣言を組織の設定に書き、段 9 に並べるが、作らない。無い画面は段 9 に「作る手順」の URL と一緒に出るので、roster start の後に、Director に「無い container を作る」と頼む（作るのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
+5. 下の「起動のしかた」で `roster start` を打つ（班の folder でも組織の folder でもよい。組織の folder で Director が起きる）。共有の物の宣言が組織の設定に足りないと警告が出るので、`w` で写す（書く先は組織の設定。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
+6. Director が、班の TPM メンバーを `roster assign tpm/ai --role tpm --cwd <parent>/ai` で起こす（Key は `tpm/<班の folder の名>`）。班の TPM メンバーが落ちた時も、Director が同じ命令で起こし直す。
 
-## 組織の形にする
+組織を組んだ後、`roster setup` は班の folder でも組織の folder でも打てる（どちらでも組織の設定の castlist を読む）。同じ `<parent>` の下のほかの folder で打つ `roster start` も、この組織で Director を起こす（[運用の「組織と班」](/operations/#組織と班)）。
 
-1 班の形で動かしている project の folder（上の準備の `$roster_ws`。班になる）の隣に、組織の folder を作り、Director がまとめる形にする。下の例では、班の folder を `<parent>/ai`、組織の folder を `<parent>/engineering` と書く（名は自由）。前の 1 班の状態の folder（名簿・ページ）は引き継がない（状態の folder は組織ごと。[運用の「組織と班」](/operations/#組織と班)）。
+### 案のとおりに組めない時
 
-```text
-<parent>/
-├── engineering/   ← 組織: .claude/roles/config.jsonc に castlist と "org": true
-└── ai/            ← 班: .claude/roles/config.jsonc に "director": "engineering"（直下に roster の clone）
-```
+- 組織を組む案は、HUMAN が端末で打った `roster setup`（`--check` でない）と `roster start` だけが聞く。4 の前に `roster start` を打っても同じ案が出て、y なら組んでから Director を起こす（castlist がまだ起きていないと止まるので、その時は 4 の `roster setup` を打ってから、もう 1 度 `roster start`）。N なら何も書かず、何も起こさずに、この節の URL を出して終わる。
+- 隣の `engineering` が組織でない物で使われている時は、何も書かずに断る。別の名にするなら `roster setup --org-name <名>`（`roster start` にも同じ旗がある）。`<parent>` の直下に組織が 2 つ以上ある時は、どれにつなぐかを `--org-name <名>` で選ぶ。班の設定に `director` が在れば、その名の組織を組む（違う名で組むなら、先に班の設定の `director` を直す）。
+- home そのもの・home の外・roster の clone の中では、案を出さない（班にする folder を作り、そこで打つ）。
+- 手で組むなら: 組織の folder を作って `.claude/roles/config.jsonc` に `{ "castlist": "http://127.0.0.1:8802", "org": true }` を書き、班の folder の設定に `"director": "<組織の folder の名>"` と同じ `castlist` を足す。
+- 組織の無い形で動かしていた folder（前のバージョンの 1 班の形）から移す時は、先に動いている TPM メンバーとメンバーを全て閉じてから、その folder で 4 を打つ。班の設定の `castlist` は組織の設定に写り、班の欄も残る（班の TPM メンバーとメンバーは、班の設定の castlist だけを読む）。前の状態の folder（名簿・ページ）は引き継がない（状態の folder は組織ごと。[運用の「組織と班」](/operations/#組織と班)）。
 
-1. 動いている TPM メンバーとメンバーを、全て閉じる。
-2. 組織の folder を作り、設定に castlist の URL と `"org": true` を書く。
-
-   ```sh
-   mkdir -p <parent>/engineering/.claude/roles
-   echo '{ "castlist": "http://127.0.0.1:8802", "org": true }' > <parent>/engineering/.claude/roles/config.jsonc
-   ```
-
-3. 班の folder の設定（1 班の時の `<parent>/ai/.claude/roles/config.jsonc`）に、`"director": "engineering"`（組織の folder の名）を足す。
-4. `roster start` を打つ（班の folder でも組織の folder でもよい。組織の folder で Director が起きる）。共有の物の宣言が組織の設定に足りないと警告が出るので、`w` で写す（書く先は組織の設定。[運用の「ほかの project で使う」](/operations/#ほかの-project-で使う)）。
-5. Director が、班の TPM メンバーを `roster assign tpm/ai --role tpm --cwd <parent>/ai` で起こす（Key は `tpm/<班の folder の名>`）。班の TPM メンバーが落ちた時も、Director が同じ命令で起こし直す。
-
-組織の形では、`roster setup` は班の folder でも組織の folder でも打てる（どちらでも組織の設定の castlist を読む。組織の設定に castlist が無いと断る）。
 
 ## 起動のしかた
 
@@ -112,13 +88,13 @@ cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster start --verbose
 - 段 9 に「無い（setup は作らない）」と出た画面は、setup では作られない。`roster start` で起きた Director（1 班なら TPM メンバー）に、作るよう頼む（作るのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
 - `roster setup` を打たずに `roster start` を打っても、組織の設定で `start` を書いた container に止まっている物があれば、名を挙げて「先に roster setup」と出し、`このまま Director を起こしますか？ [y/N]` と聞く（1 班なら「TPM メンバーを」。既定は N で、起こさずに終わる。container system が止まっていれば、その旨の 1 行を出して聞く）。知らせるだけで、起こすのは `roster setup`（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 
-`roster start` を打つ。その terminal で、1 班なら TPM メンバー（Claude Code）が起きて最初のプロンプトとして `/tpm` が、組織なら組織の folder で Director が起きて `/director` が送られる（上の「形を選ぶ」）。打つのは、Herdr.app の窓で作った terminal（起きたメンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、起きたメンバーと、そのメンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
+`roster start` を打つ。その terminal で、組織の folder で Director（Claude Code）が起きて、最初のプロンプトとして `/director` が送られる。組織が見つからなければ、起こす前に上の「[組織を組む](#組織を組む)」の案を出して [y/N] を聞く。打つのは、Herdr.app の窓で作った terminal（起きたメンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、起きたメンバーと、そのメンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
 cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
-cd "${roster_ws:?先に初期化の 1 行を打つ}" && ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ今いる folder で TPM メンバー）
-roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければその folder で TPM メンバー）
-roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
+cd "${roster_ws:?先に初期化の 1 行を打つ}" && ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ、組織を組む案を聞く）
+roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければ、その folder を班にして組織を組む案を聞く）
+roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時。組織を組む案は聞かない）
 ```
 
 いつも同じ値で起こすなら、shell の profile（~/.zshrc など）で export しておく。値が使われる順などは、[設定の「model などの既定の環境変数（任意）」](/configuration/#model-などの既定の環境変数任意)にある。

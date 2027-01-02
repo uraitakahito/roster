@@ -7,7 +7,7 @@ roster は、HUMAN（人）を、Claude Code の各メンバーが助けるた�
 
 ## skill で呼び出されるメンバー
 
-HUMAN が `roster start` で、組織の Director（Director of Engineering）を起こします（組織の無い 1 班の形では、TPM（Technical Program Manager）を起こします。[はじめる](/getting-started/#形を選ぶ)）。Director は、いくつもの project（班）の TPM の上に立ち、班ごとの TPM と、班に共通の DevOps Engineer を起こし、作品（Blender の 3D のモデル・パワーポイントの基礎デザイン）の課題ごとに Visual Designer を起こします。TPM は、HUMAN の指示を受けて課題ごとにほかのメンバーを起こし、HUMAN とメンバーの間をつなぐメンバーです（組織では、HUMAN との間に Director が入ります）。Staff Engineer は、課題のメンバーがレビューを頼んだ時に、その課題のメンバーと並べて起動します（レビューのやりとりは、TPM を通らず、じかに行います。PR は全て merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead がまとめ、repo ごとのメンバー（Software Engineer）を自分で起こします（依頼書・成果・レビューは、TPM を通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead が見ます）。監査のメンバー（Auditor）だけは、TPM の回し方も見るので、HUMAN が起こします。
+HUMAN が `roster start` で、組織の Director（Director of Engineering）を起こします（組織が見つからない folder で打つと、その folder を班にし、隣に組織を組む案を聞きます。[はじめる](/getting-started/#組織を組む)）。Director は、いくつもの project（班）の TPM の上に立ち、班ごとの TPM と、班に共通の DevOps Engineer を起こし、作品（Blender の 3D のモデル・パワーポイントの基礎デザイン）の課題ごとに Visual Designer を起こします。TPM は、HUMAN の指示を受けて課題ごとにほかのメンバーを起こし、HUMAN とメンバーの間をつなぐメンバーです（組織では、HUMAN との間に Director が入ります）。Staff Engineer は、課題のメンバーがレビューを頼んだ時に、その課題のメンバーと並べて起動します（レビューのやりとりは、TPM を通らず、じかに行います。PR は全て merge の前にレビューを受け、`roster pr merge` で merge します）。いくつもの repo に渡る大きい課題は、Tech Lead がまとめ、repo ごとのメンバー（Software Engineer）を自分で起こします（依頼書・成果・レビューは、TPM を通らず、じかに届きます。repo のメンバーのレビューは、Tech Lead が見ます）。監査のメンバー（Auditor）だけは、TPM の回し方も見るので、HUMAN が起こします。
 
 <figure data-archify="roles"></figure>
 
@@ -25,7 +25,7 @@ HUMAN が `roster start` で、組織の Director（Director of Engineering）�
 
 ## 読む順
 
-- [はじめる](/getting-started/): install と、1 班か組織かの選び方・`roster start` で起こす 1 行
+- [はじめる](/getting-started/): install と、組織を組む手順・`roster start` で起こす 1 行
 - [skill](/skill/): skill セットと、skill ごとの起こす人・すること
 - [メンバーのあいだの決まり](/protocol/): メンバーどうしの連絡の決まりがどこにあるかと、層の分け方
 - [設定](/configuration/): 使う側の project に置く設定（課題管理・連携・インフラの環境）

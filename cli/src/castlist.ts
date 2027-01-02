@@ -87,7 +87,7 @@ export function callboardUrl(ctx: Pick<Context, 'env'>): string {
 }
 
 /** 警告に書く、足す 1 行の URL（castlist の docs の「動かす」の既定の port）。 */
-const SUGGESTED_URL = 'http://127.0.0.1:8802';
+export const SUGGESTED_URL = 'http://127.0.0.1:8802';
 /** 警告の枠の線。 */
 const RULE = '━'.repeat(40);
 

@@ -149,6 +149,42 @@ describe('roster start が出す 1 行', () => {
   });
 });
 
+describe('組織の無い folder の入口（AI-148）', () => {
+  /** home（env の HOME）の下の、組織の無い班の folder（組める所）。 */
+  const team = (): string => {
+    const d = join(scratch, 'home', `team${n++}`, 'ai');
+    mkdirSync(d, { recursive: true });
+    return d;
+  };
+
+  test('端末でない start は聞かずに TPM メンバーの 1 行を出し、端末で打つ道だけを知らせる（何も書かない）', () => {
+    const d = team();
+    const r = spawnSync(entry, ['start', '--print', d], { cwd: scratch, encoding: 'utf8', env: env() });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(new RegExp(`^cd ${d} && .* -- /tpm\n$`));
+    expect(r.stderr).toMatch(/組織が見つかりません。端末で roster start（か roster setup）を打つと、この folder を班にし、隣に組織 .*\/engineering を組む案を聞きます/);
+    expect(r.stderr).not.toMatch(/--print/);
+    expect(existsSync(join(d, '..', 'engineering'))).toBe(false);
+  });
+
+  test('setup --check は案を出して 10 で終わる（何も書かない）', () => {
+    const d = team();
+    const r = spawnSync(entry, ['setup', '--check'], { cwd: d, encoding: 'utf8', env: env() });
+    expect(r.status).toBe(10);
+    expect(r.stdout).toMatch(/この folder（.*）を班にし、隣に組織の folder .*\/engineering を作る案/);
+    expect(existsSync(join(d, '..', 'engineering'))).toBe(false);
+    expect(existsSync(join(d, '.claude'))).toBe(false);
+  });
+
+  test('HUMAN の端末でない setup は案を聞かず、書かずに断る', () => {
+    const d = team();
+    const r = spawnSync(entry, ['setup'], { cwd: d, encoding: 'utf8', env: env() });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/組織を組む案を聞く/);
+    expect(existsSync(join(d, '..', 'engineering'))).toBe(false);
+  });
+});
+
 describe('roster infra run の出力（local-67）', () => {
   test('子の標準出力は標準出力へ、標準エラーは標準エラーへ分けて渡し、終了コードも渡す（標準出力だけを file に向けても標準エラーの行が混ざらない）', () => {
     const d = folder(JSON.stringify({ infra: { scratch: { guard: 'free', match: ['scratch-cmd '] } } }));

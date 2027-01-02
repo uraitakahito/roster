@@ -32,7 +32,7 @@ export interface GoodFile {
 }
 
 /** 変更の記録の種類: 控えを作った・手で足された・手で減らされた（控えで守る）・読めない（控えだけで守る）。段 2 の adopt は 'adopt' を書く。 */
-export type InfraChangeKind = 'created' | 'manual-added' | 'manual-reduced' | 'unreadable' | 'adopt';
+export type InfraChangeKind = 'created' | 'manual-added' | 'manual-reduced' | 'unreadable' | 'adopt' | 'org-create';
 
 /** 変更の記録の 1 行。 */
 export interface InfraChange {
@@ -250,7 +250,8 @@ export function readOrgLayer(state: State, project: string, env: NodeJS.ProcessE
   const here = resolve(project);
   if (good === undefined) {
     const had = changes(state);
-    if (had === 'unreadable' || had.length > 0) {
+    // 数えるのは守りの行だけ。org-create（roster の入口が組織を組んだ行。org-create.ts）は守りの控えと関わらず、控えの無い間にも書かれる（AI-148 の review-1 の指摘 1）。
+    if (had === 'unreadable' || had.some(r => r.kind !== 'org-create')) {
       throw new TpmError(`組織の守りの変更の記録（${join(state.dir, ORG_CHANGES)}）に行があるのに、控え（${goodFile}）がありません。控えが消えた時に、減らされたかもしれない今の組織の設定から作り直さないよう、止めています。${restoreHint(state)}`);
     }
     const org = resolve(hint ?? findOrg(here));
