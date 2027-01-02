@@ -1,6 +1,6 @@
 ---
 title: はじめる
-description: Node と pnpm の入れ方・install と、1 班の形と組織の形の選び方・roster start で起こす 1 行の出し方・roster のバージョンの上げ方。Auditor の起こし方。信頼のダイアログ
+description: 枠の前に打つ初期化の 1 行（$roster_dir・$roster_ws と PATH）・Node と pnpm の入れ方・install と、1 班の形と組織の形の選び方・roster start で起こす 1 行の出し方・roster のバージョンの上げ方。Auditor の起こし方。信頼のダイアログ
 ---
 
 ## 形を選ぶ
@@ -16,12 +16,25 @@ roster は 2 つの形で動く。どちらも HUMAN が `roster start` を打�
 
 初めは、下の「新しい環境での準備」で 1 班の形を作る。組織の形にするのは、その後の「[組織の形にする](#組織の形にする)」。
 
+## 初期化
+
+この頁と[運用](/operations/)の枠は、roster の clone の置き場所を `$roster_dir`、`roster start` を打つ folder（組織か班の project の folder）を `$roster_ws` と書く。terminal を開いたら、枠を貼る前に、次の 1 行を 1 度打つ（2 度目からは履歴から呼ぶ。zsh なら Ctrl-R を押して `roster_dir` と打つ）。この 1 行の後なら、どの節の枠も書き替えずに貼れる。
+
+```sh
+roster_dir=~/projects/ai/roster roster_ws=~/projects/engineering; path=("$roster_dir/cli/bin" $path)
+```
+
+- 値は例。機械ごとに、自分の置き場所に書き替える。下の「新しい環境での準備」のとおり project の folder の直下に clone したなら、`roster_dir` は `$roster_ws/roster`。組織の形にした後は、`roster_ws` を組織の folder にしてよい（例の値はこの形）。
+- 2 つは、export しない小文字の shell 変数にする。roster は `ROSTER_PROJECT`・`ROSTER_STATE` など `ROSTER_` で始まる環境変数を 30 余り読むので、`ROSTER_` で始めない・export しない（export すると、roster と、roster が起こすメンバーに渡る）。
+- `path=(…)` は zsh の書き方で、`$roster_dir/cli/bin` を PATH の頭に足す。枠の `roster` の命令は、この PATH で clone の `cli/bin/roster` を呼ぶ。bash なら `PATH="$roster_dir/cli/bin:$PATH"`。
+- 変数も PATH も、打った shell の中だけで効く。ほかの terminal（新しく開いた terminal・Herdr.app の窓で作った terminal）では、先にこの 1 行を打つ。打ち忘れた時は、枠の `${roster_dir:?…}`・`${roster_ws:?…}` が「先に初期化の 1 行を打つ」と出して止まる。
+
 ## Node と pnpm を入れる
 
 Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。roster の clone がまだなら、先に下の「[新しい環境での準備](#新しい環境での準備)」の 2 をする。
 
 ```sh
-cd </foo/bar/roster> # rosterの置き場所
+cd "${roster_dir:?先に初期化の 1 行を打つ}"
 nodenv install       # .node-version の version を入れる（入っていれば何もしない）
 npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す（Node 25 から corepack は Node に入っていない）
 (cd cli && pnpm -v) # cli/package.json の packageManager のバージョンが出る
@@ -32,11 +45,11 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する（1 班の形。探す範囲に、設定の欄 `org` が真の folder が無い前提）。
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
-2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に roster を clone する。`</your/workspace>` は、作る folder の path に読み替える。
+2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に roster を clone する。先に上の「[初期化](#初期化)」の 1 行を、`roster_ws` を作る folder の path に、`roster_dir` を `$roster_ws/roster` にして打つ。
 
    ```sh
-   mkdir -p </your/workspace>
-   cd </your/workspace>
+   mkdir -p "${roster_ws:?先に初期化の 1 行を打つ}"
+   cd "$roster_ws"
    git clone https://github.com/uraitakahito/roster.git
    ```
 
@@ -51,25 +64,25 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 4. Node と pnpm を入れ（上の節）、roster の依存を入れる。
 
    ```sh
-   cd </your/workspace>/roster/cli
+   cd "${roster_dir:?先に初期化の 1 行を打つ}/cli"
    pnpm install --frozen-lockfile
    ```
 
 5. project の folder で `roster setup` を打つ。
 
    ```sh
-   cd </your/workspace>
-   roster/cli/bin/roster setup --check   # 見るだけ（何も作らない）
-   roster/cli/bin/roster setup
+   cd "${roster_ws:?先に初期化の 1 行を打つ}"
+   roster setup --check   # 見るだけ（何も作らない）
+   roster setup
    ```
 
    詳しくは、[運用の「新しい環境の準備（roster setup）」](/operations/#新しい環境の準備roster-setup)にある。前のバージョンの roster の container（前の名 `pagetray.box` など）が残っている機械では、setup が後の段を作れずに止まり、「バージョンを上げる手順」に HUMAN が打つ行を出す（roster がまだ起きないので、DevOps Engineer メンバーには頼めない。[運用の「roster がまだ起きない機械で HUMAN が打つ時」](/operations/#roster-がまだ起きない機械で-human-が打つ時local-27)）。image に latest の tag は無いので、出た行のバージョンと digest で取る。container が止まった時（PC の再起動の後など）も、同じ `roster setup` を打つ（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
    画面（heptascope などの、lightboard の上の帯から開く画面とその聞く先）は、setup が宣言を組織の設定に書き、段 9 に並べるが、作らない。無い画面は段 9 に「作る手順」の URL と一緒に出るので、roster start の後に、TPM メンバー（組織なら Director）に「無い container を作る」と頼む（作るのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
-6. 下の「起動のしかた」で TPM メンバーを起こす。そこの `/foo/bar/roster` は、2 で clone した `</your/workspace>/roster`。
+6. 下の「起動のしかた」で TPM メンバーを起こす。
 
 ## 組織の形にする
 
-1 班の形で動かしている project の folder（上の準備の `</your/workspace>`。班になる）の隣に、組織の folder を作り、Director がまとめる形にする。下の例では、班の folder を `<parent>/ai`、組織の folder を `<parent>/engineering` と書く（名は自由）。前の 1 班の状態の folder（名簿・ページ）は引き継がない（状態の folder は組織ごと。[運用の「組織と班」](/operations/#組織と班)）。
+1 班の形で動かしている project の folder（上の準備の `$roster_ws`。班になる）の隣に、組織の folder を作り、Director がまとめる形にする。下の例では、班の folder を `<parent>/ai`、組織の folder を `<parent>/engineering` と書く（名は自由）。前の 1 班の状態の folder（名簿・ページ）は引き継がない（状態の folder は組織ごと。[運用の「組織と班」](/operations/#組織と班)）。
 
 ```text
 <parent>/
@@ -96,41 +109,47 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 PC を起こし直した後（毎朝も）は、`roster start` の前に `roster setup` で止まっている container を起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま。`roster start` は container を起こさない）。
 
 ```sh
-cd </your/workspace>
-/foo/bar/roster/cli/bin/roster setup --check   # 止まっている物を見る（何も起こさない）
-/foo/bar/roster/cli/bin/roster setup           # 一覧を見せ、y で、止まっている物をまとめて起こす
-/foo/bar/roster/cli/bin/roster start --verbose
+cd "${roster_ws:?先に初期化の 1 行を打つ}"
+roster setup --check   # 止まっている物を見る（何も起こさない）
+roster setup           # 一覧を見せ、y で、止まっている物をまとめて起こす
+roster start --verbose
 ```
 
 - 段 9 に「無い（setup は作らない）」と出た画面は、setup では作られない。`roster start` で起きた Director（1 班なら TPM メンバー）に、作るよう頼む（作るのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
 - `roster setup` を打たずに `roster start` を打っても、組織の設定で `start` を書いた container に止まっている物があれば、名を挙げて「先に roster setup」と出し、`このまま Director を起こしますか？ [y/N]` と聞く（1 班なら「TPM メンバーを」。既定は N で、起こさずに終わる。container system が止まっていれば、その旨の 1 行を出して聞く）。知らせるだけで、起こすのは `roster setup`（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
 
-`cli/bin/roster start` を打つ。その terminal で、1 班なら TPM メンバー（Claude Code）が起きて最初のプロンプトとして `/tpm` が、組織なら組織の folder で Director が起きて `/director` が送られる（上の「形を選ぶ」）。打つのは、Herdr.app の窓で作った terminal（起きたメンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、起きたメンバーと、そのメンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
+`roster start` を打つ。その terminal で、1 班なら TPM メンバー（Claude Code）が起きて最初のプロンプトとして `/tpm` が、組織なら組織の folder で Director が起きて `/director` が送られる（上の「形を選ぶ」）。打つのは、Herdr.app の窓で作った terminal（起きたメンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、起きたメンバーと、そのメンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh
-cd </foo/bar/roster> # rosterの置き場所
-cd cli && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
-cd </your/workspace> # あなたが作業する場所
-ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ今いる folder で TPM メンバー）
-/foo/bar/roster/cli/bin/roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければその folder で TPM メンバー）
-/foo/bar/roster/cli/bin/roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
+cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
+cd "${roster_ws:?先に初期化の 1 行を打つ}"
+ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ今いる folder で TPM メンバー）
+roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければその folder で TPM メンバー）
+roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時）
 ```
 
 いつも同じ値で起こすなら、shell の profile（~/.zshrc など）で export しておく。値が使われる順などは、[設定の「model などの既定の環境変数（任意）」](/configuration/#model-などの既定の環境変数任意)にある。
 
 ## roster のバージョンを上げる
 
-roster の repo の main に新しい変更が入ったら、手元の clone を pull して、上の「起動のしかた」と同じ命令で起こす。
+roster の repo の main に新しい変更が入ったら、手元の clone を pull して、`roster setup` で止まっている物を起こす。上の「[初期化](#初期化)」の 1 行の後に、次の枠を貼る。
 
 ```sh
-cd </foo/bar/roster> # rosterの置き場所
-git pull --ff-only
-cd cli && pnpm install --frozen-lockfile   # 依存が変わっていなければ何も入れ直さない
-cd </your/workspace> # 組織か班の folder
-/foo/bar/roster/cli/bin/roster setup --check   # 止まっている物・無い物を見る（何も起こさない）
-/foo/bar/roster/cli/bin/roster setup           # 一覧を見せ、y で、止まっている物をまとめて起こす
-/foo/bar/roster/cli/bin/roster start --verbose # Director（1 班なら TPM メンバー）が動いていない時だけ
+(
+  cd "${roster_dir:?先に初期化の 1 行を打つ}" && git pull --ff-only &&
+  cd cli && pnpm install --frozen-lockfile &&
+  cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster setup
+)
 ```
+
+Director（1 班なら TPM メンバー）が動いていなければ、続けて起こす。
+
+```sh
+cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster start --verbose
+```
+
+- **`( … )` と `&&`**: 枠を subshell で包むので、打った後も今いる folder は変わらない。`&&` でつなぐので、pull か `pnpm install` が落ちたら先へ進まない。
+- **`roster setup --check` を前に置かない**: `roster setup` は、y を押す前に `--check` と同じ一覧を見せる。`--check` は作る・起こす物があると 10 で終わるので（[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)の終了コード）、`&&` でつなぐと、起こす物がある時に限って setup が動かない。一覧だけを見たい時は、`roster setup --check` を別に打つ。
 
 - **なぜ pull が要るか**: `roster` は clone の中の file を読んで動く。pull しないと、`roster setup` は前の宣言（roster が持つ画面の宣言 `cli/screen-infra.jsonc`・基盤の container のバージョンの file `.castlist-version` など）のまま動き、`roster start` の知らせなどの新しい振る舞いも入らない。
 - **`pnpm install` はいつも打つ**: 依存（`cli/pnpm-lock.yaml`）が変わったかを見分けなくてよいように、毎回打つ。変わっていなければ何も入れ直さずに終わる。
@@ -142,8 +161,8 @@ cd </your/workspace> # 組織か班の folder
 監査（メンバーの仕組みが信頼でき、安全で、むだなく回っているかを見る）は、Auditor が `Audit` の居場所でする。Auditor は自動では起きない。HUMAN が自分の手で起こし、その居場所で監査を呼ぶ（目安は週 1）。
 
 ```sh
-cd </your/workspace> # 組織か 1 班の project の folder
-/foo/bar/roster/cli/bin/roster audit start   # Herdr.app の窓で作った terminal で打つ
+cd "${roster_ws:?先に初期化の 1 行を打つ}" # 組織か 1 班の project の folder
+roster audit start   # Herdr.app の窓で作った terminal で打つ
 ```
 
 - Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は組織に 1 人（どこで打っても、組織の Director の project で起こす。組織が無ければ、打った project で起こす）。もうあれば、起こさずに「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と返す。

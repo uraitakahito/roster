@@ -260,11 +260,11 @@ roster review list --key AI-12
 
 ### Auditor を起こす（初めと、host を起こし直した後）
 
-Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（どこで打っても組織で起こす。組織が無ければ打った project）。
+Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（どこで打っても組織で起こす。組織が無ければ打った project）（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
 
 ```sh
-cd <組織か 1 班の project の folder>
-<roster の置き場所>/cli/bin/roster audit start
+cd "${roster_ws:?先に初期化の 1 行を打つ}"   # 組織か 1 班の project の folder
+roster audit start
 ```
 
 - Herdr.app に `Audit` の居場所ができ、Auditor が名乗って待つ。Auditor は組織に 1 人（どこで打っても、組織で起こす）で、もうあれば「その居場所で `/clear` を打ってから、`/audit` を呼んでください」と断る。
@@ -301,11 +301,11 @@ PR の文言（自然な日本語か・専門用語を正しく使っている�
 
 ### Managing Editor を起こす（初めと、host を起こし直した後）
 
-Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ。
+Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
 
 ```sh
-cd <組織か 1 班の project の folder>
-<roster の置き場所>/cli/bin/roster editor start
+cd "${roster_ws:?先に初期化の 1 行を打つ}"   # 組織か 1 班の project の folder
+roster editor start
 ```
 
 - Herdr.app に `Managing Editor` の居場所ができ、Managing Editor が名乗って待つ。組織に 1 人で、もうあれば断る。
@@ -318,13 +318,13 @@ cd <組織か 1 班の project の folder>
 
 ### 文言の merge 条件を入れる・切る
 
-merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が入らない）。
+merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が入らない）（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
 
 ```sh
-cd <組織か 1 班の project の folder>
-<roster の置き場所>/cli/bin/roster wording gate on --human "<HUMAN の言葉>"
-<roster の置き場所>/cli/bin/roster wording gate off --human "<HUMAN の言葉>"
-<roster の置き場所>/cli/bin/roster wording gate show
+cd "${roster_ws:?先に初期化の 1 行を打つ}"   # 組織か 1 班の project の folder
+roster wording gate on --human "<HUMAN の言葉>"
+roster wording gate off --human "<HUMAN の言葉>"
+roster wording gate show
 ```
 
 - 急ぎで 1 つの PR だけを判定を待たずに通すなら、同じ folder で `roster wording allow <依頼の番号> --human "<言葉>"`（依頼の番号は `roster wording list --open`。番号は状態の folder ごと）。その依頼の head にだけ効く。
@@ -337,12 +337,12 @@ cd <組織か 1 班の project の folder>
 
 ## 新しい環境の準備（roster setup）
 
-新しい環境で初めて roster を動かす時に、HUMAN が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）・local-issues（ローカルの課題）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。
+新しい環境で初めて roster を動かす時に、HUMAN が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）・local-issues（ローカルの課題）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
 
 ```sh
-cd </your/workspace>                       # roster start を打つ project の folder（組織があれば組織か班の folder。組織の設定に castlist の設定が要る）
-</foo/bar/roster>/cli/bin/roster setup --check   # 見るだけ（何も作らない）
-</foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] で y なら、無い物を順に作る
+cd "${roster_ws:?先に初期化の 1 行を打つ}"   # roster start を打つ project の folder（組織があれば組織か班の folder。組織の設定に castlist の設定が要る）
+roster setup --check   # 見るだけ（何も作らない）
+roster setup           # 一覧を見せ、[y/N] で y なら、無い物を順に作る
 ```
 
 - **前に要る物**（この命令は作らない）: Apple Container を入れる（installer。管理者のパスワードを聞かれる）・project の folder を作り、その直下に roster を clone する（ほかの repo は clone しない。守りの宣言は下の「基盤の守りの宣言」が書く）・project の folder の設定に `castlist` を書く・Node と pnpm と roster の `pnpm install`。打つ命令は、[はじめるの「新しい環境での準備」](/getting-started/#新しい環境での準備)にある。
@@ -392,12 +392,12 @@ castlist などの 6 つのほかに、project の設定の `infra` の宣言（
 
 ### 止まった時（PC の再起動の後など）
 
-castlist・NATS・artifact-shelf・message-records・lightboard・local-issues と、設定が宣言した container（heptascope・authzdesk・four-keys など。[段 9](#設定が宣言した-container段-9)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい。
+castlist・NATS・artifact-shelf・message-records・lightboard・local-issues と、設定が宣言した container（heptascope・authzdesk・four-keys など。[段 9](#設定が宣言した-container段-9)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
 
 ```sh
-cd </your/workspace>
-</foo/bar/roster>/cli/bin/roster setup --check   # 止まっている物を見る（先頭に、写して打つ 1 行が出る）
-</foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] の y 1 つで、止まっている物を順に起こす（container system も止まっていれば、起こしてから続けて起こす）
+cd "${roster_ws:?先に初期化の 1 行を打つ}"
+roster setup --check   # 止まっている物を見る（先頭に、写して打つ 1 行が出る）
+roster setup           # 一覧を見せ、[y/N] の y 1 つで、止まっている物を順に起こす（container system も止まっていれば、起こしてから続けて起こす）
 ```
 
 - 行に「注: <月-日 時:分> に DevOps Engineer メンバーが止めた」が付いた物は、手入れの途中かもしれない。y は、注の付いた物も含めて止まっている物を全て起こす（選んで残す道は無い）。注があれば、TPM メンバーに聞いてから打つ。
