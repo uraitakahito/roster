@@ -69,7 +69,7 @@ cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm -v   # cli/pac
 ### 案のとおりに組めない時
 
 - 組織を組む案は、HUMAN が端末で打った `roster setup`（`--check` でない）と `roster start` だけが聞く。4 の前に `roster start` を打っても同じ案が出て、y なら組んでから Director を起こす（castlist がまだ起きていないと止まるので、その時は 4 の `roster setup` を打ってから、もう 1 度 `roster start`）。N なら何も書かず、何も起こさずに、この節の URL を出して終わる。
-- 隣の `engineering` が組織でない物で使われている時は、何も書かずに断る。別の名にするなら `roster setup --org-name <名>`（`roster start` にも同じ旗がある）。`<parent>` の直下に組織が 2 つ以上ある時は、どれにつなぐかを `--org-name <名>` で選ぶ。班の設定に `director` が在れば、その名の組織を組む（違う名で組むなら、先に班の設定の `director` を直す）。
+- 隣の `engineering` が組織でない物で使われている時は、何も書かずに断る。別の名にするなら `roster setup --org-name <名>`（`roster start` にも同じオプションがある）。`<parent>` の直下に組織が 2 つ以上ある時は、どれにつなぐかを `--org-name <名>` で選ぶ。班の設定に `director` が在れば、その名の組織を組む（違う名で組むなら、先に班の設定の `director` を直す）。
 - home そのものと、roster の clone の中では断る（home そのものなら、班にする folder を home の下に作り、そこで打つ。clone の中なら、clone の上の班の folder で打つ）。home の外では案を出さない（roster は home の外で組織を探さない）。
 - 手で組むなら: 組織の folder を作って `.claude/roles/config.jsonc` に `{ "castlist": "http://127.0.0.1:8802", "org": true }` を書き、班の folder の設定に `"director": "<組織の folder の名>"` と同じ `castlist` を足す。
 - 組織の無い形で動かしていた folder（前のバージョンの 1 班の形）から移す時は、先に動いている TPM メンバーとメンバーを全て閉じてから、その folder で 4 を打つ。班の設定の `castlist` は組織の設定に写り、班の欄も残る（班の TPM メンバーとメンバーは、班の設定の castlist だけを読む）。前の状態の folder（名簿・ページ）は引き継がない（状態の folder は組織ごと。[運用の「組織と班」](/operations/#組織と班)）。
