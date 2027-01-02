@@ -388,7 +388,7 @@ castlist などの 6 つのほかに、project の設定の `infra` の宣言（
 - **手入れの注**: 6 つと同じく、`infra.jsonl` の最後の起こす・止める手が止める手なら、行に container の名と止めた時刻・メンバーを添える。
 - **確かめ（段 10）**: `--check` で止まっている環境は、確かめずに「確かめていない」と出す（t-53kq）。`healthz` を書いた環境は、その URL が 200 を返すかを見る（1 秒おきに 10 回まで見直す。`healthzSeconds` を書いた環境の物をこの回で起こした時は、その秒数まで待つ。起こした物が止まっていたら、そこでやめる）。続けて `start` の名を全て見直し、動いていない物があれば「通らない」にする（`container start` は起きた所で返るので、後ろの物が前の物を待たずに落ちうる。authzdesk の `/healthz` は OpenFGA に訊かない）。段 9 の確かめだけが通らない時は、宣言した repo の docs の「確かめる」を見る。
 - **four-keys には送らない**: 起こし直しはデプロイでないので、段 3〜8 の「起こす」と同じく、four-keys に送らない（送るのは `container run -d` で作った時だけで、それも設定の `four-keys` の `envs` に名指した環境だけ。段 5〜8 の基盤も同じ。[設定](/configuration/#開発の-four-keysfour-keys任意)。local-27）。
-- 宣言は、project の設定の `folders` が名指す各 repo の本体の作業の木から読む。宣言を変えた PR を merge したら、その repo の本体を `git pull --ff-only` する（しないと、`roster setup` は前の宣言のまま）。
+- 宣言は、project の設定の `folders` が名指す各 repo の本体の作業の木から読む。宣言を変えた PR を merge したら、その repo の本体を `git pull --ff-only` する（しないと、`roster setup` は前の宣言のまま）。roster の repo の宣言（画面の宣言・基盤のバージョンの file）も同じで、pull から起こすまでの手順は[はじめるの「roster のバージョンを上げる」](/getting-started/#roster-のバージョンを上げる)にある。
 
 ### 止まった時（PC の再起動の後など）
 

@@ -1,6 +1,6 @@
 ---
 title: はじめる
-description: Node と pnpm の入れ方・install と、1 班の形と組織の形の選び方・roster start で起こす 1 行の出し方。Auditor の起こし方。信頼のダイアログ
+description: Node と pnpm の入れ方・install と、1 班の形と組織の形の選び方・roster start で起こす 1 行の出し方・roster のバージョンの上げ方。Auditor の起こし方。信頼のダイアログ
 ---
 
 ## 形を選ぶ
@@ -117,6 +117,25 @@ ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium /foo/bar/roster/cli/bin/roster
 ```
 
 いつも同じ値で起こすなら、shell の profile（~/.zshrc など）で export しておく。値が使われる順などは、[設定の「model などの既定の環境変数（任意）」](/configuration/#model-などの既定の環境変数任意)にある。
+
+## roster のバージョンを上げる
+
+roster の repo の main に新しい変更が入ったら、手元の clone を pull して、上の「起動のしかた」と同じ命令で起こす。
+
+```sh
+cd </foo/bar/roster> # rosterの置き場所
+git pull --ff-only
+cd cli && pnpm install --frozen-lockfile   # 依存が変わっていなければ何も入れ直さない
+cd </your/workspace> # 組織か班の folder
+/foo/bar/roster/cli/bin/roster setup --check   # 止まっている物・無い物を見る（何も起こさない）
+/foo/bar/roster/cli/bin/roster setup           # 一覧を見せ、y で、止まっている物をまとめて起こす
+/foo/bar/roster/cli/bin/roster start --verbose # Director（1 班なら TPM メンバー）が動いていない時だけ
+```
+
+- **なぜ pull が要るか**: `roster` は clone の中の file を読んで動く。pull しないと、`roster setup` は前の宣言（roster が持つ画面の宣言 `cli/screen-infra.jsonc`・基盤の container のバージョンの file `.castlist-version` など）のまま動き、`roster start` の知らせなどの新しい振る舞いも入らない。
+- **`pnpm install` はいつも打つ**: 依存（`cli/pnpm-lock.yaml`）が変わったかを見分けなくてよいように、毎回打つ。変わっていなければ何も入れ直さずに終わる。
+- **`roster setup` はバージョンを上げない**: 止まっている物を起こし、無い物を作るだけ。動いている container が repo のバージョンの file より古ければ、`--check` の一覧にバージョンの注と上げる手順が出る（上げるのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
+- **メンバーが動いている間に pull してよいか**: よい。`roster` は build をせず、命令のたびに clone の `src/` を node で直に読む（`cli/bin/roster`）ので、pull の後に打たれた命令と hook から新しい作りで動く。メンバーを閉じなくてよく、動いている Director・TPM メンバーはそのまま使える。ただし、pull の時に動いていた命令（裏で待つ `roster ship`・`roster watch` など）は、起きた時に読んだ作りのまま終わりまで動く。一部の file（メッセージキューの口 `mailroom/nats.ts`）は初めて使う時に読むので、その命令の中で新旧の作りがまたがることがある。merge や push の途中の命令が動いていない時に pull すると、このまたがりを避けられる。
 
 ## Auditor を起こす
 
