@@ -180,7 +180,7 @@ describe('組織の無い folder の入口（AI-148）', () => {
     const d = team();
     const r = spawnSync(entry, ['setup'], { cwd: d, encoding: 'utf8', env: env() });
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/標準入力が端末でない時は実行できない/);
+    expect(r.stderr).toMatch(/roster setup は、HUMAN が自分の terminal で実行する/);
     expect(existsSync(join(d, '..', 'engineering'))).toBe(false);
   });
 });
