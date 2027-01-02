@@ -17,6 +17,8 @@ export interface InfraDecl {
 export interface ConfigEdit {
   /** 一番外に足す castlist の宛先（在れば足さない）。 */
   castlist?: string
+  /** 一番外に足す上司の Director の project の folder の名（在れば足さない。roster の入口が組織を組む時。AI-148）。 */
+  director?: string
   /** infra に足す名（在る名は merge に入れる）。 */
   add: Record<string, InfraDecl>
   /** infra に在る名に合わせる物: guard は書く値（今と同じなら替えない）、match は今の配列の後ろに足す項目。 */
@@ -120,7 +122,7 @@ function insertMembers(text: string, comments: string, obj: Node, entries: Entry
 }
 
 /**
- * 設定の file の text に、castlist の宛先と infra の宣言を書き足した text を返す。コメント・空行・欄の並びは残す。
+ * 設定の file の text に、castlist の宛先・director の欄と infra の宣言を書き足した text を返す。コメント・空行・欄の並びは残す。
  * text が空かコメントだけなら、後ろに object を足す。一番外が object でない text・読めない text は TpmError。
  * note は、足した行の行末に付けるコメントの字（「roster start が写した（日付）」）。
  */
@@ -147,6 +149,9 @@ function editLf(text: string, edit: ConfigEdit, note: string): string {
   const top: Entry[] = [];
   if (edit.castlist !== undefined && !root.members.some(m => m.key === 'castlist')) {
     top.push({ render: () => `"castlist": ${JSON.stringify(edit.castlist)}`, noted: true });
+  }
+  if (edit.director !== undefined && !root.members.some(m => m.key === 'director')) {
+    top.push({ render: () => `"director": ${JSON.stringify(edit.director)}`, noted: true });
   }
   const adds = Object.entries(edit.add);
   const infra = root.members.find(m => m.key === 'infra');

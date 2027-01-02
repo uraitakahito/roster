@@ -169,8 +169,27 @@ export interface AdoptOptions {
 /** 時刻を file の名にする（: を - に）。 */
 const stamp = (now: Date): string => now.toISOString().replaceAll(':', '-');
 
+/**
+ * 書く前の控えの時刻の folder を root の下に作り、その名を返す。同じ ms に続けて書いても（roster setup は clone ごとに書く）
+ * 前の控えを上書きしないよう、在れば連番を足す（local-27 の review-7 の提案 1）。
+ */
+export function makeHistoryDir(root: string, now: Date): string {
+  mkdirSync(root, { recursive: true });
+  let history = stamp(now);
+  for (let n = 2; ; n++) {
+    try {
+      mkdirSync(join(root, history));
+      return history;
+    }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      history = `${stamp(now)}-${n}`;
+    }
+  }
+}
+
 /** 一時の file に書いてから名を替える（並べて動く guard に書きかけを読ませない）。 */
-function writeAtomic(file: string, text: string): void {
+export function writeAtomic(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
   writeFileSync(tmp, text);
@@ -285,19 +304,7 @@ function adoptFrom(ctx: Context, files: OrgFiles, source: DeclSource, names: str
     throw e;
   }
   // 書く前の控え: 組織の設定の字と控えを、そのまま写す（戻す時は HUMAN の terminal で 2 つとも戻す）。
-  // 同じ ms に続けて書いても（roster setup は clone ごとに書く）前の控えを上書きしないよう、在れば連番を足す（local-27 の review-7 の提案 1）。
-  mkdirSync(files.history, { recursive: true });
-  let history = stamp(now);
-  for (let n = 2; ; n++) {
-    try {
-      mkdirSync(join(files.history, history));
-      break;
-    }
-    catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      history = `${stamp(now)}-${n}`;
-    }
-  }
+  const history = makeHistoryDir(files.history, now);
   const historyDir = join(files.history, history);
   writeFileSync(join(historyDir, 'config.jsonc'), text);
   if (existsSync(files.good)) writeFileSync(join(historyDir, ORG_GOOD), readFileSync(files.good, 'utf8'));

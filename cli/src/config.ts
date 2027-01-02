@@ -78,7 +78,7 @@ export interface InfraEnv {
 export const OWNER_GUARDS: readonly Guard[] = ['tpm', 'human'];
 
 /** 持ち主の欄に書ける字（project の folder の名。state.ts の PROJECT_NAME と同じ形）。 */
-const OWNER_NAME = /^[A-Za-z0-9._-]{1,128}$/;
+export const OWNER_NAME = /^[A-Za-z0-9._-]{1,128}$/;
 
 /** container が受け付けたかの見方（infra の環境の ready の欄。t-gc23）。host から container の番地の port を見る。 */
 export interface ReadyProbe {

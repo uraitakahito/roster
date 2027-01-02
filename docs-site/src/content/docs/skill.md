@@ -114,7 +114,7 @@ Claude Code は知らせずに `general-purpose`（親の model。メンバー�
 
 | skill | 起こす人 | メンバー | すること |
 |---|---|---|---|
-| `/tpm` | 1 班の形: HUMAN（`roster start` を打つ。claude を起動し、最初のプロンプトとして `/tpm` を送る）。組織の形: Director（`roster assign tpm/<班> --role tpm --cwd <班の folder>`。班ごとに 1 人。[はじめる](/getting-started/#形を選ぶ)） | TPM（Technical Program Manager） | HUMAN を助け、課題ごとにメンバーを割り当てる |
+| `/tpm` | 1 班の形: HUMAN（`roster start` を打つ。claude を起動し、最初のプロンプトとして `/tpm` を送る）。組織の形: Director（`roster assign tpm/<班> --role tpm --cwd <班の folder>`。班ごとに 1 人。[はじめる](/getting-started/#組織を組む)） | TPM（Technical Program Manager） | HUMAN を助け、課題ごとにメンバーを割り当てる |
 | `/director` | HUMAN（組織の形。設定の欄 `org` が真の folder を `roster start` が見つけた時に、その folder で claude を起動し、最初のプロンプトとして `/director` を送る） | Director（Director of Engineering） | いくつもの project（班）の TPM メンバーの上に立ち、project にまたがる優先・順・枠と共有の環境の頼みを決め、班の TPM メンバーと共通の DevOps Engineer メンバーを起こす。`/tpm` を読んで従い、食い違う所だけを読み替える |
 | `/software-engineer` | TPM（`roster assign <Key> --role software-engineer`）。分けた課題では Tech Lead メンバー（`roster member add <名>`。repo のメンバー） | Software Engineer | 課題 1 つを受け持つ。`roster hello` で依頼書の URL を受け取り、調査・提案・計画・実装・テストを worktree で進め、成果をページ（置き場の HTML）と PR で出す（PR は全てレビューを受け、`roster ship` で merge する）。TPM メンバーが【dismiss】を送るまで、同じ課題の続きを同じメンバーが受ける |
 | `/tech-lead` | TPM（`roster assign <Key> --role tech-lead`） | Tech Lead | いくつもの repo に渡る課題 1 つの全体をまとめる。計画（並べられる仕事の組・分けるかの見立て・メンバーの数）と repo の境の取り決めを書き、repo ごとのメンバー（Software Engineer メンバー）を `roster member add` で起こして依頼書を渡し、その計画と PR をレビューし、repo をまたぐ合わせの PR を出す。自分では repo を受け持たない。repo のメンバーとのやりとりは、TPM メンバーを通らず、じかに届く |

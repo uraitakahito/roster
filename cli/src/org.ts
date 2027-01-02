@@ -22,8 +22,8 @@ function configOf(dir: string): ReturnType<typeof readRolesConfig> | undefined {
   }
 }
 
-/** その folder が組織の project か（設定の欄 org が真）。 */
-const isOrg = (dir: string): boolean => configOf(dir)?.org === true;
+/** その folder が組織の project か（設定の欄 org が真。読めない設定は組織と見ない）。 */
+export const isOrg = (dir: string): boolean => configOf(dir)?.org === true;
 
 /** その folder から見た組織（自分 → 設定の director の欄が名指す兄弟 → 直下にちょうど 1 つ）。無ければ undefined。 */
 function orgAt(dir: string): string | undefined {

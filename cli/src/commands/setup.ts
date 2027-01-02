@@ -1250,7 +1250,7 @@ function requireProject(ctx: Context): string {
   const config = join(ctx.project, '.claude', 'roles', 'config.jsonc');
   const url = castlistUrl(ctx);
   if (!existsSync(config) || url === undefined) {
-    throw new TpmError(`roster setup は、roster start を打つ project の folder（組織があれば組織の folder。.claude/roles/config.jsonc に castlist の設定がある folder）で実行する。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定が無い' : '.claude/roles/config.jsonc が無い'}。何も作っていない`);
+    throw new TpmError(`roster setup は、roster start を打つ project の folder（組織があれば組織の folder。.claude/roles/config.jsonc に castlist の設定がある folder）で実行する。今の folder（${ctx.project}）は、${existsSync(config) ? 'castlist の設定が無い' : '.claude/roles/config.jsonc が無い'}。何も作っていない（組織の無い folder なら、HUMAN の端末で roster setup を打つと、組織を組む案を出して [y/N] を聞く）`);
   }
   return url;
 }
@@ -1293,13 +1293,19 @@ export function schedulerDownNote(ctx: Pick<Context, 'exec' | 'state'>): string[
   ];
 }
 
-/** #1: HUMAN の端末か。 */
-function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
+/**
+ * #1: HUMAN の端末か（そうでなければ TpmError）。roster setup の入口が組織を組む案を出して [y/N] を聞く前にも呼ぶ（program.ts。AI-148 の review-2 の提案 2）。
+ */
+export function requireSetupTerminal(env: NodeJS.ProcessEnv, isTty: () => boolean): void {
   const tail = '。roster setup は、HUMAN が自分の terminal で実行する（見るだけなら roster setup --check）。何も作っていない';
-  const inside = insideCli(ctx.env);
+  const inside = insideCli(env);
   if (inside !== undefined) throw new TpmError(`${CLI_NAMES[inside]} の中からは実行できない（TPM メンバーもメンバーも）${tail}`);
-  if (keyOf(ctx.env) !== undefined || hasMemberRole(ctx.env)) throw new TpmError(`メンバーからは実行できない${tail}`);
-  if (!deps.isTty()) throw new TpmError(`標準入力が端末でない時は実行できない${tail}`);
+  if (keyOf(env) !== undefined || hasMemberRole(env)) throw new TpmError(`メンバーからは実行できない${tail}`);
+  if (!isTty()) throw new TpmError(`標準入力が端末でない時は実行できない${tail}`);
+}
+
+function requirePmTerminal(ctx: Context, deps: SetupDeps): void {
+  requireSetupTerminal(ctx.env, deps.isTty);
 }
 
 /**
