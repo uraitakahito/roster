@@ -285,7 +285,8 @@ describe('メンバーに付ける hook（guardSettings）', () => {
     // 結果を pipe で切ると、止まった命令も「成功」になるので、成功の後にも付ける。
     expect(h.PostToolUse).toEqual(h.PostToolUseFailure);
     // 手を止めるたびに、待つ前に名乗りの抜けだけを書き直す（t-6294）。
-    expect(h.Stop).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail claim --keep || true` }, waiting] }]);
+    // 手を止めるたびに、起動時に読んだ物を照らして置く（背景で動かし、起こさない。local-114）。
+    expect(h.Stop).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail claim --keep || true` }, waiting, { type: 'command', async: true, timeout: 120, command: `${BIN} reads sync || true` }] }]);
     expect(h.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: `${BIN} mail prompt` }] }]);
     // TPM メンバー（役割なし）・メンバーにも同じ hook が付く。
     expect(hooks(guardSettings(BIN)).SessionStart?.[0]?.hooks.map(c => c.command)).toEqual([`${BIN} castlist session-start`, `${BIN} mail claim`, `${BIN} mail wait`]);

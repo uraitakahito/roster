@@ -26,7 +26,7 @@ import { messageRecordsSettled } from './commands/message-record.ts';
 import { asksSettled } from './heavy-asks-mirror.ts';
 import { mirrorDropped, mirrorSettled } from './heavy-mirror.ts';
 import { fileDelete, fileList, filePath, filePut, type FileListOptions, type FilePutOptions } from './commands/file.ts';
-import { readsShow, type ReadsShowOptions } from './commands/reads.ts';
+import { readsShow, readsSync, type ReadsShowOptions } from './commands/reads.ts';
 import { chromeShot, RESIZE_WAIT_SECONDS, SHOT_MAX, SHOT_SIZE_DEFAULT, SHOT_WAIT_DEFAULT, SHOT_WAIT_MAX } from './commands/chrome-shot.ts';
 import { chromeExpire, chromeList, chromeRun, chromeStart, chromeStop, realChromeOps, RUN_TIMEOUT_SECONDS, startedChromeLines, START_MINUTES, START_MINUTES_MAX, type ChromeOptions } from './commands/chrome.ts';
 import { figureCheck, figureDraft, figureEmbed, figureGuide, figureNudge, figureSetup, figureShot, figureSvg, figureValidate, type FigureCheckOptions, type FigureEmbedOptions, type FigureNudgeOptions, type FigureShotOptions, type FigureSvgOptions } from './commands/figure.ts';
@@ -589,6 +589,15 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--key <Key>', '名簿の Key（TPM メンバーが、メンバーの物を見る。無ければ自分）')
     .option('--json', 'JSON で出す')
     .action((options: ReadsShowOptions) => print(readsShow(createContext(), options)));
+  reads.command('sync').description('自分の会話の記録の増えた所を読んで照らし、結果（reads.json）と読んだ時の写しを置き場に置く（Stop の hook と roster hello が呼ぶ。誤りでも 0 で終わる）')
+    .action(async () => {
+      try {
+        print(await readsSync(createContext()));
+      }
+      catch (e) {
+        print([`照らし: 置けなかった（${(e as Error).message.split('\n')[0] ?? ''}）`]);
+      }
+    });
   const file = program.command('file').description('ページから参照する画像・PDF・字の file を、置き場（127.0.0.1 の artifact-shelf）に上げる・読む・探す・消す');
   file.command('put <file>').description('file を置き場に上げ、控えを写して URL とページからの参照を出す（画像・PDF は --reviewed が要る）')
     .option('--name <語.拡張子>', '置き場での名（無ければ元の file の名から作る）')

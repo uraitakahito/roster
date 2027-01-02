@@ -22,6 +22,7 @@ import { presentLines } from '../status.ts';
 import { keyOf } from '../self.ts';
 import { isLocalKey } from '../local-issues.ts';
 import { outNameLine, outNameOf } from '../out-name.ts';
+import { readsSync } from './reads.ts';
 
 /**
  * Codex CLI のメンバーは、guard の hook が動いた印（codexHookSeen）が在る会話からだけ名乗れる。無ければ名乗らずに止まる
@@ -100,7 +101,19 @@ export async function hello(ctx: Context, options: { model?: string, effort?: st
     `自分の宛先: ${record.address}`,
     // 落ちた session の推しの幕引き（castlist の設定があれば。Auditor は打たない）。
     ...await sweep(ctx),
+    // 起動時に読んだ物を照らして置き場に置く（local-114。起動時の指示の読み込みは、最初の入力より前に記録に書かれている）。名乗りを止めない。
+    ...await helloReads(ctx),
   ];
+}
+
+/** 名乗りの終わりの照らし（roster reads sync）。誤りでも名乗りを止めず、1 行だけ出す。 */
+async function helloReads(ctx: Context): Promise<string[]> {
+  try {
+    return await readsSync(ctx);
+  }
+  catch (e) {
+    return [`照らし: 置けなかった（${(e as Error).message.split('\n')[0] ?? ''}）。次に手を止めた時に置き直す`];
+  }
 }
 
 /** 名乗りに出す、許した MCP の server の行（許していなければ無し）。宣言から消えた名は、渡していないと知らせる。 */

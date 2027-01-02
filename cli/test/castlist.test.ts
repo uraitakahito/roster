@@ -910,9 +910,9 @@ describe('hook の settings', () => {
 
   test.each<[string, RoleName | undefined, string[]]>([
     ['TPM メンバー', undefined, ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait', '/r/cli/bin/roster reply-language check || true']],
-    ['Software Engineer メンバー', 'software-engineer', ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait']],
-    ['Staff Engineer メンバー', 'staff-engineer', ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait']],
-    ['Auditor', 'auditor', ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait']],
+    ['Software Engineer メンバー', 'software-engineer', ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait', '/r/cli/bin/roster reads sync || true']],
+    ['Staff Engineer メンバー', 'staff-engineer', ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait', '/r/cli/bin/roster reads sync || true']],
+    ['Auditor', 'auditor', ['/r/cli/bin/roster mail claim --keep || true', '/r/cli/bin/roster mail wait', '/r/cli/bin/roster reads sync || true']],
   ])('%s: 手を止める時の hook（返事の言葉を数えるのは TPM メンバーだけ）', (_label, role, commands) => {
     expect(hooks(role).Stop?.flatMap(g => g.hooks.map(x => x.command))).toEqual(commands);
   });

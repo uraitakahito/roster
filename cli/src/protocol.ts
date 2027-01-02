@@ -114,6 +114,7 @@ export const COMMANDS = [
   'page import',
   'page delete',
   'reads show',
+  'reads sync',
   'file put',
   'file path',
   'file list',
