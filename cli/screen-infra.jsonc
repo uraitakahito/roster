@@ -260,7 +260,7 @@
       },
     },
     // 元: https://github.com/uraitakahito/machine-metrics の .claude/roles/config.jsonc
-    // version は書かない（元の repo の決め。公式の Prometheus の image で動かし、repo の vX.Y.Z の tag とバージョンが合わない）。
+    // version は書かない（元の repo の決め。公式の Prometheus の image で動かし、image のバージョンが repo の vX.Y.Z の tag と合わない）。
     "machine-metrics": {
       "guard": "tpm",
       "match": [

@@ -33,8 +33,8 @@ export const SETUP_INFRA = [...SHARED_INFRA, 'local-issues'] as const;
  * 守りの欄と起動の設定の欄を書き、段 9 に並べる（setup は作らない。無い物は作る手順の URL を出し、作るのは roster が起きた後の DevOps Engineer メンバー）。
  * OPTIONAL_SHARED_INFRA（roster start が写す元の folder に在れば写す、持ち主の決まった共有の物）とは訳が違うので揃えない:
  * あちらは authzdesk（製品の開発の環境）と local-issues（段 8 が作る）を持ち、こちらは glossary-*・resource-scheduler-* を持つ。
- * machine-metrics（Prometheus）は version を書かない（元の repo の決め。公式の image で動かし、repo の tag とバージョンが合わない）ので、段 9 はバージョンの注を出さない（AI-143。
- * 前は「setup --check に足さない決め（t-vrwz の残り）」として入れていなかったが、t-vrwz が外したのはバージョンを上げる 1 行からで、この一覧からではなかった）。
+ * machine-metrics（Prometheus）は version を書かない（元の repo の決め。公式の image で動かし、image のバージョンが repo の tag と合わない）ので、段 9 はバージョンの注を出さない（AI-143。
+ * 前は「setup --check に足さない決め（t-vrwz の残り）」として入れていなかったが、t-vrwz が machine-metrics を外したのはバージョンを上げる 1 行からで、この一覧からではなかった）。
  */
 export const SCREEN_INFRA = ['actions-stopwatch', 'four-keys', 'four-keys-view', 'glossary-server', 'glossary-view', 'heptascope', 'local-issues-view', 'machine-metrics', 'machine-metrics-view', 'resource-scheduler', 'resource-scheduler-view', 'stopwatch-view', 'token-usage-view'] as const;
 
