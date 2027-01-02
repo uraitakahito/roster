@@ -40,7 +40,7 @@ import { LOG_LINES, watchLog } from './commands/watch-log.ts';
 import { registerReview } from './commands/review.ts';
 import { hello, inboxNow } from './commands/role-side.ts';
 import { memberAdd, memberBrief, memberClose, memberDismiss, memberNotify } from './commands/member.ts';
-import { setup } from './commands/setup.ts';
+import { requireSetupTerminal, setup } from './commands/setup.ts';
 import { GAP_MINUTES, time } from './commands/time.ts';
 import { imageDigest } from './commands/image.ts';
 import { heavyWithdraw } from './commands/heavy-ask.ts';
@@ -87,7 +87,7 @@ import { TpmError } from './skill-sets.ts';
 import { explain } from './verbose.ts';
 import { envOf, withEnv } from './env.ts';
 import { formerOptions } from './renamed.ts';
-import { roleOf, rowKeyOf, selfOf } from './self.ts';
+import { roleOf, rowKeyOf } from './self.ts';
 import { insideCli } from './session.ts';
 import { DEFAULT_ORG_NAME, offerOrg, orgHint, orgPlanLines, planOrg, ORG_STEPS_URL } from './org-create.ts';
 
@@ -438,7 +438,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
     .option('--org-name <名>', `組織が見つからず、組織を組む案を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
     .action(async (o: { check?: boolean, orgName?: string }) => {
       // 組織が見つからない folder: その folder を班にし、隣に組織を組む案を出す（--check は案を出して 10。HUMAN の端末なら [y/N] を聞き、y で書いてから組織で準備を続ける。AI-148）。
-      // HUMAN の端末でない時は、ここで聞かずに setup に任せる（setup が断る）。
+      // 聞くのは HUMAN の端末だけ（setup と同じ確かめ。そうでなければ書かずに断る）。
       const here = realpathSync(envOf(process.env, 'PROJECT') || process.cwd());
       const planning = { ...(o.orgName === undefined ? {} : { name: o.orgName }), root, env: process.env };
       const plan = planOrg(here, planning);
@@ -449,7 +449,8 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       }
       // 組めない所の --check は、訳を出して今までどおり見る（見るだけなので止めない）。
       if ((plan?.kind === 'refuse' || plan?.kind === 'skip') && o.check === true) print([`注: 組織を組む案を出さない: ${plan.reason}。手順: ${ORG_STEPS_URL}`]);
-      if (plan !== undefined && process.stdin.isTTY === true && insideCli(process.env) === undefined && selfOf(process.env).key === undefined && selfOf(process.env).roleText === undefined) {
+      if (plan !== undefined && plan.kind !== 'skip' && o.check !== true) {
+        requireSetupTerminal(process.env, () => process.stdin.isTTY === true);
         const offered = await offerOrg({ ...planning, given: here, via: 'setup', now: new Date(), ask: prompt => askYesNo(prompt, process.stdin, process.stdout), say: line => console.log(line) });
         if (offered !== 'made') {
           process.exitCode = offered === 'abort' ? 130 : 1;
