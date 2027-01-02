@@ -24,7 +24,7 @@ roster は 2 つの形で動く。どちらも HUMAN が `roster start` を打�
 roster_dir=~/projects/ai/roster roster_ws=~/projects/engineering; path=("$roster_dir/cli/bin" $path)
 ```
 
-- 値は例。機械ごとに、自分の置き場所に書き替える。下の「新しい環境での準備」のとおり project の folder の直下に clone したなら、`roster_dir` は `roster_ws` の path に `/roster` を足した path にする（例 `roster_dir=~/work/roster roster_ws=~/work`。代入は左から順にされるので、`$roster_ws/roster` とは書かない）。組織の形にした後は、`roster_ws` を組織の folder にしてよい（例の値はこの形）。
+- 値は例。機械ごとに、自分の置き場所に書き替える。下の「新しい環境での準備」のとおり project の folder の直下に clone したなら、`roster_dir` は `roster_ws` の path に `/roster` を足した path にする（例 `roster_dir=~/work/roster roster_ws=~/work`。左の `roster_dir` を代入する時には `roster_ws` がまだ決まっていないので、`$roster_ws/roster` とは書かない）。組織の形にした後は、`roster_ws` を組織の folder にしてよい（例の値はこの形）。
 - 2 つは、export しない小文字の shell 変数にする。roster は `ROSTER_PROJECT`・`ROSTER_STATE` など `ROSTER_` で始まる環境変数を 30 余り読むので、`ROSTER_` で始めない・export しない（export すると、roster と、roster が起こすメンバーに渡る）。
 - `path=(…)` は zsh の書き方で、`$roster_dir/cli/bin` を PATH の頭に足す。枠の `roster` の命令は、この PATH で clone の `cli/bin/roster` を呼ぶ。bash なら `PATH="$roster_dir/cli/bin:$PATH"`。
 - 変数も PATH も、打った shell の中だけで効く。ほかの terminal（新しく開いた terminal・Herdr.app の窓で作った terminal）では、先にこの 1 行を打つ。打ち忘れた時は、`${roster_dir:?…}`・`${roster_ws:?…}` が「先に初期化の 1 行を打つ」と出して、その行を止める。bash では止まった行の次の行は動くので、枠の命令は行ごとに `cd "${…:?…}" &&` で始め、今いる folder では動かないようにしてある（folder を名指す `roster start --verbose <folder>` などは除く）。
@@ -34,9 +34,9 @@ roster_dir=~/projects/ai/roster roster_ws=~/projects/engineering; path=("$roster
 Node の version は repo の一番上の `.node-version` で決める。nodenv で入れる。roster の clone がまだなら、先に下の「[新しい環境での準備](#新しい環境での準備)」の 2 をする。
 
 ```sh
-cd "${roster_dir:?先に初期化の 1 行を打つ}}" && nodenv install   # .node-version の version を入れる（入っていれば何もしない）
+cd "${roster_dir:?先に初期化の 1 行を打つ}" && nodenv install   # .node-version の version を入れる（入っていれば何もしない）
 npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す（Node 25 から corepack は Node に入っていない）
-cd "${roster_dir:?先に初期化の 1 行を打つ}}/cli" && pnpm -v   # cli/package.json の packageManager のバージョンが出る
+cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm -v   # cli/package.json の packageManager のバージョンが出る
 ```
 
 ## 新しい環境での準備
@@ -61,7 +61,7 @@ cd "${roster_dir:?先に初期化の 1 行を打つ}}/cli" && pnpm -v   # cli/pa
 4. Node と pnpm を入れ（上の節）、roster の依存を入れる。
 
    ```sh
-   cd "${roster_dir:?先に初期化の 1 行を打つ}}/cli" && pnpm install --frozen-lockfile
+   cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm install --frozen-lockfile
    ```
 
 5. project の folder で `roster setup` を打つ。
