@@ -259,6 +259,39 @@
         "repo": "uraitakahito/local-issues-view",
       },
     },
+    // 元: https://github.com/uraitakahito/machine-metrics の .claude/roles/config.jsonc
+    // version は書かない（元の repo の決め。公式の Prometheus の image で動かし、repo の vX.Y.Z の tag とバージョンが合わない）。
+    "machine-metrics": {
+      "guard": "tpm",
+      "match": [
+        "--name machine-metrics.box",
+        "container start machine-metrics.box",
+        "container stop machine-metrics.box",
+        "container kill machine-metrics.box",
+        "container delete machine-metrics.box",
+        "container rm machine-metrics.box",
+        "-v machine-metrics-data*",
+        "container volume delete machine-metrics-data*",
+        "container volume rm machine-metrics-data*",
+        "container v delete machine-metrics-data*",
+        "container v rm machine-metrics-data*",
+      ],
+      "start": ["machine-metrics.box"],
+      "healthz": "http://127.0.0.1:8810/-/healthy",
+    },
+    // 元: https://github.com/uraitakahito/machine-metrics-view の .claude/roles/config.jsonc
+    // match は元のとおり --name の 1 項（名を宣言した container を的にする命令は、start・stop・kill・delete・rm も当たる）。
+    "machine-metrics-view": {
+      "guard": "tpm",
+      "match": ["--name machine-metrics-view"],
+      "start": ["machine-metrics-view"],
+      "healthz": "http://127.0.0.1:8824/healthz",
+      "version": {
+        "container": "machine-metrics-view",
+        "docs": "https://uraitakahito.github.io/machine-metrics-view/run.html#アップデート",
+        "repo": "uraitakahito/machine-metrics-view",
+      },
+    },
     // 元: https://github.com/uraitakahito/resource-scheduler の .claude/roles/config.jsonc
     "resource-scheduler": {
       "guard": "tpm",

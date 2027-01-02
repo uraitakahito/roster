@@ -2490,12 +2490,13 @@ describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に�
     return { w, ctx };
   }
 
-  test('同梱の画面の宣言は SCREEN_INFRA の名をちょうど覆い、どの名も start・healthz・version（repo も）を持ち、owner を持たない', () => {
+  test('同梱の画面の宣言は SCREEN_INFRA の名をちょうど覆い、どの名も start・healthz を持ち、version（repo も）は machine-metrics のほかが持ち、owner を持たない', () => {
     expect(Object.keys(screens).sort()).toEqual([...SCREEN_INFRA].sort());
     for (const [name, e] of Object.entries(screens)) {
       expect(e.start, name).toBeDefined();
       expect(e.healthz, name).toBeDefined();
-      expect(e.version?.github, name).toBe(`uraitakahito/${name}`);
+      // machine-metrics は元の repo が version を書かない（公式の Prometheus の image で動かす。AI-143）。
+      expect(e.version?.github, name).toBe(name === 'machine-metrics' ? undefined : `uraitakahito/${name}`);
       expect(e.owner, name).toBeUndefined();
     }
   });
@@ -2504,7 +2505,7 @@ describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に�
     const optional = OPTIONAL_SHARED_INFRA as readonly string[];
     const screen = SCREEN_INFRA as readonly string[];
     expect(optional.filter(n => !screen.includes(n)).sort()).toEqual(['authzdesk', 'local-issues']);
-    expect(screen.filter(n => !optional.includes(n)).sort()).toEqual(['glossary-server', 'glossary-view', 'resource-scheduler', 'resource-scheduler-view']);
+    expect(screen.filter(n => !optional.includes(n)).sort()).toEqual(['glossary-server', 'glossary-view', 'machine-metrics', 'machine-metrics-view', 'resource-scheduler', 'resource-scheduler-view']);
   });
 
   test('--check: 組織の設定に無い画面は宣言の行と段 9 に出て（無い・作る手順の URL）、段 10 は確かめず、10 で終わって書かない', async () => {
@@ -2519,6 +2520,11 @@ describe('roster setup: 画面の宣言を組織の設定に書き、段 9 に�
     expect(w.printed).toContain('    注: roster start の後に、DevOps Engineer メンバーが作る');
     expect(w.printed).toContain('9. 設定が宣言した container（token-usage-view）: 在る（動いている）');
     expect(r.lines).toContain('    確かめていない: heptascope（setup が起こさない環境。上の段 9 の注）');
+    // machine-metrics の 2 つも並ぶ（AI-143）。version を書かない machine-metrics は、作る手順を repo の docs の「動かす」で指す。
+    expect(w.printed).toContain('9. 設定が宣言した container（machine-metrics）: 無い（setup は作らない）');
+    expect(w.printed).toContain('    注: 無い: machine-metrics.box。宣言した repo の docs の「動かす」で作る（宣言: machine-metrics）。この環境は起こさない');
+    expect(w.printed).toContain('9. 設定が宣言した container（machine-metrics-view）: 無い（setup は作らない）');
+    expect(w.printed).toContain('    注: 無い: machine-metrics-view。作る手順: https://uraitakahito.github.io/machine-metrics-view/run.html（宣言: machine-metrics-view）。この環境は起こさない');
     expect(r.lines.at(-1)).toMatch(/^宣言した container で無い物がある（setup は作らない。上の注）: actions-stopwatch・four-keys・.*heptascope.*。roster start の後に/);
     expect(readFileSync(file(ctx), 'utf8')).toBe(before);
     expect(adopted(ctx)).toEqual([]);
