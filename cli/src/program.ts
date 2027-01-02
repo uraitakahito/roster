@@ -79,6 +79,7 @@ import { ledgerDir } from './incidents.ts';
 import { pagesDir } from './commands/store.ts';
 import { resolveSettings } from './settings.ts';
 import { askLaunch, handOver, shouldRun, startFd } from './start-launch.ts';
+import { askable, askYesNo, checkStopped, stoppedNotice } from './start-stopped.ts';
 import { absentOptionalNames, copyPlan, extraSharedNames, findCopySource } from './shared-config.ts';
 import { type TpmStart, waitAndCopy } from './start-copy.ts';
 import { mcpCheckLines, probeAll, roleAllows } from './mcp.ts';
@@ -126,7 +127,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る）')
+  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定で start を書いた container に止まっている物があれば知らせ、起こす時は [y/N] を聞く）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
@@ -162,6 +163,20 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       for (const warning of shown) process.stderr.write(`${warning}\n`);
       const fd = startFd(process.env);
       const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
+      // 組織の設定で start を書いた container のうち、止まっている物を知らせる（AI-143。起こすのは roster setup）。起こす時だけ [y/N] を聞き、既定の N でやめる。
+      // 起こさない時（--print・端末でない・script から）は、知らせるだけで 1 行を出す（聞いて待たない）。
+      const began = performance.now();
+      const stopped = checkStopped(ctx);
+      if (options.verbose && stopped.kind !== 'none') process.stderr.write(`roster: 止まっている container の照らし: ${stopped.kind === 'ok' ? `${stopped.names} 個の名を` : ''}container list で見た（${Math.round(performance.now() - began)} ミリ秒）\n`);
+      for (const line of emphasize(prefixed(stoppedNotice(stopped)), { isTTY: process.stderr.isTTY, env: process.env })) process.stderr.write(`${line}\n`);
+      if (run && fd !== undefined && askable(stopped)) {
+        const role = startRole(ctx.config);
+        const answer = await askYesNo(`roster: このまま${tpmSideName(role, 'を')}起こしますか？ [y/N] `);
+        if (answer !== 'yes') {
+          process.stderr.write(`roster: ${tpmSideName(role, 'は')}起こしていません。roster setup を打ってから、もう 1 度 roster start を打ってください\n`);
+          process.exit(answer === 'abort' ? 130 : 1);
+        }
+      }
       if (!run || fd === undefined) {
         // 起こせる形なのに起こさない時（cli/src/cli.ts を直に動かした）は、訳を添える。
         if (run) process.stderr.write('roster: cli/bin/roster から打つと、その場で起こします（今は 1 行を出すだけ）\n');

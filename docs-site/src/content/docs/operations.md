@@ -400,6 +400,8 @@ cd </your/workspace>
 </foo/bar/roster>/cli/bin/roster setup           # 一覧を見せ、[y/N] の y 1 つで、止まっている物を順に起こす（container system も止まっていれば、起こしてから続けて起こす）
 ```
 
+`roster start` は container を起こさないが、起こす前に、組織の設定（1 班なら project の設定）で `start` を書いた環境の container を `container list --all` 1 回で照らし、在って動いていない物があれば名を挙げて「先に roster setup」と出す（AI-143。`cli/src/start-stopped.ts`）。その端末で起こす時は `このまま Director を起こしますか？ [y/N]` と聞き、y の時だけ起こす（既定は N で、起こさずに終了コード 1。Ctrl-C は 130）。container system が止まっていれば、照らせない旨の 1 行を出して同じく聞く。起こさない時（`--print`・端末でない・script から打つ）は、知らせるだけで聞かずに 1 行を出す。無い container（作っていない物）は挙げない（setup は段 9 の物を作らない）。照らせない時（container system は動いているのに `container list` が落ちた・5 秒で答えない）は、その旨の 1 行だけで起こすのは止めない。castlist は、この前に `/healthz` で見る（止まっていれば起こさずに止まる。[セッションの台帳（castlist）](#セッションの台帳castlist)）。`--verbose` は照らした名の数とかかった時間（ミリ秒）を出す。
+
 - 行に「注: <月-日 時:分> に DevOps Engineer メンバーが止めた」が付いた物は、手入れの途中かもしれない。y は、注の付いた物も含めて止まっている物を全て起こす（選んで残す道は無い）。注があれば、TPM メンバーに聞いてから打つ。
 - 起こすだけの時は、y 1 つで済む。container system を起こした後に、作る物・管理者のパスワードの要る物・「止めた」の注の物・「止まる」が見つかった時だけ、もう 1 度 `[y/N]` を聞く。
 - 一覧の後に「バージョンを上げる手順」が出ていても、`roster setup` はバージョンを上げない（手順の「実行する人」が実行する）。
