@@ -1,9 +1,11 @@
 // roster start が起こす前に、組織の設定で start を書いた環境の container を container list と照らし、止まっている物を知らせる（AI-143）。
-// 知らせて [y/N] を聞くだけで、起こさない（起こすのは今までどおり roster setup の段 9。PC を起こし直した後は、Apple Container に起き直しの決まりが無く、止まったまま）。
+// 知らせて [y/N] を聞くだけで、起こさない（起こすのは今までどおり roster setup の段 9。PC を起こし直した後は、Apple Container に起き直しの決まりが無く、container は止まったまま）。
 // 照らすのは container list 1 回（名ごとに inspect しない）。castlist は startTpm が先に見る（止まっていれば起こさずに止まる）。
 import { createInterface } from 'node:readline';
 import type { InfraEnv } from './config.ts';
 import type { Context } from './context.ts';
+import { touched } from './guard.ts';
+import { shellQuote } from './shell.ts';
 
 /** 照らした結果: 照らす物が無い（start を書いた環境が無い・container の命令が無い）・照らせた・container system が止まっている・読めない。 */
 export type StoppedCheck =
@@ -15,13 +17,26 @@ export type StoppedCheck =
 /** container の命令を待つ上限（ミリ秒）。答えなければ「読めない」にして、起こすのは止めない。 */
 const LIST_TIMEOUT = 5000;
 
-/** 設定の infra のうち start を書いた環境の container の名（環境の名の順、重ねを除く。setup の段 9 の並びと揃える）。 */
-export function declaredStartNames(infra: Record<string, InfraEnv>): string[] {
-  const names = Object.entries(infra)
+/** start を書いた環境 1 つ: 名と、`container start` で起こす 1 行が guard の守りの外になる名が在るか（setup の段 9 は、在ればその環境を起こさない）。 */
+export interface StartEnv {
+  env: string
+  names: string[]
+  outside: boolean
+}
+
+/**
+ * 設定の infra のうち start を書いた環境（環境の名の順。setup の段 9 の並びと揃える）。守りの内かは、setup の declaredEnvs と同じ照らし
+ * （打つ argv を shellQuote でつないだ字を touched に渡す）で見る。
+ */
+export function declaredStartEnvs(infra: Record<string, InfraEnv>): StartEnv[] {
+  return Object.entries(infra)
     .filter(([, e]) => e.start !== undefined && e.start.length > 0)
     .sort(([a], [b]) => a.localeCompare(b))
-    .flatMap(([, e]) => e.start ?? []);
-  return [...new Set(names)];
+    .map(([env, e]) => {
+      const names = e.start ?? [];
+      const outside = names.some(name => !touched(['container', 'start', name].map(shellQuote).join(' '), { [env]: e }).includes(env));
+      return { env, names, outside };
+    });
 }
 
 /** container list --all --format json の出力から、名 → 状態（running・stopped など）。読めなければ undefined。 */
@@ -46,22 +61,28 @@ function statesOf(stdout: string): Map<string, string> | undefined {
 
 /**
  * 止まっている container を照らす（読むだけ）。名が在って running でない物を、止まっている物とする。
- * 無い物（作っていない）は挙げない: setup は段 9 の物を作らないので、「先に roster setup」では直らない（作るのは DevOps Engineer メンバー）。
+ * 「先に roster setup」で直る物だけを挙げる（setup の段 9 の declaredRow と揃える）: 無い名（作っていない）が 1 つでも在る環境と、
+ * 守りの外の名が在る環境は、setup がその環境の名を全て起こさないので、兄弟の止まった名も挙げない（作る・守りを直すのは DevOps Engineer メンバー）。
  */
 export function checkStopped(ctx: Pick<Context, 'exec' | 'config'>): StoppedCheck {
-  const names = declaredStartNames(ctx.config.infra);
+  const envs = declaredStartEnvs(ctx.config.infra);
+  const names = [...new Set(envs.flatMap(e => e.names))];
   if (names.length === 0) return { kind: 'none' };
   const r = ctx.exec('container', ['list', '--all', '--format', 'json'], { timeout: LIST_TIMEOUT });
   // container の命令が無い機械（Apple Container を入れていない）では、何も言わない。
   if (r.status === 127) return { kind: 'none' };
   if (r.status !== 0) {
-    // 落ちた訳が container system の止まりかを、setup の段 1 と同じ読み方で見る（status running の行が無ければ止まっている）。切った時は見ない。
-    if (!r.timedOut && !/^\s*status\s+running\s*$/m.test(ctx.exec('container', ['system', 'status'], { timeout: LIST_TIMEOUT }).stdout)) return { kind: 'system-down' };
+    // 落ちた訳が、container system が止まっていることかを、setup の段 1 と同じ読み方で見る（status running の行が無ければ止まっている）。list か status を時間切れで打ち切った時は、読めないにする。
+    const status = r.timedOut ? undefined : ctx.exec('container', ['system', 'status'], { timeout: LIST_TIMEOUT });
+    if (status !== undefined && !status.timedOut && !/^\s*status\s+running\s*$/m.test(status.stdout)) return { kind: 'system-down' };
     return { kind: 'unreadable', why: `container list: ${(r.stderr || r.stdout).trim().split('\n')[0] ?? ''}` };
   }
   const states = statesOf(r.stdout);
   if (states === undefined) return { kind: 'unreadable', why: 'container list の出力が JSON の配列でない' };
-  return { kind: 'ok', names: names.length, stopped: names.filter(n => states.has(n) && states.get(n) !== 'running') };
+  const stopped = envs
+    .filter(e => !e.outside && e.names.every(n => states.has(n)))
+    .flatMap(e => e.names.filter(n => states.get(n) !== 'running'));
+  return { kind: 'ok', names: names.length, stopped: [...new Set(stopped)] };
 }
 
 /** 知らせる行（無ければ空）。[y/N] を聞くかは askable。 */

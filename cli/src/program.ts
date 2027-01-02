@@ -127,7 +127,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定で start を書いた container に止まっている物があれば知らせ、起こす時は [y/N] を聞く）')
+  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定で start を書いた container に止まっている物があれば知らせ、Director（組織が無ければ TPM メンバー）を起こす時は [y/N] を聞く）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
@@ -164,7 +164,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const fd = startFd(process.env);
       const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
       // 組織の設定で start を書いた container のうち、止まっている物を知らせる（AI-143。起こすのは roster setup）。起こす時だけ [y/N] を聞き、既定の N でやめる。
-      // 起こさない時（--print・端末でない・script から）は、知らせるだけで 1 行を出す（聞いて待たない）。
+      // 起こさない時（--print・端末でない・script から）は、知らせるだけで聞かず、起こす 1 行を出す。
       const began = performance.now();
       const stopped = checkStopped(ctx);
       if (options.verbose && stopped.kind !== 'none') process.stderr.write(`roster: 止まっている container の照らし: ${stopped.kind === 'ok' ? `${stopped.names} 個の名を` : ''}container list で見た（${Math.round(performance.now() - began)} ミリ秒）\n`);

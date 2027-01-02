@@ -3,9 +3,12 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, test } from 'vitest';
 import type { InfraEnv } from '../src/config.ts';
 import type { Exec, ExecResult } from '../src/exec.ts';
-import { askable, askYesNo, checkStopped, declaredStartNames, stoppedNotice } from '../src/start-stopped.ts';
+import { askable, askYesNo, checkStopped, declaredStartEnvs, stoppedNotice } from '../src/start-stopped.ts';
 
-const env = (start?: string[]): InfraEnv => ({ guard: 'tpm', match: [], ...(start === undefined ? {} : { start }) });
+/** 環境の宣言（守りは、起こす名を --name の項で当てる。setup の段 9 と同じく、守りの内の名だけを起こす）。 */
+const env = (start?: string[], match: string[] = (start ?? []).map(n => `--name ${n}`)): InfraEnv => ({ guard: 'tpm', match, ...(start === undefined ? {} : { start }) });
+
+const ALL = ['authzdesk-pg.box', 'authzdesk.box', 'four-keys.box', 'heptascope', 'machine-metrics-view'];
 
 const infra: Record<string, InfraEnv> = {
   'machine-metrics-view': env(['machine-metrics-view']),
@@ -34,12 +37,18 @@ const list = (items: Array<[string, string]>): ExecResult => ({
 
 const LIST = 'list --all --format json';
 
-describe('declaredStartNames', () => {
-  test('start を書いた環境の名を、環境の名の順に並べる（start の無い環境は入れない）', () => {
-    expect(declaredStartNames(infra)).toEqual(['authzdesk-pg.box', 'authzdesk.box', 'four-keys.box', 'heptascope', 'machine-metrics-view']);
+describe('declaredStartEnvs', () => {
+  test('start を書いた環境を、環境の名の順に並べる（start の無い環境は入れない）', () => {
+    expect(declaredStartEnvs(infra).map(e => e.env)).toEqual(['authzdesk', 'four-keys', 'heptascope', 'machine-metrics-view']);
+    expect(declaredStartEnvs(infra).flatMap(e => e.names)).toEqual(ALL);
   });
-  test('同じ名を 2 つの環境が書いても 1 度だけ', () => {
-    expect(declaredStartNames({ a: env(['x']), b: env(['x', 'y']) })).toEqual(['x', 'y']);
+  test('container start <名> が守りの外の名が在る環境に印を付ける（container start の項・前方一致の項も守りの内）', () => {
+    const envs = declaredStartEnvs({
+      a: env(['a.box'], ['container start a.box']),
+      b: env(['b-1', 'b-2'], ['container start b-*']),
+      c: env(['c.box', 'c-db.box'], ['--name c.box']),
+    });
+    expect(envs.map(e => [e.env, e.outside])).toEqual([['a', false], ['b', false], ['c', true]]);
   });
 });
 
@@ -57,7 +66,7 @@ describe('checkStopped', () => {
     ]);
   });
   test('全て動いていれば、何も出さず聞かない', () => {
-    const { exec } = fakeExec({ [LIST]: list(declaredStartNames(infra).map(n => [n, 'running'])) });
+    const { exec } = fakeExec({ [LIST]: list(ALL.map(n => [n, 'running'])) });
     const check = checkStopped({ exec, config: { infra } as never });
     expect(stoppedNotice(check)).toEqual([]);
     expect(askable(check)).toBe(false);
@@ -91,7 +100,25 @@ describe('checkStopped', () => {
     expect(check).toEqual({ kind: 'unreadable', why: 'container list: Error: something else' });
     expect(askable(check)).toBe(false);
   });
-  test('切った時は container system を見ずに、読めないにする', () => {
+  test('名が 1 つでも無い環境は、在って止まっている兄弟の名も挙げない（setup はその環境を起こさない）', () => {
+    const { exec } = fakeExec({ [LIST]: list([['authzdesk-pg.box', 'stopped'], ['four-keys.box', 'stopped'], ['heptascope', 'running'], ['machine-metrics-view', 'running']]) });
+    expect(checkStopped({ exec, config: { infra } as never })).toEqual({ kind: 'ok', names: 5, stopped: ['four-keys.box'] });
+  });
+  test('守りの外の名が在る環境は、止まっていても挙げない（setup はその環境を起こさない）', () => {
+    const { exec } = fakeExec({ [LIST]: list([['x.box', 'stopped'], ['x-db.box', 'stopped'], ['y', 'stopped']]) });
+    const check = checkStopped({ exec, config: { infra: { x: env(['x-db.box', 'x.box'], ['--name x.box']), y: env(['y']) } } as never });
+    expect(check).toEqual({ kind: 'ok', names: 3, stopped: ['y'] });
+  });
+  test('container system status が時間切れなら、止まっているとは言わず読めないにする', () => {
+    const { exec } = fakeExec({
+      [LIST]: { status: 1, stdout: '', stderr: 'Error: XPC connection error' },
+      'system status': { status: 124, stdout: '', stderr: 'ETIMEDOUT', timedOut: true },
+    });
+    const check = checkStopped({ exec, config: { infra } as never });
+    expect(check.kind).toBe('unreadable');
+    expect(askable(check)).toBe(false);
+  });
+  test('時間切れで打ち切った時は container system を見ずに、読めないにする', () => {
     const { exec, calls } = fakeExec({ [LIST]: { status: 124, stdout: '', stderr: 'ETIMEDOUT', timedOut: true } });
     expect(checkStopped({ exec, config: { infra } as never }).kind).toBe('unreadable');
     expect(calls).toHaveLength(1);
