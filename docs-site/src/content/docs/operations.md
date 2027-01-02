@@ -260,7 +260,7 @@ roster review list --key AI-12
 
 ### Auditor を起こす（初めと、host を起こし直した後）
 
-Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（どこで打っても組織で起こす。組織が無ければ打った project）（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
+Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（どこで打っても組織で起こす。組織が無ければ打った project）。枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る。
 
 ```sh
 cd "${roster_ws:?先に初期化の 1 行を打つ}"   # 組織か 1 班の project の folder
@@ -301,7 +301,7 @@ PR の文言（自然な日本語か・専門用語を正しく使っている�
 
 ### Managing Editor を起こす（初めと、host を起こし直した後）
 
-Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
+Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ。枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る。
 
 ```sh
 cd "${roster_ws:?先に初期化の 1 行を打つ}"   # 組織か 1 班の project の folder
@@ -318,7 +318,7 @@ roster editor start
 
 ### 文言の merge 条件を入れる・切る
 
-merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が入らない）（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
+merge 条件が入っている間は、`roster ship`・`roster pr merge` が、文言の判定の無い PR を merge しない。既定は切れている。Herdr.app の窓で作った terminal で、組織か 1 班の project の folder に移って打つ（merge 条件の記録は、その project の状態の folder の `wording/gate.jsonc` に書かれ、組織では全ての班に効く。ほかの folder で打つと、別の状態の folder に書かれ、merge 条件が入らない）。枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る。
 
 ```sh
 cd "${roster_ws:?先に初期化の 1 行を打つ}"   # 組織か 1 班の project の folder
@@ -337,7 +337,7 @@ roster wording gate show
 
 ## 新しい環境の準備（roster setup）
 
-新しい環境で初めて roster を動かす時に、HUMAN が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）・local-issues（ローカルの課題）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
+新しい環境で初めて roster を動かす時に、HUMAN が 1 度打つ命令。container system・DNS の domain `box`・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）・local-issues（ローカルの課題）のうち、無い物だけを順に作り、最後に lightboard の入口で、container どうしが名でつながるかを確かめる（t-85wv）。枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る。
 
 ```sh
 cd "${roster_ws:?先に初期化の 1 行を打つ}"   # roster start を打つ project の folder（組織があれば組織か班の folder。組織の設定に castlist の設定が要る）
@@ -392,7 +392,7 @@ castlist などの 6 つのほかに、project の設定の `infra` の宣言（
 
 ### 止まった時（PC の再起動の後など）
 
-castlist・NATS・artifact-shelf・message-records・lightboard・local-issues と、設定が宣言した container（heptascope・authzdesk・four-keys など。[段 9](#設定が宣言した-container段-9)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい（枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る）。
+castlist・NATS・artifact-shelf・message-records・lightboard・local-issues と、設定が宣言した container（heptascope・authzdesk・four-keys など。[段 9](#設定が宣言した-container段-9)）が止まった時も、同じ `roster setup` を 1 度打てば、止まっている物をまとめて起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま）。止まっている物を 1 つずつ写して打たなくてよい。枠は[はじめるの「初期化」](/getting-started/#初期化)の 1 行の後に貼る。
 
 ```sh
 cd "${roster_ws:?先に初期化の 1 行を打つ}"

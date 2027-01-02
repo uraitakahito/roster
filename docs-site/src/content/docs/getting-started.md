@@ -18,7 +18,7 @@ roster は 2 つの形で動く。どちらも HUMAN が `roster start` を打�
 
 ## 初期化
 
-この頁と[運用](/operations/)の枠は、roster の clone の置き場所を `$roster_dir`、`roster start` を打つ folder（組織か班の project の folder）を `$roster_ws` と書く。terminal を開いたら、枠を貼る前に、次の 1 行を 1 度打つ（2 度目からは履歴から呼ぶ。zsh なら Ctrl-R を押して `roster_dir` と打つ）。この 1 行の後なら、どの節の枠も書き替えずに貼れる。
+この頁と[運用](/operations/)の命令を書いた枠は、roster の clone の置き場所を `$roster_dir`、`roster start` を打つ folder（組織か班の project の folder）を `$roster_ws` と書く。terminal を開いたら、枠を貼る前に、次の 1 行を 1 度打つ（2 度目からは履歴から呼ぶ。zsh なら Ctrl-R を押して `roster_dir` と打つ）。この 1 行の後なら、どの節の枠も書き替えずに貼れる。
 
 ```sh
 roster_dir=~/projects/ai/roster roster_ws=~/projects/engineering; path=("$roster_dir/cli/bin" $path)
@@ -45,7 +45,7 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 新しい環境で初めて roster を動かす時に、1 度だけ次の順で準備する（1 班の形。探す範囲に、設定の欄 `org` が真の folder が無い前提）。
 
 1. Apple Container を入れる（[release](https://github.com/apple/container/releases) の installer）。
-2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に roster を clone する。先に上の「[初期化](#初期化)」の 1 行を、`roster_ws` を作る folder の path に、`roster_dir` を `$roster_ws/roster` にして打つ。
+2. `roster start` を打つ folder（project の folder。場所と名は自由）を作り、その直下に roster を clone する。先に上の「[初期化](#初期化)」の 1 行を打つ。この時、`roster_ws` は作る folder の path に、`roster_dir` は `$roster_ws/roster` にする。
 
    ```sh
    mkdir -p "${roster_ws:?先に初期化の 1 行を打つ}"
@@ -148,7 +148,7 @@ Director（1 班なら TPM メンバー）が動いていなければ、続け�
 cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster start --verbose
 ```
 
-- **`( … )` と `&&`**: 枠を subshell で包むので、打った後も今いる folder は変わらない。`&&` でつなぐので、pull か `pnpm install` が落ちたら先へ進まない。
+- **`( … )` と `&&`**: 枠を subshell で包むので、打った後も今いる folder は変わらない。`&&` でつなぐので、pull か `pnpm install` が失敗したら先へ進まない。
 - **`roster setup --check` を前に置かない**: `roster setup` は、y を押す前に `--check` と同じ一覧を見せる。`--check` は作る・起こす物があると 10 で終わるので（[運用の「新しい環境の準備」](/operations/#新しい環境の準備roster-setup)の終了コード）、`&&` でつなぐと、起こす物がある時に限って setup が動かない。一覧だけを見たい時は、`roster setup --check` を別に打つ。
 
 - **なぜ pull が要るか**: `roster` は clone の中の file を読んで動く。pull しないと、`roster setup` は前の宣言（roster が持つ画面の宣言 `cli/screen-infra.jsonc`・基盤の container のバージョンの file `.castlist-version` など）のまま動き、`roster start` の知らせなどの新しい振る舞いも入らない。
