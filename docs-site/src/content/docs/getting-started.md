@@ -92,8 +92,8 @@ cd "${roster_ws:?先に初期化の 1 行を打つ}" && roster start --verbose
 
 ```sh
 cd "${roster_dir:?先に初期化の 1 行を打つ}/cli" && pnpm install --frozen-lockfile   # build は無い（roster は src/ を node で直に動かす）
-cd "${roster_ws:?先に初期化の 1 行を打つ}" && ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ、組織を組む案を聞く）
-roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければ、その folder を班にして組織を組む案を聞く）
+cd "${roster_ws:?先に初期化の 1 行を打つ}" && ROSTER_MODEL=claude-opus-5-5 ROSTER_EFFORT=medium roster start --verbose   # 今いる folder から組織を探して起こす（見つからなければ、組織を組む案を出して [y/N] を聞く）
+roster start --verbose <folder>    # その folder から組織を探して起こす（見つからなければ、その folder を班にして組織を組む案を出して [y/N] を聞く）
 roster start --print               # 起こさずに、起こす 1 行を出す（別の terminal で打つ・中身を見る時。組織を組む案は聞かない）
 ```
 

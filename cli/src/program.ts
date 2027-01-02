@@ -131,15 +131,15 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定の start に書いた container に止まっている物があれば知らせ、Director（組織が無ければ TPM メンバー）を起こす時は [y/N] を聞く。組織が見つからず端末で起こす時は、その folder を班にし隣に組織を組む案を出して [y/N] を聞く）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
-    .option('--org-name <名>', `組織が見つからず、組織を組む案を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
+    .option('--org-name <名>', `組織が見つからず、組織を組む案を出して [y/N] を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean, orgName?: string }) => {
       // どこで打っても、組織（設定の欄 org が真の project。無ければ打った folder）で TPM 側の行を起こす（org.ts。t-wr54）。
       const given = resolveFolder(folder ?? process.cwd());
       let dir = findOrg(given);
       const fd = startFd(process.env);
       const run = shouldRun({ print: options.print === true, stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true, stderr: process.stderr.isTTY === true, env: process.env });
-      // 組織が見つからない時: 端末で起こすなら、この folder を班にし隣に組織を組む案を聞く（y で書いてから組織で起こす・N で断る）。
-      // 端末でない時は聞かず、今までどおり TPM メンバーの 1 行を出す（作りの中の 1 班の道。AI-148）。
+      // 組織が見つからない時: 端末で起こすなら、この folder を班にし隣に組織を組む案を出して [y/N] を聞く（y で書いてから組織で起こす・N で断る）。
+      // 端末でない時は聞かず、今までどおり TPM メンバーの 1 行を出す（code の中に残る 1 班の形の処理。後の課題で取り除く。AI-148）。
       if (dir === given && !isOrg(given)) {
         const planning = { ...(options.orgName === undefined ? {} : { name: options.orgName }), root, env: process.env };
         if (run && fd !== undefined) {
@@ -435,7 +435,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
   registerEditor(program, print);
   program.command('setup').description('新しい環境で、HUMAN が project の folder で 1 度打つ準備（container system・DNS の domain box・castlist・NATS・artifact-shelf・message-records・lightboard（画面のサーバー）の無い物だけを順に作り、名でつながるかを確かめる。sudo は box が無い時の 1 行だけ。終了コード: 0 全て在る・1 止まった・10 --check で作る物がある）')
     .option('--check', '見るだけ（読むだけの命令しか打たない。メンバーからも打てる）')
-    .option('--org-name <名>', `組織が見つからず、組織を組む案を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
+    .option('--org-name <名>', `組織が見つからず、組織を組む案を出して [y/N] を聞く時の、組織の folder の名（班の隣。既定は班の設定の director、無ければ ${DEFAULT_ORG_NAME}）`)
     .action(async (o: { check?: boolean, orgName?: string }) => {
       // 組織が見つからない folder: その folder を班にし、隣に組織を組む案を出す（--check は案を出して 10。HUMAN の端末なら [y/N] を聞き、y で書いてから組織で準備を続ける。AI-148）。
       // 聞くのは HUMAN の端末だけ（setup と同じ確かめ。そうでなければ書かずに断る）。

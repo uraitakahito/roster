@@ -1,7 +1,7 @@
 // roster の入口で組織を組む（AI-148）: 組織の無い folder で HUMAN が端末から roster start・roster setup を打つと、その folder を班にし、
 // 隣に組織の folder（既定の名 engineering）を作る案を出して [y/N] を聞く。y なら、組織の設定（castlist と "org": true）と班の設定の director を、
 // roster infra adopt と同じ形（書いた後の字を確かめる → 書く前の控え → 書く → 記録の行）で書く。N なら何も書かずに、手順の URL を出す。
-// 作りの中の 1 班の道（端末でない roster start が TPM メンバーの 1 行を出す所など）は、ここでは触らない（後の課題で抜く）。
+// code の中に残る 1 班の形の処理（端末でない roster start が TPM メンバーの 1 行を出す所など）は、ここでは変えない（後の課題で取り除く）。
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -52,7 +52,7 @@ export interface OrgPlan {
 
 /**
  * 案を出さない時: refuse は組めない所（断る。名のぶつかり・clone の中など）、skip は roster が組織を探さない所（home そのもの・home の外。
- * 訳を出して、今までどおり進む。home の外の一時の folder で起こす試験と作りの中の 1 班の道は、後の課題で抜く）。
+ * 訳を出して、今までどおり進む。home の外の一時の folder で起こす試験と、code の中に残る 1 班の形の処理は、後の課題で取り除く）。
  */
 export interface OrgRefusal {
   kind: 'refuse' | 'skip'
@@ -156,7 +156,7 @@ export function orgPlanLines(plan: OrgPlan): string[] {
 export function orgHint(given: string, options: OrgPlanOptions): string[] {
   const plan = planOrg(given, options);
   if (plan?.kind !== 'make') return [];
-  return [`組織が見つかりません。端末で roster start（か roster setup）を打つと、この folder を班にし、${plan.linkOnly ? `隣の組織 ${plan.org} につなぐ` : `隣に組織 ${plan.org} を組む`}案を聞きます（${ORG_STEPS_URL}）`];
+  return [`組織が見つかりません。端末で roster start（か roster setup）を打つと、この folder を班にし、${plan.linkOnly ? `隣の組織 ${plan.org} につなぐ` : `隣に組織 ${plan.org} を組む`}案を出して [y/N] を聞きます（${ORG_STEPS_URL}）`];
 }
 
 /** 組織の設定の新しい字。 */
@@ -210,7 +210,7 @@ export function writeOrg(plan: OrgPlan, o: { env: NodeJS.ProcessEnv, now: Date, 
   const detail = [
     plan.linkOnly ? `組織の設定は替えていない（${rolesConfigFile(plan.org)} はもう組織）` : `組織の設定を作った: castlist ${plan.castlist}・org true（組織の前の値: 設定が無かった）`,
     `castlist: 組織 ${plan.castlist}・班 ${plan.teamCastlist ?? plan.castlist}（班の前の値: ${plan.teamCastlist ?? '無し。組織と同じ値を書いた'}。班の欄は残す: 班の TPM メンバーとメンバーは班の設定の castlist だけを読む）`,
-    `director: 班 ${plan.team} の設定 ${plan.directorBefore === plan.name ? `は替えていない（もう ${plan.name}）` : `に ${plan.name} を足した（前の値: ${plan.directorBefore ?? '無し'}）`}・file ${plan.teamText === undefined ? 'を作った' : 'のほかの欄はそのまま'}`,
+    `director: 班 ${plan.team} の設定${plan.directorBefore === plan.name ? `は替えていない（もう ${plan.name}）` : `に ${plan.name} を足した（前の値: ${plan.directorBefore ?? '無し'}）`}・file ${plan.teamText === undefined ? 'を作った' : 'のほかの欄はそのまま'}`,
   ];
   const row: InfraChange = { at: o.now.toISOString(), ...actor(o.env), kind: 'org-create', org: plan.org, detail, from: plan.team, note, history };
   state.append(ORG_CHANGES, row);

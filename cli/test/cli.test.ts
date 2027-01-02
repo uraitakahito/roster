@@ -162,7 +162,7 @@ describe('組織の無い folder の入口（AI-148）', () => {
     const r = spawnSync(entry, ['start', '--print', d], { cwd: scratch, encoding: 'utf8', env: env() });
     expect(r.status).toBe(0);
     expect(r.stdout).toMatch(new RegExp(`^cd ${d} && .* -- /tpm\n$`));
-    expect(r.stderr).toMatch(/組織が見つかりません。端末で roster start（か roster setup）を打つと、この folder を班にし、隣に組織 .*\/engineering を組む案を聞きます/);
+    expect(r.stderr).toMatch(/組織が見つかりません。端末で roster start（か roster setup）を打つと、この folder を班にし、隣に組織 .*\/engineering を組む案を出して \[y\/N\] を聞きます/);
     expect(r.stderr).not.toMatch(/--print/);
     expect(existsSync(join(d, '..', 'engineering'))).toBe(false);
   });
@@ -176,7 +176,7 @@ describe('組織の無い folder の入口（AI-148）', () => {
     expect(existsSync(join(d, '.claude'))).toBe(false);
   });
 
-  test('HUMAN の端末でない setup は案を聞かず、書かずに断る', () => {
+  test('HUMAN の端末でない setup は案を出さず、書かずに断る', () => {
     const d = team();
     const r = spawnSync(entry, ['setup'], { cwd: d, encoding: 'utf8', env: env() });
     expect(r.status).not.toBe(0);
