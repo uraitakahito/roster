@@ -1,4 +1,4 @@
-// 起動時に読んだ物の照らしを置き場に置く（local-114 の roster reads sync）: 偽の置き場で、置く・置かない・写しの使い回し・鍵・hook の形を見る。
+// 起動時に読んだ物の照らしを置き場に置く（local-114 の roster reads sync）: 偽の置き場で、置く・置かない・写しの使い回し・ロック・hook の形を見る。
 // 記録の形は reads.test.ts と同じ作り物の Claude Code の jsonl。
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -66,7 +66,7 @@ function setup() {
 describe('roster reads sync', () => {
   test('初めは reads.json と写しを置き、変わりが無い 2 度目は何も置かない', async () => {
     const s = setup();
-    expect((await readsSync(s.role))[0]).toMatch(/^照らし: \d+ \/ \d+ を置いた$/);
+    expect((await readsSync(s.role))[0]).toMatch(/^照らし: 結果を置いた（読んだ物 \d+ \/ \d+）$/);
     expect(s.placed('t-x7k2')).toEqual(['reads.json']);
     expect(s.placed(COPY_KEY)).toHaveLength(1);
     const row = s.latest().rows.find(r => r.path.endsWith('config/CLAUDE.md'));
@@ -115,11 +115,11 @@ describe('roster reads sync', () => {
     s.w.store.down = true;
     expect((await readsSync(s.role))[0]).toMatch(/^照らし: 置き場に置けなかった/);
     s.w.store.down = false;
-    expect((await readsSync(s.role))[0]).toMatch(/を置いた$/);
+    expect((await readsSync(s.role))[0]).toMatch(/^照らし: 結果を置いた（/);
     expect(s.placed('t-x7k2')).toEqual(['reads.json']);
   });
 
-  test('ほかの sync が鍵を持っていれば、何も読まず何も置かない', async () => {
+  test('ほかの sync がロックを持っていれば、何も読まず何も置かない', async () => {
     const s = setup();
     mkdirSync(join(s.role.state.dir, 'reads'), { recursive: true });
     const held = tryFileLock(join(s.role.state.dir, 'reads', `${SID}.lock`), { staleMs: 120_000, at: Date.now(), now: () => Date.now() });
@@ -150,7 +150,7 @@ describe('roster reads sync の控え', () => {
     expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
   });
 
-  test('控えに Bash の命令の字を持たず、名指した file と読み方だけを持つ（命令の長さに依らず、次の sync でも同じに照らす）', async () => {
+  test('控えに Bash の命令の字を持たず、名指した file と読み方だけを持つ（命令の長さに依らず、次の sync でも同じように照らす）', async () => {
     const s = setup();
     const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-01T00:00:00Z'));
     const command = `echo ${'a'.repeat(3000)} ${TOKEN} > /dev/null; cat ${protocol}`;
@@ -160,10 +160,22 @@ describe('roster reads sync の控え', () => {
     const saved = readFileSync(join(ctx.state.dir, 'reads', `${SID}.json`), 'utf8');
     expect(saved).not.toContain(TOKEN);
     expect(saved).not.toContain('a'.repeat(100));
-    // 次の sync（控えから照らし直す）でも、同じに読んだと数える。
+    // 次の sync（控えから照らし直す）でも、同じように読んだと数える。
     appendFileSync(s.transcript, instructions(join(s.dir, 'other.md'), '別\n'));
     await readsSync(ctx);
     expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
+  });
+
+  test('sed の script の語は path として控えに持たない（置き換えの字に秘密の形が在っても）', async () => {
+    const s = setup();
+    const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-01T00:00:00Z'));
+    appendFileSync(s.transcript, bashCall('b1', `sed 's/x/${TOKEN}/' ${protocol}`, '2027-01-02T00:00:01.000Z') + bashResult('b1', '2027-01-02T00:00:02.000Z'));
+    appendFileSync(s.transcript, bashCall('b2', `sed -n -e '1,2p' -e 's/y/${TOKEN}/p' ${protocol}`, '2027-01-02T00:00:03.000Z') + bashResult('b2', '2027-01-02T00:00:04.000Z'));
+    await readsSync(ctx);
+    expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
+    const saved = readFileSync(join(ctx.state.dir, 'reads', `${SID}.json`), 'utf8');
+    expect(saved).not.toContain(TOKEN);
+    expect(saved).not.toContain('1,2p');
   });
 
   test('結果の無い Bash の呼びは、秘密の形を伏せて控えに持ち越し、次の sync で結果と結ぶ', async () => {

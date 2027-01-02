@@ -1703,7 +1703,7 @@ export function guardSettings(tpmBin: string, role?: RoleName, deny: string[] = 
   const hook = (command: string) => ({ type: 'command', command: `${shellQuote(tpmBin)} ${command}` });
   // 待つ命令: 背景で動かし（async）、exit 2 で終わった時に stderr の字で session を起こさせる（asyncRewake）。待つのは長くて 1 日。
   const waiting = { type: 'command', async: true, asyncRewake: true, timeout: 86400, command: `${shellQuote(tpmBin)} mail wait` };
-  // 起動時に読んだ物の照らし: 背景で動かし（async。手を止めるのを待たせない）、起こさない（asyncRewake を付けない）。誤りでも 0 で終わる（local-114）。
+  // 起動時に読んだ物の照らし: 背景で動かし（async。手を止めるのを待たせない）、session を起こさない（asyncRewake を付けない）。誤りでも 0 で終わる（local-114）。
   const reads = { type: 'command', async: true, timeout: 120, command: `${shellQuote(tpmBin)} reads sync || true` };
   // どのメンバーも、shell の命令を動かす道具（Bash・Monitor）を見る（Monitor で打った命令が guard を通らなかった。台帳 #416）。
   // MCP の道具と、入力の字を外へ出す道具（OUTBOUND_TOOLS）も見る（入力をローカルの課題に照らす。outbound-tools.ts。t-24xf）。

@@ -248,7 +248,7 @@ const COPIED = new Set<Mark>(['ok', 'partial', 'stale', 'extra', 'repo', 'other'
 
 /**
  * `roster reads sync`: 自分の会話の記録の増えた所を読み、照らして、結果（`reads.json`）と読んだ時の写しを置き場に置く（Stop の hook と roster hello が呼ぶ）。
- * - メンバーでない・記録の控えが無い・Codex CLI の会話・鍵が取れない（ほかの sync が動いている）時は、何もせずに終わる。
+ * - メンバーでない・記録の控えが無い・Codex CLI の会話・ロックが取れない（ほかの sync が動いている）時は、何もせずに終わる。
  * - 照らした結果が前に置いた物と同じなら置かない。置き場か castlist が応えない時は、控えの「前に置いた物」を替えずに終わる（次の sync で置き直す）。
  * - 誤りで止まらない（hook が手を止めるのを妨げない）。出す行は、何をしたかの 1 行。
  */
@@ -308,7 +308,7 @@ export async function readsSync(ctx: Context): Promise<string[]> {
       return [`照らし: 置き場に置けなかった（${(e as Error).message.split('\n')[0] ?? ''}）。次に手を止めた時に置き直す`];
     }
     ctx.state.write(stateFile, { ...state, offset: chunk.offset, observed: withoutContent(observed, homedir(), pageFile), pending: pendingOf(calls) });
-    return [state.last === before.last ? '照らし: 変わりが無いので置かなかった' : `照らし: ${reads.ring.read} / ${reads.ring.expected} を置いた`];
+    return [state.last === before.last ? '照らし: 変わりが無いので置かなかった' : `照らし: 結果を置いた（読んだ物 ${reads.ring.read} / ${reads.ring.expected}）`];
   }
   finally {
     dropFileLock(held);

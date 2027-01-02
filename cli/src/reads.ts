@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { shortenHome } from './home.ts';
+import { maskSecrets } from './secrets.ts';
 
 /** 指示の file の種類（Claude Code の instructions の files[].type。User・Project・Local・Managed と、auto memory の AutoMem）。 */
 export type InstructionType = string;
@@ -268,7 +269,7 @@ export function bashReads(command: string, cwd: string, home: string, persisted:
     const next = (seg[i + 1] ?? []).filter(w => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     // 出力を file に書いた（`> out`・`>> out`・`&> out`。`2>` は誤りだけなので除く）なら、画面に出ていないので「触れた」。
     const cut = (ops[i] === '|' && !PASS_THROUGH.has(next[0] ?? '') && !dropsBlankOnly(next)) || writesStdout(argv);
-    targets = [...new Set(withoutRedirects(argv).filter(a => !a.startsWith('-') || a.startsWith('$(')).flatMap(a => resolveWord(a) ?? []))];
+    targets = [...new Set(operands(cmd, withoutRedirects(argv)).filter(a => !a.startsWith('-') || a.startsWith('$(')).flatMap(a => resolveWord(a) ?? []))];
     if (targets.length === 0) return;
     if (cmd === 'cat' && argv.every(a => !a.startsWith('-'))) {
       better(cut ? { how: 'touched' } : persisted ? { how: 'unknown-part' } : { how: 'full' });
@@ -292,6 +293,23 @@ export function bashReads(command: string, cwd: string, home: string, persisted:
     better({ how: 'touched' });
   });
   return found;
+}
+
+/**
+ * 命令の引数のうち、file を名指しうる物。sed の script（`-e`・`-f` の次の語と、それが無い時の初めの語）は file でないので除く
+ * （`s/x/<値>/` や `1,35p` を path として控えに書かないため。範囲は bashReads が引数から別に読む）。
+ */
+function operands(cmd: string, argv: string[]): string[] {
+  if (cmd !== 'sed') return argv;
+  const scripts = new Set<number>();
+  argv.forEach((a, i) => {
+    if (a === '-e' || a === '-f') scripts.add(i + 1);
+  });
+  if (scripts.size === 0) {
+    const first = argv.findIndex(a => !a.startsWith('-'));
+    if (first >= 0) scripts.add(first);
+  }
+  return argv.filter((_, i) => !scripts.has(i));
 }
 
 /** 読むはずの物 1 つ。path は絶対の path（家の folder のまま。縮めるのは出す時）。why は、読むはずの訳になった file と行（取り込みの書き方で指された時）。 */
@@ -375,7 +393,8 @@ export function withoutContent(observed: Observed[], home: string, pageFile: (ur
     if (o.kind === 'instructions') return { ...o, files: o.files.map(f => ({ path: f.path, type: f.type, content: '', hash: f.hash ?? contentHash(f.content) })) };
     if (o.kind === 'nested') return { ...o, content: '', hash: o.hash ?? contentHash(o.content) };
     if (o.kind === 'bash') {
-      const files = [...bashReads(o.command, o.cwd, home, o.persisted, pageFile)].filter(([, read]) => read.how !== 'touched').map(([path, read]) => ({ path, read }));
+      // path にも秘密の形を伏せる（file の名に token を入れた物を、控えにそのまま書かないため。念のため）。
+      const files = [...bashReads(o.command, o.cwd, home, o.persisted, pageFile)].filter(([, read]) => read.how !== 'touched').map(([path, read]) => ({ path: maskSecrets(path), read }));
       return { kind: 'bash-reads', at: o.at, uuid: o.uuid, files };
     }
     return o;
