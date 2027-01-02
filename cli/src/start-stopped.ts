@@ -17,7 +17,7 @@ export type StoppedCheck =
 /** container の命令を待つ上限（ミリ秒）。答えなければ「読めない」にして、起こすのは止めない。 */
 const LIST_TIMEOUT = 5000;
 
-/** start を書いた環境 1 つ: 名と、`container start` で起こす 1 行が guard の守りの外になる名が在るか（setup の段 9 は、在ればその環境を起こさない）。 */
+/** start を書いた環境 1 つ: 環境の名と、`container start` で起こす 1 行が guard の守りの外になる container の名が在るか（setup の段 9 は、在ればその環境を起こさない）。 */
 export interface StartEnv {
   env: string
   names: string[]
@@ -61,8 +61,8 @@ function statesOf(stdout: string): Map<string, string> | undefined {
 
 /**
  * 止まっている container を照らす（読むだけ）。名が在って running でない物を、止まっている物とする。
- * 「先に roster setup」で直る物だけを挙げる（setup の段 9 の declaredRow と揃える）: 無い名（作っていない）が 1 つでも在る環境と、
- * 守りの外の名が在る環境は、setup がその環境の名を全て起こさないので、兄弟の止まった名も挙げない（作る・守りを直すのは DevOps Engineer メンバー）。
+ * 「先に roster setup」で直る物だけを挙げる（setup の段 9 の declaredRow と揃える）: container の無い（作っていない）名が 1 つでも在る環境と、
+ * 守りの外の名が在る環境は、setup がその環境の名を全て起こさないので、同じ環境のほかの名が止まっていても挙げない（作る・守りを直すのは DevOps Engineer メンバー）。
  */
 export function checkStopped(ctx: Pick<Context, 'exec' | 'config'>): StoppedCheck {
   const envs = declaredStartEnvs(ctx.config.infra);

@@ -42,7 +42,7 @@ describe('declaredStartEnvs', () => {
     expect(declaredStartEnvs(infra).map(e => e.env)).toEqual(['authzdesk', 'four-keys', 'heptascope', 'machine-metrics-view']);
     expect(declaredStartEnvs(infra).flatMap(e => e.names)).toEqual(ALL);
   });
-  test('container start <名> が守りの外の名が在る環境に印を付ける（container start の項・前方一致の項も守りの内）', () => {
+  test('`container start <名>` が守りの外になる名を持つ環境に印を付ける（container start の項・前方一致の項も守りの内）', () => {
     const envs = declaredStartEnvs({
       a: env(['a.box'], ['container start a.box']),
       b: env(['b-1', 'b-2'], ['container start b-*']),
@@ -100,7 +100,7 @@ describe('checkStopped', () => {
     expect(check).toEqual({ kind: 'unreadable', why: 'container list: Error: something else' });
     expect(askable(check)).toBe(false);
   });
-  test('名が 1 つでも無い環境は、在って止まっている兄弟の名も挙げない（setup はその環境を起こさない）', () => {
+  test('無い container が 1 つでも在る環境は、同じ環境の在って止まっている名も挙げない（setup はその環境を起こさない）', () => {
     const { exec } = fakeExec({ [LIST]: list([['authzdesk-pg.box', 'stopped'], ['four-keys.box', 'stopped'], ['heptascope', 'running'], ['machine-metrics-view', 'running']]) });
     expect(checkStopped({ exec, config: { infra } as never })).toEqual({ kind: 'ok', names: 5, stopped: ['four-keys.box'] });
   });

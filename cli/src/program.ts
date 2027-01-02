@@ -127,7 +127,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       process.exit(err.exitCode === 0 ? 0 : EXIT_USAGE);
     });
 
-  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定で start を書いた container に止まっている物があれば知らせ、Director（組織が無ければ TPM メンバー）を起こす時は [y/N] を聞く）')
+  program.command('start [folder]').description('その端末で、組織の Director（組織が無ければ TPM メンバー）の Claude Code を起こす（--print か、端末でない時は、起こす 1 行を出すだけ。castlist を設定していれば、起きているかを先に見る。設定の start に書いた container に止まっている物があれば知らせ、Director（組織が無ければ TPM メンバー）を起こす時は [y/N] を聞く）')
     .option('-v, --verbose', '読んだ config・追加の skill セット・skill セットごとの skill を stderr に出す')
     .option('--print', '起こさずに、起こす 1 行を stdout に出す（別の terminal で打つ・中身を見る時）')
     .action(async (folder: string | undefined, options: { verbose?: boolean, print?: boolean }) => {
