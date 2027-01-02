@@ -51,7 +51,7 @@ export interface OrgPlan {
 }
 
 /**
- * 案を出さない時: refuse は組めない所（断る。名のぶつかり・clone の中など）、skip は roster が組織を探さない所（home そのもの・home の外。
+ * 案を出さない時: refuse は組めない所（断る。home そのもの・名のぶつかり・clone の中など）、skip は roster が組織を探さない所（home の外。
  * 訳を出して、今までどおり進む。home の外の一時の folder で起こす試験と、code の中に残る 1 班の形の処理は、後の課題で取り除く）。
  */
 export interface OrgRefusal {
@@ -79,7 +79,7 @@ export function planOrg(given: string, options: OrgPlanOptions): OrgPlan | OrgRe
   const home = realOr(options.home ?? homedir());
   const team = realOr(given);
   if (findOrg(team, home) !== team || isOrg(team)) return undefined;
-  if (team === home) return { kind: 'skip', reason: `打った folder が home（${home}）そのものなので、隣に組織を作りません。班にする folder（例 ${join(home, 'work')}）を作り、そこで打ってください` };
+  if (team === home) return { kind: 'refuse', reason: `打った folder が home（${home}）そのものなので、隣に組織を作りません。班にする folder（例 ${join(home, 'work')}）を作り、そこで打ってください` };
   if (!team.startsWith(`${home}/`)) return { kind: 'skip', reason: `打った folder（${team}）が home（${home}）の外なので、組織を組みません（roster は home の外で組織を探しません）` };
   const clone = realOr(options.root);
   if (team === clone || team.startsWith(`${clone}/`)) return { kind: 'refuse', reason: `打った folder（${team}）は roster の clone${team === clone ? ' ' : ' の中'}です。clone の上の folder（${dirname(clone)}。班にする folder）で打ってください` };
@@ -205,8 +205,21 @@ export function writeOrg(plan: OrgPlan, o: { env: NodeJS.ProcessEnv, now: Date, 
   const historyDir = join(historyRoot, history);
   writeFileSync(join(historyDir, 'config.jsonc'), plan.linkOnly ? readFileSync(rolesConfigFile(plan.org), 'utf8') : NO_ORG_CONFIG);
   if (plan.teamText !== undefined) writeFileSync(join(historyDir, TEAM_HISTORY_FILE), plan.teamText);
-  if (orgNext !== undefined) writeAtomic(rolesConfigFile(plan.org), orgNext);
+  // 班の設定を先に、組織の設定を後に書く（班だけが書けた時は、班の director が名指す兄弟がまだ組織でないので、打ち直すと同じ案がまた出る）。
+  // 組織の設定が書けなければ、班の設定を書く前の字に戻して投げる（組織だけ・班だけが残り、記録から追えない形にしない。review-3 の指摘 2）。
   if (teamNext !== undefined) writeAtomic(plan.teamFile, teamNext);
+  if (orgNext !== undefined) {
+    try {
+      writeAtomic(rolesConfigFile(plan.org), orgNext);
+    }
+    catch (e) {
+      if (teamNext !== undefined) {
+        if (plan.teamText === undefined) rmSync(plan.teamFile, { force: true });
+        else writeAtomic(plan.teamFile, plan.teamText);
+      }
+      throw new TpmError(`組織の設定（${rolesConfigFile(plan.org)}）を書けなかったので、班の設定を書く前の字に戻した: ${(e as Error).message}`);
+    }
+  }
   const detail = [
     plan.linkOnly ? `組織の設定は替えていない（${rolesConfigFile(plan.org)} はもう組織）` : `組織の設定を作った: castlist ${plan.castlist}・org true（組織の前の値: 設定が無かった）`,
     `castlist: 組織 ${plan.castlist}・班 ${plan.teamCastlist ?? plan.castlist}（班の前の値: ${plan.teamCastlist ?? '無し。組織と同じ値を書いた'}。班の欄は残す: 班の TPM メンバーとメンバーは班の設定の castlist だけを読む）`,

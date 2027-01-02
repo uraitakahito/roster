@@ -84,9 +84,10 @@ describe('planOrg: 案を組む', () => {
   });
 
   test('home そのもの・home の外・roster の clone・読めない設定・使えない名は断る', () => {
-    expect(planOrg(home, opts())?.kind).toBe('skip');
+    expect(planOrg(home, opts())?.kind).toBe('refuse');
     expect(reasonOf(planOrg(home, opts()))).toMatch(/home/);
     const outside = realpathSync(mkdtempSync(join(tmpdir(), 'roster-outside-')));
+    expect(planOrg(outside, opts())?.kind).toBe('skip');
     expect(reasonOf(planOrg(outside, opts()))).toMatch(/home.*の外/);
     const clone = folder('roster');
     expect(reasonOf(planOrg(clone, { ...opts(), root: clone }))).toMatch(/clone です/);
@@ -151,6 +152,22 @@ describe('writeOrg: 書く', () => {
     expect(() => createContext({ ...env, HOME: home }, team)).toThrow(/控え/);
   });
 
+  test('組織の設定が書けなければ、班の設定を書く前の字に戻す（組織も記録の行も残さない。review-3 の指摘 2）', () => {
+    const text = '{ "castlist": "http://127.0.0.1:8802" }\n';
+    const team = folder('ai', text);
+    const plan = made(team);
+    // 案を組んだ後に、組織の folder の所に file が置かれた（folder を作れない）。
+    writeFileSync(join(parent, 'engineering'), 'x');
+    expect(() => writeOrg(plan, { env, now, via: 'start' })).toThrow(/班の設定を書く前の字に戻した/);
+    expect(readFileSync(rolesConfigFile(team), 'utf8')).toBe(text);
+    expect(existsSync(join(plan.stateDir, ORG_CHANGES))).toBe(false);
+    const bare = folder('web');
+    const plan2 = made(bare, { name: 'hq' });
+    writeFileSync(join(parent, 'hq'), 'x');
+    expect(() => writeOrg(plan2, { env, now, via: 'start' })).toThrow(/戻した/);
+    expect(existsSync(rolesConfigFile(bare))).toBe(false);
+  });
+
   test('org の無い設定（authzdesk の形）のほかの欄は替えない', () => {
     const text = '{ "tracker": "none", "on-doc-mismatch": "report", "castlist": "http://127.0.0.1:8802" }\n';
     const team = folder('authzdesk', text);
@@ -199,7 +216,8 @@ describe('offerOrg・orgHint: 問いの流れ', () => {
   });
 
   test('組めない所は聞かずに断る・組織が在れば何もしない', async () => {
-    const skipped = await offer(home, 'yes');
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'roster-outside-')));
+    const skipped = await offer(outside, 'yes');
     expect(skipped).toMatchObject({ r: 'none', asked: [] });
     expect(skipped.said[0]).toMatch(/組織を組む案を出しません/);
     mkdirSync(join(parent, 'engineering', 'x'), { recursive: true });

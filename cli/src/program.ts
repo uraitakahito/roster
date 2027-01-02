@@ -443,12 +443,17 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       const planning = { ...(o.orgName === undefined ? {} : { name: o.orgName }), root, env: process.env };
       const plan = planOrg(here, planning);
       if (plan?.kind === 'make' && o.check === true) {
-        print([...orgPlanLines(plan), 'roster setup（--check を付けずに）が、この案を出して [y/N] を聞き、y で書いてから準備を続ける。組織を組むまで、ほかの物は見ていない']);
+        // castlist の在る folder（組織の無い形で動いている folder）は、案を出した後も今の --check を続ける（終了コードは 10 のまま。review-3 の提案 3）。
+        const more = plan.teamCastlist !== undefined;
+        print([...orgPlanLines(plan), `roster setup（--check を付けずに）が、この案を出して [y/N] を聞き、y で書いてから準備を続ける${more ? '' : '。組織を組むまで、ほかの物は見ていない'}`]);
+        if (more) print((await setup(createContext(), { check: true })).lines);
         process.exitCode = 10;
         return;
       }
       // 組めない所の --check は、訳を出して今までどおり見る（見るだけなので止めない）。
       if ((plan?.kind === 'refuse' || plan?.kind === 'skip') && o.check === true) print([`注: 組織を組む案を出さない: ${plan.reason}。手順: ${ORG_STEPS_URL}`]);
+      // home の外で --check でない時も、案を出さない訳を先に出す（後の断りの字の「組織を組む案」が当たらないため。review-3 の提案 4）。
+      if (plan?.kind === 'skip' && o.check !== true) print([`組織を組む案を出しません: ${plan.reason}`]);
       if (plan !== undefined && plan.kind !== 'skip' && o.check !== true) {
         requireSetupTerminal(process.env, () => process.stdin.isTTY === true);
         const offered = await offerOrg({ ...planning, given: here, via: 'setup', now: new Date(), ask: prompt => askYesNo(prompt, process.stdin, process.stdout), say: line => console.log(line) });
