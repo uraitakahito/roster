@@ -135,7 +135,7 @@ cd </your/workspace> # 組織か班の folder
 - **なぜ pull が要るか**: `roster` は clone の中の file を読んで動く。pull しないと、`roster setup` は前の宣言（roster が持つ画面の宣言 `cli/screen-infra.jsonc`・基盤の container のバージョンの file `.castlist-version` など）のまま動き、`roster start` の知らせなどの新しい振る舞いも入らない。
 - **`pnpm install` はいつも打つ**: 依存（`cli/pnpm-lock.yaml`）が変わったかを見分けなくてよいように、毎回打つ。変わっていなければ何も入れ直さずに終わる。
 - **`roster setup` はバージョンを上げない**: 止まっている物を起こし、無い物を作るだけ。動いている container が repo のバージョンの file より古ければ、`--check` の一覧にバージョンの注と上げる手順が出る（上げるのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
-- **メンバーが動いている間に pull してよいか**: よい。`roster` は build をせず、命令のたびに clone の `src/` を node で直に読む（`cli/bin/roster`）ので、pull の後に打たれた命令と hook から新しい作りで動く。メンバーを閉じなくてよく、動いている Director・TPM メンバーはそのまま使える。ただし、pull の時に動いていた命令（裏で待つ `roster ship`・`roster watch` など）は、起きた時に読んだ作りのまま終わりまで動く。一部の file（メッセージキューの口 `mailroom/nats.ts`）は初めて使う時に読むので、その命令の中で新旧の作りがまたがることがある。merge や push の途中の命令が動いていない時に pull すると、このまたがりを避けられる。
+- **メンバーが動いている間に pull してよいか**: よい。`roster` は build をせず、命令のたびに clone の `src/` を node で直に読む（`cli/bin/roster`）ので、pull の後に打たれた命令と hook から新しい作りで動く。メンバーを閉じなくてよく、動いている Director・TPM メンバーはそのまま使える。ただし、pull の時に動いていた命令（裏で待つ `roster ship`・`roster watch` など）は、起動した時に読んだ作りのまま、終わりまで動く。一部の file（メッセージキューにつなぐ `mailroom/nats.ts`）は初めて使う時に読むので、その命令の中で新旧の作りがまたがることがある。merge や push の途中の命令が動いていない時に pull すると、このまたがりを避けられる。また、動いているメンバーは、起動した時に読んだ skill と決まり（roster の repo の `skill-sets` の中）のまま動く。命令の形や決まりを変えた更新の後は、そのメンバーを閉じて起こし直すと新しい決まりになる。
 
 ## Auditor を起こす
 
