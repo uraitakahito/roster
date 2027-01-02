@@ -710,9 +710,6 @@ export function settleWaiter(ctx: Context, stdin: string): void {
 
 // ---- 打つ前に止める守り（roster guard）への足し ----
 
-/** guard が見送った回の記録の file（送る命令を書いた返答の行が、会話の記録に見つからなかった回）。 */
-export const GUARD_SKIPS_FILE = 'mail-guard.jsonl';
-
 /**
  * 会話の記録（JSONL）の中で、その道具の呼び出し（tool_use の id）を書いた返答の行が、何行目か（空の行は数えない。1 から）。
  * 見つからない・読めない時は undefined。
@@ -745,7 +742,7 @@ export function toolUseLine(path: string | undefined, toolUseId: string): number
  * - subagent（入力に agent_id がある）の中からの送る命令は止める（送る前の検査も、止めた後に渡す hook も、メンバーの物）。
  * - 同じ返答の中で渡した物がある時は、1 度止める: この命令を書いた返答（会話の記録の中の、この道具の呼び出しの id を持つ行）より後に、
  *   hook が渡した記録（行の数で比べる。同じ session の物だけ）があれば、「渡した物を読んでから打ち直す」と止める。同じ渡した記録では、2 度止めない。
- *   会話の記録にその行が見つからない時は、止めずに、見送った事を GUARD_SKIPS_FILE に残す。
+ *   会話の記録にその行が見つからない時は、止めずに通す（見送った回は記録しない。以前は送るたびに 1 行書いていたが、読む所が無かった。AI-142）。
  *   Claude Code 2.1.332 では、PreToolUse の時に、その返答の行がまだ会話の記録に書かれていないので、この守りは働かない（いつも見送る）。
  *   並べた送りは、送る前の検査が時刻で止める（commands/messages.ts の assertNotFresh）。行が先に書かれるバージョンになれば、ここも効く。
  */
@@ -760,10 +757,7 @@ export function mailGuard(ctx: Context, stdin: string, command: string): Verdict
   const hooked = deliveredLines(ctx).filter(l => l.to === name && l.when !== 'output' && l.lines !== undefined && (l.session === undefined || input.session_id === undefined || l.session === input.session_id));
   if (hooked.length === 0) return { allow: true };
   const written = toolUseLine(input.transcript_path, input.tool_use_id);
-  if (written === undefined) {
-    ctx.state.append(GUARD_SKIPS_FILE, { at: ctx.now().toISOString(), to: name, tool: input.tool_use_id, note: '会話の記録に、この道具の呼び出しの行が見つからない（止めていない）' });
-    return { allow: true };
-  }
+  if (written === undefined) return { allow: true };
   const guarded = guardedKeys(ctx, name);
   const after = hooked.filter(l => (l.lines ?? 0) >= written && !guarded.has(deliveredKey(l)));
   if (after.length === 0) return { allow: true };
