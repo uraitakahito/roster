@@ -166,6 +166,17 @@ describe('roster reads sync の控え', () => {
     expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
   });
 
+  test('結果の無い Bash の呼びは、秘密の形を伏せて控えに持ち越し、次の sync で結果と結ぶ', async () => {
+    const s = setup();
+    const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-01T00:00:00Z'));
+    appendFileSync(s.transcript, bashCall('b1', `echo ${TOKEN} > /dev/null; cat ${protocol}`, '2027-01-02T00:00:01.000Z'));
+    await readsSync(ctx);
+    expect(readFileSync(join(ctx.state.dir, 'reads', `${SID}.json`), 'utf8')).not.toContain(TOKEN);
+    appendFileSync(s.transcript, bashResult('b1', '2027-01-02T00:00:02.000Z'));
+    await readsSync(ctx);
+    expect(s.latest().rows.find(r => r.path.endsWith('_shared/protocol.md'))?.mark).toBe('ok');
+  });
+
   test('読んだ後に変わった protocol.md（◐）には、disk の今の中身の写しを付けない', async () => {
     const s = setup();
     const { ctx, protocol } = withProtocol(s.role, new Date('2027-01-03T00:00:00Z'));

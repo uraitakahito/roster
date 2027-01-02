@@ -9,7 +9,7 @@ import { TpmError } from '../skill-sets.ts';
 import { dropFileLock, tryFileLock } from '../file-lock.ts';
 import { shortenHome } from '../home.ts';
 import { contentHash, importsOf, judge, observe, publicReads, withoutContent, type DiskFile, type Expected, type Mark, type Observed, type PendingCalls, type Reads } from '../reads.ts';
-import { secretLines } from '../secrets.ts';
+import { maskSecrets, secretLines } from '../secrets.ts';
 import { keyOf, roleOf } from '../self.ts';
 import { currentSession } from '../session.ts';
 import { allRoles, readRole, requireSelf, subjectOf, type RoleRecord } from '../roster.ts';
@@ -165,6 +165,14 @@ interface SyncState {
 /** 控えに持ち越す、結果の無い呼びの数の上限（中断して結果の返らない呼びが溜まり続けないように、新しい方を残す）。 */
 const PENDING_MAX = 50;
 
+/**
+ * 控えに持ち越す、結果の無い呼び（新しい方から PENDING_MAX まで）。Bash の命令の字は、秘密の形を伏せて持つ
+ * （結果が来るまで読み方を決められないので字を持つが、秘密を状態の folder に書かないため）。
+ */
+function pendingOf(calls: PendingCalls): NonNullable<SyncState['pending']> {
+  return [...calls].slice(-PENDING_MAX).map(([id, call]) => [id, call.name === 'Bash' && typeof call.input.command === 'string' ? { ...call, input: { command: maskSecrets(call.input.command) } } : call]);
+}
+
 /** 写しを置く、project の共通の Key（メンバーの Key の file を消しても、ほかのメンバーの写しが消えないように）。 */
 export const COPY_KEY = 'reads';
 
@@ -299,7 +307,7 @@ export async function readsSync(ctx: Context): Promise<string[]> {
       // 置き場・castlist が応えない: 控えを書き替えない（次の sync が同じ所を読み直し、読んだ中身から写しを置ける）。
       return [`照らし: 置き場に置けなかった（${(e as Error).message.split('\n')[0] ?? ''}）。次に手を止めた時に置き直す`];
     }
-    ctx.state.write(stateFile, { ...state, offset: chunk.offset, observed: withoutContent(observed, homedir(), pageFile), pending: [...calls].slice(-PENDING_MAX) });
+    ctx.state.write(stateFile, { ...state, offset: chunk.offset, observed: withoutContent(observed, homedir(), pageFile), pending: pendingOf(calls) });
     return [state.last === before.last ? '照らし: 変わりが無いので置かなかった' : `照らし: ${reads.ring.read} / ${reads.ring.expected} を置いた`];
   }
   finally {
