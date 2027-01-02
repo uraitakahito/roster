@@ -452,7 +452,7 @@ export function buildProgram(readStdin: () => string = () => readStdinSync(0)): 
       }
       // 組めない所の --check は、訳を出して今までどおり見る（見るだけなので止めない）。
       if ((plan?.kind === 'refuse' || plan?.kind === 'skip') && o.check === true) print([`注: 組織を組む案を出さない: ${plan.reason}。手順: ${ORG_STEPS_URL}`]);
-      // home の外で --check でない時も、案を出さない訳を先に出す（後の断りの字の「組織を組む案」が当たらないため。review-3 の提案 4）。
+      // home の外で --check でない時も、案を出さない訳を先に出す（後で出る断りの文の「組織を組む案」が、この場合には当てはまらないため。review-3 の提案 4）。
       if (plan?.kind === 'skip' && o.check !== true) print([`組織を組む案を出しません: ${plan.reason}`]);
       if (plan !== undefined && plan.kind !== 'skip' && o.check !== true) {
         requireSetupTerminal(process.env, () => process.stdin.isTTY === true);

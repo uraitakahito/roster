@@ -205,7 +205,7 @@ export function writeOrg(plan: OrgPlan, o: { env: NodeJS.ProcessEnv, now: Date, 
   const historyDir = join(historyRoot, history);
   writeFileSync(join(historyDir, 'config.jsonc'), plan.linkOnly ? readFileSync(rolesConfigFile(plan.org), 'utf8') : NO_ORG_CONFIG);
   if (plan.teamText !== undefined) writeFileSync(join(historyDir, TEAM_HISTORY_FILE), plan.teamText);
-  // 班の設定を先に、組織の設定を後に書く（班だけが書けた時は、班の director が名指す兄弟がまだ組織でないので、打ち直すと同じ案がまた出る）。
+  // 班の設定を先に、組織の設定を後に書く（班だけが書けた時は、班の director が名指す隣の folder がまだ組織でないので、打ち直すと同じ案がまた出る）。
   // 組織の設定が書けなければ、班の設定を書く前の字に戻して投げる（組織だけ・班だけが残り、記録から追えない形にしない。review-3 の指摘 2）。
   if (teamNext !== undefined) writeAtomic(plan.teamFile, teamNext);
   if (orgNext !== undefined) {
