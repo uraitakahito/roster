@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { createContext } from '../src/context.ts';
-import { findOrg, orgStateDir } from '../src/org.ts';
+import { findOrg, orgStateDir, subordinateTeams } from '../src/org.ts';
 
 /** 一時の home の下に、folder ごとの設定を書く（設定の無い folder は作るだけ）。 */
 function tree(configs: Record<string, Record<string, unknown> | undefined>): string {
@@ -52,6 +52,31 @@ describe('findOrg', () => {
   test('直下に org が 2 つ在れば、どれとも決めない', () => {
     const two = tree({ 'x': {}, 'x/o1': { org: true }, 'x/o2': { org: true } });
     expect(findOrg(join(two, 'x'), two)).toBe(join(two, 'x'));
+  });
+});
+
+describe('subordinateTeams', () => {
+  test('組織の隣の folder のうち、設定の欄 director が組織を名指す物を名の順に並べる（深さ 1 だけ。AI-151）', () => {
+    const home = tree({
+      'projects/engineering': { org: true },
+      'projects/web-capture': { director: 'engineering' },
+      'projects/ai': { director: 'engineering' },
+      'projects/ai/roster': { director: 'engineering' },
+      'projects/other': { director: 'sales' },
+      'projects/plain': {},
+      'projects/none': undefined,
+      'projects/.hidden': { director: 'engineering' },
+      'projects/node_modules': { director: 'engineering' },
+      'projects/broken': undefined,
+    });
+    mkdirSync(join(home, 'projects', 'broken', '.claude', 'roles'), { recursive: true });
+    writeFileSync(join(home, 'projects', 'broken', '.claude', 'roles', 'config.jsonc'), '{ director: ');
+    expect(subordinateTeams(join(home, 'projects', 'engineering'))).toEqual(['ai', 'web-capture']);
+  });
+
+  test('班が無ければ空', () => {
+    const home = tree({ 'projects/engineering': { org: true }, 'projects/ai': {} });
+    expect(subordinateTeams(join(home, 'projects', 'engineering'))).toEqual([]);
   });
 });
 

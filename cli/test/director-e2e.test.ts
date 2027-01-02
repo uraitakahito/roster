@@ -91,6 +91,23 @@ describe('組織の通しの流れ', () => {
     await expect(close(webTpm, 't-ab12')).rejects.toThrow(/ほかの班（ai）の行です/);
   });
 
+  test('Director の名乗りと名簿に部下の班の行が出る。班の TPM メンバーには出さない（AI-151）', async () => {
+    const { w, ai } = org();
+    const line = '部下の班: ai・web-capture';
+    expect(await hello(w.tpm, TPM)).toContain(line);
+    expect(await roles(w.tpm)).toContain(line);
+    await assign(w.tpm, 'tpm/ai', { role: 'tpm', cwd: ai, wait: 0 });
+    expect((await roles(w.tpm)).slice(0, 2)).toEqual([line, '名簿:']);
+    const sub = w.role('tpm/ai', 'file:1', { ROSTER_ROLE: 'tpm', ROSTER_PROJECT: ai });
+    expect((await hello(sub, TPM)).join('\n')).not.toContain('部下の班');
+    expect((await roles(sub)).join('\n')).not.toContain('部下の班');
+  });
+
+  test('部下の班が無い組織の Director には、班の設定に書く欄を出す（AI-151）', async () => {
+    const w = world({ org: true }, {}, {}, { name: 'engineering' });
+    expect(await roles(w.tpm)).toEqual(['部下の班: 無し（班の設定に "director": "engineering" を書く）', '名簿: メンバーはいない']);
+  });
+
   test('部下の TPM メンバーの答え・写し・起こし直し・閉じる順（review-7）', async () => {
     const { w, ai } = org();
     await hello(w.tpm, TPM);

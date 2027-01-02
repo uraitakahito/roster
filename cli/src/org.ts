@@ -2,7 +2,7 @@
 // そのメンバー・Staff Engineer・Auditor が、全てそれを使う（t-wr54 の PR 3）。部下の project の区切りは、名簿の行の team で持つ。
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { readRolesConfig, rolesConfigFile } from './config.ts';
 import { envOf } from './env.ts';
 import { stateBase } from './state.ts';
@@ -25,6 +25,14 @@ function configOf(dir: string): ReturnType<typeof readRolesConfig> | undefined {
 /** その folder が組織の project か（設定の欄 org が真。読めない設定は組織と見ない）。 */
 export const isOrg = (dir: string): boolean => configOf(dir)?.org === true;
 
+/** 直下の folder（. で始まる物と SKIP の物を外す）。folder が無ければ空。組織を探す時と、部下の班を並べる時の、同じ決まり。 */
+function subfolders(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name))
+    .map(e => join(dir, e.name));
+}
+
 /** その folder から見た組織（自分 → 設定の director の欄が名指す兄弟 → 直下にちょうど 1 つ）。無ければ undefined。 */
 function orgAt(dir: string): string | undefined {
   if (isOrg(dir)) return dir;
@@ -33,12 +41,20 @@ function orgAt(dir: string): string | undefined {
     const sibling = join(dirname(dir), director);
     if (isOrg(sibling)) return sibling;
   }
-  if (!existsSync(dir)) return undefined;
-  const children = readdirSync(dir, { withFileTypes: true })
-    .filter(e => e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name))
-    .map(e => join(dir, e.name))
-    .filter(isOrg);
+  const children = subfolders(dir).filter(isOrg);
   return children.length === 1 ? children[0] : undefined;
+}
+
+/**
+ * 組織の部下の班の folder の名（名の順）: 組織の隣の folder のうち、設定の欄 director が組織の folder の名を名指す物（AI-151）。
+ * orgAt が班から組織を見る決まり（director の欄が名指す兄弟）の逆なので、隣の深さ 1 だけを読む。読めない設定の folder は入れない。
+ */
+export function subordinateTeams(org: string): string[] {
+  const name = basename(org);
+  return subfolders(dirname(org))
+    .filter(dir => configOf(dir)?.director === name)
+    .map(dir => basename(dir))
+    .sort();
 }
 
 /**

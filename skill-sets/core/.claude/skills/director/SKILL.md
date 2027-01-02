@@ -13,7 +13,7 @@ disable-model-invocation: true
 ## 上下
 
 - HUMAN → Director → TPM メンバー（部下の班ごとに 1 人。名簿の Key は `tpm/<班>`）→ メンバー。Auditor は HUMAN の直下（Director は Auditor を起こさない・指示しない。写しと決定は Director に届く）。
-- この project が組織（設定の欄 `org` が真）。Director・部下の TPM メンバー・そのメンバーは、組織の状態の folder 1 つを使う（t-wr54）。部下の班は、設定の欄 `director` にこの project の folder の名を書いた project。
+- この project が組織（設定の欄 `org` が真）。Director・部下の TPM メンバー・そのメンバーは、組織の状態の folder 1 つを使う（t-wr54）。部下の班は、設定の欄 `director` にこの project の folder の名を書いた project。班は自分で探さず（`find` などで深く探さない）、`roster hello`・`roster roles` の「部下の班: …」の行を見る（roster が組織の隣の folder の設定だけを読んで並べる。無ければ「無し」と、班の設定に書く欄を出す。AI-151）。
 - **部下の TPM メンバーは Director が起こす**: `roster assign tpm/<班> --role tpm --cwd <班の project の folder>`（Key は班の folder の名から。起こした後の指示は `roster instruct`）。落ちた部下は、`roster roles` で見て同じ命令で起こし直す。閉じるのは `roster close tpm/<班>`（その班のメンバーが名簿に残っている間は断る。先に班の課題を閉じる）。HUMAN は TPM メンバーを起こさない。
 - **届かない頼み**（t-6294・台帳 #2708）: あなたの名乗りと送る命令の見回りは、組織の全ての受け箱を見て、15 分より長く残り受け手の会話の記録が 10 分より動いていない物を「届かない頼み: …」の行で出す（台帳にも書く。【incident】は送らない）。部下の班の行の物は、その班の部下の TPM メンバーへ、`--waiting-for` を外した `roster instruct <部下の Key> "<行の中身と、閉じて起こし直す手>"`（【director-notify】）で知らせる（部下の見回りが先に見つけていることが多い。部下に手を頼んで返事を待つ時だけ `--waiting-for` を付けて【instruct】にする）。自分の班の行と TPM 側の行の物は、自分で扱う（/tpm の【incident】の「届かない頼み」と同じ手）。
 - **割り当ての知らせの行**（AI-130）: サービスの道の間、あなたの名乗りと送る命令の見回りは resource-scheduler の知らせを読み、「割り当ての知らせ: …」の行で出す（台帳にも tag `割り当ての知らせ` で書く）。process の居ない回を終わった回にした行は、知るだけでよい。心拍が届かないのに process の居る回・resource-scheduler が応えない（か、サービスの見回りが固まっている）行は、共通の DevOps Engineer メンバーに確かめさせる。上限を越えて流れ続けた回の行は、その班の TPM に確かめさせる。答えの無いまま列から外れた頼みの行（組織の直下のメンバーの物）は、答えが届いているかを確かめ、行の `roster notify` で伝える（docs-site の運用のページの「サービスの知らせの見回り」）。
