@@ -93,6 +93,18 @@ npm install -g corepack && corepack enable && nodenv rehash   # pnpm を出す�
 
 ## 起動のしかた
 
+PC を起こし直した後（毎朝も）は、`roster start` の前に `roster setup` で止まっている container を起こす（Apple Container には起き直しの決まりが無く、PC を起こし直すと container は止まったまま。`roster start` は container を起こさない）。
+
+```sh
+cd </your/workspace>
+/foo/bar/roster/cli/bin/roster setup --check   # 止まっている物を見る（何も起こさない）
+/foo/bar/roster/cli/bin/roster setup           # 一覧を見せ、y で、止まっている物をまとめて起こす
+/foo/bar/roster/cli/bin/roster start --verbose
+```
+
+- 段 9 に「無い（setup は作らない）」と出た画面は、setup では作られない。`roster start` で起きた Director（1 班なら TPM メンバー）に、作るよう頼む（作るのは DevOps Engineer メンバー。[運用の「設定が宣言した container（段 9）」](/operations/#設定が宣言した-container段-9)）。
+- `roster setup` を打たずに `roster start` を打っても、組織の設定で `start` を書いた container に止まっている物があれば、名を挙げて「先に roster setup」と出し、`このまま Director を起こしますか？ [y/N]` と聞く（1 班なら「TPM メンバーを」。既定は N で、起こさずに終わる。container system が止まっていれば、その旨の 1 行を出して聞く）。知らせるだけで、起こすのは `roster setup`（[運用の「止まった時」](/operations/#止まった時pc-の再起動の後など)）。
+
 `cli/bin/roster start` を打つ。その terminal で、1 班なら TPM メンバー（Claude Code）が起きて最初のプロンプトとして `/tpm` が、組織なら組織の folder で Director が起きて `/director` が送られる（上の「形を選ぶ」）。打つのは、Herdr.app の窓で作った terminal（起きたメンバーは、打った terminal を自分の居場所にする）。頭に付けた `ROSTER_MODEL`・`ROSTER_EFFORT` が、起きたメンバーと、そのメンバーが起こすメンバーの model と effort になる（例の値は既定と同じ）。
 
 ```sh

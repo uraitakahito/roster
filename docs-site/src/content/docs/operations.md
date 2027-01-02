@@ -406,6 +406,8 @@ cd </your/workspace>
 - 実行する人（DevOps Engineer メンバー）は、「バージョンを上げる手順」を、`roster setup --check` の出力のその項の頭から次の項の頭まで（いちばん下の項は出力の終わりまで）、切らずに読む。`grep | head`・`tail` で切らない（項の終わりの方に、取る・作り直す 1 行が出る。頭の数行だけを読んで 1 行を見落とした。台帳 #2644・t-f3pz）。
 - castlist が止まっていると、メンバーは名乗れず、guard が castlist に送る物（初めての登録・model と effort の変わり）のある shell の命令を止める（登録済みの session は止まらない）。先に起こす。
 
+`roster start` は container を起こさないが、起こす前に、組織の設定（1 班なら project の設定）で `start` を書いた環境の container を `container list --all` 1 回で照らし、在って動いていない物があれば名を挙げて「先に roster setup」と出す。挙げるのは setup が起こす物だけで、無い container が 1 つでも在る環境と、守りの外の名が在る環境（段 9 が「起こさない」にする環境）は、同じ環境のほかの名が止まっていても挙げない（AI-143。`cli/src/start-stopped.ts`）。その端末で起こす時は `このまま Director を起こしますか？ [y/N]` と聞き、y の時だけ起こす（既定は N で、起こさずに終了コード 1。Ctrl-C は 130）。container system が止まっていれば、照らせない旨の 1 行を出して同じく聞く。起こさない時（`--print`・端末でない・script から打つ）は、知らせるだけで聞かず、起こす 1 行を出す。無い container（作っていない物）は挙げない（setup は段 9 の物を作らない）。照らせない時（container system は動いているのに `container list` が落ちた・`container list` か `container system status` が 5 秒で答えない）は、その旨の 1 行だけで起こすのは止めない。castlist は、この前に `/healthz` で見る（止まっていれば起こさずに止まる。[セッションの台帳（castlist）](#セッションの台帳castlist)）。`--verbose` は照らした名の数とかかった時間（ミリ秒）を出す。
+
 ## セッションの台帳（castlist）
 
 メンバーと HUMAN のセッションを残す、roster と同じ host の中だけのサーバー（別の repo の [castlist](https://uraitakahito.github.io/castlist/)。`roster` が何を送るかは [メンバーのあいだの決まり](/protocol/#セッションの台帳castlist)、つなぐ設定は [設定](/configuration/#セッションの台帳castlist任意)）。**起こす・止める・data の volume を消すのは HUMAN だけ**で、命令は HUMAN が自分の terminal で直に打つ（手順は castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」）。バージョンを上げるのは DevOps Engineer メンバーで、`roster castlist upgrade` だけで打つ（下の「[castlist のバージョンを上げる](#castlist-のバージョンを上げる)」）。
