@@ -3,7 +3,7 @@ title: はじめる
 description: 枠の前に打つ初期化の 1 行（$roster_dir・$roster_ws と PATH）・Node と pnpm の入れ方・組織を組む手順（新しい環境の準備と、班の隣に組織の folder を作る roster setup の案）・roster start で起こす 1 行の出し方・roster のバージョンの上げ方。Auditor の起こし方。信頼のダイアログ
 ---
 
-roster は組織の形で動く。HUMAN が `roster start` を打つと、組織の folder で Director（Director of Engineering。`/director`）が起き、Director が班の TPM（Technical Program Manager）メンバー（`roster assign tpm/<班> --role tpm --cwd <班の folder>`）と共通の DevOps Engineer メンバー（`roster assign devops --role devops-engineer`）と、作品の課題ごとの Visual Designer メンバー（`roster assign <Key> --role visual-designer`）を起こし、班の TPM メンバーが課題のメンバーを起こす。HUMAN が話すのは Director だけ。初めての機械では、下の「[組織を組む](#組織を組む)」の順に準備する。
+roster は組織の形で動く。HUMAN が `roster start` を打つと、組織の folder で Director（Director of Engineering）が起き、Director が班の TPM（Technical Program Manager）メンバーと、共通の DevOps Engineer メンバーと、作品の課題ごとの Visual Designer メンバーを起こし、班の TPM メンバーが課題のメンバーを起こす。HUMAN が話すのは Director だけ。roster を初めて使う時は、下の「[組織を組む](#組織を組む)」から始める。
 
 ## 初期化
 
