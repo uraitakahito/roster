@@ -6,6 +6,7 @@ import { assertSummary, briefPrNow } from '../brief.ts';
 import { requireUp } from '../castlist.ts';
 import { currentSessionRef } from '../session.ts';
 import { composeSkillSets, describeTrackers, OWN_LABEL, readConfigSources, readRolesConfig, rolesConfigFile, trackerNote, skippedWarnings, sourceLabel, type ConfigSource } from '../config.ts';
+import { subordinateTeams } from '../org.ts';
 import { orgWarnings } from '../org-infra.ts';
 import type { Context } from '../context.ts';
 import { envOf, legacyEnvNotice } from '../env.ts';
@@ -181,6 +182,16 @@ export function recordingTo(ctx: Context, issue: string): string {
   return sourceLabel(to.source) === OWN_LABEL ? to.tool : `${to.tool}（${sourceLabel(to.source)} の設定）`;
 }
 
+/**
+ * Director の名簿の頭の行: 部下の班（組織の隣の folder のうち、設定の欄 director が組織を名指す物。org.ts の subordinateTeams）。
+ * Director の名乗り（tpmHello）も終わりに名簿を出すので、同じ行が出る。Director が班を自分で探さないように（AI-151）。
+ */
+function teamsLines(ctx: Context): string[] {
+  if (tpmRoleOf(ctx.env) !== 'director') return [];
+  const teams = subordinateTeams(ctx.project);
+  return [`部下の班: ${teams.length === 0 ? `無し（班の設定に "director": "${basename(ctx.project)}" を書く）` : teams.join('・')}`];
+}
+
 /** 名簿を、実際に動いている居場所と突き合わせて出す。状態の字は、roster の state から読む（道具から読み返さない）。 */
 export async function roles(ctx: Context): Promise<string[]> {
   // 落ちた session の推しの幕引き（castlist があり、居場所の口が id を持てば）。
@@ -189,7 +200,8 @@ export async function roles(ctx: Context): Promise<string[]> {
   const own = rowKeyOf(ctx.env);
   const records = allRoles(ctx).filter(r => r.key !== own);
   // 台帳に未決の件があれば、名簿の終わりに 1 行出す（見直しを忘れないため）。
-  if (records.length === 0) return ['名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
+  const teams = teamsLines(ctx);
+  if (records.length === 0) return [...teams, '名簿: メンバーはいない', ...swept, ...lastAuditLine(ctx), ...openLine(ctx)];
   // 居場所の一覧を 1 度聞き、載っていない宛先だけを名指して聞く（一覧は、道具によっては自分の窓の分しか返さない）。
   // 道具が答えなくても、名簿は出す（道具を 2 つ使う間、片方が落ちても、もう片方のメンバーを見られるように）: 一覧は早道なので、落ちたら空として続ける。
   // 名指して聞いた道具が答えなければ、その道具の行だけ「分からない」と出し、同じ道具の残りの行は聞き直さない（打ち直しの待ちを行の数だけ重ねない）。
@@ -203,7 +215,7 @@ export async function roles(ctx: Context): Promise<string[]> {
   }
   // 受け箱に 15 分より長く残っている物（届いていない）を、行ごとに出す（t-6294）。配りの口が応えなければ出さない。
   const stuck = await stuckByName(ctx);
-  return ['名簿:', ...records.map((r) => {
+  return [...teams, '名簿:', ...records.map((r) => {
     const tool = r.address?.split(':', 1)[0] ?? '';
     if (r.address !== undefined && !listed.has(r.address) && !down.has(tool)) {
       try {
