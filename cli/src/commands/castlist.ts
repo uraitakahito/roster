@@ -435,6 +435,8 @@ async function placeOf(ctx: Context, url: string, record: SessionRecord, kind: s
  * - workspace_gone: 居場所の uuid が一覧に無い。
  * - superseded: uuid は残り ref が替わった（道具が起こし直され、居場所を復元した）うえ、今の組（uuid と今の ref）に別の session が登録した
  *   （今の ref は起こし直しの後に振られたので、その session は後から来た）。ref が替わっただけでは送らない（道具が session を続けることがある）。
+ *   自分の組（uuid も ref も同じ）に居るほかの session も superseded（1 つの居場所で動く AI の CLI（Claude Code か Codex CLI）は一時に 1 つで、自分が今そこに居るので、後から来たのは自分。
+ *   道具が起こし直しの後に居場所を同じ uuid と ref で戻した時。/clear の前の session は cleared で先に居ないになる）。自分と関わらない組に 2 つ居る時は、後先を決められないので送らない。
  * 自分の session は見ない。自分の session の id が無い（roster の起こした session の外で打った）・一覧が引けない・自分の組が一覧に無い（一覧を信じられない）時は、
  * 何もしない。castlist が止まっている・混んでいれば、そこでやめる。送れなくても命令は止めず、送れなかった session を 1 行で出す。
  */
@@ -477,9 +479,11 @@ export async function sweep(ctx: Context): Promise<string[]> {
     // 一覧の見る範囲の外の居場所（herdr の、ほかの core の terminal）は、消えたと決めない。
     if (p === undefined || runtime.sees?.(p.uuid) === false) continue;
     const now = workspaces.get(p.uuid)?.address;
+    // 自分の組に居るほかの session は、落ちている（1 つの居場所で動く AI の CLI（Claude Code か Codex CLI）は一時に 1 つで、自分が今そこに居る。/clear の前の session は cleared で先に居ないになる）。
+    const mineToo = at(p) === at({ ref, uuid });
     const reason = now === undefined
       ? 'workspace_gone'
-      : now !== p.ref && (byWorkspace.get(at({ uuid: p.uuid, ref: now })) ?? []).some(s => s !== r.session) ? 'superseded' : undefined;
+      : mineToo || (now !== p.ref && (byWorkspace.get(at({ uuid: p.uuid, ref: now })) ?? []).some(s => s !== r.session)) ? 'superseded' : undefined;
     if (reason === undefined) continue;
     // 送る直前に読み直す（その session の guard と書き合わないため）。
     const fresh = readSession(ctx, r.session);

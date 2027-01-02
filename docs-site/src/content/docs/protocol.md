@@ -141,12 +141,14 @@ TPM（Technical Program Manager）メンバーが書く依頼書には、その�
 - **castlist が止まっている時**: `roster start`・`roster assign`・`roster audit start`・`roster hello` は、起こさず・名乗らずに止まり、HUMAN が自分の terminal で打つ 1 行を出す（project の folder へ移って `roster setup` を打つ 1 行。止まっている物の一覧を見せて `[y/N]` を聞き、y で castlist ほか止まっている物をまとめて起こす。castlist を起こすのは HUMAN だけ。t-8xwt）。`roster assign` は、TPM メンバーが `roster wait human "castlist を起こす" --hand` で HUMAN に頼むよう添える。hook は何も送らずに終わり（Claude Code を止めない）、登録までは `roster guard` が shell の命令（Bash・Monitor）を同じ 1 行を添えて止める。登録した後も、送る物（見た model と effort など）があるのに止まっていれば止める。`roster close` は止めず、送れなかったと 1 行出す。
 - **推しの幕引き**: kill・クラッシュ・host の止まりで落ちた session は、終わりを送れない。そこで roster は、上の 3 つの命令のたびに、打ったメンバーの居場所の道具（今は herdr だけ）の居場所の一覧（`hc ls --json` の terminal。uuid は `<HC_SESSION>/<core の番号>`、ref は宛先）と、控えで「居る」ままの session を突き合わせ、次のどちらかなら幕引き（`closed`。`detail` は `{"inferred": true, "reason": …}`。id は番号つきで、`roster close` の幕引きと別）を送って、控えを居ないにする（出力に 1 行）。castlist はこれを点線の帯と「停止（推し）」で描く。
   - `workspace_gone`: その session の居場所の uuid が、一覧に無い。
-  - `superseded`: uuid は残り ref が替わった（道具が起こし直され、居場所を同じ uuid で復元した）うえ、今の組（uuid と今の ref）に別の session が登録した。ref が替わっただけでは送らない（道具が、起こし直しの後に Claude の session を続けることがある）。ref も同じ組に 2 つ居ても、後先を決められないので送らない。
+  - `superseded`: uuid は残り ref が替わった（道具が起こし直され、居場所を同じ uuid で復元した）うえ、今の組（uuid と今の ref）に別の session が登録した。ref が替わっただけでは送らない（道具が、起こし直しの後に Claude の session を続けることがある）。打ったメンバーの組（uuid も ref も同じ）に居る、ほかの session も `superseded`（1 つの居場所で動く AI の CLI（Claude Code か Codex CLI）は一時に 1 つで、打った session が今そこに居るので、前の session は落ちている。PC の再起動の後に、道具が居場所を同じ uuid と ref で戻した時。`/clear` の前の session は交代（`cleared`）で先に居ないになるので、当たらない。AI-144）。打ったメンバーと関わらない組に 2 つ居る時は、後先を決められないので送らない。
   - 居場所は、登録の時に控え（`sessions/<session の id>.jsonc` の `workspace`）に、種類（`kind`。herdr なら `herdr.terminal`）と一緒に書く。突き合わせるのは、打ったメンバーの居場所と同じ種類の控えだけ（別の道具の居場所は、この一覧に載らないので、消えたと推さない。種類の無い控えと `cmux.workspace` の控えは、外した道具（cmux）の物なので見ない。herdr では、ほかの core の terminal も一覧に載らないので、消えたと決めない）。控えに無い session（前のバージョンで登録した物）は、castlist のセッションの付随する id（種類ごとに最新）から引く。
   - 自分の session は見ない。自分の session の id（`$CLAUDE_CODE_SESSION_ID`。Codex CLI は `$CODEX_THREAD_ID`）が無い（roster の起こした session の外で打った）・一覧が引けない・一覧に自分の組が無い（一覧を信じられない）時は何もしない。打ったメンバーの居場所の道具が、居場所の一覧か登録する id を持たない時（試験用の file）もしない。castlist が応えなければ、そこでやめて 1 行出す。送れなくても命令は止めず、送れなかった session を 1 行で出す。
   - 控えに居場所を書く時は、読み直した控えに居場所だけを足す（その間に session の hook が書いた物を消さない）。
-  - 気づけないのは、Claude Code だけが落ちて居場所が残った時。castlist では稼働中のまま残る。
-  - 誤って閉じうるのは、生きている session の復元された居場所で、別の pane から roster の起こした session が始まった時（その session を `superseded` で閉じる）。生きていれば、次の Bash か `roster hello` で再登場して戻る。
+  - 気づけないのは、Claude Code だけが落ちて居場所が残り、その居場所で次の session が上の 3 つの命令を打つまでの間。castlist では稼働中のまま残る（次の session が打てば、同じ組の `superseded` で閉じる）。
+  - 誤って閉じうるのは、次の 2 つの時。生きていれば、閉じられた session は次の Bash か `roster hello` で再登場して戻る。
+    - 生きている session の復元された居場所で、別の pane から roster の起こした session が始まった時（その session を `superseded` で閉じる）。
+    - 同じ terminal の中で、CLI の中から別の CLI を起こした時（入れ子。子は親から受け継いだ居場所の変数で同じ組に登録するので、上の 3 つの命令を打った方が、生きている相手を `superseded` で閉じる。相手が再登場して打てば閉じ返すので、打つたびに閉じ合いが繰り返され、castlist に推しの幕引きが積もる。入れ子は普段の流れに無いので、コードでは見分けない）。
 - **ページと file の送り手**: castlist の設定があれば、`roster page put`・`roster file put` が、置き場に送り手（session の付随する id）を付けて置き、置き場が castlist に聞いて記録に残す（[ページの置き場](#ページの置き場)の「送り手」。置き場の側の設定は [運用](/operations/#起こす) の `ARTIFACT_SHELF_CASTLIST_URL`）。roster は castlist に何も送らない。
 - **時計**: 起こす前に見る `/healthz` の時刻と host の時計が 2 秒より離れていれば、`roster report incident` で台帳に挙げるよう 1 行出す（止めない。`roster start` は stderr に出す）。
 
