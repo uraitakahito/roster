@@ -1124,12 +1124,26 @@ describe('落ちた session の突き合わせ（推しの幕引き）', () => {
     expect(readSession(w.tpm, SID)?.present).toBe(true);
   });
 
-  test('同じ組（ref も同じ）に別の session が居ても、後先を決められないので送らない', async () => {
+  test('自分と関わらない組（ref も同じ）に 2 つ居ても、後先を決められないので送らない', async () => {
     const { w, tpmIn } = await world2();
     await sessionStart(inPlace(member(w, 't-x7k2', SID2), SE_AT, () => ({})), startInput('startup', SID2));
     const got = mark();
     await roles(tpmIn({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref }));
     expect(inferredCloses(got())).toEqual([]);
+  });
+
+  test('再起動で道具が居場所を同じ uuid と ref で戻し、同じ組に後から名乗った自分が居れば、前の session に推しの幕引き（superseded）', async () => {
+    // 前の session（SID）は再起動で落ち、終わりを送れずに「居る」のまま。道具は居場所を同じ名（SE_AT）で戻し、そこで次の session（SID2）が始まった。
+    const { w } = await world2();
+    const list = () => ({ [tpmAt.uuid]: tpmAt.ref, [SE_AT.uuid]: SE_AT.ref });
+    await sessionStart(inPlace(member(w, 't-x7k2', SID2), SE_AT, list), startInput('startup', SID2));
+    expect(readSession(w.tpm, SID)?.workspace).toEqual(readSession(w.tpm, SID2)?.workspace);
+    const got = mark();
+    const lines = await hello(inPlace(member(w, 't-x7k2', SID2), SE_AT, list));
+    expect(inferredCloses(got()).map(r => r.body)).toEqual([expect.objectContaining({ by: `claude.session:${SID}`, detail: { inferred: true, reason: 'superseded' } })]);
+    expect(readSession(w.tpm, SID)).toMatchObject({ present: false, endedBy: 'inferred' });
+    expect(readSession(w.tpm, SID2)?.present).toBe(true);
+    expect(lines.join('\n')).toContain('t-x7k2-swe.1（居場所に後から別の session が入った）');
   });
 
   test('組がそのまま一覧にある session と、自分の session には送らない', async () => {
